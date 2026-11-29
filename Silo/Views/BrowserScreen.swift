@@ -11,7 +11,10 @@ struct BrowserScreen: View {
 
     init(silo: Silo, store: SiloStore) {
         self.silo = silo
-        _model = StateObject(wrappedValue: BrowserModel(silo: silo, dataStore: store.dataStore(for: silo)))
+        // The persona (locale, language, time zone) follows the connection's
+        // exit region when the silo asks for it.
+        let resolved = silo.matched(to: store.proxy(for: silo))
+        _model = StateObject(wrappedValue: BrowserModel(silo: resolved, dataStore: store.dataStore(for: silo)))
         _address = State(initialValue: silo.homeURL)
     }
 
@@ -52,6 +55,11 @@ struct BrowserScreen: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    if let proxy = store.proxy(for: silo) {
+                        Text("Exit: \(proxy.regionLabel) · \(proxy.summary)")
+                    } else {
+                        Text("Connection: this device")
+                    }
                     Button {
                         model.goHome()
                     } label: {

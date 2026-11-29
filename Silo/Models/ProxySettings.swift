@@ -1,0 +1,153 @@
+import Foundation
+
+enum ProxyProtocolKind: String, Codable, CaseIterable, Identifiable {
+    case socks5
+    case http
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .socks5: return "SOCKS5"
+        case .http: return "HTTP CONNECT"
+        }
+    }
+
+    var defaultPort: Int {
+        switch self {
+        case .socks5: return 1080
+        case .http: return 8080
+        }
+    }
+}
+
+/// What a proxy looks like from the outside: exit country and the time zone
+/// that country is in. Filled in by `ProxyProbe` when the proxy answers.
+struct ProxyRegion: Codable, Hashable {
+    var countryCode: String
+    var countryName: String?
+    var timeZoneIdentifier: String?
+}
+
+struct ProxySettings: Identifiable, Codable, Hashable {
+    var id: UUID = UUID()
+    var name: String = "New proxy"
+    var kind: ProxyProtocolKind = .socks5
+    var host: String = ""
+    var port: Int = 1080
+
+    /// Detected once, cached, refreshed on demand.
+    var region: ProxyRegion?
+    var lastChecked: Date?
+
+    var trimmedHost: String {
+        host.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var isUsable: Bool {
+        !trimmedHost.isEmpty && (1...65535).contains(port)
+    }
+
+    var summary: String {
+        isUsable ? "\(kind.title) · \(trimmedHost):\(port)" : "\(kind.title) · not configured"
+    }
+
+    var regionLabel: String {
+        guard let region else { return "Exit region not detected" }
+        if let name = region.countryName, !name.isEmpty {
+            return name
+        }
+        return region.countryCode
+    }
+}
+
+/// Maps an exit country to the persona a site should see: locale, language,
+/// time zone and the keyboard language that goes with them.
+enum RegionMap {
+    struct Persona {
+        let locale: String
+        let language: String
+        let timeZone: String
+        let keyboardLanguage: String
+    }
+
+    static func persona(for countryCode: String) -> Persona? {
+        let key = countryCode.uppercased()
+        guard let entry = table[key] else { return nil }
+        let language = entry.locale.split(separator: "_").first.map(String.init) ?? "en"
+        return Persona(locale: entry.locale,
+                       language: language,
+                       timeZone: entry.zone,
+                       keyboardLanguage: entry.keyboard)
+    }
+
+    static func keyboardLanguage(for countryCode: String) -> String? {
+        persona(for: countryCode)?.keyboardLanguage
+    }
+
+    private static let table: [String: (locale: String, zone: String, keyboard: String)] = [
+        "US": ("en_US", "America/New_York", "English (US)"),
+        "CA": ("en_CA", "America/Toronto", "English (Canada)"),
+        "MX": ("es_MX", "America/Mexico_City", "Spanish (Mexico)"),
+        "BR": ("pt_BR", "America/Sao_Paulo", "Portuguese (Brazil)"),
+        "AR": ("es_AR", "America/Argentina/Buenos_Aires", "Spanish (Latin America)"),
+        "CL": ("es_CL", "America/Santiago", "Spanish (Latin America)"),
+        "CO": ("es_CO", "America/Bogota", "Spanish (Latin America)"),
+        "PE": ("es_PE", "America/Lima", "Spanish (Latin America)"),
+        "GB": ("en_GB", "Europe/London", "English (UK)"),
+        "IE": ("en_IE", "Europe/Dublin", "English (UK)"),
+        "FR": ("fr_FR", "Europe/Paris", "French"),
+        "BE": ("fr_BE", "Europe/Brussels", "French"),
+        "CH": ("de_CH", "Europe/Zurich", "German (Switzerland)"),
+        "DE": ("de_DE", "Europe/Berlin", "German"),
+        "AT": ("de_AT", "Europe/Vienna", "German (Austria)"),
+        "NL": ("nl_NL", "Europe/Amsterdam", "Dutch"),
+        "LU": ("fr_LU", "Europe/Luxembourg", "French"),
+        "ES": ("es_ES", "Europe/Madrid", "Spanish"),
+        "PT": ("pt_PT", "Europe/Lisbon", "Portuguese"),
+        "IT": ("it_IT", "Europe/Rome", "Italian"),
+        "GR": ("el_GR", "Europe/Athens", "Greek"),
+        "SE": ("sv_SE", "Europe/Stockholm", "Swedish"),
+        "NO": ("nb_NO", "Europe/Oslo", "Norwegian Bokmål"),
+        "DK": ("da_DK", "Europe/Copenhagen", "Danish"),
+        "FI": ("fi_FI", "Europe/Helsinki", "Finnish"),
+        "IS": ("is_IS", "Atlantic/Reykjavik", "Icelandic"),
+        "PL": ("pl_PL", "Europe/Warsaw", "Polish"),
+        "CZ": ("cs_CZ", "Europe/Prague", "Czech"),
+        "SK": ("sk_SK", "Europe/Bratislava", "Slovak"),
+        "HU": ("hu_HU", "Europe/Budapest", "Hungarian"),
+        "RO": ("ro_RO", "Europe/Bucharest", "Romanian"),
+        "BG": ("bg_BG", "Europe/Sofia", "Bulgarian"),
+        "HR": ("hr_HR", "Europe/Zagreb", "Croatian"),
+        "RS": ("sr_RS", "Europe/Belgrade", "Serbian"),
+        "SI": ("sl_SI", "Europe/Ljubljana", "Slovenian"),
+        "UA": ("uk_UA", "Europe/Kyiv", "Ukrainian"),
+        "RU": ("ru_RU", "Europe/Moscow", "Russian"),
+        "TR": ("tr_TR", "Europe/Istanbul", "Turkish"),
+        "IL": ("he_IL", "Asia/Jerusalem", "Hebrew"),
+        "AE": ("ar_AE", "Asia/Dubai", "Arabic"),
+        "SA": ("ar_SA", "Asia/Riyadh", "Arabic"),
+        "EG": ("ar_EG", "Africa/Cairo", "Arabic"),
+        "MA": ("fr_MA", "Africa/Casablanca", "French"),
+        "ZA": ("en_ZA", "Africa/Johannesburg", "English (South Africa)"),
+        "NG": ("en_NG", "Africa/Lagos", "English (UK)"),
+        "KE": ("en_KE", "Africa/Nairobi", "English (UK)"),
+        "IN": ("en_IN", "Asia/Kolkata", "English (India)"),
+        "PK": ("en_PK", "Asia/Karachi", "English (UK)"),
+        "BD": ("bn_BD", "Asia/Dhaka", "Bengali"),
+        "LK": ("si_LK", "Asia/Colombo", "Sinhala"),
+        "SG": ("en_SG", "Asia/Singapore", "English (Singapore)"),
+        "MY": ("ms_MY", "Asia/Kuala_Lumpur", "Malay"),
+        "ID": ("id_ID", "Asia/Jakarta", "Indonesian"),
+        "TH": ("th_TH", "Asia/Bangkok", "Thai"),
+        "VN": ("vi_VN", "Asia/Ho_Chi_Minh", "Vietnamese"),
+        "PH": ("en_PH", "Asia/Manila", "English (Philippines)"),
+        "HK": ("zh_HK", "Asia/Hong_Kong", "Chinese, Traditional (Hong Kong)"),
+        "TW": ("zh_TW", "Asia/Taipei", "Chinese, Traditional"),
+        "KR": ("ko_KR", "Asia/Seoul", "Korean"),
+        "JP": ("ja_JP", "Asia/Tokyo", "Japanese"),
+        "CN": ("zh_CN", "Asia/Shanghai", "Chinese, Simplified"),
+        "AU": ("en_AU", "Australia/Sydney", "English (Australia)"),
+        "NZ": ("en_NZ", "Pacific/Auckland", "English (New Zealand)")
+    ]
+}

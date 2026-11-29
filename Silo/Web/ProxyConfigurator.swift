@@ -1,0 +1,156 @@
+import Foundation
+import Network
+import WebKit
+
+/// Turns a `ProxySettings` into the WebKit proxy configuration for one silo's
+/// data store. An empty array is WebKit's "no override" value, which means the
+/// WKWebView uses the device's own connection.
+enum ProxyConfigurator {
+
+    static func configurations(for proxy: ProxySettings?) -> [ProxyConfiguration] {
+        guard let proxy, proxy.isUsable,
+              let port = NWEndpoint.Port(rawValue: UInt16(clamping: proxy.port)) else {
+            return []
+        }
+        let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(proxy.trimmedHost), port: port)
+        switch proxy.kind {
+        case .socks5:
+            return [ProxyConfiguration(socksv5Proxy: endpoint)]
+        case .http:
+            return [ProxyConfiguration(httpCONNECTProxy: endpoint, tlsOptions: nil)]
+        }
+    }
+
+    /// Applies the proxy before the first page load, as WebKit requires.
+    static func apply(_ proxy: ProxySettings?, to store: WKWebsiteDataStore) {
+        let configurations = configurations(for: proxy)
+        guard Thread.isMainThread else { return }
+        MainActor.assumeIsolated {
+            store.proxyConfigurations = configurations
+        }
+    }
+}
+
+/// Loads a small IP-echo page through a candidate proxy to learn where it
+/// exits. Runs in a throwaway data store so probe cookies never touch a silo.
+enum ProxyProbe {
+    private static var sessions: [ProxyProbeSession] = []
+
+    static func detect(_ proxy: ProxySettings, completion: @escaping (Result<ProxyRegion, String>) -> Void) {
+        var session: ProxyProbeSession?
+        session = ProxyProbeSession(proxy: proxy) { result in
+            if let session {
+                sessions.removeAll { $0 === session }
+            }
+            completion(result)
+        }
+        guard let session else { return }
+        sessions.append(session)
+        session.start()
+    }
+}
+
+final class ProxyProbeSession: NSObject, WKNavigationDelegate {
+    private let proxy: ProxySettings
+    private let store: WKWebsiteDataStore
+    private let storeIdentifier: UUID
+    private let webView: WKWebView
+    private let completion: (Result<ProxyRegion, String>) -> Void
+    private let endpoints: [URL]
+    private var index = 0
+    private var finished = false
+    private var timeout: DispatchWorkItem?
+
+    init(proxy: ProxySettings, completion: @escaping (Result<ProxyRegion, String>) -> Void) {
+        self.proxy = proxy
+        self.completion = completion
+        self.endpoints = [
+            URL(string: "https://ipwho.is/"),
+            URL(string: "https://ipapi.co/json/")
+        ].compactMap { $0 }
+
+        let identifier = UUID()
+        storeIdentifier = identifier
+        store = WKWebsiteDataStore(forIdentifier: identifier)
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = store
+        webView = WKWebView(frame: .zero, configuration: configuration)
+
+        super.init()
+        ProxyConfigurator.apply(proxy, to: store)
+        webView.navigationDelegate = self
+    }
+
+    func start() {
+        let work = DispatchWorkItem { [weak self] in
+            self?.finish(.failure("The proxy did not answer. Check the host, port and protocol."))
+        }
+        timeout = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: work)
+        loadNext()
+    }
+
+    private func loadNext() {
+        guard index < endpoints.count else {
+            finish(.failure("The proxy answered, but not with a location."))
+            return
+        }
+        let url = endpoints[index]
+        index += 1
+        webView.load(URLRequest(url: url))
+    }
+
+    private func finish(_ result: Result<ProxyRegion, String>) {
+        guard !finished else { return }
+        finished = true
+        timeout?.cancel()
+        timeout = nil
+        webView.stopLoading()
+        webView.navigationDelegate = nil
+        WKWebsiteDataStore.remove(forIdentifier: storeIdentifier) { _ in }
+        completion(result)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        webView.evaluateJavaScript("document.body ? document.body.innerText : ''") { [weak self] value, _ in
+            guard let self, !self.finished else { return }
+            if let text = value as? String, let region = ProxyProbeSession.parse(text) {
+                self.finish(.success(region))
+            } else {
+                self.loadNext()
+            }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        guard !finished else { return }
+        loadNext()
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard !finished else { return }
+        if (error as NSError).code == NSURLErrorCancelled { return }
+        loadNext()
+    }
+
+    static func parse(_ text: String) -> ProxyRegion? {
+        guard let data = text.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+
+        guard let code = object["country_code"] as? String, code.count == 2 else { return nil }
+
+        var name = (object["country_name"] as? String) ?? (object["country"] as? String)
+        if let candidate = name, candidate.count == 2 { name = nil }
+
+        var zone: String?
+        if let dictionary = object["timezone"] as? [String: Any] {
+            zone = dictionary["id"] as? String
+        } else if let string = object["timezone"] as? String {
+            zone = string
+        }
+
+        return ProxyRegion(countryCode: code.uppercased(), countryName: name, timeZoneIdentifier: zone)
+    }
+}

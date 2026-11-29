@@ -1,10 +1,12 @@
 import SwiftUI
+import UIKit
 
 struct SiloEditorView: View {
     @Environment(\.dismiss) private var dismiss
 
     let title: String
     @State private var silo: Silo
+    private let proxies: [ProxySettings]
     private let onSave: (Silo) -> Void
 
     private let locales = ["en_US", "en_GB", "en_CA", "de_DE", "fr_FR", "es_ES", "pt_BR", "ja_JP"]
@@ -12,8 +14,9 @@ struct SiloEditorView: View {
                          "America/Los_Angeles", "Europe/London", "Europe/Berlin", "Europe/Paris",
                          "Asia/Tokyo", "Asia/Singapore", "Australia/Sydney"]
 
-    init(title: String, silo: Silo, onSave: @escaping (Silo) -> Void) {
+    init(title: String, silo: Silo, proxies: [ProxySettings], onSave: @escaping (Silo) -> Void) {
         self.title = title
+        self.proxies = proxies
         self.onSave = onSave
         _silo = State(initialValue: silo)
     }
@@ -56,6 +59,8 @@ struct SiloEditorView: View {
                     }
                 }
 
+                connectionSection
+
                 Section {
                     Toggle("Block trackers and ads", isOn: $silo.blockTrackers)
                     Toggle("Block ping tracking", isOn: $silo.disablePing)
@@ -92,18 +97,8 @@ struct SiloEditorView: View {
                     Toggle("Disable WebAuthn", isOn: $silo.disableWebAuthn)
                 }
 
-                Section {
-                    Picker("Locale", selection: $silo.localeIdentifier) {
-                        ForEach(locales, id: \.self) { Text($0).tag($0) }
-                    }
-                    Picker("Time zone", selection: $silo.timeZoneIdentifier) {
-                        ForEach(zones, id: \.self) { Text($0).tag($0) }
-                    }
-                } header: {
-                    Text("Persona")
-                } footer: {
-                    Text("Sites see this locale and time zone instead of your real ones.")
-                }
+                personaSection
+                languageSection
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -119,6 +114,108 @@ struct SiloEditorView: View {
                     .disabled(silo.name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+        }
+    }
+
+    // MARK: - Sections
+
+    private var connectionSection: some View {
+        Section {
+            Picker("Route", selection: $silo.proxyID) {
+                Text("This device's connection").tag(UUID?.none)
+                ForEach(proxies) { proxy in
+                    Text(proxy.name).tag(UUID?.some(proxy.id))
+                }
+            }
+
+            if let proxy = selectedProxy {
+                LabeledContent("Server", value: proxy.summary)
+                LabeledContent("Exit region", value: proxy.regionLabel)
+                if proxy.region == nil {
+                    Text("Open Proxies and run Detect exit region so this proxy's country is known.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Toggle("Match time zone, language and locale to the connection",
+                   isOn: Binding(get: { silo.matchesConnection },
+                                 set: { silo.matchesConnection = $0 }))
+        } header: {
+            Text("Connection")
+        } footer: {
+            Text(selectedProxy == nil
+                 ? "Traffic follows the device's own Wi-Fi or cellular connection."
+                 : "This silo's traffic goes through the proxy. Other silos are unaffected.")
+        }
+    }
+
+    private var personaSection: some View {
+        Section {
+            Picker("Locale", selection: $silo.localeIdentifier) {
+                ForEach(locales, id: \.self) { Text($0).tag($0) }
+            }
+            Picker("Time zone", selection: $silo.timeZoneIdentifier) {
+                ForEach(zones, id: \.self) { Text($0).tag($0) }
+            }
+        } header: {
+            Text("Persona")
+        } footer: {
+            Text(matchedPersona
+                 ? "Sites see this locale and time zone instead of your real ones, matched to the connection's exit region. Pick a different route to change them."
+                 : "Sites see this locale and time zone instead of your real ones.")
+        }
+        .disabled(matchedPersona)
+    }
+
+    private var languageSection: some View {
+        Section {
+            LabeledContent("Language", value: languageName)
+            LabeledContent("Keyboard language", value: keyboardLanguage)
+            Button("Open keyboard settings") {
+                openKeyboardSettings()
+            }
+        } header: {
+            Text("Language")
+        } footer: {
+            Text("Pages receive this language in Accept-Language and in navigator.language. iOS only changes the keyboard itself from Settings, so add the language there to type in it.")
+        }
+    }
+
+    // MARK: - Derived
+
+    private var selectedProxy: ProxySettings? {
+        guard let id = silo.proxyID else { return nil }
+        return proxies.first { $0.id == id }
+    }
+
+    private var matchedPersona: Bool {
+        silo.matchesConnection && selectedProxy?.region != nil
+    }
+
+    private var resolved: Silo {
+        silo.matched(to: selectedProxy)
+    }
+
+    private var languageName: String {
+        let tag = resolved.localeIdentifier.replacingOccurrences(of: "_", with: "-")
+        return Locale.current.localizedString(forIdentifier: tag) ?? tag
+    }
+
+    private var keyboardLanguage: String {
+        guard let code = selectedProxy?.region?.countryCode,
+              let name = RegionMap.keyboardLanguage(for: code) else {
+            return "Follows the device"
+        }
+        return name
+    }
+
+    private func openKeyboardSettings() {
+        guard let url = URL(string: "App-Prefs:root=General&path=Keyboard/KEYBOARDS") else { return }
+        if UIApplication.shared.canOpenURL(url) {
+            UIApplication.shared.open(url)
+        } else if let settings = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(settings)
         }
     }
 }

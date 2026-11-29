@@ -58,7 +58,12 @@ enum RuleBuilder {
     ]
 
     static func identifier(for silo: Silo) -> String {
-        "silo-\(silo.storageID.uuidString)-\(silo.blockTrackers ? 1 : 0)\(silo.disablePing ? 1 : 0)\(silo.obfuscateLocale ? 1 : 0)"
+        // The locale is part of the key so changing it recompiles the rules
+        // that rewrite Accept-Language.
+        let localeHash = silo.acceptLanguage.unicodeScalars.reduce(0) { partial, scalar in
+            (partial &* 31 &+ Int(scalar.value)) % 1000000
+        }
+        return "silo-\(silo.storageID.uuidString)-\(silo.blockTrackers ? 1 : 0)\(silo.disablePing ? 1 : 0)\(silo.obfuscateLocale ? 1 : 0)-\(localeHash)"
     }
 
     static func encodedRules(for silo: Silo) -> String? {

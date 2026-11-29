@@ -4,6 +4,7 @@ struct SiloListView: View {
     @EnvironmentObject private var store: SiloStore
     @State private var newSilo: Silo?
     @State private var editingSilo: Silo?
+    @State private var showProxies = false
 
     var body: some View {
         NavigationStack {
@@ -32,8 +33,8 @@ struct SiloListView: View {
                     }
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Each silo keeps its own cookies, storage, cache and fingerprint. Nothing is shared between silos unless you open it in the same one.")
-                        Text("No account, no subscription, no proxy servers — just isolation.")
+                        Text("Each silo keeps its own cookies, storage, cache and fingerprint, and can route through its own proxy. Nothing is shared between silos unless you open it in the same one.")
+                        Text("No account, no subscription.")
                             .foregroundStyle(.secondary)
                     }
                     .padding(.top, 8)
@@ -41,6 +42,13 @@ struct SiloListView: View {
             }
             .navigationTitle("Silos")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showProxies = true
+                    } label: {
+                        Image(systemName: "network")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         newSilo = Silo(name: "Silo \(store.silos.count + 1)",
@@ -54,13 +62,17 @@ struct SiloListView: View {
             .navigationDestination(for: Silo.self) { silo in
                 BrowserScreen(silo: silo, store: store)
             }
+            .sheet(isPresented: $showProxies) {
+                ProxyListView()
+                    .environmentObject(store)
+            }
             .sheet(item: $newSilo) { draft in
-                SiloEditorView(title: "New Silo", silo: draft) { saved in
+                SiloEditorView(title: "New Silo", silo: draft, proxies: store.proxies) { saved in
                     store.add(saved)
                 }
             }
             .sheet(item: $editingSilo) { draft in
-                SiloEditorView(title: "Edit Silo", silo: draft) { saved in
+                SiloEditorView(title: "Edit Silo", silo: draft, proxies: store.proxies) { saved in
                     store.update(saved)
                 }
             }

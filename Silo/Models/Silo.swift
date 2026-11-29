@@ -20,6 +20,22 @@ struct Silo: Identifiable, Codable, Hashable {
     /// Ephemeral silos live in memory only and lose everything on relaunch.
     var isEphemeral: Bool = false
 
+    // Connection
+
+    /// The proxy this silo browses through. `nil` uses the device's own
+    /// connection.
+    var proxyID: UUID?
+
+    /// Stored as an optional so silos saved by earlier builds still decode.
+    private var matchesConnectionFlag: Bool?
+
+    /// Keep time zone, language and locale in step with the connection's exit
+    /// region instead of the hand-picked values below.
+    var matchesConnection: Bool {
+        get { matchesConnectionFlag ?? true }
+        set { matchesConnectionFlag = newValue }
+    }
+
     // Blocking
     var blockTrackers: Bool = true
     var disablePing: Bool = true
@@ -62,6 +78,24 @@ struct Silo: Identifiable, Codable, Hashable {
         let region = parts.count > 1 ? "-" + parts[1] : ""
         let tag = language + region
         return "\(tag),\(language);q=0.9"
+    }
+
+    /// A copy of this silo with locale, language and time zone matched to the
+    /// proxy's exit region. Browsing uses this copy, so a proxy that moves
+    /// region changes the persona without editing the silo.
+    func matched(to proxy: ProxySettings?) -> Silo {
+        guard matchesConnection, let region = proxy?.region else { return self }
+        var copy = self
+        let persona = RegionMap.persona(for: region.countryCode)
+        if let persona {
+            copy.localeIdentifier = persona.locale
+        }
+        if let zone = region.timeZoneIdentifier {
+            copy.timeZoneIdentifier = zone
+        } else if let persona {
+            copy.timeZoneIdentifier = persona.timeZone
+        }
+        return copy
     }
 
     /// A frozen, generic Safari user agent. Browsers that report the real OS
