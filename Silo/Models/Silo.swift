@@ -24,10 +24,10 @@ struct Silo: Identifiable, Codable, Hashable {
 
     /// The proxy this silo browses through. `nil` uses the device's own
     /// connection.
-    var proxyID: UUID?
+    var proxyID: UUID? = nil
 
     /// Stored as an optional so silos saved by earlier builds still decode.
-    private var matchesConnectionFlag: Bool?
+    private(set) var matchesConnectionFlag: Bool? = nil
 
     /// Keep time zone, language and locale in step with the connection's exit
     /// region instead of the hand-picked values below.

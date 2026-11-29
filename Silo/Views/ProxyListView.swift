@@ -196,7 +196,7 @@ struct ProxyEditorView: View {
                     + (region.timeZoneIdentifier.map { " (\($0))" } ?? "")
                 onSave(proxy)
             case .failure(let error):
-                message = error
+                message = error.message
             }
         }
     }

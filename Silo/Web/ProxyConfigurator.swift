@@ -33,10 +33,14 @@ enum ProxyConfigurator {
 
 /// Loads a small IP-echo page through a candidate proxy to learn where it
 /// exits. Runs in a throwaway data store so probe cookies never touch a silo.
+struct ProxyProbeError: Error {
+    let message: String
+}
+
 enum ProxyProbe {
     private static var sessions: [ProxyProbeSession] = []
 
-    static func detect(_ proxy: ProxySettings, completion: @escaping (Result<ProxyRegion, String>) -> Void) {
+    static func detect(_ proxy: ProxySettings, completion: @escaping (Result<ProxyRegion, ProxyProbeError>) -> Void) {
         var session: ProxyProbeSession?
         session = ProxyProbeSession(proxy: proxy) { result in
             if let session {
@@ -55,13 +59,13 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
     private let store: WKWebsiteDataStore
     private let storeIdentifier: UUID
     private let webView: WKWebView
-    private let completion: (Result<ProxyRegion, String>) -> Void
+    private let completion: (Result<ProxyRegion, ProxyProbeError>) -> Void
     private let endpoints: [URL]
     private var index = 0
     private var finished = false
     private var timeout: DispatchWorkItem?
 
-    init(proxy: ProxySettings, completion: @escaping (Result<ProxyRegion, String>) -> Void) {
+    init(proxy: ProxySettings, completion: @escaping (Result<ProxyRegion, ProxyProbeError>) -> Void) {
         self.proxy = proxy
         self.completion = completion
         self.endpoints = [
@@ -83,7 +87,7 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
 
     func start() {
         let work = DispatchWorkItem { [weak self] in
-            self?.finish(.failure("The proxy did not answer. Check the host, port and protocol."))
+            self?.finish(.failure(ProxyProbeError(message: "The proxy did not answer. Check the host, port and protocol.")))
         }
         timeout = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: work)
@@ -92,7 +96,7 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
 
     private func loadNext() {
         guard index < endpoints.count else {
-            finish(.failure("The proxy answered, but not with a location."))
+            finish(.failure(ProxyProbeError(message: "The proxy answered, but not with a location.")))
             return
         }
         let url = endpoints[index]
@@ -100,7 +104,7 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
         webView.load(URLRequest(url: url))
     }
 
-    private func finish(_ result: Result<ProxyRegion, String>) {
+    private func finish(_ result: Result<ProxyRegion, ProxyProbeError>) {
         guard !finished else { return }
         finished = true
         timeout?.cancel()
