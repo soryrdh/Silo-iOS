@@ -1,0 +1,57 @@
+name: iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'Silo/**'
+      - 'Support/**'
+      - 'project.yml'
+      - '.github/workflows/ios.yml'
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Build for a real device, unsigned
+        run: |
+          xcodebuild \
+            -project Silo.xcodeproj \
+            -scheme Silo \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package the IPA
+        run: |
+          APP="build/Build/Products/Release-iphoneos/Silo.app"
+          if [ ! -d "$APP" ]; then
+            echo "The app bundle was not produced:"
+            ls -R build/Build/Products || true
+            exit 1
+          fi
+          rm -rf Payload Silo-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry Silo-unsigned.ipa Payload
+          ls -lh Silo-unsigned.ipa
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Silo-unsigned-ipa
+          path: Silo-unsigned.ipa
+          if-no-files-found: error

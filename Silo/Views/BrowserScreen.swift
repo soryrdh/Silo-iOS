@@ -1,0 +1,191 @@
+import SwiftUI
+
+struct BrowserScreen: View {
+    let silo: Silo
+    @EnvironmentObject private var store: SiloStore
+
+    @StateObject private var model: BrowserModel
+    @State private var address: String
+    @State private var showClearConfirm = false
+    @FocusState private var editingAddress: Bool
+
+    init(silo: Silo, store: SiloStore) {
+        self.silo = silo
+        _model = StateObject(wrappedValue: BrowserModel(silo: silo, dataStore: store.dataStore(for: silo)))
+        _address = State(initialValue: silo.homeURL)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if model.isLoading {
+                ProgressView()
+                    .progressViewStyle(.linear)
+                    .tint(Color(hex: silo.colorHex))
+            }
+
+            if let error = model.errorMessage {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                    Text(error)
+                        .font(.caption)
+                        .lineLimit(2)
+                    Spacer()
+                    Button("Retry") { model.reload() }
+                        .font(.caption.weight(.semibold))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.yellow.opacity(0.18))
+            }
+
+            WebContainer(model: model)
+                .overlay {
+                    if model.isLoading && model.pageTitle.isEmpty && model.errorMessage == nil {
+                        ProgressView()
+                    }
+                }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { addressBar }
+        .safeAreaInset(edge: .bottom, spacing: 0) { toolbar }
+        .navigationTitle(model.pageTitle.isEmpty ? silo.name : model.pageTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        model.goHome()
+                    } label: {
+                        Label("Home page", systemImage: "house")
+                    }
+                    if let url = URL(string: model.addressText) {
+                        ShareLink(item: url) {
+                            Label("Share page", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    Button {
+                        store.clearData(for: silo)
+                        model.goHome()
+                    } label: {
+                        Label("Clear this silo's data", systemImage: "trash")
+                    }
+                    if silo.isEphemeral {
+                        Text("Ephemeral silo: everything disappears on relaunch.")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+            }
+        }
+        .onAppear { model.prepare() }
+        .onChange(of: model.addressText) { _, newValue in
+            if !editingAddress {
+                address = newValue
+            }
+        }
+        .confirmationDialog("Clear all cookies and storage for \(silo.name)?",
+                            isPresented: $showClearConfirm, titleVisibility: .visible) {
+            Button("Clear data", role: .destructive) {
+                store.clearData(for: silo)
+                model.goHome()
+            }
+        }
+    }
+
+    private var addressBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: model.addressText.hasPrefix("https://") ? "lock.fill" : "globe")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            TextField("Search or enter address", text: $address)
+                .focused($editingAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.webSearch)
+                .submitLabel(.go)
+                .font(.subheadline)
+                .onSubmit {
+                    model.load(address)
+                    editingAddress = false
+                }
+
+            if editingAddress || address != model.addressText {
+                Button {
+                    model.load(address)
+                    editingAddress = false
+                } label: {
+                    Image(systemName: "arrow.right.circle.fill")
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button {
+                    model.reload()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color(hex: silo.colorHex).opacity(0.10))
+        .overlay(alignment: .bottom) {
+            Divider()
+        }
+    }
+
+    private var toolbar: some View {
+        HStack {
+            Button { model.goBack() } label: {
+                Image(systemName: "chevron.left")
+            }
+            .disabled(!model.canGoBack)
+
+            Spacer()
+
+            Button { model.goForward() } label: {
+                Image(systemName: "chevron.right")
+            }
+            .disabled(!model.canGoForward)
+
+            Spacer()
+
+            Button {
+                if model.isLoading { model.stop() } else { model.reload() }
+            } label: {
+                Image(systemName: model.isLoading ? "xmark" : "arrow.clockwise")
+            }
+
+            Spacer()
+
+            Button { model.goHome() } label: {
+                Image(systemName: "house")
+            }
+
+            Spacer()
+
+            Menu {
+                if let url = URL(string: model.addressText) {
+                    ShareLink(item: url) {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                    }
+                    Link(destination: url) {
+                        Label("Open in Safari", systemImage: "safari")
+                    }
+                }
+                Button(role: .destructive) {
+                    showClearConfirm = true
+                } label: {
+                    Label("Clear data", systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+        }
+        .font(.system(size: 17, weight: .medium))
+        .padding(.horizontal, 24)
+        .padding(.vertical, 10)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+}
