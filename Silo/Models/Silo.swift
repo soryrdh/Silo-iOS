@@ -120,11 +120,22 @@ struct Silo: Identifiable, Codable, Hashable {
         return copy
     }
 
-    /// This silo's phone, picked from the pool by its seed. Browsers that report
-    /// the real OS version hand out extra entropy for no benefit, so every silo
-    /// reports a complete iPhone Safari agent instead of this device's own.
+    /// Position in `UserAgentPool` this silo reports. Assigned by the store so
+    /// two silos never share one at creation, and moved on when the silo is
+    /// closed or its data is cleared. `nil` in files written by earlier builds,
+    /// where it falls back to the silo's seed.
+    private(set) var userAgentIndexFlag: Int? = nil
+
+    var userAgentIndex: Int {
+        get { userAgentIndexFlag ?? UserAgentPool.index(for: fingerprintSeed) }
+        set { userAgentIndexFlag = newValue }
+    }
+
+    /// This silo's phone. Browsers that report the real OS version hand out
+    /// extra entropy for no benefit, so every silo reports a complete iPhone
+    /// Safari agent instead of this device's own.
     var userAgent: String {
-        UserAgentPool.agent(for: fingerprintSeed)
+        UserAgentPool.agent(at: userAgentIndex)
     }
 }
 

@@ -7,7 +7,7 @@ struct BrowserScreen: View {
     @StateObject private var model: BrowserModel
     @State private var address: String
     @State private var showClearConfirm = false
-    @FocusState private var editingAddress: Bool
+    @State private var editingAddress = false
 
     init(silo: Silo, store: SiloStore, initialURL: String? = nil) {
         self.silo = silo
@@ -123,6 +123,11 @@ struct BrowserScreen: View {
             model.prepare()
             store.markOpened(silo)
         }
+        .onDisappear {
+            // Closing a silo ends that browsing session, so it comes back on a
+            // different phone next time.
+            store.rotateUserAgent(for: silo)
+        }
         .onChange(of: model.addressText) { _, newValue in
             if !editingAddress {
                 address = newValue
@@ -143,17 +148,14 @@ struct BrowserScreen: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            TextField("Search or enter address", text: $address)
-                .focused($editingAddress)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .keyboardType(.webSearch)
-                .submitLabel(.go)
-                .font(.subheadline)
-                .onSubmit {
-                    model.load(address)
-                    editingAddress = false
-                }
+            KeyboardLanguageField(text: $address,
+                                  placeholder: "Search or enter address",
+                                  language: store.keyboardLanguageCode(for: silo),
+                                  isFocused: $editingAddress,
+                                  onSubmit: {
+                                      model.load(address)
+                                      editingAddress = false
+                                  })
 
             if editingAddress || address != model.addressText {
                 Button {

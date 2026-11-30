@@ -78,6 +78,7 @@ struct SiloEditorView: View {
 
                 if !isNew {
                     Section {
+                        LabeledContent("Reports as", value: UserAgentPool.device(at: silo.userAgentIndex))
                         Toggle("Anti-fingerprinting", isOn: $silo.antiFingerprinting)
                         Group {
                             Toggle("Randomise canvas", isOn: $silo.randomizeCanvas)
@@ -198,7 +199,7 @@ struct SiloEditorView: View {
         } header: {
             Text("Language")
         } footer: {
-            Text("Pages receive this language in Accept-Language and in navigator.language. iOS only changes the keyboard itself from Settings, so add the language there to type in it.")
+            Text("Pages receive this language in Accept-Language and in navigator.language. The address bar asks the keyboard for the same language. iOS only offers keyboards you have added in Settings, so add it there to type in it.")
         }
     }
 
@@ -223,11 +224,12 @@ struct SiloEditorView: View {
     }
 
     private var keyboardLanguage: String {
-        guard let code = selectedProxy?.region?.countryCode,
-              let name = RegionMap.keyboardLanguage(for: code) else {
-            return "Follows the device"
+        if let code = selectedProxy?.region?.countryCode,
+           let name = RegionMap.keyboardLanguage(for: code) {
+            return name
         }
-        return name
+        if selectedProxy != nil { return "Exit region not detected" }
+        return RegionMap.directConnectionKeyboardLanguage()
     }
 
     private func openKeyboardSettings() {

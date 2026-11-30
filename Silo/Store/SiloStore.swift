@@ -40,22 +40,48 @@ final class SiloStore: ObservableObject {
         load()
         loadProxies()
         if silos.isEmpty {
-            silos = [
-                Silo(name: "Personal", colorHex: "#0091FF", homeURL: "https://duckduckgo.com"),
-                Silo(name: "Shopping", colorHex: "#FF9F0A", homeURL: "https://www.amazon.com")
-            ]
+            var personal = Silo(name: "Personal", colorHex: "#0091FF", homeURL: "https://duckduckgo.com")
+            var shopping = Silo(name: "Shopping", colorHex: "#FF9F0A", homeURL: "https://www.amazon.com")
+            personal.userAgentIndex = 0
+            shopping.userAgentIndex = 1
+            silos = [personal, shopping]
             persist()
         }
     }
 
     // MARK: - Silos
 
-    /// New silos start with the anti-fingerprinting settings from Settings.
+    /// New silos start with the anti-fingerprinting settings from Settings and
+    /// a phone no other silo is already reporting.
     func add(_ silo: Silo) {
         var silo = silo
         fingerprintDefaults.apply(to: &silo)
         silo.usesFingerprintDefaults = true
+        silo.userAgentIndex = unusedUserAgentIndex()
         silos.append(silo)
+        persist()
+    }
+
+    /// A pool position no silo currently reports. Once every phone in the pool
+    /// is taken it falls back to a free choice, since silos outnumber phones.
+    private func unusedUserAgentIndex() -> Int {
+        let taken = Set(silos.map(\.userAgentIndex))
+        let free = (0..<UserAgentPool.count).filter { !taken.contains($0) }
+        return free.randomElement() ?? Int.random(in: 0..<UserAgentPool.count)
+    }
+
+    /// The silo gets a different phone the next time it opens. Called when a
+    /// silo is closed and when its data is cleared.
+    func rotateUserAgent(for silo: Silo) {
+        guard let index = silos.firstIndex(where: { $0.id == silo.id }) else { return }
+        let current = silos[index].userAgentIndex
+        let taken = Set(silos.enumerated()
+            .filter { $0.offset != index }
+            .map { $0.element.userAgentIndex })
+        let free = (0..<UserAgentPool.count).filter { $0 != current && !taken.contains($0) }
+        let anyOther = (0..<UserAgentPool.count).filter { $0 != current }
+        guard let next = (free.isEmpty ? anyOther : free).randomElement() else { return }
+        silos[index].userAgentIndex = next
         persist()
     }
 
@@ -171,6 +197,16 @@ final class SiloStore: ObservableObject {
     func proxy(for silo: Silo) -> ProxySettings? {
         guard let id = silo.proxyID else { return nil }
         return proxies.first { $0.id == id }
+    }
+
+    /// Language the silo types in: the proxy's exit country when it has one,
+    /// otherwise this device's own region.
+    func keyboardLanguageCode(for silo: Silo) -> String? {
+        let country = proxy(for: silo)?.region?.countryCode ?? RegionMap.deviceCountryCode
+        if let country, let persona = RegionMap.persona(for: country) {
+            return persona.language
+        }
+        return Locale.current.language.languageCode?.identifier
     }
 
     /// Rebinding a silo to a changed proxy: the browsing model resolves the
@@ -312,6 +348,8 @@ final class SiloStore: ObservableObject {
     /// store for the identifier, which is more complete than deleting the data
     /// records one by one; the silo gets a fresh, empty store next launch.
     func clearAllData(for silo: Silo, completion: @escaping () -> Void) {
+        // A cleared silo is a new identity, so it also comes back on a new phone.
+        rotateUserAgent(for: silo)
         guard !silo.isEphemeral else {
             DispatchQueue.main.async { completion() }
             return

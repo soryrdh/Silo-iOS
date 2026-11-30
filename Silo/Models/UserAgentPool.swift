@@ -10,9 +10,6 @@ import Foundation
 /// string. That is intended: the extra entries weight the pool towards the
 /// versions most iPhones are on, instead of making every silo look equally
 /// likely to be an iPhone 6.
-///
-/// A silo picks one entry from its own seed: the same silo keeps the same phone
-/// between launches, and different silos look like different phones.
 enum UserAgentPool {
     struct Entry {
         /// Only for reading the list; Safari itself never exposes the model.
@@ -48,13 +45,21 @@ enum UserAgentPool {
         Entry(device: "iPhone 18 Pro Max", agent: agent(os: "26_2", safari: "26.0"))
     ]
 
-    /// The agent a silo reports everywhere: the header WebKit sends and the
-    /// `navigator.userAgent` its pages read.
-    static func agent(for seed: Int) -> String {
-        entries[(seed - 1) % entries.count].agent
+    static var count: Int { entries.count }
+
+    /// The agent at a pool position. Out-of-range values wrap, so a silo saved
+    /// by an earlier build whose index was trimmed still opens on a valid phone.
+    static func agent(at index: Int) -> String {
+        entries[((index % count) + count) % count].agent
     }
 
-    private static func agent(os: String, safari: String) -> String {
-        "Mozilla/5.0 (iPhone; CPU iPhone OS \(os) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(safari) Mobile/15E148 Safari/604.1"
+    /// The phone at a pool position, for screens that show which one a silo got.
+    static func device(at index: Int) -> String {
+        entries[((index % count) + count) % count].device
+    }
+
+    /// A stable starting position for a silo that has never been assigned one.
+    static func index(for seed: Int) -> Int {
+        ((seed - 1) % count + count) % count
     }
 }

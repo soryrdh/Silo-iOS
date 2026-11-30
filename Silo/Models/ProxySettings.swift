@@ -85,6 +85,25 @@ enum RegionMap {
         persona(for: countryCode)?.keyboardLanguage
     }
 
+    /// The country this device is in, as far as its own settings tell us. A silo
+    /// without a proxy follows this, the same way a proxied silo follows its
+    /// exit country.
+    static var deviceCountryCode: String? {
+        guard let region = Locale.current.region?.identifier.uppercased(),
+              table[region] != nil else { return nil }
+        return region
+    }
+
+    /// Keyboard language for a silo with no proxy: the device's region when it
+    /// is a country we know, otherwise the device's own language.
+    static func directConnectionKeyboardLanguage() -> String {
+        if let code = deviceCountryCode, let name = keyboardLanguage(for: code) {
+            return name
+        }
+        let language = Locale.current.language.languageCode?.identifier ?? "en"
+        return Locale.current.localizedString(forIdentifier: language) ?? language
+    }
+
     private static let table: [String: (locale: String, zone: String, keyboard: String)] = [
         "US": ("en_US", "America/New_York", "English (US)"),
         "CA": ("en_CA", "America/Toronto", "English (Canada)"),
