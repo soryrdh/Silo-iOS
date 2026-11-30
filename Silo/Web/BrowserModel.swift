@@ -178,9 +178,16 @@ final class BrowserModel: NSObject, ObservableObject {
         return engine.searchURL(for: trimmed)
     }
 
+    // The titles the big bot walls leave behind. AWS WAF, which guards
+    // Trustpilot, shows "Verifying Connection" and never says "verification",
+    // so the two are listed separately.
     private static let challengeTitles = ["just a moment", "verification", "verify you are human",
                                           "checking your browser", "security check", "human verification",
-                                          "are you a robot", "attention required", "one more step"]
+                                          "are you a robot", "attention required", "one more step",
+                                          "verifying connection", "verifying you are human",
+                                          "checking if the site connection is secure",
+                                          "enable javascript and cookies to continue",
+                                          "pardon our interruption", "ddos-guard"]
 
     private func updateChallengeState() {
         guard !silo.compatibilityMode else {
