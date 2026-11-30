@@ -13,7 +13,8 @@ struct BrowserScreen: View {
         self.silo = silo
         // The persona (locale, language, time zone) follows the connection's
         // exit region when the silo asks for it.
-        let resolved = silo.matched(to: store.proxy(for: silo))
+        let resolved = silo.matched(to: store.proxy(for: silo),
+                                    directRegion: store.directRegion)
         _model = StateObject(wrappedValue: BrowserModel(silo: resolved,
                                                         dataStore: store.dataStore(for: silo),
                                                         startURL: initialURL))

@@ -23,7 +23,8 @@ struct DefaultSiloView: View {
             if let silo = store.defaultSilo {
                 Section {
                     NavigationLink {
-                        SiloEditorView(title: "Default Silo", silo: silo, proxies: store.proxies) { saved in
+                        SiloEditorView(title: "Default Silo", silo: silo, proxies: store.proxies,
+                                       directRegion: store.directRegion) { saved in
                             store.update(saved)
                         }
                     } label: {

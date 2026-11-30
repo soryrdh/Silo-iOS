@@ -68,12 +68,14 @@ struct SiloListView: View {
                 BrowserScreen(silo: route.silo, store: store, initialURL: route.startURL)
             }
             .sheet(item: $newSilo) { draft in
-                SiloEditorView(title: "New Silo", silo: draft, proxies: store.proxies, isNew: true) { saved in
+                SiloEditorView(title: "New Silo", silo: draft, proxies: store.proxies,
+                               directRegion: store.directRegion, isNew: true) { saved in
                     store.add(saved)
                 }
             }
             .sheet(item: $editingSilo) { draft in
-                SiloEditorView(title: "Edit Silo", silo: draft, proxies: store.proxies) { saved in
+                SiloEditorView(title: "Edit Silo", silo: draft, proxies: store.proxies,
+                               directRegion: store.directRegion) { saved in
                     store.update(saved)
                 }
             }

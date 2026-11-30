@@ -10,17 +10,17 @@ struct SiloEditorView: View {
     private let isNew: Bool
     @State private var silo: Silo
     private let proxies: [ProxySettings]
+    /// Detected exit region of the device's own connection, for silos with no
+    /// proxy. Persona follows it the same way it follows a proxy's region.
+    private let directRegion: ProxyRegion?
     private let onSave: (Silo) -> Void
 
-    private let locales = ["en_US", "en_GB", "en_CA", "de_DE", "fr_FR", "es_ES", "pt_BR", "ja_JP"]
-    private let zones = ["UTC", "America/Toronto", "America/New_York", "America/Chicago",
-                         "America/Los_Angeles", "Europe/London", "Europe/Berlin", "Europe/Paris",
-                         "Asia/Tokyo", "Asia/Singapore", "Australia/Sydney"]
-
-    init(title: String, silo: Silo, proxies: [ProxySettings], isNew: Bool = false, onSave: @escaping (Silo) -> Void) {
+    init(title: String, silo: Silo, proxies: [ProxySettings], directRegion: ProxyRegion? = nil,
+         isNew: Bool = false, onSave: @escaping (Silo) -> Void) {
         self.title = title
         self.isNew = isNew
         self.proxies = proxies
+        self.directRegion = directRegion
         self.onSave = onSave
         _silo = State(initialValue: silo)
     }
@@ -144,9 +144,6 @@ struct SiloEditorView: View {
                 }
             }
 
-            Toggle("Match time zone, language and locale to the connection",
-                   isOn: Binding(get: { silo.matchesConnection },
-                                 set: { silo.matchesConnection = $0 }))
         } header: {
             Text("Connection")
         } footer: {
@@ -170,20 +167,24 @@ struct SiloEditorView: View {
 
     private var personaSection: some View {
         Section {
-            Picker("Locale", selection: $silo.localeIdentifier) {
-                ForEach(locales, id: \.self) { Text($0).tag($0) }
-            }
-            Picker("Time zone", selection: $silo.timeZoneIdentifier) {
-                ForEach(zones, id: \.self) { Text($0).tag($0) }
-            }
+            LabeledContent("Locale", value: resolved.localeIdentifier.replacingOccurrences(of: "_", with: "-"))
+            LabeledContent("Time zone", value: resolved.timeZoneIdentifier)
         } header: {
             Text("Persona")
         } footer: {
-            Text(followsConnection
-                 ? "Sites see this locale and time zone instead of your real ones, matched to \(selectedProxy == nil ? "this device's own connection" : "the proxy's exit region"). Turn off Match in Connection to choose them yourself."
-                 : "Sites see this locale and time zone instead of your real ones.")
+            Text("The persona always follows the connection, so it can never disagree with where the traffic leaves from: \(personaSource). Change the route in Connection to change it.")
         }
-        .disabled(followsConnection)
+    }
+
+    private var personaSource: String {
+        if let proxy = selectedProxy {
+            return proxy.region == nil
+                ? "this proxy has no detected exit region yet, so the silo's own values are used"
+                : "the proxy's exit region"
+        }
+        return directRegion == nil
+            ? "this device's own region is used until the connection's exit region is detected"
+            : "this device's own connection"
     }
 
     private var languageSection: some View {
@@ -207,16 +208,8 @@ struct SiloEditorView: View {
         return proxies.first { $0.id == id }
     }
 
-    /// Whether the connection decides the persona, which is what browsing uses
-    /// whenever the match toggle is on and the region is known.
-    private var followsConnection: Bool {
-        guard silo.matchesConnection else { return false }
-        if selectedProxy != nil { return selectedProxy?.region != nil }
-        return RegionMap.deviceCountryCode != nil
-    }
-
     private var resolved: Silo {
-        silo.matched(to: selectedProxy)
+        silo.matched(to: selectedProxy, directRegion: directRegion)
     }
 
     private var languageName: String {
@@ -225,17 +218,9 @@ struct SiloEditorView: View {
     }
 
     private var keyboardLanguage: String {
-        if let code = selectedProxy?.region?.countryCode,
-           let name = RegionMap.keyboardLanguage(for: code) {
-            return name
-        }
-        if selectedProxy == nil, let code = RegionMap.deviceCountryCode,
-           let name = RegionMap.keyboardLanguage(for: code) {
-            return name
-        }
-        // Same source as the language, so the two cannot disagree.
-        let language = resolved.localeIdentifier.split(separator: "_").first.map(String.init) ?? "en"
-        return Locale.current.localizedString(forIdentifier: language) ?? language
+        // Same persona the pages get, so the keyboard cannot disagree with it.
+        let tag = resolved.localeIdentifier.replacingOccurrences(of: "_", with: "-")
+        return Locale.current.localizedString(forIdentifier: tag) ?? tag
     }
 
     private func openKeyboardSettings() {

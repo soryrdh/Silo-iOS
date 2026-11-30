@@ -19,10 +19,18 @@ final class SiloStore: ObservableObject {
     /// Anti-fingerprinting settings new silos are created with.
     @Published private(set) var fingerprintDefaults: FingerprintSettings
 
+    /// Where this device's own connection exits, detected the same way a proxy's
+    /// region is. It is the persona for silos that browse without a proxy, so the
+    /// language and time zone describe the connection rather than the phone's
+    /// region setting.
+    @Published private(set) var directRegion: ProxyRegion? = nil
+
     private static let engineKey = "silo.defaultSearchEngine"
     private static let lastSiloKey = "silo.lastOpenedSilo"
     private static let defaultSiloKey = "silo.defaultSilo"
     private static let fingerprintKey = "silo.fingerprintDefaults"
+    private static let directRegionKey = "silo.directRegion"
+    private static let directRegionCheckedKey = "silo.directRegionChecked"
 
     private let fileURL: URL
     private let proxiesURL: URL
@@ -48,13 +56,16 @@ final class SiloStore: ObservableObject {
             silos = [personal, shopping]
             persist()
         }
-        // Every install has a Default Silo: the browser outside links land in.
-        if let id = defaultSiloID, silos.contains(where: { $0.id == id }) {
-            return
+        if let data = UserDefaults.standard.data(forKey: SiloStore.directRegionKey) {
+            directRegion = try? JSONDecoder().decode(ProxyRegion.self, from: data)
         }
-        let created = Silo(name: "Default", colorHex: "#5E5CE6", homeURL: "https://duckduckgo.com")
-        add(created)
-        setDefaultSilo(created.id)
+        // Every install has a Default Silo: the browser outside links land in.
+        if defaultSiloID == nil || !silos.contains(where: { $0.id == defaultSiloID }) {
+            let created = Silo(name: "Default", colorHex: "#5E5CE6", homeURL: "https://duckduckgo.com")
+            add(created)
+            setDefaultSilo(created.id)
+        }
+        detectDirectRegion()
     }
 
     // MARK: - Silos
@@ -218,10 +229,30 @@ final class SiloStore: ObservableObject {
 
     /// Language the silo types in. Taken from the same persona browsing uses, so
     /// the keyboard can never disagree with the language pages receive: the
-    /// proxy's exit region, or this device's own region on a direct connection.
+    /// proxy's exit region, or this device's own connection's exit region.
     func keyboardLanguageCode(for silo: Silo) -> String? {
-        let locale = silo.matched(to: proxy(for: silo)).localeIdentifier
+        let locale = silo.matched(to: proxy(for: silo), directRegion: directRegion).localeIdentifier
         return locale.split(separator: "_").first.map(String.init)
+    }
+
+    /// Refreshes where the device's own connection exits, at most once every six
+    /// hours. A stale region is better than delaying the first page load.
+    func detectDirectRegion(force: Bool = false) {
+        let last = UserDefaults.standard.object(forKey: SiloStore.directRegionCheckedKey) as? Date
+        if !force, directRegion != nil, let last,
+           Date().timeIntervalSince(last) < 6 * 3600 {
+            return
+        }
+        ProxyProbe.detectDirect { [weak self] result in
+            guard let self, case let .success(region) = result else { return }
+            DispatchQueue.main.async {
+                self.directRegion = region
+                if let data = try? JSONEncoder().encode(region) {
+                    UserDefaults.standard.set(data, forKey: SiloStore.directRegionKey)
+                }
+                UserDefaults.standard.set(Date(), forKey: SiloStore.directRegionCheckedKey)
+            }
+        }
     }
 
     /// Rebinding a silo to a changed proxy: the browsing model resolves the

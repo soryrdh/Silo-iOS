@@ -41,6 +41,17 @@ enum ProxyProbe {
     private static var sessions: [ProxyProbeSession] = []
 
     static func detect(_ proxy: ProxySettings, completion: @escaping (Result<ProxyRegion, ProxyProbeError>) -> Void) {
+        run(proxy: proxy, completion: completion)
+    }
+
+    /// Where this device's own connection exits, for silos without a proxy.
+    /// Uses the same throwaway store as a proxy probe, so no silo sees it.
+    static func detectDirect(completion: @escaping (Result<ProxyRegion, ProxyProbeError>) -> Void) {
+        run(proxy: nil, completion: completion)
+    }
+
+    private static func run(proxy: ProxySettings?,
+                            completion: @escaping (Result<ProxyRegion, ProxyProbeError>) -> Void) {
         var session: ProxyProbeSession?
         session = ProxyProbeSession(proxy: proxy) { result in
             if let session {
@@ -55,7 +66,7 @@ enum ProxyProbe {
 }
 
 final class ProxyProbeSession: NSObject, WKNavigationDelegate {
-    private let proxy: ProxySettings
+    private let proxy: ProxySettings?
     private let store: WKWebsiteDataStore
     private let storeIdentifier: UUID
     private let webView: WKWebView
@@ -65,7 +76,7 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
     private var finished = false
     private var timeout: DispatchWorkItem?
 
-    init(proxy: ProxySettings, completion: @escaping (Result<ProxyRegion, ProxyProbeError>) -> Void) {
+    init(proxy: ProxySettings?, completion: @escaping (Result<ProxyRegion, ProxyProbeError>) -> Void) {
         self.proxy = proxy
         self.completion = completion
         self.endpoints = [
@@ -81,7 +92,9 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
         webView = WKWebView(frame: .zero, configuration: configuration)
 
         super.init()
-        ProxyConfigurator.apply(proxy, to: store)
+        if let proxy {
+            ProxyConfigurator.apply(proxy, to: store)
+        }
         webView.navigationDelegate = self
     }
 

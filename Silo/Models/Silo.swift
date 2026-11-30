@@ -100,26 +100,25 @@ struct Silo: Identifiable, Codable, Hashable {
     }
 
     /// A copy of this silo with locale, language and time zone matched to the
-    /// connection it browses through: the proxy's exit region, or this device's
-    /// own region when the silo uses the direct connection. Browsing uses this
-    /// copy, so a proxy that moves region changes the persona without editing
-    /// the silo.
-    func matched(to proxy: ProxySettings?) -> Silo {
-        guard matchesConnection else { return self }
+    /// connection it browses through: the proxy's exit region, or the exit
+    /// region of this device's own connection when there is no proxy. Browsing
+    /// uses this copy, so moving a proxy to another country changes the persona
+    /// without editing the silo.
+    ///
+    /// `directRegion` is the detected region of the device's own connection; the
+    /// phone's region setting is only the last resort, because the persona has to
+    /// describe where the traffic leaves from, not what the phone is set to.
+    func matched(to proxy: ProxySettings?, directRegion: ProxyRegion? = nil) -> Silo {
         var copy = self
+        let region = proxy?.region ?? (proxy == nil ? directRegion : nil)
 
-        if let proxy {
-            guard let region = proxy.region else { return self }
-            if let persona = RegionMap.persona(for: region.countryCode) {
-                copy.localeIdentifier = persona.locale
-                copy.timeZoneIdentifier = region.timeZoneIdentifier ?? persona.timeZone
-            }
+        if let region, let persona = RegionMap.persona(for: region.countryCode) {
+            copy.localeIdentifier = persona.locale
+            copy.timeZoneIdentifier = region.timeZoneIdentifier ?? persona.timeZone
             return copy
         }
 
-        // No proxy: the direct connection is this device's own, so its region
-        // decides the language and time zone.
-        if let code = RegionMap.deviceCountryCode, let persona = RegionMap.persona(for: code) {
+        if proxy == nil, let code = RegionMap.deviceCountryCode, let persona = RegionMap.persona(for: code) {
             copy.localeIdentifier = persona.locale
             copy.timeZoneIdentifier = persona.timeZone
         }
