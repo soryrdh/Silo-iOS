@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @EnvironmentObject private var store: SiloStore
     @State private var showProxies = false
+    @State private var showLogin = false
 
     var body: some View {
         NavigationStack {
@@ -22,6 +23,37 @@ struct SettingsView: View {
                     Text("Search bar")
                 } footer: {
                     Text("The search bar on the Books screen searches with this engine. Each book keeps its own engine for the address bar inside it.")
+                }
+
+                Section {
+                    if store.sync.isSignedIn {
+                        NavigationLink {
+                            SyncSettingsView(sync: store.sync)
+                        } label: {
+                            HStack {
+                                Text("Account")
+                                Spacer()
+                                Text(store.sync.email ?? "Signed in")
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    } else {
+                        Button {
+                            showLogin = true
+                        } label: {
+                            HStack {
+                                Text("Sign in")
+                                Spacer()
+                                Text("Not signed in")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Across devices")
+                } footer: {
+                    Text("An account keeps the books, the notes and the settings, so another device that signs in gets the same shelf.")
                 }
 
                 Section {
@@ -127,6 +159,9 @@ struct SettingsView: View {
             .sheet(isPresented: $showProxies) {
                 ProxyListView()
                     .environmentObject(store)
+            }
+            .sheet(isPresented: $showLogin) {
+                LoginView(sync: store.sync)
             }
         }
     }

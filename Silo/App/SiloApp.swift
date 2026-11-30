@@ -14,6 +14,9 @@ struct SiloApp: App {
                     // A note is written shortly after typing stops; leaving the
                     // app writes whatever is still waiting.
                     if phase != .active { store.flushNotes() }
+                    // Coming back to the app is the moment to catch up with the
+                    // account: another device may have changed the shelf.
+                    if phase == .active { store.sync.start() }
                 }
         }
     }

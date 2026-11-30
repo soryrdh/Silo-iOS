@@ -90,6 +90,13 @@ final class SiloStore: ObservableObject {
     /// the typing pauses instead of once per keystroke.
     private var notesSave: DispatchWorkItem?
 
+    /// The account this install is signed in to, and the shelf it keeps.
+    private(set) lazy var sync: SyncEngine = SyncEngine(store: self)
+
+    /// False until the initialiser has finished, so loading the saved files at
+    /// launch never reaches for the account engine.
+    private var syncReady = false
+
     /// The live web views of the books. Keeping them is what lets a book reopen
     /// on the page it was left on instead of starting again at its home page.
     private(set) lazy var sessions: BrowserSessions = {
@@ -145,6 +152,7 @@ final class SiloStore: ObservableObject {
         // waits for the shelf, in `startPostLaunchWork`.
         launchAttempts = UserDefaults.standard.integer(forKey: SiloStore.launchAttemptKey)
         UserDefaults.standard.set(launchAttempts + 1, forKey: SiloStore.launchAttemptKey)
+        syncReady = true
     }
 
     /// Every book wears a phone of its own: two books reporting the same one
@@ -560,6 +568,7 @@ final class SiloStore: ObservableObject {
         } else {
             UserDefaults.standard.removeObject(forKey: SiloStore.defaultSiloKey)
         }
+        notifySync()
     }
 
     /// Changing an option here changes the browser for every silo that still
@@ -576,6 +585,7 @@ final class SiloStore: ObservableObject {
             changed = true
         }
         if changed { persist() }
+        notifySync()
     }
 
     private static func loadFingerprintDefaults() -> FingerprintSettings {
@@ -589,6 +599,7 @@ final class SiloStore: ObservableObject {
     func setDefaultSearchEngine(_ engine: SearchEngine) {
         defaultSearchEngine = engine
         UserDefaults.standard.set(engine.rawValue, forKey: SiloStore.engineKey)
+        notifySync()
     }
 
     /// The proxy carrying this silo's traffic right now, which is the one
@@ -1009,6 +1020,7 @@ final class SiloStore: ObservableObject {
     private func persist() {
         guard let data = try? JSONEncoder().encode(silos) else { return }
         try? data.write(to: fileURL, options: .atomic)
+        notifySync()
     }
 
     private func loadProxies() {
@@ -1019,6 +1031,7 @@ final class SiloStore: ObservableObject {
     private func persistProxies() {
         guard let data = try? JSONEncoder().encode(proxies) else { return }
         try? data.write(to: proxiesURL, options: .atomic)
+        notifySync()
     }
 
     private func loadNotes() {
@@ -1029,5 +1042,56 @@ final class SiloStore: ObservableObject {
     private func persistNotes() {
         guard let data = try? JSONEncoder().encode(notes) else { return }
         try? data.write(to: notesURL, options: .atomic)
+        notifySync()
+    }
+
+    // MARK: - Account
+
+    /// Everything the account keeps. Where each book was left off, and which
+    /// phone this install hands out, are left out: they describe this copy of
+    /// the app rather than the account.
+    func snapshot() -> SyncSnapshot {
+        SyncSnapshot(silos: silos,
+                     proxies: proxies,
+                     notes: notes,
+                     fingerprintDefaults: fingerprintDefaults,
+                     defaultSiloID: defaultSiloID,
+                     defaultSearchEngine: defaultSearchEngine.rawValue)
+    }
+
+    /// Replaces this install with the account copy: the shelf, the proxies and
+    /// the notes become the ones saved on the other device.
+    func apply(_ snapshot: SyncSnapshot) {
+        silos = snapshot.silos
+        proxies = snapshot.proxies
+        notes = snapshot.notes
+        fingerprintDefaults = snapshot.fingerprintDefaults
+        if let data = try? JSONEncoder().encode(snapshot.fingerprintDefaults) {
+            UserDefaults.standard.set(data, forKey: SiloStore.fingerprintKey)
+        }
+        let engine = SearchEngine(rawValue: snapshot.defaultSearchEngine) ?? .google
+        defaultSearchEngine = engine
+        UserDefaults.standard.set(engine.rawValue, forKey: SiloStore.engineKey)
+        if silos.isEmpty {
+            silos = [Silo(name: "Default", colorHex: "#5E5CE6", homeURL: "https://www.google.com")]
+        }
+        if let id = snapshot.defaultSiloID, silos.contains(where: { $0.id == id }) {
+            setDefaultSilo(id)
+        } else {
+            setDefaultSilo(silos.first?.id)
+        }
+        usedUserAgentIndices.formUnion(silos.map(\.userAgentIndex))
+        persistUsedUserAgents()
+        persist()
+        persistProxies()
+        persistNotes()
+    }
+
+    /// Tells the account that something it keeps has changed. Nothing is sent
+    /// until the shelf settles, and a signed-out install never talks to a
+    /// server at all.
+    private func notifySync() {
+        guard syncReady else { return }
+        sync.schedulePush()
     }
 }

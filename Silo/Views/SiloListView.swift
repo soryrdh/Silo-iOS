@@ -13,6 +13,7 @@ struct SiloListView: View {
     @State private var editingSilo: Silo?
     @State private var showSettings = false
     @State private var showNotes = false
+    @State private var showLogin = false
     @State private var query = ""
     @State private var clearAllTarget: Silo?
     @State private var deleteTarget: Silo?
@@ -147,12 +148,26 @@ struct SiloListView: View {
                 NotesView()
                     .environmentObject(store)
             }
+            .fullScreenCover(isPresented: $showLogin) {
+                LoginView(sync: store.sync)
+            }
             .onOpenURL { url in
                 handleIncoming(url)
             }
             // The first frame is where the work that needs WebKit starts: a
             // launch must not be waiting on any of it.
-            .onAppear { store.startPostLaunchWork() }
+            .onAppear {
+                store.startPostLaunchWork()
+                store.sync.start()
+                // A new install meets the account page once. It can be skipped,
+                // and Settings has the same page under Across devices.
+                if !UserDefaults.standard.bool(forKey: "silo.accountPrompted") {
+                    UserDefaults.standard.set(true, forKey: "silo.accountPrompted")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        showLogin = true
+                    }
+                }
+            }
         }
     }
 
