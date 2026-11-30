@@ -12,6 +12,7 @@ struct StorageView: View {
     @State private var status: String?
     @State private var confirmClearCache = false
     @State private var confirmClearAll = false
+    @State private var confirmDeleteAll = false
 
     private let cardColor = Color(white: 0.17)
 
@@ -62,6 +63,16 @@ struct StorageView: View {
             }
         } message: {
             Text("Cookies, storage and caches are removed. Every book is signed out.")
+        }
+        .confirmationDialog("Delete all books?",
+                            isPresented: $confirmDeleteAll,
+                            titleVisibility: .visible) {
+            Button("Delete all books", role: .destructive) {
+                // Let the dialog finish dismissing before the shelf changes.
+                DispatchQueue.main.async { deleteAllBooks() }
+            }
+        } message: {
+            Text("Every book is taken off the shelf along with its cookies and storage. This cannot be undone.")
         }
     }
 
@@ -137,6 +148,25 @@ struct StorageView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(isClearing)
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.12))
+                    .frame(height: 1)
+                    .padding(.leading, 16)
+
+                Button {
+                    confirmDeleteAll = true
+                } label: {
+                    Text("Delete All Books")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Color(red: 1.0, green: 0.30, blue: 0.27))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: 54)
+                        .padding(.horizontal, 16)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isClearing || store.silos.isEmpty)
             }
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(cardColor))
         }
@@ -144,7 +174,7 @@ struct StorageView: View {
 
     private var actionsFooter: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Clear cache keeps cookies but removes cached files and site data. Clear all data removes everything including cookies.")
+            Text("Clear cache keeps cookies but removes cached files and site data. Clear all data removes everything including cookies. Delete all books also takes the books off the shelf.")
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.5))
                 .fixedSize(horizontal: false, vertical: true)
@@ -172,6 +202,15 @@ struct StorageView: View {
             label("Books")
 
             VStack(spacing: 0) {
+                if store.silos.isEmpty {
+                    Text("No books")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .frame(height: 54)
+                }
+
                 ForEach(store.silos) { silo in
                     if silo.id != store.silos.first?.id {
                         Rectangle()
@@ -255,6 +294,25 @@ struct StorageView: View {
     private func clearAll() {
         runClear(message: "All data cleared") { silo, done in
             store.clearAllData(for: silo, completion: done)
+        }
+    }
+
+    /// Deletes every book at once. The stores are emptied here and their files
+    /// are deleted at the next launch, so nothing is pulled out from under a
+    /// web view that is still closing — which is what made this crash.
+    private func deleteAllBooks() {
+        let count = store.silos.count
+        guard count > 0 else { return }
+        isClearing = true
+        status = nil
+        store.removeAll()
+        sizes = [:]
+        isClearing = false
+        reload()
+        let message = count == 1 ? "Book deleted" : "All books deleted"
+        status = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            if status == message { status = nil }
         }
     }
 

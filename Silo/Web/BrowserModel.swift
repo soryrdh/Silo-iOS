@@ -17,14 +17,30 @@ final class BrowserModel: NSObject, ObservableObject {
     private var prepared = false
     private var started = false
 
-    /// True while the web view presents this book: its fingerprint script, its
-    /// blocking rules and its user agent. A site that verifies the browser is
-    /// shown the plain web view instead, because a check that is fed a made-up
-    /// browser is a check that fails.
-    private var presentingSpoof = true
+    /// What the page is told about the browser, and everything that has to
+    /// agree with it: the script, the rules and the user agent in the request.
+    enum Presentation {
+        /// The book's whole phone: agent, screen, canvas, GPU, audio and cores.
+        case spoof
+        /// The phone the book chose, on WebKit's own unmodified surfaces — the
+        /// answer a site's browser check is given, so the check is told what
+        /// this browser is instead of being shut out.
+        case agent
+        /// Plain WebKit: locale and time zone only, no agent of our choosing.
+        case plain
+    }
 
-    /// Hosts whose verification page was answered plainly. They stay plain for
-    /// the life of this web view so the token they earned keeps working.
+    /// What the page is told right now. Swapped as one piece with the rules and
+    /// the request's user agent, because a browser that names one phone in its
+    /// request and another in its JavaScript is exactly what a check catches.
+    private(set) var presentation: Presentation
+
+    /// Hosts whose browser check was given this book's chosen agent. They keep
+    /// it for the life of this web view, so the token they earned keeps
+    /// matching the browser that earned it.
+    private var agentHosts: Set<String> = []
+
+    /// Hosts that refused even that and are answered by plain WebKit.
     private var plainHosts: Set<String> = []
 
     /// Bumped on every presentation swap, so a rule list that finishes
@@ -41,6 +57,7 @@ final class BrowserModel: NSObject, ObservableObject {
         self.silo = silo
         self.startURL = startURL
         self.addressText = startURL ?? silo.homeURL
+        self.presentation = silo.compatibilityMode ? .plain : .spoof
 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = dataStore
@@ -62,13 +79,21 @@ final class BrowserModel: NSObject, ObservableObject {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
-        presentingSpoof = !silo.compatibilityMode
         // Every silo sends its own user agent, so the phone's own is never
         // shared between silos. Compatibility mode and a silo with the switch
         // off are the exceptions: both deliberately report what the browser
         // really is.
-        if silo.reportsSpoofedUserAgent {
+        if presentation != .plain, silo.reportsSpoofedUserAgent {
             webView.customUserAgent = silo.userAgent
+        }
+    }
+
+    /// The script that matches a presentation, so the two can never disagree.
+    private func script(for presentation: Presentation) -> String? {
+        switch presentation {
+        case .spoof: return Fingerprint.script(for: silo)
+        case .agent: return Fingerprint.agentScript(for: silo)
+        case .plain: return Fingerprint.plainScript(for: silo)
         }
     }
 
@@ -77,7 +102,7 @@ final class BrowserModel: NSObject, ObservableObject {
     func prepare() {
         guard !prepared else { return }
         prepared = true
-        compileRules(spoofing: presentingSpoof) { [weak self] in
+        compileRules(spoofing: presentation == .spoof) { [weak self] in
             guard let self else { return }
             self.load(self.startURL ?? self.silo.homeURL)
         }
@@ -102,7 +127,7 @@ final class BrowserModel: NSObject, ObservableObject {
         silo.compatibilityMode = true
         challengeSuspected = false
         errorMessage = nil
-        present(spoofing: false)
+        present(.plain)
         compileRules(spoofing: false) { [weak self] in
             guard let self else { return }
             if let target = self.webView.url {
@@ -119,32 +144,42 @@ final class BrowserModel: NSObject, ObservableObject {
     /// halves are swapped together — scripts, rules and the agent — because a
     /// browser that reports one phone in its request and another in its
     /// JavaScript is exactly what a bot check looks for.
-    private func present(spoofing: Bool) {
+    private func present(_ next: Presentation) {
         presentationGeneration &+= 1
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
         controller.removeAllContentRuleLists()
-        let script = spoofing ? Fingerprint.script(for: silo) : Fingerprint.plainScript(for: silo)
-        if let script {
+        if let script = script(for: next) {
             controller.addUserScript(WKUserScript(source: script,
                                                   injectionTime: .atDocumentStart,
                                                   forMainFrameOnly: false))
         }
 
-        if spoofing, silo.reportsSpoofedUserAgent {
+        // The agent travels in the request and in the page together, so
+        // whichever one a site reads first it reads the same phone.
+        if next != .plain, silo.reportsSpoofedUserAgent {
             webView.customUserAgent = silo.userAgent
         } else {
             webView.customUserAgent = nil
         }
-        presentingSpoof = spoofing
+        presentation = next
+    }
+
+    /// The presentation a host asks for. A host that was handed the book's
+    /// agent keeps it; one that refused even that is answered plainly.
+    private func desiredPresentation(host: String) -> Presentation {
+        if silo.compatibilityMode { return .plain }
+        if plainHosts.contains(host) { return .plain }
+        if agentHosts.contains(host) { return .agent }
+        return .spoof
     }
 
     private func presentationFits(host: String?) {
         guard let host, !host.isEmpty else { return }
-        let wantsSpoof = !silo.compatibilityMode && !plainHosts.contains(host)
-        guard wantsSpoof != presentingSpoof else { return }
-        present(spoofing: wantsSpoof)
-        compileRules(spoofing: wantsSpoof) {}
+        let wanted = desiredPresentation(host: host)
+        guard wanted != presentation else { return }
+        present(wanted)
+        compileRules(spoofing: wanted == .spoof) {}
     }
 
     /// Building the EasyList rule sets parses the bundled file the first time, so it
@@ -298,20 +333,22 @@ extension BrowserModel: WKNavigationDelegate {
         syncState()
     }
 
-    /// A bot wall answered a spoofed request with a challenge page. The same
-    /// URL is handed to a plain web view once, so the verification runs against
-    /// the real browser and can pass; the host then keeps the plain
-    /// presentation, because the token it earns is tied to the browser that
-    /// earned it.
+    /// A bot wall answered this book with a challenge page. The check is never
+    /// blocked and never left without an answer: the book's chosen agent is
+    /// handed to it, on WebKit's own surfaces, so the check is told exactly
+    /// what browser it is talking to instead of a real one wearing a made-up
+    /// phone's numbers. A host that still refuses is answered by plain WebKit.
+    ///
+    /// Either way the host keeps the presentation that got it through, because
+    /// the token it earns is tied to the browser that earned it.
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        guard presentingSpoof, !silo.compatibilityMode,
+        guard presentation != .plain, !silo.compatibilityMode,
               navigationResponse.isForMainFrame,
               let response = navigationResponse.response as? HTTPURLResponse,
               let url = response.url,
               let host = url.host?.lowercased(), !host.isEmpty,
-              response.mimeType?.contains("html") == true,
-              !plainHosts.contains(host) else {
+              response.mimeType?.contains("html") == true else {
             decisionHandler(.allow)
             return
         }
@@ -328,13 +365,33 @@ extension BrowserModel: WKNavigationDelegate {
             decisionHandler(.allow)
             return
         }
-        plainHosts.insert(host)
         let target = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-        present(spoofing: false)
-        decisionHandler(.cancel)
-        compileRules(spoofing: false) { [weak self] in
-            self?.webView.load(target)
+
+        // Step one: give the check the phone this book chose. The agent is the
+        // same string in the request and in the page, and nothing else about
+        // the browser is invented.
+        if presentation == .spoof, silo.reportsSpoofedUserAgent, !agentHosts.contains(host) {
+            agentHosts.insert(host)
+            present(.agent)
+            decisionHandler(.cancel)
+            compileRules(spoofing: false) { [weak self] in
+                self?.webView.load(target)
+            }
+            return
         }
+
+        // Step two: the check still refuses, so WebKit answers as itself.
+        if !plainHosts.contains(host) {
+            plainHosts.insert(host)
+            present(.plain)
+            decisionHandler(.cancel)
+            compileRules(spoofing: false) { [weak self] in
+                self?.webView.load(target)
+            }
+            return
+        }
+
+        decisionHandler(.allow)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,

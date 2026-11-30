@@ -115,12 +115,14 @@ struct BrowserScreen: View {
 
     // MARK: - Chrome
 
-    /// One compact bar at the bottom: back, the address, and the menu. The page
-    /// keeps the rest of the screen.
+    /// One compact bar at the bottom: back, the address, minimize and the menu.
+    /// The page keeps the rest of the screen.
     private var bottomBar: some View {
         HStack(spacing: 10) {
+            // Back returns to the page you came from, and on the first page it
+            // is the way out of the book, so the button is never a dead end.
             Button {
-                dismiss()
+                if model.canGoBack { model.goBack() } else { dismiss() }
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 17, weight: .semibold))
@@ -129,7 +131,7 @@ struct BrowserScreen: View {
                     .background(Circle().fill(Color(.secondarySystemBackground)))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Back to books")
+            .accessibilityLabel(model.canGoBack ? "Back" : "Back to books")
 
             HStack(spacing: 6) {
                 Image(systemName: model.addressText.hasPrefix("https://") ? "lock.fill" : "globe")
@@ -168,6 +170,21 @@ struct BrowserScreen: View {
             .background(Capsule().fill(Color(.secondarySystemBackground)))
             .overlay(Capsule().strokeBorder(Color.primary.opacity(0.06)))
 
+            // Minimize puts the book back on the shelf and nothing more: its
+            // session keeps running, keeps loading and keeps its place, so the
+            // book is exactly where it was when it is opened again.
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "arrow.down.right.and.arrow.up.left")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(Color(.secondarySystemBackground)))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Minimize")
+
             Menu {
                 pageMenu
             } label: {
@@ -196,13 +213,6 @@ struct BrowserScreen: View {
         } else {
             Text("Connection: this device")
         }
-
-        Button {
-            model.goBack()
-        } label: {
-            Label("Back", systemImage: "chevron.left")
-        }
-        .disabled(!model.canGoBack)
 
         Button {
             model.goForward()

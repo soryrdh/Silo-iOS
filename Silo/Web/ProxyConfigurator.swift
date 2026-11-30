@@ -76,7 +76,6 @@ enum ProxyProbe {
 final class ProxyProbeSession: NSObject, WKNavigationDelegate {
     private let proxy: ProxySettings?
     private let store: WKWebsiteDataStore
-    private let storeIdentifier: UUID
     private let webView: WKWebView
     private let completion: (Result<ProxyRegion, ProxyProbeError>) -> Void
     private let endpoints: [URL]
@@ -92,9 +91,11 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
             URL(string: "https://ipapi.co/json/")
         ].compactMap { $0 }
 
-        let identifier = UUID()
-        storeIdentifier = identifier
-        store = WKWebsiteDataStore(forIdentifier: identifier)
+        // A probe gets a memory-only store: it is thrown away with the web
+        // view that made it, so nothing has to be deleted later and no silo
+        // ever sees the probe's cookies. Deleting a store while a web view
+        // still holds it is what used to take the app down.
+        store = WKWebsiteDataStore.nonPersistent()
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = store
         webView = WKWebView(frame: .zero, configuration: configuration)
@@ -132,7 +133,6 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
         timeout = nil
         webView.stopLoading()
         webView.navigationDelegate = nil
-        WKWebsiteDataStore.remove(forIdentifier: storeIdentifier) { _ in }
         completion(result)
     }
 

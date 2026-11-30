@@ -137,25 +137,28 @@ enum UserAgentPool {
         return "\(entry.device) · \(entry.profile.width)×\(entry.profile.height)"
     }
 
-    /// The screen width of the phone at a pool position, in CSS pixels.
-    static func width(at index: Int) -> Int {
-        entries[position(index)].profile.width
+    /// "iPhone 8 · iOS 15.7.1": a row for the picker. Several entries share
+    /// a phone and only the iOS release tells them apart, so the release is
+    /// what makes each row unique.
+    static func agentLabel(at index: Int) -> String {
+        let entry = entries[position(index)]
+        let tokens = entry.agent.split(separator: " ")
+        if let marker = tokens.firstIndex(where: { $0 == "OS" }) {
+            let next = tokens.index(after: marker)
+            if next < tokens.endIndex {
+                let release = tokens[next].replacingOccurrences(of: "_", with: ".")
+                return "\(entry.device) · iOS \(release)"
+            }
+        }
+        return entry.device
     }
 
-    /// The positions whose phone is not narrower than the real viewport. A page
-    /// reads the viewport width from the layout, so a phone with a narrower
-    /// screen than this one would be a screen smaller than the window looking at
-    /// it — a combination no real iPhone produces. The narrowest fitting screen
-    /// wins, so a 402-point phone reports a 402-point screen rather than a
-    /// 440-point one. Only when nothing fits (a phone wider than the pool) does
-    /// the whole pool stay available.
-    static func compatibleIndices(minWidth: Int) -> [Int] {
-        let widths = entries.map { $0.profile.width }
-        guard let smallest = widths.filter({ $0 >= minWidth }).min() else {
-            return Array(entries.indices)
-        }
-        return widths.indices.filter { widths[$0] == smallest }
-    }
+    /// Every pool position, in order. Any book may wear any of them: which
+    /// phone a book claims is the user's choice, not a side effect of the
+    /// screen this app happens to run on. The screen patch keeps the claim
+    /// believable on a wider phone by never reporting a screen smaller than
+    /// the window looking at it.
+    static var allPositions: [Int] { Array(entries.indices) }
 
     /// A stable starting position for a silo that has never been assigned one.
     static func index(for seed: Int) -> Int {

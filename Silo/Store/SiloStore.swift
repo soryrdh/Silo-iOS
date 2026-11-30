@@ -34,6 +34,7 @@ final class SiloStore: ObservableObject {
     private static let directRegionCheckedKey = "silo.directRegionChecked"
     private static let usedUserAgentsKey = "silo.usedUserAgents"
     private static let lastPagesKey = "silo.lastPages"
+    private static let orphanedStoresKey = "silo.orphanedStores"
 
     /// Every user agent this install has already shown. A silo only ever gets one
     /// that is not in here, and the memory is wiped once the whole pool has been
@@ -45,6 +46,15 @@ final class SiloStore: ObservableObject {
 
     /// One data store per silo, so clearing acts on the same store browsing uses.
     private var dataStores: [UUID: WKWebsiteDataStore] = [:]
+
+    /// Ephemeral books get one in-memory store each for the same reason, and it
+    /// has to be the same one every time or the book's cookies are split in two.
+    private var ephemeralStores: [UUID: WKWebsiteDataStore] = [:]
+
+    /// Store identifiers whose book is gone. The file WebKit keeps for them is
+    /// deleted at the next launch, before any web view exists: deleting a store
+    /// that a page still holds is what made the app force close.
+    private var orphanedStores: [UUID] = []
 
     /// The live web views of the books. Keeping them is what lets a book reopen
     /// on the page it was left on instead of starting again at its home page.
@@ -88,24 +98,31 @@ final class SiloStore: ObservableObject {
             setDefaultSilo(created.id)
         }
         normalizeUserAgents()
+        // Deleted books leave their store behind until a launch where nothing
+        // can still be reading it, which is this one: no web view exists yet.
+        orphanedStores = SiloStore.loadOrphanedStores()
+        emptyOrphanedStores()
         detectDirectRegion()
     }
 
-    /// The width a page lays this phone out at, in CSS pixels. Every silo has to
-    /// report a screen at least this wide, because the viewport itself is real.
-    private static var deviceScreenWidth: Int {
-        let bounds = UIScreen.main.bounds
-        return Int(min(bounds.width, bounds.height).rounded())
-    }
-
-    /// Moves any silo saved on a phone that does not fit this one's viewport onto
-    /// one that does. Runs on every launch, so a restored backup or a build from
-    /// before this rule is repaired without the user doing anything.
+    /// Every book wears a phone of its own: two books reporting the same one
+    /// are two books that look like the same browser. This repairs a file
+    /// written by an earlier build, or by a copy that landed on an agent
+    /// another book already had, so no book shares a phone after a launch.
     private func normalizeUserAgents() {
-        let fitting = Set(UserAgentPool.compatibleIndices(minWidth: SiloStore.deviceScreenWidth))
+        guard silos.count > 1 else { return }
+        var taken = Set<Int>()
         var changed = false
-        for index in silos.indices where !fitting.contains(silos[index].userAgentIndex) {
-            silos[index].userAgentIndex = nextUserAgentIndex(avoiding: silos[index].userAgentIndex)
+        for index in silos.indices {
+            let agent = silos[index].userAgentIndex
+            guard taken.contains(agent) else {
+                taken.insert(agent)
+                continue
+            }
+            let free = UserAgentPool.allPositions.filter { !taken.contains($0) }
+            guard let pick = free.randomElement() else { continue }
+            silos[index].userAgentIndex = pick
+            taken.insert(pick)
             changed = true
         }
         if changed { persist() }
@@ -124,27 +141,26 @@ final class SiloStore: ObservableObject {
         persist()
     }
 
-    /// A user agent from the pool that has not been shown yet. Once every one has
-    /// been used the memory is wiped and the pool starts over, so no agent repeats
-    /// until the whole set is exhausted.
+    /// The whole pool is available to every book. This picks a phone no other
+    /// book is reporting, preferring one this install has not shown yet, so a
+    /// new book looks new and the two books side by side are never the same
+    /// browser. When every phone is already taken the pool starts over: the
+    /// caller asked for another book, so sharing is better than refusing.
     private func nextUserAgentIndex(avoiding current: Int? = nil) -> Int {
         if usedUserAgentIndices.count >= UserAgentPool.count {
             usedUserAgentIndices.removeAll()
         }
-        // Only phones whose screen is at least as wide as this one's viewport.
-        let fitting = UserAgentPool.compatibleIndices(minWidth: SiloStore.deviceScreenWidth)
-        var candidates = fitting.filter { !usedUserAgentIndices.contains($0) && $0 != current }
-        if candidates.isEmpty {
-            candidates = fitting.filter { $0 != current }
-        }
-        if candidates.isEmpty {
-            candidates = fitting
-        }
-        // Prefer one no silo is reporting right now; after a reset that may be
-        // impossible, and sharing is better than reusing a just-seen agent.
+        let all = UserAgentPool.allPositions
         let held = Set(silos.map(\.userAgentIndex))
-        let free = candidates.filter { !held.contains($0) }
-        let pick = (free.isEmpty ? candidates : free).randomElement() ?? 0
+        var candidates = all.filter { !held.contains($0) && $0 != current }
+        if candidates.isEmpty {
+            candidates = all.filter { $0 != current }
+        }
+        if candidates.isEmpty {
+            candidates = all
+        }
+        let unseen = candidates.filter { !usedUserAgentIndices.contains($0) }
+        let pick = (unseen.isEmpty ? candidates : unseen).randomElement() ?? 0
         usedUserAgentIndices.insert(pick)
         persistUsedUserAgents()
         return pick
@@ -223,8 +239,7 @@ final class SiloStore: ObservableObject {
         silos.removeAll { $0.id == silo.id }
         persist()
         forgetPage(for: silo)
-        sessions.discard(silo.id)
-        clearData(for: silo)
+        discardStore(of: silo)
         keepDefaultSilo(afterRemoving: [silo])
     }
 
@@ -234,9 +249,27 @@ final class SiloStore: ObservableObject {
         persist()
         for silo in removed {
             forgetPage(for: silo)
-            clearData(for: silo)
+            discardStore(of: silo)
         }
         keepDefaultSilo(afterRemoving: removed)
+    }
+
+    /// Deletes every book at once, from Manage Storage. The shelf is left
+    /// empty on purpose: every book's store is emptied now and its files are
+    /// deleted at the next launch, and the Default Silo is unset until one is
+    /// made again (or the next launch makes it).
+    func removeAll() {
+        let removed = silos
+        guard !removed.isEmpty else { return }
+        silos.removeAll()
+        setDefaultSilo(nil)
+        lastOpenedID = nil
+        UserDefaults.standard.removeObject(forKey: SiloStore.lastSiloKey)
+        persist()
+        for silo in removed {
+            forgetPage(for: silo)
+            discardStore(of: silo)
+        }
     }
 
     /// Deleting the Default Silo hands the job to another silo, so outside
@@ -444,7 +477,13 @@ final class SiloStore: ObservableObject {
 
     func dataStore(for silo: Silo) -> WKWebsiteDataStore {
         if silo.isEphemeral {
-            let store = WKWebsiteDataStore.nonPersistent()
+            let store: WKWebsiteDataStore
+            if let existing = ephemeralStores[silo.id] {
+                store = existing
+            } else {
+                store = WKWebsiteDataStore.nonPersistent()
+                ephemeralStores[silo.id] = store
+            }
             ProxyConfigurator.apply(proxy(for: silo), to: store)
             return store
         }
@@ -553,57 +592,83 @@ final class SiloStore: ObservableObject {
     }
 
     /// Removes everything a silo holds: cookies, caches, localStorage,
-    /// IndexedDB, databases and service workers. WebKit deletes the whole store
-    /// for the identifier; when a page still holds that store WebKit refuses to
-    /// delete it, so the silo's records are removed instead and it is emptied
-    /// either way. The silo comes back on a new phone once it is empty.
+    /// IndexedDB, databases and service workers. The silo keeps its store and
+    /// simply starts empty, and it comes back on a new phone.
+    ///
+    /// This never deletes the store itself. WebKit's remove(forIdentifier:)
+    /// invalidates a store that a web view may still be holding — the page on
+    /// screen, a web view being torn down, or one the session cache released a
+    /// moment ago — and the browser that goes on using an invalidated store
+    /// crashes the app. Emptying a store that is handed back to the caller is
+    /// safe while it is in use; a store nobody needs again is deleted at the
+    /// next launch, when no web view exists yet.
     func clearAllData(for silo: Silo, completion: @escaping () -> Void) {
         // Clearing data is the one thing that ends a session: this book starts
         // again at its home page with a new phone.
         forgetPage(for: silo)
         sessions.discard(silo.id)
         guard !silo.isEphemeral else {
+            ephemeralStores.removeValue(forKey: silo.id)
             DispatchQueue.main.async {
                 self.rotateUserAgent(for: silo)
                 completion()
             }
             return
         }
-        dataStores[silo.storageID] = nil
-        let identifier = silo.storageID
-        // Only remove a store that exists on disk: asking WebKit to delete one
-        // it never created is what a silo that was never opened would do.
-        WKWebsiteDataStore.fetchAllDataStoreIdentifiers { identifiers in
-            DispatchQueue.main.async {
-                guard identifiers.contains(identifier) else {
-                    // Nothing ever reached disk, so the silo is already empty.
-                    self.rotateUserAgent(for: silo)
-                    completion()
-                    return
-                }
-                WKWebsiteDataStore.remove(forIdentifier: identifier) { error in
-                    DispatchQueue.main.async {
-                        if error == nil {
-                            self.rotateUserAgent(for: silo)
-                            completion()
-                        } else {
-                            self.clearEveryRecord(of: silo, completion: completion)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// Fallback when the silo's store cannot be deleted because something still
-    /// holds it: clear every kind of site data it contains instead.
-    private func clearEveryRecord(of silo: Silo, completion: @escaping () -> Void) {
+        // The store the book is actually browsing in, so the empty one is the
+        // one the next page lands in.
         let store = dataStore(for: silo)
         store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
                          modifiedSince: .distantPast) {
             DispatchQueue.main.async {
                 self.rotateUserAgent(for: silo)
                 completion()
+            }
+        }
+    }
+
+    /// A book that is gone for good. Its store is emptied now and its files are
+    /// deleted at the next launch, when no page can still be holding it.
+    private func discardStore(of silo: Silo) {
+        sessions.discard(silo.id)
+        ephemeralStores.removeValue(forKey: silo.id)
+        guard !silo.isEphemeral else { return }
+        if let store = dataStores.removeValue(forKey: silo.storageID) {
+            store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                             modifiedSince: .distantPast) {}
+        }
+        queueOrphanedStore(silo.storageID)
+    }
+
+    private func queueOrphanedStore(_ identifier: UUID) {
+        guard !orphanedStores.contains(identifier) else { return }
+        orphanedStores.append(identifier)
+        SiloStore.persistOrphanedStores(orphanedStores)
+    }
+
+    private static func loadOrphanedStores() -> [UUID] {
+        (UserDefaults.standard.array(forKey: SiloStore.orphanedStoresKey) as? [String] ?? [])
+            .compactMap(UUID.init(uuidString:))
+    }
+
+    private static func persistOrphanedStores(_ identifiers: [UUID]) {
+        UserDefaults.standard.set(identifiers.map(\.uuidString), forKey: SiloStore.orphanedStoresKey)
+    }
+
+    /// Deletes the store files a deleted book left behind. Only reached from
+    /// init, where no web view can exist yet.
+    private func emptyOrphanedStores() {
+        guard !orphanedStores.isEmpty else { return }
+        let doomed = orphanedStores
+        let live = Set(silos.map(\.storageID))
+        WKWebsiteDataStore.fetchAllDataStoreIdentifiers { identifiers in
+            let present = Set(identifiers)
+            for identifier in doomed where !live.contains(identifier) && present.contains(identifier) {
+                WKWebsiteDataStore.remove(forIdentifier: identifier) { _ in }
+            }
+            DispatchQueue.main.async {
+                self.orphanedStores.removeAll { !live.contains($0) }
+                SiloStore.persistOrphanedStores(self.orphanedStores)
             }
         }
     }

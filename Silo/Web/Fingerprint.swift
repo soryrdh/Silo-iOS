@@ -65,6 +65,26 @@ enum Fingerprint {
         return parts.joined(separator: "\n")
     }
 
+    /// The script a site's browser check is answered with: the phone this book
+    /// chose, and nothing else invented. The agent arrives in the request and
+    /// in the page as the same string, and the screen, the canvas, the GPU and
+    /// the core count stay exactly as WebKit built them. A check that compares
+    /// the page with the request behind it is therefore handed one coherent
+    /// browser — the phone the user picked — instead of a real browser wearing
+    /// a made-up phone's numbers, which is what it was catching out.
+    ///
+    /// Locale and time zone stay the book's own, matching the Accept-Language
+    /// header, so a proxy still lines up with its country.
+    static func agentScript(for silo: Silo) -> String? {
+        var parts = [header()]
+        if silo.reportsSpoofedUserAgent {
+            parts.append(userAgentPatch(silo.userAgent))
+        }
+        parts.append(localePatch(silo.localeIdentifier))
+        parts.append(timezonePatch(silo.timeZoneIdentifier))
+        return parts.joined(separator: "\n")
+    }
+
     // MARK: - Pieces
 
     /// Installs the helpers every other piece uses to look native: a patched
@@ -402,10 +422,21 @@ enum Fingerprint {
         (function () {
           try {
             var tool = window.__silo;
-            tool.define(Screen.prototype, "width", \(phone.width));
-            tool.define(Screen.prototype, "height", \(phone.height));
-            tool.define(Screen.prototype, "availWidth", \(phone.width));
-            tool.define(Screen.prototype, "availHeight", \(phone.height));
+            // A page reads the viewport from the layout, so a screen narrower
+            // than the window looking at it is a combination no iPhone makes.
+            // A book may wear a phone narrower than this one, in which case the
+            // screen is widened to the window while the phone's other numbers
+            // stay put: still the chosen phone, never an impossible screen.
+            var width = \(phone.width);
+            var height = \(phone.height);
+            try {
+              width = Math.max(width, window.innerWidth || 0);
+              height = Math.max(height, window.innerHeight || 0);
+            } catch (e) {}
+            tool.define(Screen.prototype, "width", width);
+            tool.define(Screen.prototype, "height", height);
+            tool.define(Screen.prototype, "availWidth", width);
+            tool.define(Screen.prototype, "availHeight", height);
             tool.define(tool.windowProto(), "devicePixelRatio", \(phone.scale));
           } catch (e) {}
         })();

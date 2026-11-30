@@ -80,16 +80,29 @@ struct SiloEditorView: View {
                     Section {
                         Toggle("Spoof user agent", isOn: $silo.spoofUserAgent)
                             .disabled(silo.compatibilityMode)
-                        LabeledContent("Reports as", value: reportedDevice)
                         if silo.reportsSpoofedUserAgent {
+                            // Every book picks the phone it claims. A new book
+                            // starts on a phone no other book reports, and any
+                            // phone in the pool can be chosen afterwards.
+                            Picker("Reports as", selection: Binding(
+                                get: { silo.userAgentIndex },
+                                set: { silo.userAgentIndex = $0 }
+                            )) {
+                                ForEach(UserAgentPool.allPositions, id: \.self) { index in
+                                    Text(UserAgentPool.agentLabel(at: index)).tag(index)
+                                }
+                            }
+                            .disabled(silo.compatibilityMode)
                             LabeledContent("Screen", value: reportedScreen)
                             LabeledContent("Cores", value: "\(UserAgentPool.profile(at: silo.userAgentIndex).cores)")
                             LabeledContent("GPU", value: "Apple GPU")
+                        } else {
+                            LabeledContent("Reports as", value: "This iPhone")
                         }
                     } header: {
                         Text("Fingerprint")
                     } footer: {
-                        Text("The user agent, screen, pixel ratio, canvas, GPU, audio and core count are one phone's, so they always travel together: a book that reports an iPhone reports that iPhone's hardware as well, and turning the agent off reports this phone as it really is. Each book gets its own stable values, so the same book looks like the same device every visit while different books look like different devices. This book follows the defaults in Settings until you change one here; after that it keeps its own copy.")
+                        Text("The user agent, screen, pixel ratio, canvas, GPU, audio and core count are one phone's, so they always travel together: a book that reports an iPhone reports that iPhone's hardware as well, and turning the agent off reports this phone as it really is. Each book starts on a different phone, and Reports as changes which one it claims. A site that checks the browser is told the phone you picked, with everything else left as iOS built it, so the check is answered instead of blocked. This book follows the defaults in Settings until you change one here; after that it keeps its own copy.")
                     }
                 }
 
@@ -220,11 +233,6 @@ struct SiloEditorView: View {
 
     // MARK: - Derived
 
-    /// The phone this book claims to be, or the real one when it is not
-    /// spoofing (switch off, or compatibility mode suppressing the edit).
-    private var reportedDevice: String {
-        silo.reportsSpoofedUserAgent ? UserAgentPool.label(at: silo.userAgentIndex) : "This iPhone"
-    }
 
     /// The screen and pixel ratio of the phone this book reports.
     private var reportedScreen: String {
