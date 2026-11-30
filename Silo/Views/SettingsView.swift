@@ -63,7 +63,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Protection")
                 } footer: {
-                    Text("Defaults for new silos. Each silo keeps its own copy afterwards, so you can change one without affecting the others.")
+                    Text("These options apply to the browser of every silo that still uses the defaults. Change one in a silo's editor to give that silo its own copy.")
                 }
 
                 Section {

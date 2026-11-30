@@ -93,7 +93,7 @@ struct SiloEditorView: View {
                     } header: {
                         Text("Fingerprint")
                     } footer: {
-                        Text("Each silo gets its own stable set of values, so the same silo looks like the same device every visit while different silos look like different devices. This silo started with the defaults from Settings.")
+                        Text("Each silo gets its own stable set of values, so the same silo looks like the same device every visit while different silos look like different devices. This silo follows the defaults in Settings until you change one here; after that it keeps its own copy.")
                     }
                 }
 

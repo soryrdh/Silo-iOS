@@ -54,12 +54,18 @@ final class SiloStore: ObservableObject {
     func add(_ silo: Silo) {
         var silo = silo
         fingerprintDefaults.apply(to: &silo)
+        silo.usesFingerprintDefaults = true
         silos.append(silo)
         persist()
     }
 
     func update(_ silo: Silo) {
         guard let index = silos.firstIndex(where: { $0.id == silo.id }) else { return }
+        var silo = silo
+        // A silo whose options no longer match Settings has its own copy and
+        // stops following later changes; one saved back to the defaults starts
+        // following them again.
+        silo.usesFingerprintDefaults = fingerprintDefaults.matches(silo)
         silos[index] = silo
         persist()
     }
@@ -133,11 +139,20 @@ final class SiloStore: ObservableObject {
         }
     }
 
+    /// Changing an option here changes the browser for every silo that still
+    /// uses these defaults. A silo whose own editor set different options keeps
+    /// them.
     func setFingerprintDefaults(_ settings: FingerprintSettings) {
         fingerprintDefaults = settings
         if let data = try? JSONEncoder().encode(settings) {
             UserDefaults.standard.set(data, forKey: SiloStore.fingerprintKey)
         }
+        var changed = false
+        for index in silos.indices where silos[index].usesFingerprintDefaults {
+            settings.apply(to: &silos[index])
+            changed = true
+        }
+        if changed { persist() }
     }
 
     private static func loadFingerprintDefaults() -> FingerprintSettings {
@@ -321,6 +336,12 @@ final class SiloStore: ObservableObject {
     private func load() {
         guard let data = try? Data(contentsOf: fileURL) else { return }
         silos = (try? JSONDecoder().decode([Silo].self, from: data)) ?? []
+        // Silos saved by earlier builds have no follow flag. One that matches
+        // the stored defaults keeps following them; one that differs already
+        // had its own copy, so it keeps that.
+        for index in silos.indices where silos[index].customFingerprintFlag == nil {
+            silos[index].usesFingerprintDefaults = fingerprintDefaults.matches(silos[index])
+        }
     }
 
     private func persist() {

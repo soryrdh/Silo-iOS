@@ -51,6 +51,18 @@ struct Silo: Identifiable, Codable, Hashable {
     var disablePing: Bool = true
 
     // Anti-fingerprinting
+
+    /// `nil` in files written by earlier builds; those are resolved on load.
+    private(set) var customFingerprintFlag: Bool? = nil
+
+    /// A silo that still uses the defaults follows changes made in Settings.
+    /// Editing its own options in the silo editor takes it off the defaults, so
+    /// the two never disagree about which one wins.
+    var usesFingerprintDefaults: Bool {
+        get { customFingerprintFlag ?? true }
+        set { customFingerprintFlag = newValue }
+    }
+
     var antiFingerprinting: Bool = true
     var randomizeCanvas: Bool = true
     var obfuscateWebGL: Bool = true

@@ -14,6 +14,20 @@ struct FingerprintSettings: Codable, Equatable {
     var obfuscateLocale = true
     var obfuscateUserAgent = true
 
+    /// Whether a silo still carries exactly these settings, which is how a
+    /// silo is known to be following Settings rather than its own copy.
+    func matches(_ silo: Silo) -> Bool {
+        silo.antiFingerprinting == isEnabled
+            && silo.randomizeCanvas == randomizeCanvas
+            && silo.obfuscateWebGL == obfuscateWebGL
+            && silo.obfuscateAudio == obfuscateAudio
+            && silo.randomizeScreen == randomizeScreen
+            && silo.spoofHardware == spoofHardware
+            && silo.obfuscateTimezone == obfuscateTimezone
+            && silo.obfuscateLocale == obfuscateLocale
+            && silo.obfuscateUserAgent == obfuscateUserAgent
+    }
+
     func apply(to silo: inout Silo) {
         silo.antiFingerprinting = isEnabled
         silo.randomizeCanvas = randomizeCanvas
