@@ -6,7 +6,6 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @EnvironmentObject private var store: SiloStore
     @State private var showProxies = false
-    @State private var showLogin = false
 
     var body: some View {
         NavigationStack {
@@ -26,30 +25,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    if store.sync.isSignedIn {
-                        NavigationLink {
-                            SyncSettingsView(sync: store.sync)
-                        } label: {
-                            HStack {
-                                Text("Account")
-                                Spacer()
-                                Text(store.sync.email ?? "Signed in")
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-                    } else {
-                        Button {
-                            showLogin = true
-                        } label: {
-                            HStack {
-                                Text("Sign in")
-                                Spacer()
-                                Text("Not signed in")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
+                    AccountRow(sync: store.sync)
                 } header: {
                     Text("Across devices")
                 } footer: {
@@ -160,10 +136,47 @@ struct SettingsView: View {
                 ProxyListView()
                     .environmentObject(store)
             }
-            .sheet(isPresented: $showLogin) {
-                LoginView(sync: store.sync)
-            }
         }
     }
 
+}
+
+/// The Across devices row. A view of its own because it watches the account
+/// engine, which the rest of Settings does not.
+private struct AccountRow: View {
+    @EnvironmentObject private var store: SiloStore
+    @ObservedObject var sync: SyncEngine
+    @State private var showLogin = false
+
+    var body: some View {
+        Group {
+            if sync.isSignedIn {
+                NavigationLink {
+                    SyncSettingsView(sync: sync)
+                } label: {
+                    HStack {
+                        Text("Account")
+                        Spacer()
+                        Text(sync.email ?? "Signed in")
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            } else {
+                Button {
+                    showLogin = true
+                } label: {
+                    HStack {
+                        Text("Sign in")
+                        Spacer()
+                        Text(sync.isConfigured ? "Not signed in" : "Not set up")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showLogin) {
+            LoginView(sync: sync)
+        }
+    }
 }
