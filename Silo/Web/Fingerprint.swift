@@ -11,12 +11,13 @@ enum Fingerprint {
         // stays separate from the phone it runs on. Every silo reports its own
         // values, whatever its other settings are.
         var parts: [String] = []
-        parts.append(header(seed: silo.fingerprintSeed))
+        parts.append(header())
         parts.append(localePatch(silo.localeIdentifier))
         parts.append(timezonePatch(silo.timeZoneIdentifier))
         // With the user agent switch off the page keeps WebKit's own agent, so
         // there is nothing to patch. Compatibility mode drops it the same way.
-        if silo.reportsSpoofedUserAgent {
+        let reportsPhone = silo.reportsSpoofedUserAgent
+        if reportsPhone {
             parts.append(userAgentPatch(silo.userAgent))
         }
 
@@ -25,12 +26,17 @@ enum Fingerprint {
             return parts.joined(separator: "\n")
         }
 
-        if silo.antiFingerprinting {
-            if silo.randomizeCanvas { parts.append(canvasPatch) }
+        // These describe the phone the agent names, so they only exist with a
+        // spoofed agent: with the real agent the page must see this phone's own
+        // screen, canvas, GPU and core count, or the agent and the hardware
+        // disagree and a bot check has its answer.
+        if silo.antiFingerprinting, reportsPhone {
+            let phone = UserAgentPool.metrics(at: silo.userAgentIndex)
+            if silo.randomizeCanvas { parts.append(canvasPatch(device: silo.userAgentIndex)) }
             if silo.obfuscateWebGL { parts.append(webglPatch) }
             if silo.obfuscateAudio { parts.append(audioPatch) }
-            if silo.randomizeScreen { parts.append(screenPatch) }
-            if silo.spoofHardware { parts.append(hardwarePatch) }
+            if silo.randomizeScreen { parts.append(screenPatch(phone)) }
+            if silo.spoofHardware { parts.append(hardwarePatch(phone)) }
         }
 
         if silo.disableWebRTC { parts.append(removeGlobals(["RTCPeerConnection", "webkitRTCPeerConnection", "RTCSessionDescription", "RTCIceCandidate", "RTCDataChannel"])) }
@@ -44,17 +50,14 @@ enum Fingerprint {
 
     // MARK: - Pieces
 
-    private static func header(seed: Int) -> String {
+    /// Marked once per page so a second document-start copy of the script does
+    /// not patch the same prototypes twice.
+    private static func header() -> String {
         """
         (function () {
           try {
             if (window.__silo) { return; }
             window.__silo = true;
-            var state = \(seed) >>> 0;
-            window.__siloRandom = function () {
-              state = (state * 1664525 + 1013904223) >>> 0;
-              return state / 4294967296;
-            };
           } catch (e) {}
         })();
         """
@@ -144,19 +147,28 @@ enum Fingerprint {
         """
     }
 
-    private static let canvasPatch = """
-    (function () {
-      try {
-        var noise = function (image) {
+    /// Canvas readback is where a phone's GPU shows through, and an image that
+    /// changes between two reads is itself a fingerprint. The offset comes from
+    /// the pixel position and the device, never from a running random sequence,
+    /// so the same page always gets the same image and two books on different
+    /// phones get different ones.
+    private static func canvasPatch(device: Int) -> String {
+        let shift = (device * 37) % 61
+        return """
+        (function () {
           try {
-            for (var i = 0; i < image.data.length; i += 4) {
-              if (window.__siloRandom() < 0.02) {
-                image.data[i] = (image.data[i] + 1) % 256;
-              }
-            }
-          } catch (e) {}
-          return image;
-        };
+            var shift = \(shift);
+            var noise = function (image) {
+              try {
+                var data = image.data;
+                for (var i = 0; i < data.length; i += 4) {
+                  if (((i >>> 2) + shift) % 61 === 0) {
+                    data[i] = (data[i] + 1) % 256;
+                  }
+                }
+              } catch (e) {}
+              return image;
+            };
         var getImageData = CanvasRenderingContext2D.prototype.getImageData;
         CanvasRenderingContext2D.prototype.getImageData = function () {
           return noise(getImageData.apply(this, arguments));
@@ -194,7 +206,12 @@ enum Fingerprint {
       } catch (e) {}
     })();
     """
+    }
 
+    /// WebKit answers the debug-renderer query with two constants on every
+    /// iPhone — "Apple Inc." and "Apple GPU" — and keeps the extension that
+    /// exposes them. A different vendor, or hiding the extension, is what makes
+    /// a spoofed iPhone look edited.
     private static let webglPatch = """
     (function () {
       try {
@@ -202,16 +219,9 @@ enum Fingerprint {
           if (!prototype) { return; }
           var getParameter = prototype.getParameter;
           prototype.getParameter = function (parameter) {
-            if (parameter === 37445) { return "Apple"; }
+            if (parameter === 37445) { return "Apple Inc."; }
             if (parameter === 37446) { return "Apple GPU"; }
             return getParameter.apply(this, arguments);
-          };
-          var getSupportedExtensions = prototype.getSupportedExtensions;
-          prototype.getSupportedExtensions = function () {
-            var list = getSupportedExtensions.apply(this, arguments) || [];
-            return list.filter(function (name) {
-              return name !== "WEBGL_debug_renderer_info" && name !== "WEBGL_debug_shaders";
-            });
           };
         };
         patch(window.WebGLRenderingContext && WebGLRenderingContext.prototype);
@@ -227,8 +237,10 @@ enum Fingerprint {
         AnalyserNode.prototype.getFloatFrequencyData = function (array) {
           getFloatFrequencyData.apply(this, arguments);
           try {
+            // Same position, same offset: an audio signature that changes
+            // between two reads is a fingerprint of its own.
             for (var i = 0; i < array.length; i += 37) {
-              array[i] = array[i] + (window.__siloRandom() - 0.5);
+              array[i] = array[i] + ((i % 3) - 1) * 0.00001;
             }
           } catch (e) {}
         };
@@ -245,40 +257,48 @@ enum Fingerprint {
     })();
     """
 
-    private static let screenPatch = """
-    (function () {
-      try {
-        var pick = function (values) { return values[Math.floor(window.__siloRandom() * values.length)]; };
-        var width = pick([390, 393, 402, 414, 428, 430]);
-        var height = pick([844, 852, 874, 896, 926, 932]);
-        var define = function (target, name, value) {
-          try { Object.defineProperty(target, name, { get: function () { return value; }, configurable: true }); } catch (e) {}
-        };
-        define(Screen.prototype, "width", width);
-        define(Screen.prototype, "height", height);
-        define(Screen.prototype, "availWidth", width);
-        define(Screen.prototype, "availHeight", height - 60);
-        define(Screen.prototype, "colorDepth", 24);
-        define(Screen.prototype, "pixelDepth", 24);
-        if (window.screen) { define(window.screen, "width", width); define(window.screen, "height", height); }
-        define(window, "devicePixelRatio", pick([3, 3, 2]));
-      } catch (e) {}
-    })();
-    """
+    /// The size and pixel ratio of the phone the agent names. iOS reports the
+    /// whole screen as available — the toolbars sit over the page instead of
+    /// taking screen space away, and only `window.innerHeight` shrinks — so
+    /// `availWidth` and `availHeight` equal the screen here.
+    private static func screenPatch(_ phone: UserAgentPool.Metrics) -> String {
+        """
+        (function () {
+          try {
+            var define = function (target, name, value) {
+              try { Object.defineProperty(target, name, { get: function () { return value; }, configurable: true }); } catch (e) {}
+            };
+            define(Screen.prototype, "width", \(phone.width));
+            define(Screen.prototype, "height", \(phone.height));
+            define(Screen.prototype, "availWidth", \(phone.width));
+            define(Screen.prototype, "availHeight", \(phone.height));
+            define(Screen.prototype, "colorDepth", 24);
+            define(Screen.prototype, "pixelDepth", 24);
+            if (window.screen) {
+              define(window.screen, "width", \(phone.width));
+              define(window.screen, "height", \(phone.height));
+            }
+            define(window, "devicePixelRatio", \(phone.scale));
+          } catch (e) {}
+        })();
+        """
+    }
 
-    private static let hardwarePatch = """
-    (function () {
-      try {
-        var pick = function (values) { return values[Math.floor(window.__siloRandom() * values.length)]; };
-        var define = function (target, name, value) {
-          try { Object.defineProperty(target, name, { get: function () { return value; }, configurable: true }); } catch (e) {}
-        };
-        define(Navigator.prototype, "hardwareConcurrency", pick([4, 4, 6]));
-        define(Navigator.prototype, "deviceMemory", pick([4, 8]));
-        define(Navigator.prototype, "doNotTrack", "1");
-      } catch (e) {}
-    })();
-    """
+    /// The core count of the chip inside that phone. Safari has no
+    /// `deviceMemory`, so defining one would expose a property no iPhone has.
+    private static func hardwarePatch(_ phone: UserAgentPool.Metrics) -> String {
+        """
+        (function () {
+          try {
+            var define = function (target, name, value) {
+              try { Object.defineProperty(target, name, { get: function () { return value; }, configurable: true }); } catch (e) {}
+            };
+            define(Navigator.prototype, "hardwareConcurrency", \(phone.cores));
+            define(Navigator.prototype, "doNotTrack", "1");
+          } catch (e) {}
+        })();
+        """
+    }
 
     private static func removeGlobals(_ names: [String]) -> String {
         let list = names.map { "\"\($0)\"" }.joined(separator: ", ")

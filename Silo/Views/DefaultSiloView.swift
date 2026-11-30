@@ -32,7 +32,7 @@ struct DefaultSiloView: View {
                             Text("Options")
                             Spacer()
                             Text(silo.reportsSpoofedUserAgent
-                                 ? UserAgentPool.device(at: silo.userAgentIndex)
+                                 ? UserAgentPool.label(at: silo.userAgentIndex)
                                  : "This iPhone")
                                 .foregroundStyle(.secondary)
                         }

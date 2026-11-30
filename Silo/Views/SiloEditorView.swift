@@ -86,14 +86,14 @@ struct SiloEditorView: View {
                             Toggle("Randomise canvas", isOn: $silo.randomizeCanvas)
                             Toggle("Obfuscate WebGL", isOn: $silo.obfuscateWebGL)
                             Toggle("Obfuscate audio", isOn: $silo.obfuscateAudio)
-                            Toggle("Randomise screen size", isOn: $silo.randomizeScreen)
-                            Toggle("Spoof hardware", isOn: $silo.spoofHardware)
+                            Toggle("Match screen to agent", isOn: $silo.randomizeScreen)
+                            Toggle("Match hardware to agent", isOn: $silo.spoofHardware)
                         }
                         .disabled(!silo.antiFingerprinting || silo.compatibilityMode)
                     } header: {
                         Text("Fingerprint")
                     } footer: {
-                        Text("Each book gets its own stable set of values, so the same book looks like the same device every visit while different books look like different devices. With Spoof user agent off, the book reports WebKit's own user agent — the phone it really runs on — instead of one of the pool's iPhones. This book follows the defaults in Settings until you change one here; after that it keeps its own copy.")
+                        Text("Each book gets its own stable set of values, so the same book looks like the same device every visit while different books look like different devices. A spoofed agent comes with that phone's screen size, pixel ratio, canvas, GPU and core count, so the whole fingerprint names one device; turning any of them on turns Spoof user agent on too, and turning the agent off clears them and reports this phone as it really is. This book follows the defaults in Settings until you change one here; after that it keeps its own copy.")
                     }
                 }
 
@@ -223,7 +223,7 @@ struct SiloEditorView: View {
     /// The phone this book claims to be, or the real one when it is not
     /// spoofing (switch off, or compatibility mode suppressing the edit).
     private var reportedDevice: String {
-        silo.reportsSpoofedUserAgent ? UserAgentPool.device(at: silo.userAgentIndex) : "This iPhone"
+        silo.reportsSpoofedUserAgent ? UserAgentPool.label(at: silo.userAgentIndex) : "This iPhone"
     }
 
     private var selectedProxy: ProxySettings? {

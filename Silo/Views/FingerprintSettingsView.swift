@@ -14,14 +14,14 @@ struct FingerprintSettingsView: View {
                     Toggle("Randomise canvas", isOn: fingerprintToggle(\.randomizeCanvas))
                     Toggle("Obfuscate WebGL", isOn: fingerprintToggle(\.obfuscateWebGL))
                     Toggle("Obfuscate audio", isOn: fingerprintToggle(\.obfuscateAudio))
-                    Toggle("Randomise screen size", isOn: fingerprintToggle(\.randomizeScreen))
-                    Toggle("Spoof hardware", isOn: fingerprintToggle(\.spoofHardware))
+                    Toggle("Match screen to agent", isOn: fingerprintToggle(\.randomizeScreen))
+                    Toggle("Match hardware to agent", isOn: fingerprintToggle(\.spoofHardware))
                 }
                 .disabled(!store.fingerprintDefaults.isEnabled)
             } header: {
                 Text("Anti-Fingerprinting")
             } footer: {
-                Text("Locale, language and time zone always stay the book's own. Spoof user agent gives a book one of the pool's iPhones; with it off WebKit sends its own agent, the phone it really runs on, and some sites may show an unsupported-browser notice. New books start with these settings; each book keeps its own copy, so open a book's editor afterwards to change that one without affecting the others.")
+                Text("Locale, language and time zone always stay the book's own. Spoof user agent gives a book one of the pool's iPhones, with that phone's screen size, pixel ratio, canvas, GPU and core count; with it off WebKit sends its own agent and the page sees this phone's real screen and hardware, and some sites may show an unsupported-browser notice. Turning any spoof on turns the agent on with it, and turning the agent off clears them. New books start with these settings; each book keeps its own copy, so open a book's editor afterwards to change that one without affecting the others.")
             }
 
             Section {

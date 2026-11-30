@@ -91,11 +91,21 @@ struct Silo: Identifiable, Codable, Hashable {
     }
 
     var antiFingerprinting: Bool = true
-    var randomizeCanvas: Bool = true
-    var obfuscateWebGL: Bool = true
-    var obfuscateAudio: Bool = true
-    var randomizeScreen: Bool = true
-    var spoofHardware: Bool = true
+
+    // Everything here describes one device, and the user agent is the first
+    // thing a page reads, so a spoofed page always reports a spoofed phone:
+    // turning any of these on turns Spoof user agent on with it.
+    var randomizeCanvas: Bool = true { didSet { if randomizeCanvas { spoofUserAgentFlag = true } } }
+    var obfuscateWebGL: Bool = true { didSet { if obfuscateWebGL { spoofUserAgentFlag = true } } }
+    var obfuscateAudio: Bool = true { didSet { if obfuscateAudio { spoofUserAgentFlag = true } } }
+    var randomizeScreen: Bool = true { didSet { if randomizeScreen { spoofUserAgentFlag = true } } }
+    var spoofHardware: Bool = true { didSet { if spoofHardware { spoofUserAgentFlag = true } } }
+
+    /// True when any of the device spoofs is on. A file saved before the rule
+    /// existed can hold these with the agent off; the store repairs that on load.
+    var hasActiveSpoof: Bool {
+        randomizeCanvas || obfuscateWebGL || obfuscateAudio || randomizeScreen || spoofHardware
+    }
 
     // Hardening
     var disableWebRTC: Bool = true
@@ -178,7 +188,16 @@ struct Silo: Identifiable, Codable, Hashable {
 
     var spoofUserAgent: Bool {
         get { spoofUserAgentFlag ?? true }
-        set { spoofUserAgentFlag = newValue }
+        set {
+            spoofUserAgentFlag = newValue
+            // Off means the real browser, so nothing else may stay edited.
+            guard !newValue else { return }
+            randomizeCanvas = false
+            obfuscateWebGL = false
+            obfuscateAudio = false
+            randomizeScreen = false
+            spoofHardware = false
+        }
     }
 
     /// Whether pages actually get a spoofed agent: the switch can be on while

@@ -536,8 +536,15 @@ final class SiloStore: ObservableObject {
         for index in silos.indices where silos[index].customFingerprintFlag == nil {
             silos[index].usesFingerprintDefaults = fingerprintDefaults.matches(silos[index])
         }
-        // A silo saved when it could hold only one proxy keeps that proxy.
         var migrated = false
+        // A file saved before the rule existed can hold spoofed hardware with
+        // the agent off. Turning the agent off turns the rest off with it, so
+        // repair that here rather than show a contradiction on the page.
+        for index in silos.indices where !silos[index].spoofUserAgent && silos[index].hasActiveSpoof {
+            silos[index].spoofUserAgent = false
+            migrated = true
+        }
+        // A silo saved when it could hold only one proxy keeps that proxy.
         for index in silos.indices where silos[index].proxyIDs.isEmpty {
             if let legacy = silos[index].proxyID {
                 silos[index].proxyIDs = [legacy]

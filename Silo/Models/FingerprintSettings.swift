@@ -5,20 +5,33 @@ import Foundation
 /// own copy without touching the others.
 struct FingerprintSettings: Codable, Equatable {
     var isEnabled = true
-    var randomizeCanvas = true
-    var obfuscateWebGL = true
-    var obfuscateAudio = true
-    var randomizeScreen = true
-    var spoofHardware = true
+
+    // Everything here describes one device, and the user agent is the first
+    // thing a page reads, so a spoofed page always reports a spoofed phone:
+    // turning any of these on turns Spoof user agent on with it.
+    var randomizeCanvas = true { didSet { if randomizeCanvas { spoofUserAgentFlag = true } } }
+    var obfuscateWebGL = true { didSet { if obfuscateWebGL { spoofUserAgentFlag = true } } }
+    var obfuscateAudio = true { didSet { if obfuscateAudio { spoofUserAgentFlag = true } } }
+    var randomizeScreen = true { didSet { if randomizeScreen { spoofUserAgentFlag = true } } }
+    var spoofHardware = true { didSet { if spoofHardware { spoofUserAgentFlag = true } } }
 
     // The user agent switch is stored behind an optional too: settings saved by
     // earlier builds had no key and always spoofed.
     private(set) var spoofUserAgentFlag: Bool? = nil
 
-    /// Off leaves WebKit's own user agent, the one this phone really sends.
+    /// Off leaves WebKit's own user agent, the one this phone really sends, and
+    /// clears the spoofs that describe a device other than this one.
     var spoofUserAgent: Bool {
         get { spoofUserAgentFlag ?? true }
-        set { spoofUserAgentFlag = newValue }
+        set {
+            spoofUserAgentFlag = newValue
+            guard !newValue else { return }
+            randomizeCanvas = false
+            obfuscateWebGL = false
+            obfuscateAudio = false
+            randomizeScreen = false
+            spoofHardware = false
+        }
     }
 
     // Device hardening. Stored behind optionals so settings saved by earlier
@@ -78,6 +91,8 @@ struct FingerprintSettings: Codable, Equatable {
         silo.obfuscateAudio = obfuscateAudio
         silo.randomizeScreen = randomizeScreen
         silo.spoofHardware = spoofHardware
+        // Last, so a settings copy with the user agent off clears the spoofs
+        // above instead of the other way round.
         silo.spoofUserAgent = spoofUserAgent
         silo.disableWebRTC = disableWebRTC
         silo.disableWebGPU = disableWebGPU
