@@ -62,4 +62,8 @@ enum UserAgentPool {
     static func index(for seed: Int) -> Int {
         ((seed - 1) % count + count) % count
     }
+
+    private static func agent(os: String, safari: String) -> String {
+        "Mozilla/5.0 (iPhone; CPU iPhone OS \(os) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(safari) Mobile/15E148 Safari/604.1"
+    }
 }
