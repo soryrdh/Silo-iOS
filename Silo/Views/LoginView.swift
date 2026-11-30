@@ -40,6 +40,11 @@ struct LoginView: View {
                 serverURL = sync.config.url
                 serverKey = sync.config.key
             }
+            // Signing in is the whole job of this page, so it closes on its own
+            // and leaves the shelf in view.
+            .onChange(of: sync.isSignedIn) { _, signedIn in
+                if signedIn { dismiss() }
+            }
         }
     }
 

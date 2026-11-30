@@ -51,6 +51,7 @@ struct SyncEnvelope: Codable {
     var savedAt: Date
     var state: SyncSnapshot
 }
+
 /// The one-time setup a sync server needs. The policy is what keeps every row
 /// readable only by the account that wrote it, even though the key that ships
 /// in the app is public.
