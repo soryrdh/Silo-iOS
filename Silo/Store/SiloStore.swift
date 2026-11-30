@@ -33,6 +33,7 @@ final class SiloStore: ObservableObject {
     private static let directRegionKey = "silo.directRegion"
     private static let directRegionCheckedKey = "silo.directRegionChecked"
     private static let usedUserAgentsKey = "silo.usedUserAgents"
+    private static let lastPagesKey = "silo.lastPages"
 
     /// Every user agent this install has already shown. A silo only ever gets one
     /// that is not in here, and the memory is wiped once the whole pool has been
@@ -44,6 +45,14 @@ final class SiloStore: ObservableObject {
 
     /// One data store per silo, so clearing acts on the same store browsing uses.
     private var dataStores: [UUID: WKWebsiteDataStore] = [:]
+
+    /// The live web views of the books. Keeping them is what lets a book reopen
+    /// on the page it was left on instead of starting again at its home page.
+    private(set) lazy var sessions: BrowserSessions = {
+        let sessions = BrowserSessions()
+        sessions.store = self
+        return sessions
+    }()
 
     init() {
         fingerprintDefaults = SiloStore.loadFingerprintDefaults()
@@ -158,8 +167,48 @@ final class SiloStore: ObservableObject {
         persist()
     }
 
+    // MARK: - Where each book was left
+
+    private func storedLastPages() -> [String: String] {
+        UserDefaults.standard.dictionary(forKey: SiloStore.lastPagesKey) as? [String: String] ?? [:]
+    }
+
+    /// The page a book was last on. Nothing is remembered for an ephemeral
+    /// book, which exists to leave no trace.
+    func lastPage(for silo: Silo) -> String? {
+        guard !silo.isEphemeral else { return nil }
+        return storedLastPages()[silo.id.uuidString]
+    }
+
+    /// Remembers the page a book is on, so it resumes there after its web view
+    /// is released, the app restarts or the book is reopened. Only web pages
+    /// are kept: a blank or local page is not somewhere to come back to.
+    func rememberPage(_ url: String?, for silo: Silo) {
+        rememberPage(url, for: silo.id)
+    }
+
+    func rememberPage(_ url: String?, for id: UUID) {
+        guard let silo = silos.first(where: { $0.id == id }), !silo.isEphemeral,
+              let url, let page = URL(string: url),
+              page.scheme == "http" || page.scheme == "https" else { return }
+        var pages = storedLastPages()
+        guard pages[id.uuidString] != url else { return }
+        pages[id.uuidString] = url
+        UserDefaults.standard.set(pages, forKey: SiloStore.lastPagesKey)
+    }
+
+    /// Forgets where a book was, so the next visit starts at its home page.
+    func forgetPage(for silo: Silo) {
+        var pages = storedLastPages()
+        guard pages.removeValue(forKey: silo.id.uuidString) != nil else { return }
+        UserDefaults.standard.set(pages, forKey: SiloStore.lastPagesKey)
+    }
+
     func update(_ silo: Silo) {
         guard let index = silos.firstIndex(where: { $0.id == silo.id }) else { return }
+        // Settings are baked into a web view when it is made, so a changed book
+        // starts a fresh one; it still returns to the page it was on.
+        sessions.discard(silo.id)
         var silo = silo
         // A silo whose options no longer match Settings has its own copy and
         // stops following later changes; one saved back to the defaults starts
@@ -173,6 +222,8 @@ final class SiloStore: ObservableObject {
     func remove(_ silo: Silo) {
         silos.removeAll { $0.id == silo.id }
         persist()
+        forgetPage(for: silo)
+        sessions.discard(silo.id)
         clearData(for: silo)
         keepDefaultSilo(afterRemoving: [silo])
     }
@@ -182,6 +233,7 @@ final class SiloStore: ObservableObject {
         silos = silos.enumerated().filter { !offsets.contains($0.offset) }.map { $0.element }
         persist()
         for silo in removed {
+            forgetPage(for: silo)
             clearData(for: silo)
         }
         keepDefaultSilo(afterRemoving: removed)
@@ -242,6 +294,9 @@ final class SiloStore: ObservableObject {
         guard let next = proxies.first(where: { $0.id == nextID }) else { return nil }
         silos[index].activeProxyIndex = max(0, silos[index].proxyIDs.firstIndex(of: nextID) ?? 0)
         persist()
+        // A proxy is bound to the web view when it is made, so the next visit
+        // builds one for the new exit country.
+        sessions.discard(silo.id)
         return next
     }
 
@@ -274,6 +329,7 @@ final class SiloStore: ObservableObject {
             silos[index].proxyIDs.removeAll { $0 == proxy.id }
             silos[index].activeProxyIndex = min(silos[index].activeProxyIndex,
                                                 max(0, silos[index].proxyIDs.count - 1))
+            sessions.discard(silos[index].id)
         }
         persist()
     }
@@ -376,6 +432,11 @@ final class SiloStore: ObservableObject {
     /// persona at load time, so the stored silo only needs the link.
     private func refreshSilosUsing(_ proxy: ProxySettings) {
         guard silos.contains(where: { $0.proxyIDs.contains(proxy.id) }) else { return }
+        // The connection is part of the web view, so each book using this proxy
+        // gets a fresh one on its next visit.
+        for silo in silos where silo.proxyIDs.contains(proxy.id) {
+            sessions.discard(silo.id)
+        }
         persist()
     }
 
@@ -497,6 +558,10 @@ final class SiloStore: ObservableObject {
     /// delete it, so the silo's records are removed instead and it is emptied
     /// either way. The silo comes back on a new phone once it is empty.
     func clearAllData(for silo: Silo, completion: @escaping () -> Void) {
+        // Clearing data is the one thing that ends a session: this book starts
+        // again at its home page with a new phone.
+        forgetPage(for: silo)
+        sessions.discard(silo.id)
         guard !silo.isEphemeral else {
             DispatchQueue.main.async {
                 self.rotateUserAgent(for: silo)

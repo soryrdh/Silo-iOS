@@ -16,10 +16,12 @@ struct BrowserScreen: View {
         // exit region.
         let resolved = silo.matched(to: store.proxy(for: silo),
                                     directRegion: store.directRegion)
-        _model = StateObject(wrappedValue: BrowserModel(silo: resolved,
-                                                        dataStore: store.dataStore(for: silo),
-                                                        startURL: initialURL))
-        _address = State(initialValue: initialURL ?? silo.homeURL)
+        // A book that is still open resumes exactly where it was, history and
+        // scroll included. One whose web view was released comes back on the
+        // page it was last on instead of its home page.
+        let resume = initialURL ?? store.lastPage(for: resolved)
+        _model = StateObject(wrappedValue: store.sessions.model(for: resolved, startURL: resume))
+        _address = State(initialValue: resume ?? silo.homeURL)
     }
 
     var body: some View {
@@ -87,12 +89,13 @@ struct BrowserScreen: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             model.prepare()
+            address = model.addressText
             store.markOpened(silo)
         }
         .onDisappear {
-            // Closing a silo ends that browsing session, so it comes back on a
-            // different phone next time.
-            store.rotateUserAgent(for: silo)
+            // Leaving the screen keeps the session alive; only the page is
+            // written down, so the book also resumes after a restart.
+            store.rememberPage(model.currentURL, for: silo)
         }
         .onChange(of: model.addressText) { _, newValue in
             if !editingAddress {

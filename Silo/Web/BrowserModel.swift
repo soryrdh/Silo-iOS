@@ -13,9 +13,15 @@ final class BrowserModel: NSObject, ObservableObject {
 
     let webView: WKWebView
     private(set) var silo: Silo
-    private let startURL: String?
+    private var startURL: String?
     private var prepared = false
     private var started = false
+
+    /// Called when a page finishes loading, so the book can be reopened there.
+    var onPageSettled: ((String?) -> Void)?
+
+    /// The page on screen right now, or nothing while the web view is blank.
+    var currentURL: String? { webView.url?.absoluteString }
 
     init(silo: Silo, dataStore: WKWebsiteDataStore, startURL: String? = nil) {
         self.silo = silo
@@ -65,6 +71,16 @@ final class BrowserModel: NSObject, ObservableObject {
         compileRules { [weak self] in
             guard let self else { return }
             self.load(self.startURL ?? self.silo.homeURL)
+        }
+    }
+
+    /// Opens a link in this session. A session that has not loaded yet starts
+    /// on the link instead of its remembered page.
+    func open(_ input: String) {
+        if prepared {
+            load(input)
+        } else {
+            startURL = input
         }
     }
 
@@ -227,6 +243,7 @@ extension BrowserModel: WKNavigationDelegate {
         syncState()
         isLoading = false
         updateChallengeState()
+        onPageSettled?(webView.url?.absoluteString)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
