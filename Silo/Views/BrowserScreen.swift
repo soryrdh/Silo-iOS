@@ -68,6 +68,8 @@ struct BrowserScreen: View {
                 .background(.orange.opacity(0.18))
             }
 
+            // The page stays inside the safe area so its first line is never
+            // covered by the status bar, the clock or the Dynamic Island.
             GeometryReader { proxy in
                 WebContainer(model: model)
                     .frame(width: proxy.size.width, height: proxy.size.height)
@@ -78,7 +80,7 @@ struct BrowserScreen: View {
                     }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .ignoresSafeArea(edges: .top)
+            .background(Color(.systemBackground))
 
             bottomBar
         }
