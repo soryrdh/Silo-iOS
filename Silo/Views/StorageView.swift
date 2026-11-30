@@ -303,13 +303,11 @@ struct StorageView: View {
     private func deleteAllBooks() {
         let count = store.silos.count
         guard count > 0 else { return }
-        isClearing = true
         status = nil
         store.removeAll()
         sizes = [:]
-        isClearing = false
         reload()
-        let message = count == 1 ? "Book deleted" : "All books deleted"
+        let message = count == 1 ? "Book deleted" : "All \(count) books deleted"
         status = message
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             if status == message { status = nil }
