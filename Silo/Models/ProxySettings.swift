@@ -36,6 +36,11 @@ struct ProxySettings: Identifiable, Codable, Hashable {
     var host: String = ""
     var port: Int = 1080
 
+    /// Optional sign-in. A proxy that authorises by IP address leaves both
+    /// empty, which is also how existing saved proxies decode.
+    var username: String? = nil
+    var password: String? = nil
+
     /// Detected once, cached, refreshed on demand.
     var region: ProxyRegion?
     var lastChecked: Date?
@@ -48,8 +53,18 @@ struct ProxySettings: Identifiable, Codable, Hashable {
         !trimmedHost.isEmpty && (1...65535).contains(port)
     }
 
+    var trimmedUsername: String {
+        (username ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// True when the proxy was given a username, which is when WebKit is asked
+    /// to authenticate instead of connecting anonymously.
+    var needsAuthentication: Bool { !trimmedUsername.isEmpty }
+
     var summary: String {
-        isUsable ? "\(kind.title) · \(trimmedHost):\(port)" : "\(kind.title) · not configured"
+        guard isUsable else { return "\(kind.title) · not configured" }
+        let base = "\(kind.title) · \(trimmedHost):\(port)"
+        return needsAuthentication ? base + " · \(trimmedUsername)" : base
     }
 
     var regionLabel: String {

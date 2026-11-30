@@ -127,20 +127,10 @@ struct SiloEditorView: View {
 
     private var connectionSection: some View {
         Section {
-            if proxies.isEmpty {
-                Text("No proxies yet. Add one in Settings → Proxies.")
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(proxies) { proxy in
-                    Toggle(isOn: selection(of: proxy)) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(proxy.name)
-                            Text(proxy.summary)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
+            NavigationLink {
+                SiloProxiesView(silo: $silo)
+            } label: {
+                LabeledContent("Proxies", value: proxySelectionLabel)
             }
 
             if let proxy = selectedProxy {
@@ -169,25 +159,13 @@ struct SiloEditorView: View {
         return "This silo rotates through the proxies you chose. Long-press the silo and choose Rotate Proxy to move to the next one."
     }
 
-    /// Ticking a proxy adds it to this silo's rotation; unticking removes it.
-    private func selection(of proxy: ProxySettings) -> Binding<Bool> {
-        Binding(
-            get: { silo.proxyIDs.contains(proxy.id) },
-            set: { isOn in
-                if isOn {
-                    if !silo.proxyIDs.contains(proxy.id) {
-                        silo.proxyIDs.append(proxy.id)
-                    }
-                    if silo.proxyIDs.count == 1 {
-                        silo.activeProxyIndex = 0
-                    }
-                } else {
-                    silo.proxyIDs.removeAll { $0 == proxy.id }
-                    silo.activeProxyIndex = min(silo.activeProxyIndex,
-                                                max(0, silo.proxyIDs.count - 1))
-                }
-            }
-        )
+    /// What the Proxies row says without opening it.
+    private var proxySelectionLabel: String {
+        switch silo.proxyIDs.count {
+        case 0: return "None"
+        case 1: return "1"
+        default: return "\(silo.proxyIDs.count) rotating"
+        }
     }
 
     private var compatibilitySection: some View {

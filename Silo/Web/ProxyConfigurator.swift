@@ -13,12 +13,20 @@ enum ProxyConfigurator {
             return []
         }
         let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(proxy.trimmedHost), port: port)
+        var configuration: ProxyConfiguration
         switch proxy.kind {
         case .socks5:
-            return [ProxyConfiguration(socksv5Proxy: endpoint)]
+            configuration = ProxyConfiguration(socksv5Proxy: endpoint)
         case .http:
-            return [ProxyConfiguration(httpCONNECTProxy: endpoint, tlsOptions: nil)]
+            configuration = ProxyConfiguration(httpCONNECTProxy: endpoint, tlsOptions: nil)
         }
+        // Handed over up front, so a proxy that asks for a sign-in answers the
+        // challenge itself instead of stopping the page on a system alert.
+        if proxy.needsAuthentication {
+            configuration.applyCredential(username: proxy.trimmedUsername,
+                                           password: proxy.password ?? "")
+        }
+        return [configuration]
     }
 
     /// Applies the proxy before the first page load, as WebKit requires.

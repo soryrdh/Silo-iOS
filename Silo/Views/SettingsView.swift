@@ -114,7 +114,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Connection")
                 } footer: {
-                    Text("Add proxies here, then pick one for a silo in the silo editor. A silo left alone uses this device's connection.")
+                    Text("Add proxies here, then tick the ones a silo uses under Connection in the silo editor. A silo left alone uses this device's connection.")
                 }
             }
             .navigationTitle("Settings")

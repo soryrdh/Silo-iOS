@@ -30,7 +30,7 @@ struct ProxyListView: View {
                         }
                     }
                 } footer: {
-                    Text("Each silo can use a different proxy, so every silo gets its own exit address. WebKit does not send proxy usernames or passwords; use an endpoint that authorises by IP address.")
+                    Text("Each silo can use a different proxy, so every silo gets its own exit address. A proxy that asks for a sign-in takes a username and password; one that authorises by IP address leaves them empty.")
                 }
             }
             .navigationTitle("Proxies")
@@ -67,7 +67,7 @@ private struct ProxyRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "network")
+            Image(systemName: proxy.needsAuthentication ? "lock.shield.fill" : "network")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 30, height: 30)
@@ -132,7 +132,22 @@ struct ProxyEditorView: View {
             } header: {
                 Text("Server")
             } footer: {
-                Text("SOCKS5 or an HTTP CONNECT proxy, without a username or password.")
+                Text("SOCKS5 or an HTTP CONNECT proxy.")
+            }
+
+            Section {
+                TextField("Username", text: Binding(
+                    get: { proxy.username ?? "" },
+                    set: { proxy.username = $0.isEmpty ? nil : $0 }))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                SecureField("Password", text: Binding(
+                    get: { proxy.password ?? "" },
+                    set: { proxy.password = $0.isEmpty ? nil : $0 }))
+            } header: {
+                Text("Authentication")
+            } footer: {
+                Text("Only for proxies that ask for a sign-in. Leave both empty when the proxy authorises by IP address.")
             }
 
             Section {
