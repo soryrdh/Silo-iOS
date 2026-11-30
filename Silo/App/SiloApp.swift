@@ -8,6 +8,7 @@ struct SiloApp: App {
         WindowGroup {
             SiloListView()
                 .environmentObject(store)
+                .preferredColorScheme(.dark)
         }
     }
 }

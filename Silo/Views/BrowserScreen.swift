@@ -9,13 +9,15 @@ struct BrowserScreen: View {
     @State private var showClearConfirm = false
     @FocusState private var editingAddress: Bool
 
-    init(silo: Silo, store: SiloStore) {
+    init(silo: Silo, store: SiloStore, initialURL: String? = nil) {
         self.silo = silo
         // The persona (locale, language, time zone) follows the connection's
         // exit region when the silo asks for it.
         let resolved = silo.matched(to: store.proxy(for: silo))
-        _model = StateObject(wrappedValue: BrowserModel(silo: resolved, dataStore: store.dataStore(for: silo)))
-        _address = State(initialValue: silo.homeURL)
+        _model = StateObject(wrappedValue: BrowserModel(silo: resolved,
+                                                        dataStore: store.dataStore(for: silo),
+                                                        startURL: initialURL))
+        _address = State(initialValue: initialURL ?? silo.homeURL)
     }
 
     var body: some View {
@@ -117,7 +119,10 @@ struct BrowserScreen: View {
                 }
             }
         }
-        .onAppear { model.prepare() }
+        .onAppear {
+            model.prepare()
+            store.markOpened(silo)
+        }
         .onChange(of: model.addressText) { _, newValue in
             if !editingAddress {
                 address = newValue

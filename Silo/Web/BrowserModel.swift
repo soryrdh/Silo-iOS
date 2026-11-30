@@ -13,12 +13,14 @@ final class BrowserModel: NSObject, ObservableObject {
 
     let webView: WKWebView
     private(set) var silo: Silo
+    private let startURL: String?
     private var prepared = false
     private var started = false
 
-    init(silo: Silo, dataStore: WKWebsiteDataStore) {
+    init(silo: Silo, dataStore: WKWebsiteDataStore, startURL: String? = nil) {
         self.silo = silo
-        self.addressText = silo.homeURL
+        self.startURL = startURL
+        self.addressText = startURL ?? silo.homeURL
 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = dataStore
@@ -53,7 +55,7 @@ final class BrowserModel: NSObject, ObservableObject {
         prepared = true
         compileRules { [weak self] in
             guard let self else { return }
-            self.load(self.silo.homeURL)
+            self.load(self.startURL ?? self.silo.homeURL)
         }
     }
 

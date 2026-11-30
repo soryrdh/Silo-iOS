@@ -5,10 +5,21 @@ final class SiloStore: ObservableObject {
     @Published private(set) var silos: [Silo] = []
     @Published private(set) var proxies: [ProxySettings] = []
 
+    /// Engine used by the home screen's search bar.
+    @Published private(set) var defaultSearchEngine: SearchEngine
+
+    /// The silo the home search bar starts browsing in.
+    @Published private(set) var lastOpenedID: UUID?
+
+    private static let engineKey = "silo.defaultSearchEngine"
+    private static let lastSiloKey = "silo.lastOpenedSilo"
+
     private let fileURL: URL
     private let proxiesURL: URL
 
     init() {
+        defaultSearchEngine = SearchEngine(rawValue: UserDefaults.standard.string(forKey: SiloStore.engineKey) ?? "") ?? .duckduckgo
+        lastOpenedID = UserDefaults.standard.string(forKey: SiloStore.lastSiloKey).flatMap(UUID.init(uuidString:))
         let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         fileURL = directory.appendingPathComponent("silos.json")
         proxiesURL = directory.appendingPathComponent("proxies.json")
@@ -73,6 +84,16 @@ final class SiloStore: ObservableObject {
             silos[index].proxyID = nil
         }
         persist()
+    }
+
+    func markOpened(_ silo: Silo) {
+        lastOpenedID = silo.id
+        UserDefaults.standard.set(silo.id.uuidString, forKey: SiloStore.lastSiloKey)
+    }
+
+    func setDefaultSearchEngine(_ engine: SearchEngine) {
+        defaultSearchEngine = engine
+        UserDefaults.standard.set(engine.rawValue, forKey: SiloStore.engineKey)
     }
 
     func proxy(for silo: Silo) -> ProxySettings? {
