@@ -1,4 +1,4 @@
--- The whole account server, in four tables.
+-- The whole account server, in three tables.
 --
 -- D1 is SQLite: run this once with
 --   npx.cmd wrangler d1 execute silo --remote --file=schema.sql
