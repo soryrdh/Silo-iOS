@@ -31,6 +31,12 @@ final class SiloStore: ObservableObject {
     private static let fingerprintKey = "silo.fingerprintDefaults"
     private static let directRegionKey = "silo.directRegion"
     private static let directRegionCheckedKey = "silo.directRegionChecked"
+    private static let usedUserAgentsKey = "silo.usedUserAgents"
+
+    /// Every user agent this install has already shown. A silo only ever gets one
+    /// that is not in here, and the memory is wiped once the whole pool has been
+    /// used, after which the pool starts again from empty.
+    private var usedUserAgentIndices: Set<Int> = []
 
     private let fileURL: URL
     private let proxiesURL: URL
@@ -56,6 +62,12 @@ final class SiloStore: ObservableObject {
             silos = [personal, shopping]
             persist()
         }
+        usedUserAgentIndices = SiloStore.loadUsedUserAgents()
+        let assigned = Set(silos.map(\.userAgentIndex))
+        if !assigned.isSubset(of: usedUserAgentIndices) {
+            usedUserAgentIndices.formUnion(assigned)
+            persistUsedUserAgents()
+        }
         if let data = UserDefaults.standard.data(forKey: SiloStore.directRegionKey) {
             directRegion = try? JSONDecoder().decode(ProxyRegion.self, from: data)
         }
@@ -76,17 +88,39 @@ final class SiloStore: ObservableObject {
         var silo = silo
         fingerprintDefaults.apply(to: &silo)
         silo.usesFingerprintDefaults = true
-        silo.userAgentIndex = unusedUserAgentIndex()
+        silo.userAgentIndex = nextUserAgentIndex()
         silos.append(silo)
         persist()
     }
 
-    /// A pool position no silo currently reports. Once every phone in the pool
-    /// is taken it falls back to a free choice, since silos outnumber phones.
-    private func unusedUserAgentIndex() -> Int {
-        let taken = Set(silos.map(\.userAgentIndex))
-        let free = (0..<UserAgentPool.count).filter { !taken.contains($0) }
-        return free.randomElement() ?? Int.random(in: 0..<UserAgentPool.count)
+    /// A user agent from the pool that has not been shown yet. Once every one has
+    /// been used the memory is wiped and the pool starts over, so no agent repeats
+    /// until the whole set is exhausted.
+    private func nextUserAgentIndex(avoiding current: Int? = nil) -> Int {
+        if usedUserAgentIndices.count >= UserAgentPool.count {
+            usedUserAgentIndices.removeAll()
+        }
+        var candidates = (0..<UserAgentPool.count)
+            .filter { !usedUserAgentIndices.contains($0) && $0 != current }
+        if candidates.isEmpty {
+            candidates = (0..<UserAgentPool.count).filter { $0 != current }
+        }
+        // Prefer one no silo is reporting right now; after a reset that may be
+        // impossible, and sharing is better than reusing a just-seen agent.
+        let held = Set(silos.map(\.userAgentIndex))
+        let free = candidates.filter { !held.contains($0) }
+        let pick = (free.isEmpty ? candidates : free).randomElement() ?? 0
+        usedUserAgentIndices.insert(pick)
+        persistUsedUserAgents()
+        return pick
+    }
+
+    private static func loadUsedUserAgents() -> Set<Int> {
+        Set(UserDefaults.standard.array(forKey: SiloStore.usedUserAgentsKey) as? [Int] ?? [])
+    }
+
+    private func persistUsedUserAgents() {
+        UserDefaults.standard.set(Array(usedUserAgentIndices), forKey: SiloStore.usedUserAgentsKey)
     }
 
     /// The silo gets a different phone the next time it opens. Called when a
@@ -94,13 +128,7 @@ final class SiloStore: ObservableObject {
     func rotateUserAgent(for silo: Silo) {
         guard let index = silos.firstIndex(where: { $0.id == silo.id }) else { return }
         let current = silos[index].userAgentIndex
-        let taken = Set(silos.enumerated()
-            .filter { $0.offset != index }
-            .map { $0.element.userAgentIndex })
-        let free = (0..<UserAgentPool.count).filter { $0 != current && !taken.contains($0) }
-        let anyOther = (0..<UserAgentPool.count).filter { $0 != current }
-        guard let next = (free.isEmpty ? anyOther : free).randomElement() else { return }
-        silos[index].userAgentIndex = next
+        silos[index].userAgentIndex = nextUserAgentIndex(avoiding: current)
         persist()
     }
 
