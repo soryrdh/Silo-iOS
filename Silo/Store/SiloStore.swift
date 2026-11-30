@@ -150,12 +150,64 @@ final class SiloStore: ObservableObject {
     }
 
     func clearData(for silo: Silo) {
-        let store = dataStore(for: silo)
+        clearAllData(for: silo) {}
+    }
+
+    // MARK: - Storage
+
+    /// Byte counts shown by the Storage screen. Ephemeral silos keep nothing on
+    /// disk, so they always report zero.
+    func storageSize(for silo: Silo, completion: @escaping (Int64) -> Void) {
+        guard !silo.isEphemeral else {
+            DispatchQueue.main.async { completion(0) }
+            return
+        }
+        let dataStore = WKWebsiteDataStore(forIdentifier: silo.storageID)
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
-        store.fetchDataRecords(ofTypes: types) { records in
-            store.removeData(ofTypes: types, for: records) {}
+        dataStore.fetchDataRecords(ofTypes: types) { records in
+            let bytes = records.reduce(Int64(0)) { $0 + Int64($1.size) }
+            DispatchQueue.main.async { completion(bytes) }
         }
     }
+
+    /// Clears cached files and caches but keeps cookies, localStorage and other
+    /// site data, so sessions stay signed in.
+    func clearCache(for silo: Silo, completion: @escaping () -> Void) {
+        guard !silo.isEphemeral else {
+            DispatchQueue.main.async { completion() }
+            return
+        }
+        let dataStore = WKWebsiteDataStore(forIdentifier: silo.storageID)
+        let types = SiloStore.cacheTypes
+        dataStore.fetchDataRecords(ofTypes: types) { records in
+            dataStore.removeData(ofTypes: types, for: records) {
+                DispatchQueue.main.async { completion() }
+            }
+        }
+    }
+
+    /// Removes everything a silo holds: cookies, caches, localStorage,
+    /// IndexedDB and databases.
+    func clearAllData(for silo: Silo, completion: @escaping () -> Void) {
+        guard !silo.isEphemeral else {
+            DispatchQueue.main.async { completion() }
+            return
+        }
+        let dataStore = WKWebsiteDataStore(forIdentifier: silo.storageID)
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        dataStore.fetchDataRecords(ofTypes: types) { records in
+            dataStore.removeData(ofTypes: types, for: records) {
+                DispatchQueue.main.async { completion() }
+            }
+        }
+    }
+
+    private static let cacheTypes: Set<String> = [
+        WKWebsiteDataTypeDiskCache,
+        WKWebsiteDataTypeMemoryCache,
+        WKWebsiteDataTypeOfflineWebApplicationCache,
+        WKWebsiteDataTypeFetchCache
+    ]
 
     // MARK: - Persistence
 

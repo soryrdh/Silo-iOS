@@ -45,6 +45,19 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        StorageView()
+                            .environmentObject(store)
+                    } label: {
+                        Text("Manage Storage")
+                    }
+                } header: {
+                    Text("Storage")
+                } footer: {
+                    Text("See how much room each silo takes, then clear caches or all of its data.")
+                }
+
+                Section {
                     Picker("Quick Silo", selection: quickSiloBinding) {
                         Text("Automatic (last used)").tag(UUID?.none)
                         ForEach(store.silos) { silo in

@@ -1,0 +1,248 @@
+import Foundation
+import SwiftUI
+
+/// Storage: how much room the silos take, with cache and cookie flushing.
+struct StorageView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: SiloStore
+
+    @State private var sizes: [UUID: Int64] = [:]
+    @State private var isLoading = true
+    @State private var isClearing = false
+    @State private var confirmClearCache = false
+    @State private var confirmClearAll = false
+
+    private let cardColor = Color(white: 0.17)
+
+    private var total: Int64 {
+        store.silos.reduce(Int64(0)) { $0 + (sizes[$1.id] ?? 0) }
+    }
+
+    var body: some View {
+        ZStack {
+            Color(white: 0.10).ignoresSafeArea()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    backButton
+                        .padding(.bottom, 2)
+
+                    Text("Storage")
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundStyle(.white)
+
+                    totalSection
+                    actionsSection
+                    actionsFooter
+                    silosSection
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
+                .padding(.bottom, 40)
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear { reload() }
+        .confirmationDialog("Clear cached files from all silos?",
+                            isPresented: $confirmClearCache,
+                            titleVisibility: .visible) {
+            Button("Clear cache") { clearCache() }
+        } message: {
+            Text("Cookies and saved site data stay, so you stay signed in.")
+        }
+        .confirmationDialog("Clear all data from all silos?",
+                            isPresented: $confirmClearAll,
+                            titleVisibility: .visible) {
+            Button("Clear all data", role: .destructive) { clearAll() }
+        } message: {
+            Text("Cookies, storage and caches are removed. Every silo is signed out.")
+        }
+    }
+
+    // MARK: - Pieces
+
+    private var backButton: some View {
+        Button {
+            dismiss()
+        } label: {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color(white: 0.22)))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var totalSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            label("Total")
+
+            HStack {
+                Text("Local Data Size")
+                    .font(.system(size: 17))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text(isLoading ? "…" : sizeText(total))
+                    .font(.system(size: 17))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 54)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(cardColor))
+        }
+    }
+
+    private var actionsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            label("Actions")
+
+            VStack(spacing: 0) {
+                Button {
+                    confirmClearCache = true
+                } label: {
+                    Text("Clear All Cache")
+                        .font(.system(size: 17))
+                        .foregroundStyle(Color(red: 0.75, green: 0.55, blue: 1.0))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: 54)
+                        .padding(.horizontal, 16)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isClearing)
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.12))
+                    .frame(height: 1)
+                    .padding(.leading, 16)
+
+                Button {
+                    confirmClearAll = true
+                } label: {
+                    Text("Clear All Data")
+                        .font(.system(size: 17))
+                        .foregroundStyle(Color(red: 1.0, green: 0.35, blue: 0.32))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: 54)
+                        .padding(.horizontal, 16)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isClearing)
+            }
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(cardColor))
+        }
+    }
+
+    private var actionsFooter: some View {
+        Text("Clear cache keeps cookies but removes cached files and site data. Clear all data removes everything including cookies.")
+            .font(.system(size: 13))
+            .foregroundStyle(.white.opacity(0.5))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 2)
+            .padding(.top, -6)
+    }
+
+    private var silosSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            label("Silos")
+
+            VStack(spacing: 0) {
+                ForEach(store.silos) { silo in
+                    if silo.id != store.silos.first?.id {
+                        Rectangle()
+                            .fill(Color.white.opacity(0.10))
+                            .frame(height: 1)
+                            .padding(.leading, 62)
+                    }
+
+                    HStack(spacing: 14) {
+                        Image(systemName: "globe")
+                            .font(.system(size: 24, weight: .light))
+                            .foregroundStyle(Color(hex: silo.colorHex))
+                            .frame(width: 32)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(silo.name)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            Text(URL(string: silo.homeURL)?.host ?? silo.homeURL)
+                                .font(.system(size: 13))
+                                .foregroundStyle(.white.opacity(0.5))
+                                .lineLimit(1)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        Text(sizes[silo.id].map(sizeText) ?? "…")
+                            .font(.system(size: 15))
+                            .foregroundStyle(.white.opacity(0.55))
+                            .monospacedDigit()
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(height: 70)
+                }
+            }
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(cardColor))
+        }
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.55))
+            .padding(.leading, 2)
+    }
+
+    private func sizeText(_ bytes: Int64) -> String {
+        guard bytes > 0 else { return "0 MB" }
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        formatter.allowedUnits = [.useKB, .useMB, .useGB]
+        formatter.isAdaptive = true
+        return formatter.string(fromByteCount: bytes)
+    }
+
+    // MARK: - Work
+
+    private func reload() {
+        guard !store.silos.isEmpty else {
+            isLoading = false
+            return
+        }
+        isLoading = true
+        var pending = store.silos.count
+        for silo in store.silos {
+            store.storageSize(for: silo) { bytes in
+                sizes[silo.id] = bytes
+                pending -= 1
+                if pending == 0 { isLoading = false }
+            }
+        }
+    }
+
+    private func clearCache() {
+        runClear { silo, done in store.clearCache(for: silo, completion: done) }
+    }
+
+    private func clearAll() {
+        runClear { silo, done in store.clearAllData(for: silo, completion: done) }
+    }
+
+    private func runClear(_ work: @escaping (Silo, @escaping () -> Void) -> Void) {
+        isClearing = true
+        let group = DispatchGroup()
+        for silo in store.silos {
+            group.enter()
+            work(silo) { group.leave() }
+        }
+        group.notify(queue: .main) {
+            isClearing = false
+            sizes = [:]
+            reload()
+        }
+    }
+}
