@@ -182,6 +182,50 @@ final class SiloStore: ObservableObject {
         refreshSilosUsing(proxy)
     }
 
+    /// Proxies that can actually carry traffic: a proxy without a host would
+    /// leave the silo with no connection at all.
+    private var usableProxies: [ProxySettings] {
+        proxies.filter(\.isUsable)
+    }
+
+    /// Whether there is anywhere for a rotation to go.
+    func canRotateProxy(for silo: Silo) -> Bool {
+        usableProxies.count > 1
+    }
+
+    /// Moves a silo to the next configured proxy, so its exit country can change
+    /// without opening the editor. A silo on the device's own connection or on a
+    /// proxy that was deleted starts at the first one. `nil` when there is only
+    /// one proxy to use.
+    @discardableResult
+    func rotateProxy(for silo: Silo) -> ProxySettings? {
+        let usable = usableProxies
+        guard usable.count > 1,
+              let index = silos.firstIndex(where: { $0.id == silo.id }) else { return nil }
+        let current = usable.firstIndex { $0.id == silos[index].proxyID }
+        let next = usable[((current ?? -1) + 1) % usable.count]
+        silos[index].proxyID = next.id
+        persist()
+        return next
+    }
+
+    /// An independent copy of a silo: same name, colour, options and proxy, but
+    /// a new identifier and a new empty WebKit store, so it never shares a
+    /// cookie or a login with the silo it came from. It also gets its own phone
+    /// from the pool, which is what makes it a separate identity.
+    @discardableResult
+    func duplicate(_ silo: Silo) -> Silo {
+        var copy = silo
+        copy.id = UUID()
+        copy.storageID = UUID()
+        copy.name = "\(silo.name) copy"
+        copy.createdAt = Date()
+        copy.userAgentIndex = nextUserAgentIndex()
+        silos.append(copy)
+        persist()
+        return copy
+    }
+
     func removeProxy(_ proxy: ProxySettings) {
         proxies.removeAll { $0.id == proxy.id }
         persistProxies()

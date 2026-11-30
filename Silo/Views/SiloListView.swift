@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct HomeRoute: Hashable {
     let silo: Silo
@@ -13,6 +14,8 @@ struct SiloListView: View {
     @State private var showSettings = false
     @State private var showJump = false
     @State private var query = ""
+    @State private var clearAllTarget: Silo?
+    @State private var deleteTarget: Silo?
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -45,14 +48,41 @@ struct SiloListView: View {
                                         Button {
                                             editingSilo = silo
                                         } label: {
-                                            Label("Edit", systemImage: "slider.horizontal.3")
+                                            Label("Edit", systemImage: "pencil")
+                                        }
+                                        Button {
+                                            reload(silo)
+                                        } label: {
+                                            Label("Reload", systemImage: "arrow.clockwise")
+                                        }
+                                        Button {
+                                            rotateProxy(silo)
+                                        } label: {
+                                            Label("Rotate Proxy", systemImage: "arrow.triangle.2.circlepath")
+                                        }
+                                        .disabled(!store.canRotateProxy(for: silo))
+                                        Button {
+                                            copyURL(silo)
+                                        } label: {
+                                            Label("Copy URL", systemImage: "link")
+                                        }
+                                        Button {
+                                            duplicate(silo)
+                                        } label: {
+                                            Label("Duplicate Silo", systemImage: "square.on.square")
+                                        }
+                                        Button {
+                                            clearCache(silo)
+                                        } label: {
+                                            Label("Clear Cache", systemImage: "eraser")
                                         }
                                         Button(role: .destructive) {
-                                            // Let the menu close before the
-                                            // card it belongs to disappears.
-                                            DispatchQueue.main.async {
-                                                store.remove(silo)
-                                            }
+                                            clearAllTarget = silo
+                                        } label: {
+                                            Label("Clear All Data", systemImage: "trash")
+                                        }
+                                        Button(role: .destructive) {
+                                            deleteTarget = silo
                                         } label: {
                                             Label("Delete", systemImage: "trash")
                                         }
@@ -68,6 +98,32 @@ struct SiloListView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom) { bottomBar }
+            .confirmationDialog("Clear all data from \(clearAllTarget?.name ?? "this silo")?",
+                                isPresented: presenting($clearAllTarget),
+                                titleVisibility: .visible,
+                                presenting: clearAllTarget) { silo in
+                Button("Clear All Data", role: .destructive) {
+                    // Let the dialog finish dismissing before touching WebKit.
+                    DispatchQueue.main.async {
+                        store.clearAllData(for: silo) {}
+                    }
+                }
+            } message: { _ in
+                Text("Cookies, saved logins and site storage are removed, so every site signs out. The silo itself stays.")
+            }
+            .confirmationDialog("Delete \(deleteTarget?.name ?? "this silo")?",
+                                isPresented: presenting($deleteTarget),
+                                titleVisibility: .visible,
+                                presenting: deleteTarget) { silo in
+                Button("Delete", role: .destructive) {
+                    // Let the menu and dialog close before the card disappears.
+                    DispatchQueue.main.async {
+                        store.remove(silo)
+                    }
+                }
+            } message: { silo in
+                Text("The silo and everything it stored are removed. This cannot be undone.")
+            }
             .navigationDestination(for: HomeRoute.self) { route in
                 BrowserScreen(silo: route.silo, store: store, initialURL: route.startURL)
             }
@@ -207,6 +263,46 @@ struct SiloListView: View {
     private func open(_ destination: String) {
         guard let silo = store.externalSilo else { return }
         path.append(HomeRoute(silo: silo, startURL: destination))
+    }
+
+    // MARK: - Long-press actions
+
+    /// Opens the silo again at its home page, like reloading a tab.
+    private func reload(_ silo: Silo) {
+        DispatchQueue.main.async {
+            path.append(HomeRoute(silo: silo, startURL: silo.homeURL))
+        }
+    }
+
+    /// Rotation happens in the store, which owns the proxy list.
+    private func rotateProxy(_ silo: Silo) {
+        DispatchQueue.main.async {
+            store.rotateProxy(for: silo)
+        }
+    }
+
+    private func copyURL(_ silo: Silo) {
+        UIPasteboard.general.string = silo.homeURL
+    }
+
+    private func duplicate(_ silo: Silo) {
+        DispatchQueue.main.async {
+            store.duplicate(silo)
+        }
+    }
+
+    /// Cached files only: cookies and logins stay, so the silo is still signed in.
+    private func clearCache(_ silo: Silo) {
+        DispatchQueue.main.async {
+            store.clearCache(for: silo) {}
+        }
+    }
+
+    /// A binding that is true while a target is set, so one dialog can describe
+    /// whichever silo the menu was opened on.
+    private func presenting(_ target: Binding<Silo?>) -> Binding<Bool> {
+        Binding(get: { target.wrappedValue != nil },
+                set: { if !$0 { target.wrappedValue = nil } })
     }
 
     private func search() {
