@@ -139,6 +139,7 @@ final class SiloStore: ObservableObject {
         // stops following later changes; one saved back to the defaults starts
         // following them again.
         silo.usesFingerprintDefaults = fingerprintDefaults.matches(silo)
+        silo.activeProxyIndex = min(max(silo.activeProxyIndex, 0), max(0, silo.proxyIDs.count - 1))
         silos[index] = silo
         persist()
     }
@@ -188,23 +189,32 @@ final class SiloStore: ObservableObject {
         proxies.filter(\.isUsable)
     }
 
-    /// Whether there is anywhere for a rotation to go.
-    func canRotateProxy(for silo: Silo) -> Bool {
-        usableProxies.count > 1
+    /// The proxies a silo can rotate between: the ones assigned to it that still
+    /// exist. Configured servers are preferred, so a rotation does not drop the
+    /// silo onto a half-filled proxy while real ones are available.
+    private func rotationPool(for silo: Silo) -> [UUID] {
+        let assigned = silo.proxyIDs.filter { id in proxies.contains { $0.id == id } }
+        let usable = assigned.filter { id in usableProxies.contains { $0.id == id } }
+        return usable.count > 1 ? usable : assigned
     }
 
-    /// Moves a silo to the next configured proxy, so its exit country can change
-    /// without opening the editor. A silo on the device's own connection or on a
-    /// proxy that was deleted starts at the first one. `nil` when there is only
-    /// one proxy to use.
+    /// Whether this silo has another of its own proxies to rotate to.
+    func canRotateProxy(for silo: Silo) -> Bool {
+        rotationPool(for: silo).count > 1
+    }
+
+    /// Moves a silo on to the next proxy in its own list, so its exit country
+    /// can change without opening the editor. `nil` when the silo has only one
+    /// proxy of its own.
     @discardableResult
     func rotateProxy(for silo: Silo) -> ProxySettings? {
-        let usable = usableProxies
-        guard usable.count > 1,
+        let pool = rotationPool(for: silo)
+        guard pool.count > 1,
               let index = silos.firstIndex(where: { $0.id == silo.id }) else { return nil }
-        let current = usable.firstIndex { $0.id == silos[index].proxyID }
-        let next = usable[((current ?? -1) + 1) % usable.count]
-        silos[index].proxyID = next.id
+        let position = pool.firstIndex { $0 == silos[index].activeProxyID } ?? -1
+        let nextID = pool[(position + 1) % pool.count]
+        guard let next = proxies.first(where: { $0.id == nextID }) else { return nil }
+        silos[index].activeProxyIndex = max(0, silos[index].proxyIDs.firstIndex(of: nextID) ?? 0)
         persist()
         return next
     }
@@ -221,6 +231,9 @@ final class SiloStore: ObservableObject {
         copy.name = "\(silo.name) copy"
         copy.createdAt = Date()
         copy.userAgentIndex = nextUserAgentIndex()
+        // Same routes in the same order, starting on the same one.
+        copy.proxyIDs = silo.proxyIDs
+        copy.activeProxyIndex = silo.activeProxyIndex
         silos.append(copy)
         persist()
         return copy
@@ -229,8 +242,12 @@ final class SiloStore: ObservableObject {
     func removeProxy(_ proxy: ProxySettings) {
         proxies.removeAll { $0.id == proxy.id }
         persistProxies()
-        for index in silos.indices where silos[index].proxyID == proxy.id {
-            silos[index].proxyID = nil
+        // A deleted proxy leaves every silo that had it, and a silo whose list
+        // is now empty goes back to the device's own connection.
+        for index in silos.indices where silos[index].proxyIDs.contains(proxy.id) {
+            silos[index].proxyIDs.removeAll { $0 == proxy.id }
+            silos[index].activeProxyIndex = min(silos[index].activeProxyIndex,
+                                                max(0, silos[index].proxyIDs.count - 1))
         }
         persist()
     }
@@ -294,8 +311,10 @@ final class SiloStore: ObservableObject {
         UserDefaults.standard.set(engine.rawValue, forKey: SiloStore.engineKey)
     }
 
+    /// The proxy carrying this silo's traffic right now, which is the one
+    /// Rotate Proxy moves between.
     func proxy(for silo: Silo) -> ProxySettings? {
-        guard let id = silo.proxyID else { return nil }
+        guard let id = silo.activeProxyID else { return nil }
         return proxies.first { $0.id == id }
     }
 
@@ -330,7 +349,7 @@ final class SiloStore: ObservableObject {
     /// Rebinding a silo to a changed proxy: the browsing model resolves the
     /// persona at load time, so the stored silo only needs the link.
     private func refreshSilosUsing(_ proxy: ProxySettings) {
-        guard silos.contains(where: { $0.proxyID == proxy.id }) else { return }
+        guard silos.contains(where: { $0.proxyIDs.contains(proxy.id) }) else { return }
         persist()
     }
 
@@ -517,6 +536,15 @@ final class SiloStore: ObservableObject {
         for index in silos.indices where silos[index].customFingerprintFlag == nil {
             silos[index].usesFingerprintDefaults = fingerprintDefaults.matches(silos[index])
         }
+        // A silo saved when it could hold only one proxy keeps that proxy.
+        var migrated = false
+        for index in silos.indices where silos[index].proxyIDs.isEmpty {
+            if let legacy = silos[index].proxyID {
+                silos[index].proxyIDs = [legacy]
+                migrated = true
+            }
+        }
+        if migrated { persist() }
     }
 
     private func persist() {

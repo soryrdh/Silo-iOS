@@ -127,15 +127,24 @@ struct SiloEditorView: View {
 
     private var connectionSection: some View {
         Section {
-            Picker("Route", selection: $silo.proxyID) {
-                Text("This device's connection").tag(UUID?.none)
+            if proxies.isEmpty {
+                Text("No proxies yet. Add one in Settings → Proxies.")
+                    .foregroundStyle(.secondary)
+            } else {
                 ForEach(proxies) { proxy in
-                    Text(proxy.name).tag(UUID?.some(proxy.id))
+                    Toggle(isOn: selection(of: proxy)) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(proxy.name)
+                            Text(proxy.summary)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
 
             if let proxy = selectedProxy {
-                LabeledContent("Server", value: proxy.summary)
+                LabeledContent("Now using", value: proxy.name)
                 LabeledContent("Exit region", value: proxy.regionLabel)
                 if proxy.region == nil {
                     Text("Open Proxies and run Detect exit region so this proxy's country is known.")
@@ -143,14 +152,42 @@ struct SiloEditorView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-
         } header: {
             Text("Connection")
         } footer: {
-            Text(selectedProxy == nil
-                 ? "Traffic follows the device's own Wi-Fi or cellular connection."
-                 : "This silo's traffic goes through the proxy. Other silos are unaffected.")
+            Text(connectionFooter)
         }
+    }
+
+    private var connectionFooter: String {
+        if silo.proxyIDs.isEmpty {
+            return "Traffic follows the device's own Wi-Fi or cellular connection."
+        }
+        if silo.proxyIDs.count == 1 {
+            return "This silo's traffic goes through this proxy. Add a second one to rotate between them."
+        }
+        return "This silo rotates through the proxies you chose. Long-press the silo and choose Rotate Proxy to move to the next one."
+    }
+
+    /// Ticking a proxy adds it to this silo's rotation; unticking removes it.
+    private func selection(of proxy: ProxySettings) -> Binding<Bool> {
+        Binding(
+            get: { silo.proxyIDs.contains(proxy.id) },
+            set: { isOn in
+                if isOn {
+                    if !silo.proxyIDs.contains(proxy.id) {
+                        silo.proxyIDs.append(proxy.id)
+                    }
+                    if silo.proxyIDs.count == 1 {
+                        silo.activeProxyIndex = 0
+                    }
+                } else {
+                    silo.proxyIDs.removeAll { $0 == proxy.id }
+                    silo.activeProxyIndex = min(silo.activeProxyIndex,
+                                                max(0, silo.proxyIDs.count - 1))
+                }
+            }
+        )
     }
 
     private var compatibilitySection: some View {
@@ -204,7 +241,7 @@ struct SiloEditorView: View {
     // MARK: - Derived
 
     private var selectedProxy: ProxySettings? {
-        guard let id = silo.proxyID else { return nil }
+        guard let id = silo.activeProxyID else { return nil }
         return proxies.first { $0.id == id }
     }
 

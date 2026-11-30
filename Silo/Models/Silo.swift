@@ -22,9 +22,36 @@ struct Silo: Identifiable, Codable, Hashable {
 
     // Connection
 
-    /// The proxy this silo browses through. `nil` uses the device's own
-    /// connection.
+    /// Written by earlier builds, which allowed one proxy per silo. Migrated
+    /// into `proxyIDs` when the store loads; nothing reads it afterwards.
     var proxyID: UUID? = nil
+
+    /// Optional-backed so silos saved before a silo could hold more than one
+    /// proxy still decode instead of failing on a missing key.
+    private(set) var proxyIDsFlag: [UUID]? = nil
+
+    /// The proxies this silo can browse through, in rotation order. Empty uses
+    /// the device's own connection.
+    var proxyIDs: [UUID] {
+        get { proxyIDsFlag ?? [] }
+        set { proxyIDsFlag = newValue }
+    }
+
+    private(set) var activeProxyIndexFlag: Int? = nil
+
+    /// Position in `proxyIDs` carrying the traffic right now. Long-pressing the
+    /// silo and choosing Rotate Proxy moves it to the next entry.
+    var activeProxyIndex: Int {
+        get { activeProxyIndexFlag ?? 0 }
+        set { activeProxyIndexFlag = newValue }
+    }
+
+    /// The proxy this silo browses through at the moment. `nil` uses the
+    /// device's own connection.
+    var activeProxyID: UUID? {
+        guard !proxyIDs.isEmpty else { return nil }
+        return proxyIDs[min(max(activeProxyIndex, 0), proxyIDs.count - 1)]
+    }
 
     /// Stored as an optional so silos saved by earlier builds still decode.
     private(set) var matchesConnectionFlag: Bool? = nil
