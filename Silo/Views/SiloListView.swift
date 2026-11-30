@@ -14,7 +14,11 @@ struct SiloListView: View {
     @State private var showJump = false
     @State private var query = ""
 
-    private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+    private let columns = [
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12)
+    ]
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -31,7 +35,7 @@ struct SiloListView: View {
                                 .foregroundStyle(.white.opacity(0.5))
                                 .padding(.top, 40)
                         } else {
-                            LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
+                            LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
                                 ForEach(store.silos) { silo in
                                     NavigationLink(value: HomeRoute(silo: silo, startURL: nil)) {
                                         SiloCard(silo: silo, proxy: store.proxy(for: silo))
@@ -240,43 +244,46 @@ struct SiloCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 4) {
                 flag
-                Spacer()
+                Spacer(minLength: 2)
                 Text(proxy?.name ?? "Local")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.white.opacity(0.4))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
 
-            Spacer(minLength: 6)
+            Spacer(minLength: 2)
 
             Image(systemName: "globe")
-                .font(.system(size: 44, weight: .light))
+                .font(.system(size: 28, weight: .light))
                 .foregroundStyle(Color(hex: silo.colorHex))
 
-            Spacer(minLength: 6)
+            Spacer(minLength: 2)
 
             Text(silo.name)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
 
             Text(URL(string: silo.homeURL)?.host ?? silo.homeURL)
-                .font(.system(size: 12))
+                .font(.system(size: 10))
                 .foregroundStyle(.white.opacity(0.45))
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
-        .padding(14)
+        .padding(10)
         .frame(maxWidth: .infinity)
-        .frame(height: 170)
+        .frame(height: 112)
         .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(LinearGradient(colors: [Color(hex: silo.colorHex).opacity(0.30), Color(white: 0.08)],
                                      startPoint: .top, endPoint: .bottom))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.06))
         )
     }
@@ -285,7 +292,7 @@ struct SiloCard: View {
     private var flag: some View {
         if let emoji = flagEmoji {
             Text(emoji)
-                .font(.system(size: 20))
+                .font(.system(size: 14))
         } else {
             Image(systemName: "wifi")
                 .font(.system(size: 13, weight: .semibold))
