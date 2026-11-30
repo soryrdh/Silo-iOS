@@ -109,7 +109,7 @@ struct SiloListView: View {
                     }
                 }
             } message: { _ in
-                Text("Cookies, saved logins and site storage are removed, so every site signs out. The book itself stays.")
+                Text("Cookies, saved logins, site storage and cached files are removed, so every site signs out. The book itself stays.")
             }
             .confirmationDialog("Delete \(deleteTarget?.name ?? "this book")?",
                                 isPresented: presenting($deleteTarget),

@@ -44,6 +44,9 @@ final class SiloStore: ObservableObject {
     /// Written by the build that deleted store files at launch. Read once, so
     /// those identifiers are recycled instead of deleted.
     private static let legacyOrphanedStoresKey = "silo.orphanedStores"
+    /// Store identifiers whose folders WebKit should still sweep at launch,
+    /// because a book was deleted and its own removal can leave files behind.
+    private static let purgeKey = "silo.storePurges"
     /// Which hand-out order the saved positions were written in. 1 is the
     /// order before the pool was sorted by phone; 2 is the sorted list.
     private static let userAgentOrderKey = "silo.userAgentOrder"
@@ -671,22 +674,34 @@ final class SiloStore: ObservableObject {
     /// site data, so sessions stay signed in.
     ///
     /// Uses WebKit's oldest clearing call: it needs no data records and no store
-    /// lifetime, so it cannot fail on a store a page is still using. WebKit
-    /// deletes its own files, so nothing here touches `Library` by hand.
+    /// lifetime, so it cannot fail on a store a page is still using. That call
+    /// can leave the store's cache folder behind, which the Storage screen
+    /// counts, so the folder goes too — the cache folder only, never the site
+    /// data beside it.
     func clearCache(for silo: Silo, completion: @escaping () -> Void) {
         guard !silo.isEphemeral else {
             DispatchQueue.main.async { completion() }
             return
         }
         let store = dataStore(for: silo)
+        let identifier = silo.storageID
         store.removeData(ofTypes: SiloStore.cacheTypes, modifiedSince: .distantPast) {
-            DispatchQueue.main.async { completion() }
+            // WebKit's own clearing can leave the store's cache folder on
+            // disk. Only the cache is touched here: cookies and site storage
+            // stay, which is the whole point of clearing a cache.
+            SiloStore.purgeStoreFiles(identifier, roots: ["Caches"]) {
+                completion()
+            }
         }
     }
 
-    /// Removes everything a silo holds: cookies, caches, localStorage,
+    /// Removes everything a silo holds: cookies, cached files, localStorage,
     /// IndexedDB, databases and service workers. The silo keeps its store and
     /// simply starts empty, and it comes back on a new phone.
+    ///
+    /// Emptying a store does not always empty its folder, so the folder is
+    /// removed as well: the Storage screen measures the folder, and a cleared
+    /// book that still shows megabytes was never really cleared.
     ///
     /// This never deletes the store itself. WebKit's remove(forIdentifier:)
     /// invalidates a store that a web view may still be holding — the page on
@@ -711,9 +726,14 @@ final class SiloStore: ObservableObject {
         // The store the book is actually browsing in, so the empty one is the
         // one the next page lands in.
         let store = dataStore(for: silo)
+        let identifier = silo.storageID
         store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
                          modifiedSince: .distantPast) {
-            DispatchQueue.main.async {
+            // WebKit removes the records, not always the folder that holds
+            // them: the store's cache survives and the Storage screen counts
+            // it, so a cleared book never looks cleared. The book's session is
+            // already gone, so nothing is reading those files.
+            SiloStore.purgeStoreFiles(identifier, roots: ["WebKit", "Caches"]) {
                 self.rotateUserAgent(for: silo)
                 completion()
             }
@@ -727,11 +747,17 @@ final class SiloStore: ObservableObject {
         sessions.discard(silo.id)
         ephemeralStores.removeValue(forKey: silo.id)
         guard !silo.isEphemeral else { return }
-        if let store = dataStores.removeValue(forKey: silo.storageID) {
+        let identifier = silo.storageID
+        SiloStore.rememberPurge(identifier)
+        if let store = dataStores.removeValue(forKey: identifier) {
             store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
-                             modifiedSince: .distantPast) {}
+                             modifiedSince: .distantPast) {
+                SiloStore.purgeStoreFiles(identifier, roots: ["WebKit", "Caches"]) {}
+            }
+        } else {
+            SiloStore.purgeStoreFiles(identifier, roots: ["WebKit", "Caches"]) {}
         }
-        recycle(silo.storageID)
+        recycle(identifier)
     }
 
     private func recycle(_ identifier: UUID) {
@@ -772,6 +798,49 @@ final class SiloStore: ObservableObject {
         UserDefaults.standard.set(identifiers.map(\.uuidString), forKey: SiloStore.pendingWipesKey)
     }
 
+    /// Deletes the folders WebKit keeps for one store, off the main thread and
+    /// finishing on it. Callers only get here after WebKit has finished
+    /// emptying that store, so nothing is mid-write, and the paths come from the
+    /// same measurement the Storage screen uses: what disappears is exactly what
+    /// was being counted.
+    private static func purgeStoreFiles(_ identifier: UUID,
+                                        roots: [String],
+                                        completion: @escaping () -> Void) {
+        DispatchQueue.global(qos: .utility).async {
+            deleteStoreFiles(identifier: identifier, roots: roots)
+            DispatchQueue.main.async { completion() }
+        }
+    }
+
+    private static func deleteStoreFiles(identifier: UUID, roots: [String]) {
+        let manager = FileManager.default
+        for root in roots {
+            for url in entries(named: identifier, inSubdirectory: root) {
+                try? manager.removeItem(at: url)
+            }
+        }
+    }
+
+    /// A deleted book's folder, looked at again at the next launch: its store
+    /// was emptied while a web view was still letting go, which can leave files
+    /// behind. Only books that are gone are remembered, so a book that was just
+    /// cleared keeps everything it collects afterwards.
+    private static func rememberPurge(_ identifier: UUID) {
+        var identifiers = loadPurges()
+        guard !identifiers.contains(identifier) else { return }
+        identifiers.append(identifier)
+        persistPurges(Array(identifiers.suffix(64)))
+    }
+
+    private static func loadPurges() -> [UUID] {
+        (UserDefaults.standard.array(forKey: SiloStore.purgeKey) as? [String] ?? [])
+            .compactMap(UUID.init(uuidString:))
+    }
+
+    private static func persistPurges(_ identifiers: [UUID]) {
+        UserDefaults.standard.set(identifiers.map(\.uuidString), forKey: SiloStore.purgeKey)
+    }
+
     // MARK: - After the first frame
 
     /// Work that needs WebKit, run once the shelf is on screen instead of from
@@ -782,6 +851,9 @@ final class SiloStore: ObservableObject {
     func startPostLaunchWork() {
         guard !postLaunchStarted else { return }
         postLaunchStarted = true
+        // Before the browser has made a web view, and so before any store is
+        // in use, the folders a deleted book left behind can be removed.
+        sweepClearedStores()
         let sensorIsSuspect = launchAttempts >= 2
             || UserDefaults.standard.bool(forKey: SiloStore.regionProbeOffKey)
         guard !sensorIsSuspect else {
@@ -797,6 +869,23 @@ final class SiloStore: ObservableObject {
         // The launch only counts as healthy once the probe has had its moment.
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
             self?.markLaunchHealthy()
+        }
+    }
+
+    /// Folders still on disk for books that no longer exist. An identifier a
+    /// book owns now is dropped from the list instead of touched: only a book
+    /// that is gone can lose its folder.
+    private func sweepClearedStores() {
+        var identifiers = SiloStore.loadPurges()
+        guard !identifiers.isEmpty else { return }
+        let owned = Set(silos.map(\.storageID))
+        identifiers.removeAll { owned.contains($0) }
+        SiloStore.persistPurges([])
+        guard !identifiers.isEmpty else { return }
+        DispatchQueue.global(qos: .utility).async {
+            for identifier in identifiers {
+                SiloStore.deleteStoreFiles(identifier: identifier, roots: ["WebKit", "Caches"])
+            }
         }
     }
 

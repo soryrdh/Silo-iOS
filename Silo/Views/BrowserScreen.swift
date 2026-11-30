@@ -102,7 +102,7 @@ struct BrowserScreen: View {
                 address = newValue
             }
         }
-        .confirmationDialog("Clear all cookies and storage for \(silo.name)?",
+        .confirmationDialog("Clear all cookies, storage and cached files for \(silo.name)?",
                             isPresented: $showClearConfirm, titleVisibility: .visible) {
             Button("Clear data", role: .destructive) {
                 DispatchQueue.main.async {
