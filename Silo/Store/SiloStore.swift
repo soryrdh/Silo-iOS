@@ -15,9 +15,13 @@ final class SiloStore: ObservableObject {
     /// default browser). `nil` means use the silo browsed last.
     @Published private(set) var quickSiloID: UUID?
 
+    /// Anti-fingerprinting settings new silos are created with.
+    @Published private(set) var fingerprintDefaults: FingerprintSettings
+
     private static let engineKey = "silo.defaultSearchEngine"
     private static let lastSiloKey = "silo.lastOpenedSilo"
     private static let quickSiloKey = "silo.quickSilo"
+    private static let fingerprintKey = "silo.fingerprintDefaults"
 
     private let fileURL: URL
     private let proxiesURL: URL
@@ -26,6 +30,7 @@ final class SiloStore: ObservableObject {
     private var dataStores: [UUID: WKWebsiteDataStore] = [:]
 
     init() {
+        fingerprintDefaults = SiloStore.loadFingerprintDefaults()
         defaultSearchEngine = SearchEngine(rawValue: UserDefaults.standard.string(forKey: SiloStore.engineKey) ?? "") ?? .duckduckgo
         lastOpenedID = UserDefaults.standard.string(forKey: SiloStore.lastSiloKey).flatMap(UUID.init(uuidString:))
         quickSiloID = UserDefaults.standard.string(forKey: SiloStore.quickSiloKey).flatMap(UUID.init(uuidString:))
@@ -45,7 +50,10 @@ final class SiloStore: ObservableObject {
 
     // MARK: - Silos
 
+    /// New silos start with the anti-fingerprinting settings from Settings.
     func add(_ silo: Silo) {
+        var silo = silo
+        fingerprintDefaults.apply(to: &silo)
         silos.append(silo)
         persist()
     }
@@ -123,6 +131,21 @@ final class SiloStore: ObservableObject {
         } else {
             UserDefaults.standard.removeObject(forKey: SiloStore.quickSiloKey)
         }
+    }
+
+    func setFingerprintDefaults(_ settings: FingerprintSettings) {
+        fingerprintDefaults = settings
+        if let data = try? JSONEncoder().encode(settings) {
+            UserDefaults.standard.set(data, forKey: SiloStore.fingerprintKey)
+        }
+    }
+
+    private static func loadFingerprintDefaults() -> FingerprintSettings {
+        guard let data = UserDefaults.standard.data(forKey: SiloStore.fingerprintKey),
+              let settings = try? JSONDecoder().decode(FingerprintSettings.self, from: data) else {
+            return FingerprintSettings()
+        }
+        return settings
     }
 
     func setDefaultSearchEngine(_ engine: SearchEngine) {

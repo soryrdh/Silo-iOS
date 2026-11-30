@@ -49,6 +49,25 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Anti-fingerprinting", isOn: fingerprintToggle(\.isEnabled))
+                    Group {
+                        Toggle("Randomise canvas", isOn: fingerprintToggle(\.randomizeCanvas))
+                        Toggle("Obfuscate WebGL", isOn: fingerprintToggle(\.obfuscateWebGL))
+                        Toggle("Obfuscate audio", isOn: fingerprintToggle(\.obfuscateAudio))
+                        Toggle("Randomise screen size", isOn: fingerprintToggle(\.randomizeScreen))
+                        Toggle("Spoof hardware", isOn: fingerprintToggle(\.spoofHardware))
+                        Toggle("Obfuscate time zone", isOn: fingerprintToggle(\.obfuscateTimezone))
+                        Toggle("Obfuscate locale", isOn: fingerprintToggle(\.obfuscateLocale))
+                        Toggle("Obfuscate user agent", isOn: fingerprintToggle(\.obfuscateUserAgent))
+                    }
+                    .disabled(!store.fingerprintDefaults.isEnabled)
+                } header: {
+                    Text("Anti-fingerprinting")
+                } footer: {
+                    Text("New silos start with these settings. Each silo keeps its own copy, so open a silo's editor afterwards to change that one without affecting the others.")
+                }
+
+                Section {
                     NavigationLink {
                         StorageView()
                             .environmentObject(store)
@@ -111,5 +130,14 @@ struct SettingsView: View {
     private var quickSiloBinding: Binding<UUID?> {
         Binding(get: { store.quickSiloID },
                 set: { store.setQuickSilo($0) })
+    }
+
+    private func fingerprintToggle(_ keyPath: WritableKeyPath<FingerprintSettings, Bool>) -> Binding<Bool> {
+        Binding(get: { store.fingerprintDefaults[keyPath: keyPath] },
+                set: { value in
+                    var settings = store.fingerprintDefaults
+                    settings[keyPath: keyPath] = value
+                    store.setFingerprintDefaults(settings)
+                })
     }
 }

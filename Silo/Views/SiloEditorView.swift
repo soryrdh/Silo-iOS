@@ -5,6 +5,9 @@ struct SiloEditorView: View {
     @Environment(\.dismiss) private var dismiss
 
     let title: String
+    /// A new silo takes its anti-fingerprinting settings from Settings, so the
+    /// section only appears once the silo exists and can be edited on its own.
+    private let isNew: Bool
     @State private var silo: Silo
     private let proxies: [ProxySettings]
     private let onSave: (Silo) -> Void
@@ -14,8 +17,9 @@ struct SiloEditorView: View {
                          "America/Los_Angeles", "Europe/London", "Europe/Berlin", "Europe/Paris",
                          "Asia/Tokyo", "Asia/Singapore", "Australia/Sydney"]
 
-    init(title: String, silo: Silo, proxies: [ProxySettings], onSave: @escaping (Silo) -> Void) {
+    init(title: String, silo: Silo, proxies: [ProxySettings], isNew: Bool = false, onSave: @escaping (Silo) -> Void) {
         self.title = title
+        self.isNew = isNew
         self.proxies = proxies
         self.onSave = onSave
         _silo = State(initialValue: silo)
@@ -72,23 +76,25 @@ struct SiloEditorView: View {
                 }
                 .disabled(silo.compatibilityMode)
 
-                Section {
-                    Toggle("Anti-fingerprinting", isOn: $silo.antiFingerprinting)
-                    Group {
-                        Toggle("Randomise canvas", isOn: $silo.randomizeCanvas)
-                        Toggle("Obfuscate WebGL", isOn: $silo.obfuscateWebGL)
-                        Toggle("Obfuscate audio", isOn: $silo.obfuscateAudio)
-                        Toggle("Randomise screen size", isOn: $silo.randomizeScreen)
-                        Toggle("Spoof hardware", isOn: $silo.spoofHardware)
-                        Toggle("Obfuscate time zone", isOn: $silo.obfuscateTimezone)
-                        Toggle("Obfuscate locale", isOn: $silo.obfuscateLocale)
-                        Toggle("Obfuscate user agent", isOn: $silo.obfuscateUserAgent)
+                if !isNew {
+                    Section {
+                        Toggle("Anti-fingerprinting", isOn: $silo.antiFingerprinting)
+                        Group {
+                            Toggle("Randomise canvas", isOn: $silo.randomizeCanvas)
+                            Toggle("Obfuscate WebGL", isOn: $silo.obfuscateWebGL)
+                            Toggle("Obfuscate audio", isOn: $silo.obfuscateAudio)
+                            Toggle("Randomise screen size", isOn: $silo.randomizeScreen)
+                            Toggle("Spoof hardware", isOn: $silo.spoofHardware)
+                            Toggle("Obfuscate time zone", isOn: $silo.obfuscateTimezone)
+                            Toggle("Obfuscate locale", isOn: $silo.obfuscateLocale)
+                            Toggle("Obfuscate user agent", isOn: $silo.obfuscateUserAgent)
+                        }
+                        .disabled(!silo.antiFingerprinting || silo.compatibilityMode)
+                    } header: {
+                        Text("Fingerprint")
+                    } footer: {
+                        Text("Each silo gets its own stable set of values, so the same silo looks like the same device every visit while different silos look like different devices. This silo started with the defaults from Settings.")
                     }
-                    .disabled(!silo.antiFingerprinting || silo.compatibilityMode)
-                } header: {
-                    Text("Fingerprint")
-                } footer: {
-                    Text("Each silo gets its own stable set of values, so the same silo looks like the same device every visit while different silos look like different devices.")
                 }
 
                 Section("Device hardening") {

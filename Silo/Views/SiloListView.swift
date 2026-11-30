@@ -68,7 +68,7 @@ struct SiloListView: View {
                 BrowserScreen(silo: route.silo, store: store, initialURL: route.startURL)
             }
             .sheet(item: $newSilo) { draft in
-                SiloEditorView(title: "New Silo", silo: draft, proxies: store.proxies) { saved in
+                SiloEditorView(title: "New Silo", silo: draft, proxies: store.proxies, isNew: true) { saved in
                     store.add(saved)
                 }
             }
@@ -201,9 +201,10 @@ struct SiloListView: View {
     private func open(_ destination: String) {
         var target = store.quickSilo
         if target == nil {
-            let created = Silo(name: "Silo 1",
+            var created = Silo(name: "Silo 1",
                                colorHex: SiloPalette.colors[0],
                                homeURL: "https://duckduckgo.com")
+            store.fingerprintDefaults.apply(to: &created)
             store.add(created)
             target = created
         }
