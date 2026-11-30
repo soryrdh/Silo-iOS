@@ -1,10 +1,31 @@
 import Foundation
 
-/// Builds the WebKit content rule list for a silo: tracker blocking, ping
-/// blocking and the Accept-Language header rewrite that makes the silo's
-/// locale believable to servers.
+/// Builds the WebKit content rule lists for a silo: the bundled EasyList subset,
+/// the hand-picked tracker list, ping blocking and the Accept-Language header
+/// rewrite that makes the silo's locale believable to servers.
+///
+/// WebKit compiles a rule list in one piece and degrades past a few tens of
+/// thousands of rules, so EasyList is split into several lists that stack on the
+/// same web view. A list that fails to compile is simply not added: the curated
+/// rules and the header rewrite keep working on their own.
 enum RuleBuilder {
 
+    struct RuleSet {
+        let identifier: String
+        let encoded: String
+    }
+
+    /// Rules per compiled list. Bigger lists block more per compile but cost more
+    /// memory and make the first load of a silo slower.
+    private static let chunkSize = 10_000
+
+    /// Resource types a page can load from another origin. `document` is absent on
+    /// purpose: a silo must always be able to navigate somewhere.
+    private static let allTypes = ["script", "image", "style-sheet", "font", "raw",
+                                   "svg-document", "media", "popup"]
+
+    /// The rules that were here before EasyList was added. They stay because they
+    /// describe Silo's own intent, and because the list is short enough to read.
     static let trackerDomains: [String] = [
         "doubleclick.net",
         "googlesyndication.com",
@@ -57,6 +78,53 @@ enum RuleBuilder {
         "adjust.com"
     ]
 
+    // MARK: - Rule sets
+
+    static func ruleSets(for silo: Silo) -> [RuleSet] {
+        let base = identifier(for: silo)
+        var sets: [RuleSet] = []
+        var core: [[String: Any]] = []
+
+        // A challenge page can fail to finish when its own scripts are blocked,
+        // so compatibility mode keeps only the header rewrite.
+        if !silo.compatibilityMode {
+            if silo.blockTrackers {
+                for domain in trackerDomains {
+                    core.append(blockRule(domain: domain, types: allTypes))
+                }
+            }
+            if silo.disablePing {
+                core.append([
+                    "trigger": ["url-filter": ".*", "resource-type": ["ping"]],
+                    "action": ["type": "block"]
+                ])
+            }
+        }
+
+        // The silo's language is part of its identity, so the phone's own
+        // Accept-Language is never allowed through.
+        core.append(acceptLanguageRule(for: silo))
+        if let json = encode(core) {
+            sets.append(RuleSet(identifier: base + "-core", encoded: json))
+        }
+
+        guard !silo.compatibilityMode, silo.blockTrackers else { return sets }
+
+        let list = easyList
+        guard !list.rules.isEmpty else { return sets }
+        var start = 0
+        var chunk = 0
+        while start < list.rules.count {
+            let end = min(start + chunkSize, list.rules.count)
+            if let json = encode(Array(list.rules[start..<end])) {
+                sets.append(RuleSet(identifier: base + "-e\(chunk)-" + list.version, encoded: json))
+            }
+            start = end
+            chunk += 1
+        }
+        return sets
+    }
+
     static func identifier(for silo: Silo) -> String {
         // The locale is part of the key so changing it recompiles the rules
         // that rewrite Accept-Language.
@@ -66,36 +134,67 @@ enum RuleBuilder {
         return "silo-\(silo.storageID.uuidString)-\(silo.blockTrackers ? 1 : 0)\(silo.disablePing ? 1 : 0)-\(localeHash)\(silo.compatibilityMode ? "c" : "n")"
     }
 
-    static func encodedRules(for silo: Silo) -> String? {
+    // MARK: - EasyList
+
+    /// Parsed once per process: the file holds ~49k domains, which expand to as
+    /// many rules. Parsing happens off the main thread the first time it is used.
+    private static let easyList: (version: String, rules: [[String: Any]]) = loadEasyList()
+
+    private static func loadEasyList() -> (version: String, rules: [[String: Any]]) {
+        guard let url = Bundle.main.url(forResource: "easylist-rules", withExtension: "txt"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else {
+            return ("0", [])
+        }
+        var version = "0"
         var rules: [[String: Any]] = []
-
-        // A challenge page can fail to finish when its own scripts are blocked,
-        // so compatibility mode keeps only the header rewrite.
-        if !silo.compatibilityMode {
-            if silo.blockTrackers {
-                for domain in trackerDomains {
-                    let pattern = escaped(domain)
-                    rules.append([
-                        "trigger": [
-                            "url-filter": "https?://([^/]*\\.)?\(pattern)/",
-                            "resource-type": ["script", "image", "style-sheet", "font", "raw", "svg-document", "media", "popup"]
-                        ],
-                        "action": ["type": "block"]
-                    ])
-                }
+        for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
+            if line.hasPrefix("!version") {
+                version = line.split(separator: " ", maxSplits: 1).last.map(String.init) ?? "0"
+                continue
             }
-
-            if silo.disablePing {
-                rules.append([
-                    "trigger": ["url-filter": ".*", "resource-type": ["ping"]],
-                    "action": ["type": "block"]
-                ])
+            if line.hasPrefix("!") || line.hasPrefix("#") { continue }
+            guard let bar = line.firstIndex(of: "|") else { continue }
+            let key = String(line[line.startIndex..<bar])
+            let types = resourceTypes(forKey: key)
+            for domain in line[line.index(after: bar)...].split(separator: " ") {
+                rules.append(blockRule(domain: String(domain), types: types))
             }
         }
+        return (version, rules)
+    }
 
-        // The silo's language is part of its identity, so the phone's own
-        // Accept-Language is never allowed through.
-        rules.append([
+    private static func resourceTypes(forKey key: String) -> [String] {
+        if key == "*" { return allTypes }
+        var types: [String] = []
+        for character in key {
+            switch character {
+            case "s": types.append("script")
+            case "i": types.append("image")
+            case "c": types.append("style-sheet")
+            case "m": types.append("media")
+            case "p": types.append("popup")
+            case "f": types.append("font")
+            case "r": types.append("raw")
+            default: break
+            }
+        }
+        return types.isEmpty ? allTypes : types
+    }
+
+    // MARK: - Rules
+
+    private static func blockRule(domain: String, types: [String]) -> [String: Any] {
+        [
+            "trigger": [
+                "url-filter": "https?://([^/]*\\.)?\(escaped(domain))/",
+                "resource-type": types
+            ],
+            "action": ["type": "block"]
+        ]
+    }
+
+    private static func acceptLanguageRule(for silo: Silo) -> [String: Any] {
+        [
             "trigger": ["url-filter": ".*"],
             "action": [
                 "type": "modify-headers",
@@ -104,10 +203,12 @@ enum RuleBuilder {
                     ["operation": "set", "header": "accept-language", "value": silo.acceptLanguage]
                 ]
             ]
-        ])
+        ]
+    }
 
-        guard !rules.isEmpty else { return nil }
-        guard let data = try? JSONSerialization.data(withJSONObject: rules, options: []),
+    private static func encode(_ rules: [[String: Any]]) -> String? {
+        guard !rules.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: rules),
               let json = String(data: data, encoding: .utf8) else { return nil }
         return json
     }

@@ -93,20 +93,41 @@ final class BrowserModel: NSObject, ObservableObject {
         }
     }
 
+    /// Building the EasyList rule sets parses the bundled file the first time, so it
+    /// runs off the main thread; WebKit then compiles each list in parallel.
     private func compileRules(completion: @escaping () -> Void) {
-        guard let rules = RuleBuilder.encodedRules(for: silo) else {
+        let silo = self.silo
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let sets = RuleBuilder.ruleSets(for: silo)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.install(sets, completion: completion)
+            }
+        }
+    }
+
+    private func install(_ sets: [RuleBuilder.RuleSet], completion: @escaping () -> Void) {
+        guard !sets.isEmpty else {
             completion()
             return
         }
-        let identifier = RuleBuilder.identifier(for: silo)
-        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: identifier,
-                                                               encodedContentRuleList: rules) { [weak self] list, _ in
-            DispatchQueue.main.async {
-                if let list {
-                    self?.webView.configuration.userContentController.add(list)
+        let controller = webView.configuration.userContentController
+        let group = DispatchGroup()
+        for set in sets {
+            group.enter()
+            WKContentRuleListStore.default().compileContentRuleList(forIdentifier: set.identifier,
+                                                                    encodedContentRuleList: set.encoded) { list, _ in
+                DispatchQueue.main.async {
+                    // A list WebKit refuses is dropped; the others still apply.
+                    if let list {
+                        controller.add(list)
+                    }
+                    group.leave()
                 }
-                completion()
             }
+        }
+        group.notify(queue: .main) {
+            completion()
         }
     }
 

@@ -72,7 +72,7 @@ struct SiloEditorView: View {
                 } header: {
                     Text("Blocking")
                 } footer: {
-                    Text("Uses a built-in tracker list. Sites that break usually work with blocking turned off.")
+                    Text("Blocks the bundled EasyList subset plus a built-in tracker list. Rules from easylist.to (CC BY-SA 3.0). Sites that break usually work with blocking turned off.")
                 }
                 .disabled(silo.compatibilityMode)
 
