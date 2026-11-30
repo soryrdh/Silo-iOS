@@ -8,7 +8,9 @@
 
 const encoder = new TextEncoder();
 
-const ITERATIONS = 210000;
+// Workers refuses PBKDF2 above 100,000 iterations, so that is the ceiling here.
+// Older hashes keep working: the count travels inside each stored hash.
+const ITERATIONS = 100000;
 const ACCESS_SECONDS = 60 * 60 * 24 * 7;
 const REFRESH_SECONDS = 60 * 60 * 24 * 90;
 const MAX_BODY = 900 * 1024;

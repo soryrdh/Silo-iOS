@@ -22,7 +22,7 @@ final class SyncEngine: ObservableObject {
     @Published private(set) var summary: String?
 
     /// The address the account page suggests before one is saved.
-    static let suggestedServer = "https://api.grabl.de"
+    static let suggestedServer = "https://silo-api.iadvocay.workers.dev"
 
     private unowned let store: SiloStore
     private var session: SyncSession?
