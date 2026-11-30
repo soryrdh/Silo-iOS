@@ -6,6 +6,9 @@ final class SiloStore: ObservableObject {
     @Published private(set) var silos: [Silo] = []
     @Published private(set) var proxies: [ProxySettings] = []
 
+    /// Notes pasted by hand, newest first.
+    @Published private(set) var notes: [Note] = []
+
     /// Engine used by the home screen's search bar.
     @Published private(set) var defaultSearchEngine: SearchEngine
 
@@ -59,6 +62,7 @@ final class SiloStore: ObservableObject {
 
     private let fileURL: URL
     private let proxiesURL: URL
+    private let notesURL: URL
 
     /// One data store per silo, so clearing acts on the same store browsing uses.
     private var dataStores: [UUID: WKWebsiteDataStore] = [:]
@@ -82,6 +86,10 @@ final class SiloStore: ObservableObject {
     private var launchAttempts = 0
     private var postLaunchStarted = false
 
+    /// The pending write of a note being typed in, so the file is written once
+    /// the typing pauses instead of once per keystroke.
+    private var notesSave: DispatchWorkItem?
+
     /// The live web views of the books. Keeping them is what lets a book reopen
     /// on the page it was left on instead of starting again at its home page.
     private(set) lazy var sessions: BrowserSessions = {
@@ -98,8 +106,10 @@ final class SiloStore: ObservableObject {
         let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         fileURL = directory.appendingPathComponent("silos.json")
         proxiesURL = directory.appendingPathComponent("proxies.json")
+        notesURL = directory.appendingPathComponent("notes.json")
         load()
         loadProxies()
+        loadNotes()
         if silos.isEmpty {
             var personal = Silo(name: "Personal", colorHex: "#0091FF", homeURL: "https://www.google.com")
             var shopping = Silo(name: "Shopping", colorHex: "#FF9F0A", homeURL: "https://www.amazon.com")
@@ -460,6 +470,64 @@ final class SiloStore: ObservableObject {
             sessions.discard(silos[index].id)
         }
         persist()
+    }
+
+    // MARK: - Notes
+
+    /// A new, empty note at the top of the list, already open for typing.
+    @discardableResult
+    func addNote() -> Note {
+        let note = Note()
+        notes.insert(note, at: 0)
+        persistNotes()
+        return note
+    }
+
+    /// Writes what the editor holds. A note is saved as it is typed, so
+    /// opening it again can never show an older copy of the text.
+    func updateNote(_ id: UUID, title: String? = nil, text: String? = nil) {
+        guard let index = notes.firstIndex(where: { $0.id == id }) else { return }
+        if let title = title { notes[index].title = title }
+        if let text = text { notes[index].text = text }
+        notes[index].updatedAt = Date()
+        scheduleNotesSave()
+    }
+
+    func removeNote(_ note: Note) {
+        notes.removeAll { $0.id == note.id }
+        persistNotes()
+    }
+
+    /// Writes anything still waiting on the typing delay, for when the app
+    /// leaves the foreground.
+    func flushNotes() {
+        notesSave?.cancel()
+        notesSave = nil
+        persistNotes()
+    }
+
+    /// A book whose home page is `url`, so a link in a note opens inside Silo
+    /// as a book of its own instead of leaving the app.
+    func book(for url: URL) -> Silo {
+        let host = NoteLink(url: url).host
+        let name = host.isEmpty ? "Link" : String(host.prefix(16))
+        let draft = makeDraft(name: name,
+                              colorHex: SiloPalette.colors[silos.count % SiloPalette.colors.count],
+                              homeURL: url.absoluteString)
+        add(draft)
+        // The new book may have taken a recycled store, so it is read back
+        // from the list rather than returned as the draft.
+        return silos.last ?? draft
+    }
+
+    private func scheduleNotesSave() {
+        notesSave?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.notesSave = nil
+            self?.persistNotes()
+        }
+        notesSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
     func markOpened(_ silo: Silo) {
@@ -949,5 +1017,15 @@ final class SiloStore: ObservableObject {
     private func persistProxies() {
         guard let data = try? JSONEncoder().encode(proxies) else { return }
         try? data.write(to: proxiesURL, options: .atomic)
+    }
+
+    private func loadNotes() {
+        guard let data = try? Data(contentsOf: notesURL) else { return }
+        notes = (try? JSONDecoder().decode([Note].self, from: data)) ?? []
+    }
+
+    private func persistNotes() {
+        guard let data = try? JSONEncoder().encode(notes) else { return }
+        try? data.write(to: notesURL, options: .atomic)
     }
 }

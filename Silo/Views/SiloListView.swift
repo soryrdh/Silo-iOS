@@ -12,7 +12,7 @@ struct SiloListView: View {
     @State private var newSilo: Silo?
     @State private var editingSilo: Silo?
     @State private var showSettings = false
-    @State private var showJump = false
+    @State private var showNotes = false
     @State private var query = ""
     @State private var clearAllTarget: Silo?
     @State private var deleteTarget: Silo?
@@ -143,8 +143,9 @@ struct SiloListView: View {
                 SettingsView()
                     .environmentObject(store)
             }
-            .sheet(isPresented: $showJump) {
-                jumpSheet
+            .sheet(isPresented: $showNotes) {
+                NotesView()
+                    .environmentObject(store)
             }
             .onOpenURL { url in
                 handleIncoming(url)
@@ -203,54 +204,32 @@ struct SiloListView: View {
             .overlay(Capsule().strokeBorder(Color.white.opacity(0.07)))
 
             Button {
-                showJump = true
+                showNotes = true
             } label: {
-                Text("\(store.silos.count)")
-                    .font(.system(size: 17, weight: .semibold))
+                Image(systemName: "note.text")
+                    .font(.system(size: 21, weight: .medium))
                     .foregroundStyle(.white)
                     .frame(width: 52, height: 52)
                     .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(white: 0.12)))
                     .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.07)))
+                    .overlay(alignment: .topTrailing) {
+                        if !store.notes.isEmpty {
+                            Text(store.notes.count > 99 ? "99+" : String(store.notes.count))
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, 5)
+                                .frame(height: 16)
+                                .background(Capsule().fill(.white))
+                                .padding(3)
+                        }
+                    }
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Notes")
         }
         .padding(.horizontal, 18)
         .padding(.bottom, 4)
-    }
-
-    private var jumpSheet: some View {
-        NavigationStack {
-            List {
-                ForEach(store.silos) { silo in
-                    Button {
-                        showJump = false
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                            path.append(HomeRoute(silo: silo, startURL: nil))
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color(hex: silo.colorHex))
-                                .frame(width: 28, height: 28)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(silo.name)
-                                Text(URL(string: silo.homeURL)?.host ?? silo.homeURL)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-            }
-            .navigationTitle("Open a book")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { showJump = false }
-                }
-            }
-        }
-        .presentationDetents([.medium])
     }
 
     // MARK: - Opening links
@@ -261,7 +240,7 @@ struct SiloListView: View {
         newSilo = nil
         editingSilo = nil
         showSettings = false
-        showJump = false
+        showNotes = false
         open(url.absoluteString)
     }
 
