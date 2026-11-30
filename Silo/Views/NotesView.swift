@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The notes section: a list of notes, each opened to be read or edited. A link
-/// in a note becomes a book of its own inside Silo, so it never leaves the app.
+/// The notes section: notes that are typed in place, and notes that are a set
+/// of links read and opened as books. A link never leaves the app.
 struct NotesView: View {
     @EnvironmentObject private var store: SiloStore
     @Environment(\.dismiss) private var dismiss
@@ -13,7 +13,7 @@ struct NotesView: View {
             List {
                 Section {
                     if store.notes.isEmpty {
-                        Text("No notes yet. Tap the pencil to paste a note or a link.")
+                        Text("No notes yet. Tap the pencil to start a note or to save a set of links.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -33,7 +33,7 @@ struct NotesView: View {
                         }
                     }
                 } footer: {
-                    Text("Open a note to read or edit it. A link in a note opens as a new book inside Silo, so it never leaves the app.")
+                    Text("A note is typed in place. A links note is read as links and saved from its editor; tapping one opens a new book inside Silo, so nothing leaves the app.")
                 }
             }
             .navigationTitle("Notes")
@@ -43,11 +43,13 @@ struct NotesView: View {
                     Button("Done") { dismiss() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        // A new note is opened straight away, so pasting is
-                        // one tap from the shelf.
-                        let note = store.addNote()
-                        path.append(note.id)
+                    Menu {
+                        Button { create(.note) } label: {
+                            Label("Note", systemImage: "note.text")
+                        }
+                        Button { create(.links) } label: {
+                            Label("Links", systemImage: "link")
+                        }
                     } label: {
                         Image(systemName: "square.and.pencil")
                     }
@@ -55,8 +57,10 @@ struct NotesView: View {
                 }
             }
             .navigationDestination(for: UUID.self) { id in
-                NoteDetailView(noteID: id) { url in
-                    opened = OpenedLink(silo: store.book(for: url), url: url)
+                if store.notes.first(where: { $0.id == id })?.isLinks == true {
+                    LinksNoteView(noteID: id, openLink: open)
+                } else {
+                    TextNoteView(noteID: id, openLink: open)
                 }
             }
         }
@@ -65,6 +69,17 @@ struct NotesView: View {
         .fullScreenCover(item: $opened) { link in
             BrowserScreen(silo: link.silo, store: store, initialURL: link.url.absoluteString)
         }
+    }
+
+    private func create(_ kind: NoteKind) {
+        // A new note is opened straight away, so pasting is one tap away.
+        let note = store.addNote(kind: kind)
+        path.append(note.id)
+    }
+
+    /// Every tap makes a book of its own, so a link is never reused.
+    private func open(_ url: URL) {
+        opened = OpenedLink(silo: store.book(for: url), url: url)
     }
 }
 
@@ -87,9 +102,12 @@ private struct NoteRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
-            if !note.links.isEmpty {
-                Label(note.links.count == 1 ? "1 link" : String(note.links.count) + " links",
-                      systemImage: "link")
+            if note.isLinks {
+                Label(linkCount, systemImage: "link")
+                    .font(.caption2)
+                    .foregroundStyle(.tint)
+            } else if !note.links.isEmpty {
+                Label(linkCount, systemImage: "link")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -98,12 +116,47 @@ private struct NoteRow: View {
         .contentShape(Rectangle())
         .padding(.vertical, 2)
     }
+
+    private var linkCount: String {
+        note.links.count == 1 ? "1 link" : String(note.links.count) + " links"
+    }
 }
 
-/// One note, read and edited in place. Both fields write straight into the
-/// store, so the text is saved as it is typed and always reads back what was
-/// typed last, never an older copy.
-private struct NoteDetailView: View {
+/// One link drawn as the link it is: highlighted, and tapped to open.
+private struct LinkChip: View {
+    let link: NoteLink
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "link")
+                .font(.system(size: 15, weight: .semibold))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(link.host)
+                    .font(.body.weight(.semibold))
+                Text(link.label)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Image(systemName: "arrow.up.forward.app")
+                .font(.caption.weight(.semibold))
+        }
+        .foregroundStyle(.tint)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.accentColor.opacity(0.16))
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+/// A text note: both fields write straight into the store, so the text is
+/// saved as it is typed and always reads back what was typed last.
+private struct TextNoteView: View {
     let noteID: UUID
     let openLink: (URL) -> Void
 
@@ -144,23 +197,7 @@ private struct NoteDetailView: View {
                         Button {
                             openLink(link.url)
                         } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "book")
-                                    .foregroundStyle(.tint)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(link.host)
-                                        .font(.body.weight(.medium))
-                                        .foregroundStyle(.primary)
-                                    Text(link.label)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption)
-                                    .foregroundStyle(.tertiary)
-                            }
+                            LinkChip(link: link)
                         }
                         .buttonStyle(.plain)
                     }
@@ -184,5 +221,87 @@ private struct NoteDetailView: View {
                 .accessibilityLabel("Delete note")
             }
         }
+    }
+}
+
+/// A links note: opened as the links it holds. The pencil opens an editor, and
+/// Save turns what was pasted back into tappable links.
+private struct LinksNoteView: View {
+    let noteID: UUID
+    let openLink: (URL) -> Void
+
+    @EnvironmentObject private var store: SiloStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var editing = false
+    @State private var draft = ""
+
+    private var note: Note? { store.notes.first { $0.id == noteID } }
+    private var links: [NoteLink] { note?.links ?? [] }
+
+    var body: some View {
+        Form {
+            Section {
+                if editing {
+                    TextEditor(text: $draft)
+                        .frame(minHeight: 220)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                } else if links.isEmpty {
+                    Text("No links saved yet. Tap the pencil to paste some.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(links) { link in
+                        Button {
+                            openLink(link.url)
+                        } label: {
+                            LinkChip(link: link)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            } header: {
+                Text(editing ? "Edit links" : "Links")
+            } footer: {
+                Text(editing ? "One link per line. Saving turns each one into a link you can tap."
+                     : "Tap a link to open it in a new book every time. Nothing leaves Silo.")
+            }
+        }
+        .navigationTitle(editing ? "Edit links" : (note?.heading ?? "Links"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if editing {
+                    Button("Cancel") { editing = false }
+                    Button("Save") { save() }
+                        .fontWeight(.semibold)
+                } else {
+                    Button {
+                        draft = note?.text ?? ""
+                        editing = true
+                    } label: {
+                        Image(systemName: "pencil")
+                    }
+                    .accessibilityLabel("Edit links")
+
+                    Button(role: .destructive) {
+                        if let note = note { store.removeNote(note) }
+                        dismiss()
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .accessibilityLabel("Delete note")
+                }
+            }
+        }
+    }
+
+    /// Saving keeps only the links, one address per line, so the note reopens
+    /// as the same list and can be edited again.
+    private func save() {
+        let found = NoteLink.all(in: draft)
+        store.updateNote(noteID, text: found.map { $0.url.absoluteString }.joined(separator: "\n"))
+        editing = false
     }
 }

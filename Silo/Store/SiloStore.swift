@@ -474,10 +474,12 @@ final class SiloStore: ObservableObject {
 
     // MARK: - Notes
 
-    /// A new, empty note at the top of the list, already open for typing.
+    /// A new, empty note at the top of the list, already open for typing. A
+    /// links note is read as links and saved from its editor.
     @discardableResult
-    func addNote() -> Note {
-        let note = Note()
+    func addNote(kind: NoteKind = .note) -> Note {
+        var note = Note()
+        note.kind = kind
         notes.insert(note, at: 0)
         persistNotes()
         return note
