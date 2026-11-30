@@ -78,7 +78,7 @@ struct SiloEditorView: View {
 
                 if !isNew {
                     Section {
-                        Toggle("Spoof user agent", isOn: \silo.spoofUserAgent)
+                        Toggle("Spoof user agent", isOn: $silo.spoofUserAgent)
                             .disabled(silo.compatibilityMode)
                         LabeledContent("Reports as", value: reportedDevice)
                         if silo.reportsSpoofedUserAgent {
