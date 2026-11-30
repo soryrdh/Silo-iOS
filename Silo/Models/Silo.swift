@@ -9,7 +9,7 @@ struct Silo: Identifiable, Codable, Hashable {
     // Identity
     var name: String = "New Silo"
     var colorHex: String = "#0091FF"
-    var homeURL: String = "https://duckduckgo.com"
+    var homeURL: String = "https://www.google.com"
     var searchEngine: SearchEngine = .google
     var createdAt: Date = Date()
 

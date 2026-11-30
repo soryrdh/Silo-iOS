@@ -55,7 +55,7 @@ final class SiloStore: ObservableObject {
         load()
         loadProxies()
         if silos.isEmpty {
-            var personal = Silo(name: "Personal", colorHex: "#0091FF", homeURL: "https://duckduckgo.com")
+            var personal = Silo(name: "Personal", colorHex: "#0091FF", homeURL: "https://www.google.com")
             var shopping = Silo(name: "Shopping", colorHex: "#FF9F0A", homeURL: "https://www.amazon.com")
             personal.userAgentIndex = 0
             shopping.userAgentIndex = 1
@@ -73,7 +73,7 @@ final class SiloStore: ObservableObject {
         }
         // Every install has a Default Silo: the browser outside links land in.
         if defaultSiloID == nil || !silos.contains(where: { $0.id == defaultSiloID }) {
-            let created = Silo(name: "Default", colorHex: "#5E5CE6", homeURL: "https://duckduckgo.com")
+            let created = Silo(name: "Default", colorHex: "#5E5CE6", homeURL: "https://www.google.com")
             add(created)
             setDefaultSilo(created.id)
         }

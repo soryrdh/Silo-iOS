@@ -166,7 +166,7 @@ struct SiloListView: View {
                 CircleButton(systemName: "plus") {
                     newSilo = Silo(name: "Silo \(store.silos.count + 1)",
                                    colorHex: SiloPalette.colors[store.silos.count % SiloPalette.colors.count],
-                                   homeURL: "https://duckduckgo.com")
+                                   homeURL: "https://www.google.com")
                 }
                 CircleButton(systemName: "gearshape") {
                     showSettings = true
