@@ -3,6 +3,7 @@ import SwiftUI
 struct BrowserScreen: View {
     let silo: Silo
     @EnvironmentObject private var store: SiloStore
+    @Environment(\.dismiss) private var dismiss
 
     @StateObject private var model: BrowserModel
     @State private var address: String
@@ -12,7 +13,7 @@ struct BrowserScreen: View {
     init(silo: Silo, store: SiloStore, initialURL: String? = nil) {
         self.silo = silo
         // The persona (locale, language, time zone) follows the connection's
-        // exit region when the silo asks for it.
+        // exit region.
         let resolved = silo.matched(to: store.proxy(for: silo),
                                     directRegion: store.directRegion)
         _model = StateObject(wrappedValue: BrowserModel(silo: resolved,
@@ -23,8 +24,6 @@ struct BrowserScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            addressBar
-
             if model.isLoading {
                 ProgressView()
                     .progressViewStyle(.linear)
@@ -79,55 +78,11 @@ struct BrowserScreen: View {
                     }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea(edges: .top)
 
-            toolbar
+            bottomBar
         }
-        .navigationTitle(model.pageTitle.isEmpty ? silo.name : model.pageTitle)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    if let proxy = store.proxy(for: silo) {
-                        Text("Exit: \(proxy.regionLabel) · \(proxy.summary)")
-                    } else {
-                        Text("Connection: this device")
-                    }
-                    Button {
-                        model.goHome()
-                    } label: {
-                        Label("Home page", systemImage: "house")
-                    }
-                    if !model.silo.compatibilityMode {
-                        Button {
-                            model.adoptCompatibility()
-                            var updated = silo
-                            updated.compatibilityMode = true
-                            store.update(updated)
-                        } label: {
-                            Label("Retry in compatibility mode", systemImage: "shield.slash")
-                        }
-                    }
-                    if let url = URL(string: model.addressText) {
-                        ShareLink(item: url) {
-                            Label("Share page", systemImage: "square.and.arrow.up")
-                        }
-                    }
-                    Button {
-                        DispatchQueue.main.async {
-                            store.clearData(for: silo)
-                            model.goHome()
-                        }
-                    } label: {
-                        Label("Clear this silo's data", systemImage: "trash")
-                    }
-                    if silo.isEphemeral {
-                        Text("Ephemeral silo: everything disappears on relaunch.")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             model.prepare()
             store.markOpened(silo)
@@ -153,98 +108,138 @@ struct BrowserScreen: View {
         }
     }
 
-    private var addressBar: some View {
-        HStack(spacing: 8) {
-            Image(systemName: model.addressText.hasPrefix("https://") ? "lock.fill" : "globe")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+    // MARK: - Chrome
 
-            KeyboardLanguageField(text: $address,
-                                  placeholder: "Search or enter address",
-                                  language: store.keyboardLanguageCode(for: silo),
-                                  isFocused: $editingAddress,
-                                  onSubmit: {
-                                      model.load(address)
-                                      editingAddress = false
-                                  })
-
-            if editingAddress || address != model.addressText {
-                Button {
-                    model.load(address)
-                    editingAddress = false
-                } label: {
-                    Image(systemName: "arrow.right.circle.fill")
-                }
-                .buttonStyle(.plain)
-            } else {
-                Button {
-                    model.reload()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.plain)
+    /// One compact bar at the bottom: back, the address, and the menu. The page
+    /// keeps the rest of the screen.
+    private var bottomBar: some View {
+        HStack(spacing: 10) {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(Color(.secondarySystemBackground)))
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Back to silos")
+
+            HStack(spacing: 6) {
+                Image(systemName: model.addressText.hasPrefix("https://") ? "lock.fill" : "globe")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                KeyboardLanguageField(text: $address,
+                                      placeholder: "Search or enter address",
+                                      language: store.keyboardLanguageCode(for: silo),
+                                      isFocused: $editingAddress,
+                                      onSubmit: {
+                                          model.load(address)
+                                          editingAddress = false
+                                      })
+                    .frame(maxWidth: .infinity)
+
+                if editingAddress || address != model.addressText {
+                    Button {
+                        model.load(address)
+                        editingAddress = false
+                    } label: {
+                        Image(systemName: "arrow.right.circle.fill")
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Button {
+                        if model.isLoading { model.stop() } else { model.reload() }
+                    } label: {
+                        Image(systemName: model.isLoading ? "xmark" : "arrow.clockwise")
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .background(Capsule().fill(Color(.secondarySystemBackground)))
+            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.06)))
+
+            Menu {
+                pageMenu
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(Color(.secondarySystemBackground)))
+            }
+            .accessibilityLabel("Page menu")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Color(hex: silo.colorHex).opacity(0.10))
-        .overlay(alignment: .bottom) {
-            Divider()
+        .padding(.top, 6)
+        .padding(.bottom, 2)
+        .background {
+            Rectangle()
+                .fill(.bar)
+                .ignoresSafeArea(edges: .bottom)
         }
     }
 
-    private var toolbar: some View {
-        HStack {
-            Button { model.goBack() } label: {
-                Image(systemName: "chevron.left")
-            }
-            .disabled(!model.canGoBack)
+    @ViewBuilder
+    private var pageMenu: some View {
+        if let proxy = store.proxy(for: silo) {
+            Text("Exit: \(proxy.regionLabel) · \(proxy.summary)")
+        } else {
+            Text("Connection: this device")
+        }
 
-            Spacer()
+        Button {
+            model.goBack()
+        } label: {
+            Label("Back", systemImage: "chevron.left")
+        }
+        .disabled(!model.canGoBack)
 
-            Button { model.goForward() } label: {
-                Image(systemName: "chevron.right")
-            }
-            .disabled(!model.canGoForward)
+        Button {
+            model.goForward()
+        } label: {
+            Label("Forward", systemImage: "chevron.right")
+        }
+        .disabled(!model.canGoForward)
 
-            Spacer()
+        Button {
+            model.goHome()
+        } label: {
+            Label("Home page", systemImage: "house")
+        }
 
+        if !model.silo.compatibilityMode {
             Button {
-                if model.isLoading { model.stop() } else { model.reload() }
+                model.adoptCompatibility()
+                var updated = silo
+                updated.compatibilityMode = true
+                store.update(updated)
             } label: {
-                Image(systemName: model.isLoading ? "xmark" : "arrow.clockwise")
-            }
-
-            Spacer()
-
-            Button { model.goHome() } label: {
-                Image(systemName: "house")
-            }
-
-            Spacer()
-
-            Menu {
-                if let url = URL(string: model.addressText) {
-                    ShareLink(item: url) {
-                        Label("Share", systemImage: "square.and.arrow.up")
-                    }
-                    Link(destination: url) {
-                        Label("Open in Safari", systemImage: "safari")
-                    }
-                }
-                Button(role: .destructive) {
-                    showClearConfirm = true
-                } label: {
-                    Label("Clear data", systemImage: "trash")
-                }
-            } label: {
-                Image(systemName: "ellipsis")
+                Label("Retry in compatibility mode", systemImage: "shield.slash")
             }
         }
-        .font(.system(size: 17, weight: .medium))
-        .padding(.horizontal, 24)
-        .padding(.vertical, 10)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+
+        if let url = URL(string: model.addressText) {
+            ShareLink(item: url) {
+                Label("Share page", systemImage: "square.and.arrow.up")
+            }
+            Link(destination: url) {
+                Label("Open in Safari", systemImage: "safari")
+            }
+        }
+
+        Button(role: .destructive) {
+            showClearConfirm = true
+        } label: {
+            Label("Clear this silo's data", systemImage: "trash")
+        }
+
+        if silo.isEphemeral {
+            Text("Ephemeral silo: everything disappears on relaunch.")
+        }
     }
 }
