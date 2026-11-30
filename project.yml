@@ -28,6 +28,12 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
         ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: org.iadvocacy.silo.browser
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes:
+              - http
+              - https
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         UILaunchScreen:

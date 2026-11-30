@@ -80,6 +80,9 @@ struct SiloListView: View {
             .sheet(isPresented: $showJump) {
                 jumpSheet
             }
+            .onOpenURL { url in
+                handleIncoming(url)
+            }
         }
     }
 
@@ -179,22 +182,36 @@ struct SiloListView: View {
         .presentationDetents([.medium])
     }
 
-    // MARK: - Search
+    // MARK: - Opening links
+
+    /// A link handed over by another app (Silo is set as the default browser,
+    /// or a link was opened in Silo) opens straight in the Quick Silo.
+    private func handleIncoming(_ url: URL) {
+        newSilo = nil
+        editingSilo = nil
+        showSettings = false
+        showJump = false
+        open(url.absoluteString)
+    }
+
+    private func open(_ destination: String) {
+        var target = store.quickSilo
+        if target == nil {
+            let created = Silo(name: "Silo 1",
+                               colorHex: SiloPalette.colors[0],
+                               homeURL: "https://duckduckgo.com")
+            store.add(created)
+            target = created
+        }
+        guard let silo = target else { return }
+        path.append(HomeRoute(silo: silo, startURL: destination))
+    }
 
     private func search() {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-
-        var target = store.silos.first { $0.id == store.lastOpenedID } ?? store.silos.first
-        if target == nil {
-            let silo = Silo(name: "Silo 1", colorHex: SiloPalette.colors[0], homeURL: "https://duckduckgo.com")
-            store.add(silo)
-            target = silo
-        }
-        guard let silo = target else { return }
-
         query = ""
-        path.append(HomeRoute(silo: silo, startURL: trimmed))
+        open(trimmed)
     }
 }
 
