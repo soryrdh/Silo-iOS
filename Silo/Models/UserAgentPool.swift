@@ -1,6 +1,7 @@
 import Foundation
 
-/// Safari user agents for iPhones from the iPhone 6 to the iPhone 17 series.
+/// Safari user agents for iPhones from the iPhone 6 to the iPhone 18 series, in
+/// the order the phones shipped: each generation, then its Pro and Pro Max.
 ///
 /// A Safari user agent never names the phone: it carries only "iPhone", the iOS
 /// version, the WebKit build, the Safari version and the mobile build. So all the
@@ -95,10 +96,16 @@ enum UserAgentPool {
         entry("iPhone 11", 414, 896, 2, 6, os: "18_0", safari: "18.0"),
         // iPhone 12 shipped iOS 14 and runs iOS 26.
         entry("iPhone 12", 390, 844, 3, 6, os: "18_1_1", safari: "18.0"),
+        // iPhone 12 Pro shipped iOS 14 and runs iOS 26.
+        entry("iPhone 12 Pro", 390, 844, 3, 6, os: "18_2", safari: "18.0"),
+        // iPhone 12 Pro Max: same generation, 6.7-inch screen.
+        entry("iPhone 12 Pro Max", 428, 926, 3, 6, os: "18_4", safari: "18.0"),
         // iPhone 13 mini shipped iOS 15 and runs iOS 26.
         entry("iPhone 13 mini", 375, 812, 3, 6, os: "18_3_1", safari: "18.0"),
         // iPhone 14 Pro shipped iOS 16 and runs iOS 26.
         entry("iPhone 14 Pro", 393, 852, 3, 6, os: "18_5", safari: "18.0"),
+        // iPhone 14 Pro Max: same generation, 6.7-inch screen.
+        entry("iPhone 14 Pro Max", 430, 932, 3, 6, os: "18_7", safari: "18.0"),
         // iPhone 15 Pro shipped iOS 17 and runs iOS 26.
         entry("iPhone 15 Pro", 393, 852, 3, 6, os: "18_6", safari: "18.0"),
         // iPhone 16 shipped iOS 18 and runs iOS 26.
@@ -111,17 +118,62 @@ enum UserAgentPool {
         entry("iPhone 17 Pro", 402, 874, 3, 6, os: "26_1", safari: "26.0"),
         // iPhone 17 Pro Max shipped iOS 26.
         entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_2", safari: "26.0"),
-        // iPhone 12 Pro and 12 Pro Max shipped iOS 14 and run iOS 26.
-        entry("iPhone 12 Pro", 390, 844, 3, 6, os: "18_2", safari: "18.0"),
-        entry("iPhone 12 Pro Max", 428, 926, 3, 6, os: "18_4", safari: "18.0"),
-        // iPhone 14 Pro Max shipped iOS 16 and runs iOS 26.
-        entry("iPhone 14 Pro Max", 430, 932, 3, 6, os: "18_7", safari: "18.0"),
-        // iPhone 18 Pro and 18 Pro Max shipped iOS 27.
+        // iPhone 18 Pro shipped iOS 27.
         entry("iPhone 18 Pro", 402, 874, 3, 6, os: "27_0_1", safari: "27.0"),
+        // iPhone 18 Pro Max: same generation, 6.9-inch screen.
         entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0", safari: "27.0")
     ]
 
     static var count: Int { entries.count }
+
+    /// The order slots were handed out before the list was sorted by phone.
+    /// A book saves its phone as a position, so the store reads this once to
+    /// move every book to where its own phone sits now — a book keeps the
+    /// phone it was wearing instead of silently inheriting another one. Each
+    /// entry is "model|iOS", the two parts an agent string is built from.
+    static let shippedOrder: [String] = [
+        "iPhone 6|12_0",
+        "iPhone 6|12_5_7",
+        "iPhone 6s|13_3_1",
+        "iPhone 6s|13_7",
+        "iPhone 7|14_4_2",
+        "iPhone 7|14_8_1",
+        "iPhone 8|15_6_1",
+        "iPhone 8|15_7_1",
+        "iPhone 8|15_8_3",
+        "iPhone X|16_1_2",
+        "iPhone X|16_6_1",
+        "iPhone X|16_7_10",
+        "iPhone XR|17_1_2",
+        "iPhone XR|17_6_1",
+        "iPhone XR|17_7_2",
+        "iPhone 11|18_0",
+        "iPhone 12|18_1_1",
+        "iPhone 13 mini|18_3_1",
+        "iPhone 14 Pro|18_5",
+        "iPhone 15 Pro|18_6",
+        "iPhone 16|18_6_2",
+        "iPhone 16 Pro Max|26_0",
+        "iPhone 17|26_0_1",
+        "iPhone 17 Pro|26_1",
+        "iPhone 17 Pro Max|26_2",
+        "iPhone 12 Pro|18_2",
+        "iPhone 12 Pro Max|18_4",
+        "iPhone 14 Pro Max|18_7",
+        "iPhone 18 Pro|27_0_1",
+        "iPhone 18 Pro Max|27_0",
+    ]
+
+    /// Where the phone that used to sit at `slot` sits in the sorted list, or
+    /// nil when that slot names nothing this build still ships.
+    static func position(ofShippedSlot slot: Int) -> Int? {
+        guard shippedOrder.indices.contains(slot) else { return nil }
+        let parts = shippedOrder[slot].split(separator: "|", maxSplits: 1)
+        guard parts.count == 2 else { return nil }
+        let device = String(parts[0])
+        let os = String(parts[1])
+        return entries.firstIndex { $0.device == device && $0.agent.contains("OS \(os) like") }
+    }
 
     /// The agent at a pool position. Out-of-range values wrap, so a silo saved
     /// by an earlier build whose index was trimmed still opens on a valid phone.

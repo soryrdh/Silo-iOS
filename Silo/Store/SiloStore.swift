@@ -44,6 +44,10 @@ final class SiloStore: ObservableObject {
     /// Written by the build that deleted store files at launch. Read once, so
     /// those identifiers are recycled instead of deleted.
     private static let legacyOrphanedStoresKey = "silo.orphanedStores"
+    /// Which hand-out order the saved positions were written in. 1 is the
+    /// order before the pool was sorted by phone; 2 is the sorted list.
+    private static let userAgentOrderKey = "silo.userAgentOrder"
+    private static let userAgentOrder = 2
 
     /// Every user agent this install has already shown. A silo only ever gets one
     /// that is not in here, and the memory is wiped once the whole pool has been
@@ -104,6 +108,9 @@ final class SiloStore: ObservableObject {
         usedUserAgentIndices = SiloStore.loadUsedUserAgents()
         recycledStores = SiloStore.loadRecycledStores()
         pendingWipes = SiloStore.loadPendingWipes()
+        // Before anything reads or writes a position: saved ones were written
+        // in the old hand-out order.
+        migrateUserAgentOrderIfNeeded()
         let assigned = Set(silos.map(\.userAgentIndex))
         if !assigned.isSubset(of: usedUserAgentIndices) {
             usedUserAgentIndices.formUnion(assigned)
@@ -222,6 +229,31 @@ final class SiloStore: ObservableObject {
         usedUserAgentIndices.insert(pick)
         persistUsedUserAgents()
         return pick
+    }
+
+    /// The pool is sorted by phone now, so every saved position means a
+    /// different phone than it did. This moves each book, and the memory of
+    /// which phones have been shown, onto the positions their phones sit at
+    /// now, once: a book keeps the phone it was wearing, hand-picked or not.
+    private func migrateUserAgentOrderIfNeeded() {
+        let saved = UserDefaults.standard.integer(forKey: SiloStore.userAgentOrderKey)
+        guard saved < SiloStore.userAgentOrder else { return }
+        var changed = false
+        for index in silos.indices {
+            let slot = silos[index].userAgentIndex
+            guard let moved = UserAgentPool.position(ofShippedSlot: slot), moved != slot else { continue }
+            silos[index].userAgentIndex = moved
+            changed = true
+        }
+        // The same move for the slots already shown, so the next new book
+        // still avoids the phones this install has really used.
+        let movedUsed = usedUserAgentIndices.compactMap { UserAgentPool.position(ofShippedSlot: $0) }
+        if Set(movedUsed) != usedUserAgentIndices {
+            usedUserAgentIndices = Set(movedUsed)
+            persistUsedUserAgents()
+        }
+        if changed { persist() }
+        UserDefaults.standard.set(SiloStore.userAgentOrder, forKey: SiloStore.userAgentOrderKey)
     }
 
     private static func loadUsedUserAgents() -> Set<Int> {
