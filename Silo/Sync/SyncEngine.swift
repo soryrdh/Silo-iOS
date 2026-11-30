@@ -1,9 +1,11 @@
 import Foundation
 import CryptoKit
 
-/// Keeps this install’s books, notes and settings on an account, so a second
-/// device that signs in gets the same shelf. It never holds a password: only
-/// the session the server hands back, which is refreshed as needed.
+/// The account: sign in, push the shelf, pull it back.
+///
+/// Deliberately not `@MainActor`: the app launches without touching the
+/// network, and the work runs in `Task`s started from views, which carry the
+/// main actor with them.
 final class SyncEngine: ObservableObject {
     enum Phase: Equatable {
         case signedOut
@@ -16,14 +18,15 @@ final class SyncEngine: ObservableObject {
     @Published private(set) var email: String?
     @Published private(set) var config: SyncConfig
     @Published private(set) var lastSynced: Date?
+    /// The sentence under the Sync now button: what the last sync did.
     @Published private(set) var summary: String?
+
+    /// The address the account page suggests before one is saved.
+    static let suggestedServer = "https://api.grabl.de"
 
     private unowned let store: SiloStore
     private var session: SyncSession?
-    /// Newest copy this device knows the account holds, in either direction.
     private var syncedAt: Date?
-    /// The snapshot last written to or read from the account, so an unchanged
-    /// shelf is never uploaded again.
     private var syncedHash: String?
     private var pushWork: DispatchWorkItem?
     private let deviceID: String
@@ -33,80 +36,87 @@ final class SyncEngine: ObservableObject {
     private static let deviceKey = "silo.sync.device"
     private static let syncedAtKey = "silo.sync.syncedAt"
     private static let hashKey = "silo.sync.hash"
-    private static let table = "silo_state"
 
     init(store: SiloStore) {
         self.store = store
-        if let data = UserDefaults.standard.data(forKey: SyncEngine.configKey),
+        let defaults = UserDefaults.standard
+        if let data = defaults.data(forKey: Self.configKey),
            let saved = try? JSONDecoder().decode(SyncConfig.self, from: data) {
             config = saved
         } else {
             config = SyncConfig()
         }
-        if let data = UserDefaults.standard.data(forKey: SyncEngine.sessionKey),
+        if let data = defaults.data(forKey: Self.sessionKey),
            let saved = try? JSONDecoder().decode(SyncSession.self, from: data) {
             session = saved
             email = saved.email
-            phase = .idle
         }
-        if let saved = UserDefaults.standard.string(forKey: SyncEngine.deviceKey) {
+        if let saved = defaults.string(forKey: Self.deviceKey) {
             deviceID = saved
         } else {
-            let made = UUID().uuidString
+            let made = String(UUID().uuidString.prefix(8)).lowercased()
+            defaults.set(made, forKey: Self.deviceKey)
             deviceID = made
-            UserDefaults.standard.set(made, forKey: SyncEngine.deviceKey)
         }
-        syncedAt = UserDefaults.standard.object(forKey: SyncEngine.syncedAtKey) as? Date
-        syncedHash = UserDefaults.standard.string(forKey: SyncEngine.hashKey)
+        if let saved = defaults.object(forKey: Self.syncedAtKey) as? Date {
+            syncedAt = saved
+            lastSynced = saved
+        }
+        syncedHash = defaults.string(forKey: Self.hashKey)
+        phase = session == nil ? .signedOut : .idle
     }
 
     var isSignedIn: Bool { session != nil }
     var isConfigured: Bool { config.isReady }
 
-    // MARK: - Setup
+    // MARK: - Setting up the server
 
-    /// Points the app at the account server. Nothing is sent until a sign-in
-    /// succeeds, and that session can only read its own row.
-    func configure(url: String, key: String) {
-        config = SyncConfig(url: url.trimmingCharacters(in: .whitespacesAndNewlines),
-                            key: key.trimmingCharacters(in: .whitespacesAndNewlines))
+    /// Saves the server address. A different address signs this account out,
+    /// so its token is never offered to another host.
+    func configure(url: String) {
+        let next = SyncConfig(url: url.trimmingCharacters(in: .whitespacesAndNewlines))
+        let moved = next.base != config.base
+        config = next
         if let data = try? JSONEncoder().encode(config) {
-            UserDefaults.standard.set(data, forKey: SyncEngine.configKey)
+            UserDefaults.standard.set(data, forKey: Self.configKey)
         }
+        guard moved, session != nil else { return }
+        session = nil
+        email = nil
+        summary = "The server address changed. Sign in again."
+        syncedAt = nil
+        syncedHash = nil
+        lastSynced = nil
+        phase = .signedOut
+        clearSyncedState()
     }
 
-    // MARK: - Account
+    // MARK: - Signing in
 
-    func signIn(email typed: String, password: String) async {
+    func signIn(email: String, password: String) async {
+        await authenticate("v1/login", email: email, password: password)
+    }
+
+    func signUp(email: String, password: String) async {
+        await authenticate("v1/signup", email: email, password: password)
+    }
+
+    private func authenticate(_ path: String, email address: String, password: String) async {
         guard config.isReady else {
-            phase = .failed("Add your sync server first.")
+            phase = .failed("Save the account server first.")
+            return
+        }
+        let clean = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, password.count >= 6 else {
+            phase = .failed("Use an email address and a password of at least six characters.")
             return
         }
         phase = .working
+        summary = nil
         do {
-            let data = try await send("auth/v1/token?grant_type=password",
-                                      method: "POST",
-                                      body: ["email": typed, "password": password])
-            try adopt(data, fallbackEmail: typed)
-            summary = nil
-            await syncNow()
-        } catch {
-            phase = .failed(message(for: error))
-        }
-    }
-
-    func signUp(email typed: String, password: String) async {
-        guard config.isReady else {
-            phase = .failed("Add your sync server first.")
-            return
-        }
-        phase = .working
-        do {
-            let data = try await send("auth/v1/signup",
-                                      method: "POST",
-                                      body: ["email": typed, "password": password])
-            try adopt(data, fallbackEmail: typed)
-            summary = nil
+            let data = try await send(path, method: "POST",
+                                      body: ["email": clean, "password": password])
+            try adopt(data, fallbackEmail: clean)
             await syncNow()
         } catch {
             phase = .failed(message(for: error))
@@ -116,34 +126,37 @@ final class SyncEngine: ObservableObject {
     func signOut() async {
         pushWork?.cancel()
         if let token = session?.accessToken {
-            _ = try? await send("auth/v1/logout", method: "POST", token: token)
+            _ = try? await send("v1/logout", method: "POST", token: token)
         }
         session = nil
         email = nil
         summary = nil
         lastSynced = nil
-        phase = .signedOut
-        UserDefaults.standard.removeObject(forKey: SyncEngine.sessionKey)
-        UserDefaults.standard.removeObject(forKey: SyncEngine.syncedAtKey)
-        UserDefaults.standard.removeObject(forKey: SyncEngine.hashKey)
         syncedAt = nil
         syncedHash = nil
+        phase = .signedOut
+        clearSyncedState()
     }
 
-    /// Runs after the shelf appears: a signed-in account catches this install
-    /// up in the background, without holding up the first frame.
+    private func clearSyncedState() {
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: Self.sessionKey)
+        defaults.removeObject(forKey: Self.syncedAtKey)
+        defaults.removeObject(forKey: Self.hashKey)
+    }
+
+    // MARK: - Keeping the shelf in step
+
+    /// Called when the app comes to the foreground or a Settings screen opens.
     func start() {
-        guard isSignedIn, config.isReady else { return }
+        guard isSignedIn, isConfigured else { return }
         Task { await syncNow() }
     }
 
-    // MARK: - Syncing
-
-    /// Called whenever something the account keeps changes. Waiting a couple of
-    /// seconds means a burst of edits is one upload, and an unchanged shelf
-    /// never leaves the device.
+    /// A change happened: write it shortly after the last change, not on every
+    /// keystroke.
     func schedulePush() {
-        guard isSignedIn, config.isReady else { return }
+        guard isSignedIn, isConfigured else { return }
         pushWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
@@ -153,42 +166,27 @@ final class SyncEngine: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: work)
     }
 
-    /// Reads the account copy. Same shelf, nothing happens; newer shelf, this
-    /// device takes it; newer here, it uploads.
     func syncNow() async {
-        guard isSignedIn else {
-            phase = .signedOut
-            return
-        }
-        guard config.isReady else {
-            phase = .failed("Add your sync server first.")
-            return
-        }
-        guard phase != .working else { return }
+        guard isSignedIn, isConfigured, phase != .working else { return }
         phase = .working
         do {
-            let remote = try await pull()
             let local = store.snapshot()
+            let remote = try await pull()
             let localHash = hash(local)
-            if let remote {
-                let remoteHash = hash(remote.state)
-                if let remoteHash, remoteHash == localHash {
-                    markSynced(at: remote.savedAt, hash: remoteHash)
-                    summary = "Already up to date."
-                } else if remote.savedAt > (syncedAt ?? .distantPast) {
-                    // The account has a newer copy, so this device takes it.
-                    store.apply(remote.state)
-                    markSynced(at: remote.savedAt, hash: remoteHash)
-                    summary = "Updated from your account."
-                } else {
-                    try await push(local)
-                    summary = "Saved to your account."
-                }
+            let stamp = Date()
+
+            if let remote, hash(remote.state) == localHash {
+                markSynced(at: remote.savedAt, hash: localHash)
+                summary = "Already up to date."
+            } else if let remote, remote.savedAt > (syncedAt ?? .distantPast) {
+                store.apply(remote.state)
+                markSynced(at: remote.savedAt, hash: hash(remote.state))
+                summary = "Updated from your account."
             } else {
                 try await push(local)
                 summary = "Saved to your account."
             }
-            lastSynced = Date()
+            lastSynced = stamp
             phase = .idle
         } catch {
             phase = .failed(message(for: error))
@@ -196,9 +194,9 @@ final class SyncEngine: ObservableObject {
     }
 
     private func pushIfChanged() async {
-        guard isSignedIn, config.isReady, phase != .working else { return }
+        guard isSignedIn, isConfigured, phase != .working else { return }
         let snapshot = store.snapshot()
-        guard let hash = hash(snapshot), hash != syncedHash else { return }
+        guard hash(snapshot) != syncedHash else { return }
         phase = .working
         do {
             try await push(snapshot)
@@ -210,94 +208,90 @@ final class SyncEngine: ObservableObject {
         }
     }
 
+    // MARK: - The wire
+
     private func pull() async throws -> SyncEnvelope? {
-        let token = try await validToken()
-        guard let session else { return nil }
-        let path = "rest/v1/" + SyncEngine.table + "?user_id=eq." + session.userID + "&select=payload"
-        let data = try await send(path, token: token)
-        struct Row: Decodable { let payload: SyncEnvelope? }
-        let rows = try JSONDecoder().decode([Row].self, from: data)
-        return rows.first?.payload
+        guard let token = try await validToken() else { return nil }
+        let data = try await send("v1/state", token: token)
+        struct Answer: Decodable { let payload: SyncEnvelope? }
+        do {
+            return try JSONDecoder().decode(Answer.self, from: data).payload
+        } catch {
+            // A payload this build cannot read was written by a newer one.
+            // Refusing the pull leaves it alone instead of overwriting it.
+            throw SyncFailure("This account holds a newer format than this version of Books understands. Update the app, then sync again.")
+        }
     }
 
     private func push(_ snapshot: SyncSnapshot) async throws {
-        let token = try await validToken()
-        guard let session else { return }
+        guard let token = try await validToken() else { return }
         let envelope = SyncEnvelope(device: deviceID, savedAt: Date(), state: snapshot)
         let encoded = try JSONEncoder().encode(envelope)
         guard let payload = try JSONSerialization.jsonObject(with: encoded) as? [String: Any] else { return }
-        let formatter = ISO8601DateFormatter()
-        let row: [String: Any] = [
-            "user_id": session.userID,
+        _ = try await send("v1/state", method: "PUT", body: [
             "payload": payload,
-            "saved_at": formatter.string(from: envelope.savedAt),
-            "device_id": deviceID
-        ]
-        _ = try await send("rest/v1/" + SyncEngine.table + "?on_conflict=user_id",
-                           method: "POST", body: [row], token: token,
-                           prefer: "resolution=merge-duplicates,return=minimal")
+            "savedAt": envelope.savedAt.timeIntervalSince1970,
+            "device": deviceID
+        ], token: token)
         markSynced(at: envelope.savedAt, hash: hash(snapshot))
     }
 
-    private func markSynced(at date: Date, hash: String?) {
+    private func markSynced(at date: Date, hash value: String) {
         syncedAt = date
-        syncedHash = hash
-        UserDefaults.standard.set(date, forKey: SyncEngine.syncedAtKey)
-        if let hash {
-            UserDefaults.standard.set(hash, forKey: SyncEngine.hashKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: SyncEngine.hashKey)
-        }
+        syncedHash = value
+        lastSynced = date
+        let defaults = UserDefaults.standard
+        defaults.set(date, forKey: Self.syncedAtKey)
+        defaults.set(value, forKey: Self.hashKey)
     }
 
-    private func hash(_ snapshot: SyncSnapshot) -> String? {
+    private func hash(_ snapshot: SyncSnapshot) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let data = try? encoder.encode(snapshot) else { return nil }
+        guard let data = try? encoder.encode(snapshot) else { return "" }
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    // MARK: - Session
+    /// The session, refreshed when its hour is nearly up.
+    private func validToken() async throws -> String? {
+        guard let current = session else { return nil }
+        if current.expiresAt > Date().addingTimeInterval(60) { return current.accessToken }
+        let data = try await send("v1/refresh", method: "POST",
+                                  body: ["refreshToken": current.refreshToken])
+        try adopt(data, fallbackEmail: current.email)
+        return session?.accessToken
+    }
 
     private func adopt(_ data: Data, fallbackEmail: String) throws {
-        struct Token: Decodable {
-            let access_token: String?
-            let refresh_token: String?
-            let expires_in: Double?
+        struct Answer: Decodable {
+            struct User: Decodable {
+                let id: String
+                let email: String?
+            }
+            let token: String?
+            let refreshToken: String?
+            let expiresAt: Double?
             let user: User?
-            struct User: Decodable { let id: String; let email: String? }
         }
-        let token = try JSONDecoder().decode(Token.self, from: data)
-        guard let access = token.access_token,
-              let refresh = token.refresh_token,
-              let user = token.user else {
-            throw SyncFailure("Check your email to confirm the account, then sign in.")
+        let answer = try JSONDecoder().decode(Answer.self, from: data)
+        guard let token = answer.token,
+              let renew = answer.refreshToken,
+              let user = answer.user else {
+            throw SyncFailure("The account server did not answer with a session.")
         }
-        let session = SyncSession(accessToken: access,
-                                  refreshToken: refresh,
-                                  expiresAt: Date().addingTimeInterval((token.expires_in ?? 3600) - 60),
+        let expiry = Date(timeIntervalSince1970: answer.expiresAt ?? Date().timeIntervalSince1970 + 3600)
+        let adopted = SyncSession(accessToken: token,
+                                  refreshToken: renew,
+                                  expiresAt: expiry,
                                   userID: user.id,
                                   email: user.email ?? fallbackEmail)
-        self.session = session
-        email = session.email
-        if let saved = try? JSONEncoder().encode(session) {
-            UserDefaults.standard.set(saved, forKey: SyncEngine.sessionKey)
+        session = adopted
+        email = adopted.email
+        if let saved = try? JSONEncoder().encode(adopted) {
+            UserDefaults.standard.set(saved, forKey: Self.sessionKey)
         }
         phase = .idle
     }
-
-    private func validToken() async throws -> String {
-        guard let session else { throw SyncFailure("Sign in first.") }
-        if session.expiresAt > Date() { return session.accessToken }
-        let data = try await send("auth/v1/token?grant_type=refresh_token",
-                                  method: "POST",
-                                  body: ["refresh_token": session.refreshToken])
-        try adopt(data, fallbackEmail: session.email)
-        guard let refreshed = self.session else { throw SyncFailure("Sign in again.") }
-        return refreshed.accessToken
-    }
-
-    // MARK: - Transport
 
     private struct SyncFailure: LocalizedError {
         let text: String
@@ -307,40 +301,42 @@ final class SyncEngine: ObservableObject {
 
     private func message(for error: Error) -> String {
         if let failure = error as? SyncFailure { return failure.text }
-        return error.localizedDescription
+        let text = error.localizedDescription
+        if text.isEmpty { return "The account server could not be reached." }
+        return text
     }
 
-    private func send(_ path: String, method: String = "GET", body: Any? = nil,
-                      token: String? = nil, prefer: String? = nil) async throws -> Data {
+    /// One request. The server answers JSON on success and on failure, and
+    /// every failure carries a sentence meant for the person using the app.
+    private func send(_ path: String, method: String = "GET", body: [String: Any]? = nil,
+                      token: String? = nil) async throws -> Data {
         guard let base = config.base,
               let url = URL(string: base.absoluteString + "/" + path) else {
-            throw SyncFailure("The sync server address is not valid.")
+            throw SyncFailure("The account server address is not valid.")
         }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.timeoutInterval = 30
-        request.setValue(config.key, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer " + (token ?? config.key), forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let prefer { request.setValue(prefer, forHTTPHeaderField: "Prefer") }
+        if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
+
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else { return data }
+        guard let http = response as? HTTPURLResponse else {
+            throw SyncFailure("The account server did not answer.")
+        }
         guard (200..<300).contains(http.statusCode) else {
-            let reason = SyncEngine.reason(from: data) ?? "The server answered " + String(http.statusCode) + "."
-            throw SyncFailure(reason)
+            throw SyncFailure(Self.reason(from: data) ?? "The account server answered \(http.statusCode).")
         }
         return data
     }
 
-    /// The server words for a refusal, so a wrong password or an unconfirmed
-    /// address reads as that rather than as an HTTP code.
     private static func reason(from data: Data) -> String? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        for key in ["error_description", "msg", "message", "error"] {
+        for key in ["error", "message", "error_description", "msg"] {
             if let text = object[key] as? String, !text.isEmpty { return text }
         }
         return nil

@@ -1,0 +1,31 @@
+# The account server for Books.
+#
+#   npx.cmd wrangler login
+#   npx.cmd wrangler d1 create silo
+#   (paste the database_id it prints below)
+#   npx.cmd wrangler d1 execute silo --remote --file=schema.sql
+#   npx.cmd wrangler deploy
+#
+# Then put the address this prints (or https://api.gralb.de once the domain is
+# attached) into the account page of the app.
+
+name = "silo-api"
+main = "src/worker.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "silo"
+database_id = "PASTE_THE_D1_ID"
+
+# Attach the domain in the Cloudflare dashboard (Workers → silo-api →
+# Settings → Domains & Routes → Add custom domain → api.gralb.de), or use a
+# route on a zone the account already holds:
+#
+# [[routes]]
+# pattern = "api.gralb.de/*"
+# zone_name = "gralb.de"
+
+[vars]
+ALLOWED_ORIGIN = "*"

@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// What the account row in Settings opens: who is signed in, when the shelf was
 /// last saved, and the server the account lives on.
@@ -7,8 +6,6 @@ struct SyncSettingsView: View {
     @ObservedObject var sync: SyncEngine
 
     @State private var serverURL = ""
-    @State private var serverKey = ""
-    @State private var copied = false
 
     var body: some View {
         Form {
@@ -44,37 +41,24 @@ struct SyncSettingsView: View {
             }
 
             Section {
-                TextField("https://your-project.supabase.co", text: $serverURL)
+                TextField(SyncEngine.suggestedServer, text: $serverURL)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                TextField("Anon key", text: $serverKey)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
                 Button("Save server") {
-                    sync.configure(url: serverURL, key: serverKey)
+                    sync.configure(url: serverURL)
                 }
-                .disabled(serverURL.isEmpty || serverKey.isEmpty)
+                .disabled(serverURL.isEmpty)
             } header: {
-                Text("Sync server")
+                Text("Account server")
             } footer: {
-                Text("The same project on every device. The key is public by design: each row is locked to the account that wrote it.")
-            }
-
-            Section {
-                Button(copied ? "Copied" : "Copy setup SQL") {
-                    UIPasteboard.general.string = SyncSetup.sql
-                    copied = true
-                }
-            } footer: {
-                Text("Run it once in the project SQL editor if you have not already.")
+                Text("The same address on every device. Saving a different one signs this account out.")
             }
         }
         .navigationTitle("Account")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            serverURL = sync.config.url
-            serverKey = sync.config.key
+            serverURL = sync.config.url.isEmpty ? SyncEngine.suggestedServer : sync.config.url
         }
     }
 }

@@ -1,23 +1,21 @@
 import Foundation
 
-/// Where the account lives. The sync server is a Supabase project: its URL and
-/// its public anon key. The key is safe to keep in the app because every row is
-/// guarded by the account's own row-level policy.
+/// Where the account lives: the address of the account server, which is the
+/// Cloudflare Worker in `Backend/`. One address, no key, because the server
+/// takes a signed-in token for every read and every write.
 struct SyncConfig: Codable, Equatable {
     var url: String = ""
-    var key: String = ""
 
-    /// The project URL without a trailing slash.
+    /// The address without a trailing slash.
     var base: URL? {
         var text = url.trimmingCharacters(in: .whitespacesAndNewlines)
         while text.hasSuffix("/") { text.removeLast() }
-        guard !text.isEmpty, let url = URL(string: text), url.scheme != nil else { return nil }
+        guard !text.isEmpty, let url = URL(string: text), let scheme = url.scheme,
+              scheme == "https" || scheme == "http", url.host != nil else { return nil }
         return url
     }
 
-    var isReady: Bool {
-        base != nil && !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
+    var isReady: Bool { base != nil }
 }
 
 /// The signed-in account, kept between launches so the app does not ask again.
@@ -50,25 +48,4 @@ struct SyncEnvelope: Codable {
     var device: String
     var savedAt: Date
     var state: SyncSnapshot
-}
-
-/// The one-time setup a sync server needs. The policy is what keeps every row
-/// readable only by the account that wrote it, even though the key that ships
-/// in the app is public.
-enum SyncSetup {
-    static let sql = [
-        "create table if not exists public.silo_state (",
-        "  user_id uuid primary key references auth.users (id) on delete cascade,",
-        "  payload jsonb not null,",
-        "  saved_at timestamptz not null default now(),",
-        "  device_id text",
-        ");",
-        "",
-        "alter table public.silo_state enable row level security;",
-        "",
-        "create policy own_row on public.silo_state",
-        "  for all",
-        "  using (auth.uid() = user_id)",
-        "  with check (auth.uid() = user_id);"
-    ].joined(separator: "\n")
 }
