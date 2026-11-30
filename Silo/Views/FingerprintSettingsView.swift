@@ -9,19 +9,11 @@ struct FingerprintSettingsView: View {
         Form {
             Section {
                 Toggle("Spoof user agent", isOn: fingerprintToggle(\.spoofUserAgent))
-                Toggle("Anti-fingerprinting", isOn: fingerprintToggle(\.isEnabled))
-                Group {
-                    Toggle("Randomise canvas", isOn: fingerprintToggle(\.randomizeCanvas))
-                    Toggle("Obfuscate WebGL", isOn: fingerprintToggle(\.obfuscateWebGL))
-                    Toggle("Obfuscate audio", isOn: fingerprintToggle(\.obfuscateAudio))
-                    Toggle("Match screen to agent", isOn: fingerprintToggle(\.randomizeScreen))
-                    Toggle("Match hardware to agent", isOn: fingerprintToggle(\.spoofHardware))
-                }
-                .disabled(!store.fingerprintDefaults.isEnabled)
+                LabeledContent("Agents", value: "\(UserAgentPool.count) iPhones")
             } header: {
                 Text("Anti-Fingerprinting")
             } footer: {
-                Text("Locale, language and time zone always stay the book's own. Spoof user agent gives a book one of the pool's iPhones, with that phone's screen size, pixel ratio, canvas, GPU and core count; with it off WebKit sends its own agent and the page sees this phone's real screen and hardware, and some sites may show an unsupported-browser notice. Turning any spoof on turns the agent on with it, and turning the agent off clears them. New books start with these settings; each book keeps its own copy, so open a book's editor afterwards to change that one without affecting the others.")
+                Text("A book that spoofs its user agent reports the screen, pixel ratio, canvas readback, GPU constants, audio signature and core count of the phone that agent names, because a page reads all of them and they have to describe one device. Turning the agent off reports this phone as it really is. Locale, language and time zone always stay the book's own. New books start with these settings; each book keeps its own copy, so open a book's editor afterwards to change that one without affecting the others.")
             }
 
             Section {

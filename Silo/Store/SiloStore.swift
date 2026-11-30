@@ -537,12 +537,18 @@ final class SiloStore: ObservableObject {
             silos[index].usesFingerprintDefaults = fingerprintDefaults.matches(silos[index])
         }
         var migrated = false
-        // A file saved before the rule existed can hold spoofed hardware with
-        // the agent off. Turning the agent off turns the rest off with it, so
-        // repair that here rather than show a contradiction on the page.
-        for index in silos.indices where !silos[index].spoofUserAgent && silos[index].hasActiveSpoof {
-            silos[index].spoofUserAgent = false
-            migrated = true
+        // A file saved before these rules existed can hold half a device: the
+        // agent on with the hardware off, or the hardware on with the agent
+        // off. Both are the mismatch the rules exist to stop, so the agent
+        // decides here and the rest follows it.
+        for index in silos.indices {
+            if silos[index].spoofUserAgent, !silos[index].hasEverySpoof {
+                silos[index].spoofUserAgent = true
+                migrated = true
+            } else if !silos[index].spoofUserAgent, silos[index].hasActiveSpoof {
+                silos[index].spoofUserAgent = false
+                migrated = true
+            }
         }
         // A silo saved when it could hold only one proxy keeps that proxy.
         for index in silos.indices where silos[index].proxyIDs.isEmpty {

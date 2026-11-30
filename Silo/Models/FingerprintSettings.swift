@@ -25,12 +25,12 @@ struct FingerprintSettings: Codable, Equatable {
         get { spoofUserAgentFlag ?? true }
         set {
             spoofUserAgentFlag = newValue
-            guard !newValue else { return }
-            randomizeCanvas = false
-            obfuscateWebGL = false
-            obfuscateAudio = false
-            randomizeScreen = false
-            spoofHardware = false
+            isEnabled = newValue
+            randomizeCanvas = newValue
+            obfuscateWebGL = newValue
+            obfuscateAudio = newValue
+            randomizeScreen = newValue
+            spoofHardware = newValue
         }
     }
 

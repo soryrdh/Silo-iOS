@@ -1,6 +1,6 @@
 import Foundation
 
-/// Safari user agents for iPhones from the iPhone 6 to the iPhone 18 series.
+/// Safari user agents for iPhones from the iPhone 6 to the iPhone 17 series.
 ///
 /// A Safari user agent never names the phone: it carries only "iPhone", the iOS
 /// version, the WebKit build, the Safari version and the mobile build. So all the
@@ -15,17 +15,39 @@ import Foundation
 /// Releases before iOS 12 used different WebKit build numbers and are left out
 /// rather than guessed at.
 ///
-/// Each entry also carries the screen and CPU that phone really has. The agent
-/// and those numbers have to be one device: a page can read both, and an agent
-/// for a 6.9-inch phone on a 6.1-inch screen is exactly the mismatch a bot check
-/// looks for. WebKit reports the GPU as the same two constants on every iPhone,
-/// so the screen and the core count are what actually differ.
+/// Each entry also carries everything a page can read about the phone behind the
+/// agent: screen and pixel ratio, core count, the GPU constants and the seeds the
+/// canvas and audio patches use. The agent and those numbers have to be one
+/// device — a page reads both, and an agent for a 6.9-inch phone on a 6.1-inch
+/// screen is exactly the mismatch a bot check looks for.
 ///
 /// No two entries share an agent string, so the store's memory of used agents
 /// really does hand out a different one every time until the pool is exhausted.
 enum UserAgentPool {
-    /// What iOS reports about the phone the agent belongs to.
-    struct Metrics {
+    /// What WebKit reports about the GPU. iOS answers the debug-renderer query
+    /// with the same two constants on every iPhone, and the limits below are the
+    /// platform values Apple's A-series GPUs expose from the iPhone 6 onwards.
+    struct GPU {
+        let vendor: String
+        let renderer: String
+        /// `MAX_TEXTURE_SIZE`.
+        let maxTextureSize: Int
+        /// `MAX_RENDERBUFFER_SIZE`.
+        let maxRenderbufferSize: Int
+        /// Both entries of `MAX_VIEWPORT_DIMS`.
+        let maxViewport: Int
+        /// `MAX_VERTEX_UNIFORM_VECTORS`.
+        let vertexUniforms: Int
+        /// `MAX_FRAGMENT_UNIFORM_VECTORS`.
+        let fragmentUniforms: Int
+        /// `MAX_TEXTURE_IMAGE_UNITS`.
+        let textureUnits: Int
+        /// `MAX_CUBE_MAP_TEXTURE_SIZE`.
+        let cubeMapSize: Int
+    }
+
+    /// Everything the page can read that belongs to the phone the agent names.
+    struct DeviceProfile {
         /// CSS pixels, portrait, as `screen.width` reports them.
         let width: Int
         let height: Int
@@ -33,13 +55,18 @@ enum UserAgentPool {
         let scale: Int
         /// `navigator.hardwareConcurrency`.
         let cores: Int
+        /// Starting value of this phone's canvas readback noise.
+        let canvasSeed: Int
+        /// Starting value of this phone's audio analyser noise.
+        let audioSeed: Int
+        let gpu: GPU
     }
 
     struct Entry {
         /// Only for reading the list; Safari itself never exposes the model.
         let device: String
         let agent: String
-        let metrics: Metrics
+        let profile: DeviceProfile
     }
 
     static let entries: [Entry] = [
@@ -99,16 +126,15 @@ enum UserAgentPool {
         entries[position(index)].device
     }
 
-    /// The screen and CPU that go with the agent, so the spoof describes one
-    /// device instead of a phone agent on this phone's screen.
-    static func metrics(at index: Int) -> Metrics {
-        entries[position(index)].metrics
+    /// Everything the page may read about the phone behind the agent.
+    static func profile(at index: Int) -> DeviceProfile {
+        entries[position(index)].profile
     }
 
     /// "iPhone 15 Pro · 393×852": the model and the screen it reports.
     static func label(at index: Int) -> String {
         let entry = entries[position(index)]
-        return "\(entry.device) · \(entry.metrics.width)×\(entry.metrics.height)"
+        return "\(entry.device) · \(entry.profile.width)×\(entry.profile.height)"
     }
 
     /// A stable starting position for a silo that has never been assigned one.
@@ -122,9 +148,29 @@ enum UserAgentPool {
 
     private static func entry(_ device: String, _ width: Int, _ height: Int,
                               _ scale: Int, _ cores: Int, os: String, safari: String) -> Entry {
-        Entry(device: device,
-              agent: agent(os: os, safari: safari),
-              metrics: Metrics(width: width, height: height, scale: scale, cores: cores))
+        let agent = agent(os: os, safari: safari)
+        return Entry(device: device,
+                     agent: agent,
+                     profile: DeviceProfile(width: width, height: height, scale: scale, cores: cores,
+                                            canvasSeed: seed(agent, "canvas", 61),
+                                            audioSeed: seed(agent, "audio", 4096) + 1,
+                                            gpu: appleGPU))
+    }
+
+    /// The platform values iOS reports for an Apple GPU.
+    private static let appleGPU = GPU(vendor: "Apple Inc.", renderer: "Apple GPU",
+                                      maxTextureSize: 16384, maxRenderbufferSize: 16384,
+                                      maxViewport: 16384, vertexUniforms: 1024,
+                                      fragmentUniforms: 1024, textureUnits: 16, cubeMapSize: 16384)
+
+    /// djb2 over the agent, so a seed stays the same when the table is reordered
+    /// and two phones practically never share one.
+    private static func seed(_ text: String, _ kind: String, _ modulus: Int) -> Int {
+        var hash = 5381
+        for byte in (text + kind).utf8 {
+            hash = (hash &* 33) &+ Int(byte)
+        }
+        return (hash & 0x7FFF_FFFF) % modulus
     }
 
     private static func agent(os: String, safari: String) -> String {

@@ -26,17 +26,17 @@ enum Fingerprint {
             return parts.joined(separator: "\n")
         }
 
-        // These describe the phone the agent names, so they only exist with a
-        // spoofed agent: with the real agent the page must see this phone's own
-        // screen, canvas, GPU and core count, or the agent and the hardware
-        // disagree and a bot check has its answer.
-        if silo.antiFingerprinting, reportsPhone {
-            let phone = UserAgentPool.metrics(at: silo.userAgentIndex)
-            if silo.randomizeCanvas { parts.append(canvasPatch(device: silo.userAgentIndex)) }
-            if silo.obfuscateWebGL { parts.append(webglPatch) }
-            if silo.obfuscateAudio { parts.append(audioPatch) }
-            if silo.randomizeScreen { parts.append(screenPatch(phone)) }
-            if silo.spoofHardware { parts.append(hardwarePatch(phone)) }
+        // The agent, the screen, the canvas, the GPU, the audio and the core
+        // count describe one phone, so they travel together: whenever a page
+        // is told a phone's agent it is told that phone's hardware too. Every
+        // value below comes from the profile of the entry the agent names.
+        if reportsPhone {
+            let phone = UserAgentPool.profile(at: silo.userAgentIndex)
+            parts.append(canvasPatch(phone))
+            parts.append(gpuPatch(phone))
+            parts.append(audioPatch(phone))
+            parts.append(screenPatch(phone))
+            parts.append(hardwarePatch(phone))
         }
 
         if silo.disableWebRTC { parts.append(removeGlobals(["RTCPeerConnection", "webkitRTCPeerConnection", "RTCSessionDescription", "RTCIceCandidate", "RTCDataChannel"])) }
@@ -148,120 +148,149 @@ enum Fingerprint {
     }
 
     /// Canvas readback is where a phone's GPU shows through, and an image that
-    /// changes between two reads is itself a fingerprint. The offset comes from
-    /// the pixel position and the device, never from a running random sequence,
-    /// so the same page always gets the same image and two books on different
+    /// changes between two reads is itself a fingerprint. The noise comes from a
+    /// sequence seeded with this phone's own seed and restarted on every read, so
+    /// the same page always gets the same image and two books reporting different
     /// phones get different ones.
-    private static func canvasPatch(device: Int) -> String {
-        let shift = (device * 37) % 61
-        return """
+    private static func canvasPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
+        """
         (function () {
           try {
-            var shift = \(shift);
+            var seed = \(phone.canvasSeed) + 1;
+            var state = seed;
+            var next = function () {
+              state = (state * 1103515245 + 12345) % 2147483648;
+              return state / 2147483648;
+            };
             var noise = function (image) {
               try {
+                state = seed;
                 var data = image.data;
                 for (var i = 0; i < data.length; i += 4) {
-                  if (((i >>> 2) + shift) % 61 === 0) {
-                    data[i] = (data[i] + 1) % 256;
-                  }
+                  if (next() < 0.02) { data[i] = (data[i] + 1) % 256; }
                 }
               } catch (e) {}
               return image;
             };
-        var getImageData = CanvasRenderingContext2D.prototype.getImageData;
-        CanvasRenderingContext2D.prototype.getImageData = function () {
-          return noise(getImageData.apply(this, arguments));
-        };
-        var toDataURL = HTMLCanvasElement.prototype.toDataURL;
-        HTMLCanvasElement.prototype.toDataURL = function () {
-          try {
-            var copy = document.createElement("canvas");
-            copy.width = this.width;
-            copy.height = this.height;
-            var context = copy.getContext("2d");
-            context.drawImage(this, 0, 0);
-            var image = noise(context.getImageData(0, 0, copy.width, copy.height));
-            context.putImageData(image, 0, 0);
-            return toDataURL.apply(copy, arguments);
-          } catch (e) {
-            return toDataURL.apply(this, arguments);
-          }
-        };
-        var toBlob = HTMLCanvasElement.prototype.toBlob;
-        HTMLCanvasElement.prototype.toBlob = function (callback) {
-          try {
-            var copy = document.createElement("canvas");
-            copy.width = this.width;
-            copy.height = this.height;
-            var context = copy.getContext("2d");
-            context.drawImage(this, 0, 0);
-            var image = noise(context.getImageData(0, 0, copy.width, copy.height));
-            context.putImageData(image, 0, 0);
-            return toBlob.apply(copy, arguments);
-          } catch (e) {
-            return toBlob.apply(this, arguments);
-          }
-        };
-      } catch (e) {}
-    })();
-    """
+            var getImageData = CanvasRenderingContext2D.prototype.getImageData;
+            CanvasRenderingContext2D.prototype.getImageData = function () {
+              return noise(getImageData.apply(this, arguments));
+            };
+            var toDataURL = HTMLCanvasElement.prototype.toDataURL;
+            HTMLCanvasElement.prototype.toDataURL = function () {
+              try {
+                var copy = document.createElement("canvas");
+                copy.width = this.width;
+                copy.height = this.height;
+                var context = copy.getContext("2d");
+                context.drawImage(this, 0, 0);
+                var image = noise(context.getImageData(0, 0, copy.width, copy.height));
+                context.putImageData(image, 0, 0);
+                return toDataURL.apply(copy, arguments);
+              } catch (e) {
+                return toDataURL.apply(this, arguments);
+              }
+            };
+            var toBlob = HTMLCanvasElement.prototype.toBlob;
+            HTMLCanvasElement.prototype.toBlob = function (callback) {
+              try {
+                var copy = document.createElement("canvas");
+                copy.width = this.width;
+                copy.height = this.height;
+                var context = copy.getContext("2d");
+                context.drawImage(this, 0, 0);
+                var image = noise(context.getImageData(0, 0, copy.width, copy.height));
+                context.putImageData(image, 0, 0);
+                return toBlob.apply(copy, arguments);
+              } catch (e) {
+                return toBlob.apply(this, arguments);
+              }
+            };
+          } catch (e) {}
+        })();
+        """
     }
 
-    /// WebKit answers the debug-renderer query with two constants on every
+    /// What WebKit reports about the GPU behind the phone the agent names. iOS
+    /// answers the debug-renderer query with the same two constants on every
     /// iPhone — "Apple Inc." and "Apple GPU" — and keeps the extension that
-    /// exposes them. A different vendor, or hiding the extension, is what makes
-    /// a spoofed iPhone look edited.
-    private static let webglPatch = """
-    (function () {
-      try {
-        var patch = function (prototype) {
-          if (!prototype) { return; }
-          var getParameter = prototype.getParameter;
-          prototype.getParameter = function (parameter) {
-            if (parameter === 37445) { return "Apple Inc."; }
-            if (parameter === 37446) { return "Apple GPU"; }
-            return getParameter.apply(this, arguments);
-          };
-        };
-        patch(window.WebGLRenderingContext && WebGLRenderingContext.prototype);
-        patch(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);
-      } catch (e) {}
-    })();
-    """
+    /// exposes them, so a different vendor or a hidden extension is what makes a
+    /// spoofed iPhone look edited. The limits are the platform values for an
+    /// Apple A-series GPU, the same ones a real iPhone returns.
+    private static func gpuPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
+        let gpu = phone.gpu
+        return """
+        (function () {
+          try {
+            var limits = {
+              3379: \(gpu.maxTextureSize),
+              34024: \(gpu.maxRenderbufferSize),
+              36347: \(gpu.vertexUniforms),
+              36348: \(gpu.fragmentUniforms),
+              34930: \(gpu.textureUnits),
+              34076: \(gpu.cubeMapSize)
+            };
+            var patch = function (prototype) {
+              if (!prototype) { return; }
+              var getParameter = prototype.getParameter;
+              prototype.getParameter = function (parameter) {
+                if (parameter === 37445) { return "\(gpu.vendor)"; }
+                if (parameter === 37446) { return "\(gpu.renderer)"; }
+                if (parameter === 3386) { return new Int32Array([\(gpu.maxViewport), \(gpu.maxViewport)]); }
+                if (Object.prototype.hasOwnProperty.call(limits, parameter)) { return limits[parameter]; }
+                return getParameter.apply(this, arguments);
+              };
+            };
+            patch(window.WebGLRenderingContext && WebGLRenderingContext.prototype);
+            patch(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);
+          } catch (e) {}
+        })();
+        """
+    }
 
-    private static let audioPatch = """
-    (function () {
-      try {
-        var getFloatFrequencyData = AnalyserNode.prototype.getFloatFrequencyData;
-        AnalyserNode.prototype.getFloatFrequencyData = function (array) {
-          getFloatFrequencyData.apply(this, arguments);
+    /// The audio signature of the same phone. Two iPhones differ here only by the
+    /// float noise each one's hardware adds, so the offset is a seeded sequence
+    /// restarted on every read: stable for the book, different between books.
+    private static func audioPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
+        """
+        (function () {
           try {
-            // Same position, same offset: an audio signature that changes
-            // between two reads is a fingerprint of its own.
-            for (var i = 0; i < array.length; i += 37) {
-              array[i] = array[i] + ((i % 3) - 1) * 0.00001;
-            }
+            var seed = \(phone.audioSeed) + 1;
+            var state = seed;
+            var next = function () {
+              state = (state * 1103515245 + 12345) % 2147483648;
+              return state / 2147483648;
+            };
+            var getFloatFrequencyData = AnalyserNode.prototype.getFloatFrequencyData;
+            AnalyserNode.prototype.getFloatFrequencyData = function (array) {
+              getFloatFrequencyData.apply(this, arguments);
+              try {
+                state = seed;
+                for (var i = 0; i < array.length; i += 97) {
+                  array[i] = array[i] + (next() - 0.5) * 0.00002;
+                }
+              } catch (e) {}
+            };
+            var getByteFrequencyData = AnalyserNode.prototype.getByteFrequencyData;
+            AnalyserNode.prototype.getByteFrequencyData = function (array) {
+              getByteFrequencyData.apply(this, arguments);
+              try {
+                state = seed;
+                for (var i = 0; i < array.length; i += 89) {
+                  array[i] = (array[i] + (next() < 0.5 ? 1 : 255)) % 256;
+                }
+              } catch (e) {}
+            };
           } catch (e) {}
-        };
-        var getByteFrequencyData = AnalyserNode.prototype.getByteFrequencyData;
-        AnalyserNode.prototype.getByteFrequencyData = function (array) {
-          getByteFrequencyData.apply(this, arguments);
-          try {
-            for (var i = 0; i < array.length; i += 41) {
-              array[i] = (array[i] + 1) % 256;
-            }
-          } catch (e) {}
-        };
-      } catch (e) {}
-    })();
-    """
+        })();
+        """
+    }
 
     /// The size and pixel ratio of the phone the agent names. iOS reports the
     /// whole screen as available — the toolbars sit over the page instead of
     /// taking screen space away, and only `window.innerHeight` shrinks — so
     /// `availWidth` and `availHeight` equal the screen here.
-    private static func screenPatch(_ phone: UserAgentPool.Metrics) -> String {
+    private static func screenPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         """
         (function () {
           try {
@@ -286,7 +315,7 @@ enum Fingerprint {
 
     /// The core count of the chip inside that phone. Safari has no
     /// `deviceMemory`, so defining one would expose a property no iPhone has.
-    private static func hardwarePatch(_ phone: UserAgentPool.Metrics) -> String {
+    private static func hardwarePatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         """
         (function () {
           try {

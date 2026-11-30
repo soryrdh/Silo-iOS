@@ -107,6 +107,13 @@ struct Silo: Identifiable, Codable, Hashable {
         randomizeCanvas || obfuscateWebGL || obfuscateAudio || randomizeScreen || spoofHardware
     }
 
+    /// True only when every surface is spoiled, which is what a spoofed agent
+    /// requires: a page told another phone's name must not still see this
+    /// phone's canvas, GPU, audio or screen. The store repairs older files.
+    var hasEverySpoof: Bool {
+        randomizeCanvas && obfuscateWebGL && obfuscateAudio && randomizeScreen && spoofHardware
+    }
+
     // Hardening
     var disableWebRTC: Bool = true
     var disableWebGPU: Bool = true
@@ -190,13 +197,16 @@ struct Silo: Identifiable, Codable, Hashable {
         get { spoofUserAgentFlag ?? true }
         set {
             spoofUserAgentFlag = newValue
-            // Off means the real browser, so nothing else may stay edited.
-            guard !newValue else { return }
-            randomizeCanvas = false
-            obfuscateWebGL = false
-            obfuscateAudio = false
-            randomizeScreen = false
-            spoofHardware = false
+            // The agent, the screen, the canvas, the GPU, the audio and the
+            // core count describe one phone, so they travel together: off
+            // means the real browser and nothing else may stay edited, on
+            // means the page gets that phone's whole fingerprint.
+            antiFingerprinting = newValue
+            randomizeCanvas = newValue
+            obfuscateWebGL = newValue
+            obfuscateAudio = newValue
+            randomizeScreen = newValue
+            spoofHardware = newValue
         }
     }
 
