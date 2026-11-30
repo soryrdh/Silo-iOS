@@ -31,7 +31,7 @@ struct SettingsView: View {
                         }
                     } label: {
                         HStack {
-                            Text("Set as default browser")
+                            Text("Open Settings")
                             Spacer()
                             Image(systemName: "arrow.up.forward.app")
                                 .font(.caption.weight(.semibold))
@@ -41,7 +41,11 @@ struct SettingsView: View {
                 } header: {
                     Text("Default browser")
                 } footer: {
-                    Text("Silo is registered to open web links. Open iOS Settings, tap Default Browser App and choose Silo. iOS shows that option only for browser apps, and only after Silo has been opened once.")
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Silo already declares the http and https schemes, but iOS only offers an app as the default browser after Apple grants it the com.apple.developer.web-browser entitlement and the app is signed with it. A sideloaded build has no such entitlement, so iOS will not list Silo under Default Browser App.")
+                        Link("Request the entitlement from Apple",
+                             destination: URL(string: "https://developer.apple.com/contact/request/default-browser-entitlement/")!)
+                    }
                 }
 
                 Section {
