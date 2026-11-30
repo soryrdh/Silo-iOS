@@ -82,6 +82,7 @@ struct LoginView: View {
         }
     }
 
+    @ViewBuilder
     private var account: some View {
         Section {
             TextField("Email", text: $email)
