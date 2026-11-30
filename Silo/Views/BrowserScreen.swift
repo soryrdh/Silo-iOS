@@ -41,6 +41,29 @@ struct BrowserScreen: View {
                 .background(.yellow.opacity(0.18))
             }
 
+            if model.challengeSuspected {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.shield.fill")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("This page is checking whether the browser is real")
+                            .font(.caption.weight(.semibold))
+                        Text("Its check can reject spoofed canvas, screen size or user agent.")
+                            .font(.caption2)
+                    }
+                    Spacer(minLength: 4)
+                    Button("Retry plainly") {
+                        model.adoptCompatibility()
+                        var updated = silo
+                        updated.compatibilityMode = true
+                        store.update(updated)
+                    }
+                    .font(.caption.weight(.semibold))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.orange.opacity(0.18))
+            }
+
             WebContainer(model: model)
                 .overlay {
                     if model.isLoading && model.pageTitle.isEmpty && model.errorMessage == nil {
@@ -64,6 +87,16 @@ struct BrowserScreen: View {
                         model.goHome()
                     } label: {
                         Label("Home page", systemImage: "house")
+                    }
+                    if !model.silo.compatibilityMode {
+                        Button {
+                            model.adoptCompatibility()
+                            var updated = silo
+                            updated.compatibilityMode = true
+                            store.update(updated)
+                        } label: {
+                            Label("Retry in compatibility mode", systemImage: "shield.slash")
+                        }
                     }
                     if let url = URL(string: model.addressText) {
                         ShareLink(item: url) {

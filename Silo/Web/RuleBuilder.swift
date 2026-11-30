@@ -63,30 +63,34 @@ enum RuleBuilder {
         let localeHash = silo.acceptLanguage.unicodeScalars.reduce(0) { partial, scalar in
             (partial &* 31 &+ Int(scalar.value)) % 1000000
         }
-        return "silo-\(silo.storageID.uuidString)-\(silo.blockTrackers ? 1 : 0)\(silo.disablePing ? 1 : 0)\(silo.obfuscateLocale ? 1 : 0)-\(localeHash)"
+        return "silo-\(silo.storageID.uuidString)-\(silo.blockTrackers ? 1 : 0)\(silo.disablePing ? 1 : 0)\(silo.obfuscateLocale ? 1 : 0)-\(localeHash)\(silo.compatibilityMode ? "c" : "n")"
     }
 
     static func encodedRules(for silo: Silo) -> String? {
         var rules: [[String: Any]] = []
 
-        if silo.blockTrackers {
-            for domain in trackerDomains {
-                let pattern = escaped(domain)
+        // A challenge page can fail to finish when its own scripts are blocked,
+        // so compatibility mode keeps only the header rewrite.
+        if !silo.compatibilityMode {
+            if silo.blockTrackers {
+                for domain in trackerDomains {
+                    let pattern = escaped(domain)
+                    rules.append([
+                        "trigger": [
+                            "url-filter": "https?://([^/]*\\.)?\(pattern)/",
+                            "resource-type": ["script", "image", "style-sheet", "font", "raw", "svg-document", "media", "popup"]
+                        ],
+                        "action": ["type": "block"]
+                    ])
+                }
+            }
+
+            if silo.disablePing {
                 rules.append([
-                    "trigger": [
-                        "url-filter": "https?://([^/]*\\.)?\(pattern)/",
-                        "resource-type": ["script", "image", "style-sheet", "font", "raw", "svg-document", "media", "popup"]
-                    ],
+                    "trigger": ["url-filter": ".*", "resource-type": ["ping"]],
                     "action": ["type": "block"]
                 ])
             }
-        }
-
-        if silo.disablePing {
-            rules.append([
-                "trigger": ["url-filter": ".*", "resource-type": ["ping"]],
-                "action": ["type": "block"]
-            ])
         }
 
         if silo.obfuscateLocale {

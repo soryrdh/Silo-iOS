@@ -7,6 +7,15 @@ import Foundation
 enum Fingerprint {
 
     static func script(for silo: Silo) -> String? {
+        // Compatibility mode: only the locale and time zone the persona needs.
+        // Everything else is what bot checks use to spot a modified browser.
+        if silo.compatibilityMode {
+            var parts: [String] = [header(seed: silo.fingerprintSeed)]
+            if silo.obfuscateLocale { parts.append(localePatch(silo.localeIdentifier)) }
+            if silo.obfuscateTimezone { parts.append(timezonePatch(silo.timeZoneIdentifier)) }
+            return parts.joined(separator: "\n")
+        }
+
         guard silo.antiFingerprinting || silo.disableWebRTC || silo.disableWebGPU
             || silo.disableWebTransport || silo.disableApplePay || silo.disableWebAuthn else {
             return nil

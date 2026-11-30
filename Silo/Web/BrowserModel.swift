@@ -9,9 +9,10 @@ final class BrowserModel: NSObject, ObservableObject {
     @Published var canGoBack: Bool = false
     @Published var canGoForward: Bool = false
     @Published var errorMessage: String?
+    @Published var challengeSuspected = false
 
     let webView: WKWebView
-    private let silo: Silo
+    private(set) var silo: Silo
     private var prepared = false
     private var started = false
 
@@ -40,7 +41,7 @@ final class BrowserModel: NSObject, ObservableObject {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
-        if silo.obfuscateUserAgent {
+        if silo.obfuscateUserAgent && !silo.compatibilityMode {
             webView.customUserAgent = Silo.frozenUserAgent
         }
     }
@@ -50,21 +51,56 @@ final class BrowserModel: NSObject, ObservableObject {
     func prepare() {
         guard !prepared else { return }
         prepared = true
+        compileRules { [weak self] in
+            guard let self else { return }
+            self.load(self.silo.homeURL)
+        }
+    }
 
-        guard let rules = RuleBuilder.encodedRules(for: silo) else {
-            load(silo.homeURL)
-            return
+    /// Reloads the current page as a plain WebKit browser: no canvas, screen
+    /// or user-agent spoofing and no blocking. Sites that run bot checks
+    /// reject a modified browser, and this is the one-tap way back to a
+    /// browser they accept. Locale and time zone stay, so a proxy still
+    /// matches its country.
+    func adoptCompatibility() {
+        silo.compatibilityMode = true
+        webView.customUserAgent = nil
+        challengeSuspected = false
+        errorMessage = nil
+
+        let controller = webView.configuration.userContentController
+        controller.removeAllUserScripts()
+        controller.removeAllContentRuleLists()
+        if let script = Fingerprint.script(for: silo) {
+            controller.addUserScript(WKUserScript(source: script,
+                                                  injectionTime: .atDocumentStart,
+                                                  forMainFrameOnly: false))
         }
 
+        let target = webView.url
+        compileRules { [weak self] in
+            guard let self else { return }
+            if let target {
+                self.webView.load(URLRequest(url: target))
+            } else {
+                self.load(self.silo.homeURL)
+            }
+        }
+    }
+
+    private func compileRules(completion: @escaping () -> Void) {
+        guard let rules = RuleBuilder.encodedRules(for: silo) else {
+            completion()
+            return
+        }
         let identifier = RuleBuilder.identifier(for: silo)
         WKContentRuleListStore.default().compileContentRuleList(forIdentifier: identifier,
                                                                encodedContentRuleList: rules) { [weak self] list, _ in
             DispatchQueue.main.async {
-                guard let self else { return }
                 if let list {
-                    self.webView.configuration.userContentController.add(list)
+                    self?.webView.configuration.userContentController.add(list)
                 }
-                self.load(self.silo.homeURL)
+                completion()
             }
         }
     }
@@ -110,6 +146,22 @@ final class BrowserModel: NSObject, ObservableObject {
         return engine.searchURL(for: trimmed)
     }
 
+    private static let challengeTitles = ["just a moment", "verification", "verify you are human",
+                                          "checking your browser", "security check", "human verification",
+                                          "are you a robot", "attention required", "one more step"]
+
+    private func updateChallengeState() {
+        guard !silo.compatibilityMode else {
+            challengeSuspected = false
+            return
+        }
+        let title = (webView.title ?? "").lowercased()
+        let url = (webView.url?.absoluteString ?? "").lowercased()
+        let titleHit = Self.challengeTitles.contains { title.contains($0) }
+        let urlHit = url.contains("/verify") || url.contains("challenge")
+        challengeSuspected = titleHit || urlHit
+    }
+
     private func syncState() {
         if let url = webView.url {
             addressText = url.absoluteString
@@ -125,6 +177,7 @@ extension BrowserModel: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         isLoading = true
         errorMessage = nil
+        challengeSuspected = false
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -134,6 +187,7 @@ extension BrowserModel: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         syncState()
         isLoading = false
+        updateChallengeState()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

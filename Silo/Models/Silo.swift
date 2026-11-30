@@ -36,6 +36,16 @@ struct Silo: Identifiable, Codable, Hashable {
         set { matchesConnectionFlag = newValue }
     }
 
+    private(set) var compatibilityModeFlag: Bool? = nil
+
+    /// Bot checks reject a browser whose canvas, screen, user agent or
+    /// time zone have been edited. Compatibility mode keeps the locale and
+    /// time zone (so a proxy still looks local) and drops everything else.
+    var compatibilityMode: Bool {
+        get { compatibilityModeFlag ?? false }
+        set { compatibilityModeFlag = newValue }
+    }
+
     // Blocking
     var blockTrackers: Bool = true
     var disablePing: Bool = true

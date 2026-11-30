@@ -60,6 +60,7 @@ struct SiloEditorView: View {
                 }
 
                 connectionSection
+                compatibilitySection
 
                 Section {
                     Toggle("Block trackers and ads", isOn: $silo.blockTrackers)
@@ -69,6 +70,7 @@ struct SiloEditorView: View {
                 } footer: {
                     Text("Uses a built-in tracker list. Sites that break usually work with blocking turned off.")
                 }
+                .disabled(silo.compatibilityMode)
 
                 Section {
                     Toggle("Anti-fingerprinting", isOn: $silo.antiFingerprinting)
@@ -82,7 +84,7 @@ struct SiloEditorView: View {
                         Toggle("Obfuscate locale", isOn: $silo.obfuscateLocale)
                         Toggle("Obfuscate user agent", isOn: $silo.obfuscateUserAgent)
                     }
-                    .disabled(!silo.antiFingerprinting)
+                    .disabled(!silo.antiFingerprinting || silo.compatibilityMode)
                 } header: {
                     Text("Fingerprint")
                 } footer: {
@@ -147,6 +149,18 @@ struct SiloEditorView: View {
             Text(selectedProxy == nil
                  ? "Traffic follows the device's own Wi-Fi or cellular connection."
                  : "This silo's traffic goes through the proxy. Other silos are unaffected.")
+        }
+    }
+
+    private var compatibilitySection: some View {
+        Section {
+            Toggle("Compatibility mode",
+                   isOn: Binding(get: { silo.compatibilityMode },
+                                 set: { silo.compatibilityMode = $0 }))
+        } header: {
+            Text("Bot checks")
+        } footer: {
+            Text("Sites that ask \"verify you are human\" reject a browser whose canvas, screen size or user agent has been edited, and can stall when the page's scripts are blocked. Compatibility mode turns all of that off for this silo and keeps only the language and time zone that match the connection.")
         }
     }
 
