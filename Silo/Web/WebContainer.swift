@@ -5,10 +5,23 @@ struct WebContainer: UIViewRepresentable {
     @ObservedObject var model: BrowserModel
 
     func makeUIView(context: Context) -> WKWebView {
-        model.webView
+        let webView = model.webView
+        // A web view with no opaque background shows the app's window through
+        // every unpainted area, which looks like a blank black page.
+        webView.isOpaque = true
+        webView.backgroundColor = .white
+        webView.scrollView.backgroundColor = .white
+        return webView
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    /// A `WKWebView` has no intrinsic size, so SwiftUI would lay it out at zero
+    /// height inside a stack. Take the size offered and hand it to the view.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: WKWebView, context: Context) -> CGSize? {
+        guard let width = proposal.width, let height = proposal.height else { return nil }
+        return CGSize(width: width, height: height)
+    }
 }
 
 extension Color {

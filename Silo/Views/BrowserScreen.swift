@@ -23,6 +23,8 @@ struct BrowserScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            addressBar
+
             if model.isLoading {
                 ProgressView()
                     .progressViewStyle(.linear)
@@ -67,15 +69,19 @@ struct BrowserScreen: View {
                 .background(.orange.opacity(0.18))
             }
 
-            WebContainer(model: model)
-                .overlay {
-                    if model.isLoading && model.pageTitle.isEmpty && model.errorMessage == nil {
-                        ProgressView()
+            GeometryReader { proxy in
+                WebContainer(model: model)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .overlay {
+                        if model.isLoading && model.pageTitle.isEmpty && model.errorMessage == nil {
+                            ProgressView()
+                        }
                     }
-                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            toolbar
         }
-        .safeAreaInset(edge: .top, spacing: 0) { addressBar }
-        .safeAreaInset(edge: .bottom, spacing: 0) { toolbar }
         .navigationTitle(model.pageTitle.isEmpty ? silo.name : model.pageTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
