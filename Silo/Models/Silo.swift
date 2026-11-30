@@ -169,6 +169,23 @@ struct Silo: Identifiable, Codable, Hashable {
     var userAgent: String {
         UserAgentPool.agent(at: userAgentIndex)
     }
+
+    /// Whether this silo reports one of the pool's iPhones at all. Off leaves
+    /// WebKit's own user agent, the one this phone really sends. Stored behind
+    /// an optional so silos saved by earlier builds, which always spoofed,
+    /// still decode with the switch on.
+    private(set) var spoofUserAgentFlag: Bool? = nil
+
+    var spoofUserAgent: Bool {
+        get { spoofUserAgentFlag ?? true }
+        set { spoofUserAgentFlag = newValue }
+    }
+
+    /// Whether pages actually get a spoofed agent: the switch can be on while
+    /// compatibility mode is suppressing every edit.
+    var reportsSpoofedUserAgent: Bool {
+        spoofUserAgent && !compatibilityMode
+    }
 }
 
 enum SiloPalette {

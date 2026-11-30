@@ -11,6 +11,16 @@ struct FingerprintSettings: Codable, Equatable {
     var randomizeScreen = true
     var spoofHardware = true
 
+    // The user agent switch is stored behind an optional too: settings saved by
+    // earlier builds had no key and always spoofed.
+    private(set) var spoofUserAgentFlag: Bool? = nil
+
+    /// Off leaves WebKit's own user agent, the one this phone really sends.
+    var spoofUserAgent: Bool {
+        get { spoofUserAgentFlag ?? true }
+        set { spoofUserAgentFlag = newValue }
+    }
+
     // Device hardening. Stored behind optionals so settings saved by earlier
     // builds, which had no hardening keys, still decode.
     private(set) var disableWebRTCFlag: Bool? = nil
@@ -53,6 +63,7 @@ struct FingerprintSettings: Codable, Equatable {
             && silo.obfuscateAudio == obfuscateAudio
             && silo.randomizeScreen == randomizeScreen
             && silo.spoofHardware == spoofHardware
+            && silo.spoofUserAgent == spoofUserAgent
             && silo.disableWebRTC == disableWebRTC
             && silo.disableWebGPU == disableWebGPU
             && silo.disableWebTransport == disableWebTransport
@@ -67,6 +78,7 @@ struct FingerprintSettings: Codable, Equatable {
         silo.obfuscateAudio = obfuscateAudio
         silo.randomizeScreen = randomizeScreen
         silo.spoofHardware = spoofHardware
+        silo.spoofUserAgent = spoofUserAgent
         silo.disableWebRTC = disableWebRTC
         silo.disableWebGPU = disableWebGPU
         silo.disableWebTransport = disableWebTransport

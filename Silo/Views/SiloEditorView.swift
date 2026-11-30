@@ -78,7 +78,9 @@ struct SiloEditorView: View {
 
                 if !isNew {
                     Section {
-                        LabeledContent("Reports as", value: UserAgentPool.device(at: silo.userAgentIndex))
+                        Toggle("Spoof user agent", isOn: $silo.spoofUserAgent)
+                            .disabled(silo.compatibilityMode)
+                        LabeledContent("Reports as", value: reportedDevice)
                         Toggle("Anti-fingerprinting", isOn: $silo.antiFingerprinting)
                         Group {
                             Toggle("Randomise canvas", isOn: $silo.randomizeCanvas)
@@ -91,7 +93,7 @@ struct SiloEditorView: View {
                     } header: {
                         Text("Fingerprint")
                     } footer: {
-                        Text("Each book gets its own stable set of values, so the same book looks like the same device every visit while different books look like different devices. This book follows the defaults in Settings until you change one here; after that it keeps its own copy.")
+                        Text("Each book gets its own stable set of values, so the same book looks like the same device every visit while different books look like different devices. With Spoof user agent off, the book reports WebKit's own user agent — the phone it really runs on — instead of one of the pool's iPhones. This book follows the defaults in Settings until you change one here; after that it keeps its own copy.")
                     }
                 }
 
@@ -217,6 +219,12 @@ struct SiloEditorView: View {
     }
 
     // MARK: - Derived
+
+    /// The phone this book claims to be, or the real one when it is not
+    /// spoofing (switch off, or compatibility mode suppressing the edit).
+    private var reportedDevice: String {
+        silo.reportsSpoofedUserAgent ? UserAgentPool.device(at: silo.userAgentIndex) : "This iPhone"
+    }
 
     private var selectedProxy: ProxySettings? {
         guard let id = silo.activeProxyID else { return nil }

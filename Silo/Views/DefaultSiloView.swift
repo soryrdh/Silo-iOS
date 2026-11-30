@@ -31,7 +31,9 @@ struct DefaultSiloView: View {
                         HStack {
                             Text("Options")
                             Spacer()
-                            Text(UserAgentPool.device(at: silo.userAgentIndex))
+                            Text(silo.reportsSpoofedUserAgent
+                                 ? UserAgentPool.device(at: silo.userAgentIndex)
+                                 : "This iPhone")
                                 .foregroundStyle(.secondary)
                         }
                     }

@@ -27,7 +27,12 @@ final class BrowserModel: NSObject, ObservableObject {
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
-        configuration.applicationNameForUserAgent = "Version/17.0 Mobile/15E148 Safari/604.1"
+        // The Safari suffix belongs to the spoof: it is what turns WebKit's own
+        // agent into a Safari one. Without it the web view reports the phone it
+        // actually runs on, which is what the user agent switch leaves behind.
+        if silo.reportsSpoofedUserAgent {
+            configuration.applicationNameForUserAgent = "Version/17.0 Mobile/15E148 Safari/604.1"
+        }
 
         let controller = WKUserContentController()
         if let script = Fingerprint.script(for: silo) {
@@ -44,9 +49,10 @@ final class BrowserModel: NSObject, ObservableObject {
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         // Every silo sends its own user agent, so the phone's own is never
-        // shared between silos. Compatibility mode is the one exception: it
-        // deliberately reports what the browser really is.
-        if !silo.compatibilityMode {
+        // shared between silos. Compatibility mode and a silo with the switch
+        // off are the exceptions: both deliberately report what the browser
+        // really is.
+        if silo.reportsSpoofedUserAgent {
             webView.customUserAgent = silo.userAgent
         }
     }

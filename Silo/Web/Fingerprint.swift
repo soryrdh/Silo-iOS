@@ -14,7 +14,11 @@ enum Fingerprint {
         parts.append(header(seed: silo.fingerprintSeed))
         parts.append(localePatch(silo.localeIdentifier))
         parts.append(timezonePatch(silo.timeZoneIdentifier))
-        parts.append(userAgentPatch(silo.userAgent))
+        // With the user agent switch off the page keeps WebKit's own agent, so
+        // there is nothing to patch. Compatibility mode drops it the same way.
+        if silo.reportsSpoofedUserAgent {
+            parts.append(userAgentPatch(silo.userAgent))
+        }
 
         // Compatibility mode drops the patches a bot check treats as tampering.
         if silo.compatibilityMode {

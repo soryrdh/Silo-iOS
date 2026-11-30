@@ -8,6 +8,7 @@ struct FingerprintSettingsView: View {
     var body: some View {
         Form {
             Section {
+                Toggle("Spoof user agent", isOn: fingerprintToggle(\.spoofUserAgent))
                 Toggle("Anti-fingerprinting", isOn: fingerprintToggle(\.isEnabled))
                 Group {
                     Toggle("Randomise canvas", isOn: fingerprintToggle(\.randomizeCanvas))
@@ -20,7 +21,7 @@ struct FingerprintSettingsView: View {
             } header: {
                 Text("Anti-Fingerprinting")
             } footer: {
-                Text("Locale, language, time zone and user agent always stay the book's own, so these extras are the only optional part. New books start with these settings; each book keeps its own copy, so open a book's editor afterwards to change that one without affecting the others.")
+                Text("Locale, language and time zone always stay the book's own. Spoof user agent gives a book one of the pool's iPhones; with it off WebKit sends its own agent, the phone it really runs on, and some sites may show an unsupported-browser notice. New books start with these settings; each book keeps its own copy, so open a book's editor afterwards to change that one without affecting the others.")
             }
 
             Section {
