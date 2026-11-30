@@ -2,9 +2,14 @@ import Foundation
 
 /// Complete Safari user agents for iPhones from the iPhone 6 to the iPhone 18
 /// Pro Max. Safari never names the model in a user agent, so a device is only
-/// visible through the iOS version it runs; each entry here is the newest iOS
-/// that phone can run, which keeps the version and the WebKit build in step
-/// instead of producing a combination no real phone ever sent.
+/// visible through the iOS version it runs; each entry pairs a phone with an iOS
+/// version that phone actually ran, which keeps the version, the WebKit build
+/// and the Safari version in a combination real phones sent.
+///
+/// Several phones share an iOS version and therefore share a user agent
+/// string. That is intended: the extra entries weight the pool towards the
+/// versions most iPhones are on, instead of making every silo look equally
+/// likely to be an iPhone 6.
 ///
 /// A silo picks one entry from its own seed: the same silo keeps the same phone
 /// between launches, and different silos look like different phones.
@@ -22,8 +27,25 @@ enum UserAgentPool {
         Entry(device: "iPhone 8", agent: agent(os: "15_8_3", safari: "15.0")),
         Entry(device: "iPhone X", agent: agent(os: "16_7_10", safari: "16.0")),
         Entry(device: "iPhone XR", agent: agent(os: "17_7_2", safari: "17.0")),
-        Entry(device: "iPhone 13 Pro Max", agent: agent(os: "18_6", safari: "18.0")),
-        Entry(device: "iPhone 18 Pro Max", agent: agent(os: "26_0", safari: "26.0"))
+        Entry(device: "iPhone 11", agent: agent(os: "18_6", safari: "18.0")),
+        Entry(device: "iPhone 11 Pro Max", agent: agent(os: "18_6_2", safari: "18.0")),
+        Entry(device: "iPhone 12", agent: agent(os: "18_6_2", safari: "18.0")),
+        Entry(device: "iPhone 12 Pro Max", agent: agent(os: "18_6", safari: "18.0")),
+        Entry(device: "iPhone 13 mini", agent: agent(os: "26_0", safari: "26.0")),
+        Entry(device: "iPhone 14 Pro", agent: agent(os: "26_0_1", safari: "26.0")),
+        Entry(device: "iPhone 14 Pro Max", agent: agent(os: "26_1", safari: "26.0")),
+        Entry(device: "iPhone 15 Pro", agent: agent(os: "26_1", safari: "26.0")),
+        Entry(device: "iPhone 15 Pro Max", agent: agent(os: "26_2", safari: "26.0")),
+        Entry(device: "iPhone 16", agent: agent(os: "26_2", safari: "26.0")),
+        Entry(device: "iPhone 16 Plus", agent: agent(os: "26_2", safari: "26.0")),
+        Entry(device: "iPhone 16 Pro Max", agent: agent(os: "26_0_1", safari: "26.0")),
+        Entry(device: "iPhone 17", agent: agent(os: "26_2", safari: "26.0")),
+        Entry(device: "iPhone 17 Pro", agent: agent(os: "26_1", safari: "26.0")),
+        Entry(device: "iPhone 17 Pro Max", agent: agent(os: "26_2", safari: "26.0")),
+        Entry(device: "iPhone 17 Air", agent: agent(os: "26_0", safari: "26.0")),
+        Entry(device: "iPhone 18", agent: agent(os: "26_2", safari: "26.0")),
+        Entry(device: "iPhone 18 Pro", agent: agent(os: "26_2", safari: "26.0")),
+        Entry(device: "iPhone 18 Pro Max", agent: agent(os: "26_2", safari: "26.0"))
     ]
 
     /// The agent a silo reports everywhere: the header WebKit sends and the
