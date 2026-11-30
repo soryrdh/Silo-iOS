@@ -152,8 +152,8 @@ enum UserAgentPool {
         return Entry(device: device,
                      agent: agent,
                      profile: DeviceProfile(width: width, height: height, scale: scale, cores: cores,
-                                            canvasSeed: seed(agent, "canvas", 61),
-                                            audioSeed: seed(agent, "audio", 4096) + 1,
+                                            canvasSeed: seed(agent, "canvas", 100_003),
+                                            audioSeed: seed(agent, "audio", 100_003),
                                             gpu: appleGPU))
     }
 
@@ -164,7 +164,8 @@ enum UserAgentPool {
                                       fragmentUniforms: 1024, textureUnits: 16, cubeMapSize: 16384)
 
     /// djb2 over the agent, so a seed stays the same when the table is reordered
-    /// and two phones practically never share one.
+    /// and two phones do not share one. The range is wide because a shared seed
+    /// would give two phones the same canvas and audio signature.
     private static func seed(_ text: String, _ kind: String, _ modulus: Int) -> Int {
         var hash = 5381
         for byte in (text + kind).utf8 {
