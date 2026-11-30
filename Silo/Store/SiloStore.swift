@@ -34,7 +34,16 @@ final class SiloStore: ObservableObject {
     private static let directRegionCheckedKey = "silo.directRegionChecked"
     private static let usedUserAgentsKey = "silo.usedUserAgents"
     private static let lastPagesKey = "silo.lastPages"
-    private static let orphanedStoresKey = "silo.orphanedStores"
+    private static let recycledStoresKey = "silo.recycledStores"
+    private static let pendingWipesKey = "silo.pendingWipes"
+    /// Launches in a row that ended before the app finished starting.
+    private static let launchAttemptKey = "silo.launchAttempt"
+    /// Set once a launch died just after the shelf appeared, which is when the
+    /// connection probe runs: it is dropped rather than retried forever.
+    private static let regionProbeOffKey = "silo.regionProbeOff"
+    /// Written by the build that deleted store files at launch. Read once, so
+    /// those identifiers are recycled instead of deleted.
+    private static let legacyOrphanedStoresKey = "silo.orphanedStores"
 
     /// Every user agent this install has already shown. A silo only ever gets one
     /// that is not in here, and the memory is wiped once the whole pool has been
@@ -51,10 +60,20 @@ final class SiloStore: ObservableObject {
     /// has to be the same one every time or the book's cookies are split in two.
     private var ephemeralStores: [UUID: WKWebsiteDataStore] = [:]
 
-    /// Store identifiers whose book is gone. The file WebKit keeps for them is
-    /// deleted at the next launch, before any web view exists: deleting a store
-    /// that a page still holds is what made the app force close.
-    private var orphanedStores: [UUID] = []
+    /// Store identifiers whose book is gone. They are never deleted — that one
+    /// WebKit call is what has taken this app down — but wiped and handed to
+    /// the next new book, which frees the same bytes on disk.
+    private var recycledStores: [UUID] = []
+
+    /// Recycled stores a new book is already wearing but that have not been
+    /// wiped yet. The wipe happens the first time a page needs the store, which
+    /// is always after the first frame, never inside `init`.
+    private var pendingWipes: Set<UUID> = []
+
+    /// Launches that ended before the app finished starting. Two in a row means
+    /// the work done just after the shelf appears is what stopped it.
+    private var launchAttempts = 0
+    private var postLaunchStarted = false
 
     /// The live web views of the books. Keeping them is what lets a book reopen
     /// on the page it was left on instead of starting again at its home page.
@@ -83,6 +102,8 @@ final class SiloStore: ObservableObject {
             persist()
         }
         usedUserAgentIndices = SiloStore.loadUsedUserAgents()
+        recycledStores = SiloStore.loadRecycledStores()
+        pendingWipes = SiloStore.loadPendingWipes()
         let assigned = Set(silos.map(\.userAgentIndex))
         if !assigned.isSubset(of: usedUserAgentIndices) {
             usedUserAgentIndices.formUnion(assigned)
@@ -98,11 +119,12 @@ final class SiloStore: ObservableObject {
             setDefaultSilo(created.id)
         }
         normalizeUserAgents()
-        // Deleted books leave their store behind until a launch where nothing
-        // can still be reading it, which is this one: no web view exists yet.
-        orphanedStores = SiloStore.loadOrphanedStores()
-        emptyOrphanedStores()
-        detectDirectRegion()
+        // Nothing here may build a web view or ask WebKit about its stores: a
+        // launch that starts WebKit from the app's own initialiser can fail
+        // before the first frame, which is an app that will not open. That work
+        // waits for the shelf, in `startPostLaunchWork`.
+        launchAttempts = UserDefaults.standard.integer(forKey: SiloStore.launchAttemptKey)
+        UserDefaults.standard.set(launchAttempts + 1, forKey: SiloStore.launchAttemptKey)
     }
 
     /// Every book wears a phone of its own: two books reporting the same one
@@ -164,6 +186,14 @@ final class SiloStore: ObservableObject {
             // different one even though this one was chosen by hand.
             usedUserAgentIndices.insert(silo.userAgentIndex)
             persistUsedUserAgents()
+        }
+        // A new book can wear the empty shell of a deleted one, so WebKit's
+        // store count stays flat without ever deleting a store.
+        if let recycled = recycledStores.popLast() {
+            SiloStore.persistRecycledStores(recycledStores)
+            pendingWipes.insert(recycled)
+            SiloStore.persistPendingWipes(pendingWipes)
+            silo.storageID = recycled
         }
         silos.append(silo)
         persist()
@@ -285,9 +315,9 @@ final class SiloStore: ObservableObject {
     }
 
     /// Deletes every book at once, from Manage Storage. The shelf is left
-    /// empty on purpose: every book's store is emptied now and its files are
-    /// deleted at the next launch, and the Default Silo is unset until one is
-    /// made again (or the next launch makes it).
+    /// empty on purpose: every book's store is emptied and recycled for a
+    /// future book, and the Default Silo is unset until one is made again (or
+    /// the next launch makes it).
     func removeAll() {
         let removed = silos
         guard !removed.isEmpty else { return }
@@ -524,6 +554,7 @@ final class SiloStore: ObservableObject {
             store = WKWebsiteDataStore(forIdentifier: silo.storageID)
             dataStores[silo.storageID] = store
         }
+        wipeIfPending(store, identifier: silo.storageID)
         ProxyConfigurator.apply(proxy(for: silo), to: store)
         return store
     }
@@ -630,8 +661,8 @@ final class SiloStore: ObservableObject {
     /// screen, a web view being torn down, or one the session cache released a
     /// moment ago — and the browser that goes on using an invalidated store
     /// crashes the app. Emptying a store that is handed back to the caller is
-    /// safe while it is in use; a store nobody needs again is deleted at the
-    /// next launch, when no web view exists yet.
+    /// safe while it is in use, and a store nobody needs again is emptied and
+    /// kept for the next book instead of being deleted.
     func clearAllData(for silo: Silo, completion: @escaping () -> Void) {
         // Clearing data is the one thing that ends a session: this book starts
         // again at its home page with a new phone.
@@ -657,8 +688,9 @@ final class SiloStore: ObservableObject {
         }
     }
 
-    /// A book that is gone for good. Its store is emptied now and its files are
-    /// deleted at the next launch, when no page can still be holding it.
+    /// A book that is gone for good. Its store is emptied now and its identifier
+    /// goes back into the pool, so a new book can start from an empty store
+    /// without WebKit ever being asked to delete one.
     private func discardStore(of silo: Silo) {
         sessions.discard(silo.id)
         ephemeralStores.removeValue(forKey: silo.id)
@@ -667,40 +699,77 @@ final class SiloStore: ObservableObject {
             store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
                              modifiedSince: .distantPast) {}
         }
-        queueOrphanedStore(silo.storageID)
+        recycle(silo.storageID)
     }
 
-    private func queueOrphanedStore(_ identifier: UUID) {
-        guard !orphanedStores.contains(identifier) else { return }
-        orphanedStores.append(identifier)
-        SiloStore.persistOrphanedStores(orphanedStores)
+    private func recycle(_ identifier: UUID) {
+        guard !recycledStores.contains(identifier),
+              !silos.contains(where: { $0.storageID == identifier }) else { return }
+        recycledStores.append(identifier)
+        SiloStore.persistRecycledStores(recycledStores)
     }
 
-    private static func loadOrphanedStores() -> [UUID] {
-        (UserDefaults.standard.array(forKey: SiloStore.orphanedStoresKey) as? [String] ?? [])
-            .compactMap(UUID.init(uuidString:))
+    /// Wipes a store a book is wearing for the first time. Runs on the way to
+    /// the first page load, never during `init`, so a launch has no WebKit work
+    /// in it at all.
+    private func wipeIfPending(_ store: WKWebsiteDataStore, identifier: UUID) {
+        guard pendingWipes.contains(identifier) else { return }
+        pendingWipes.remove(identifier)
+        SiloStore.persistPendingWipes(pendingWipes)
+        store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                         modifiedSince: .distantPast) {}
     }
 
-    private static func persistOrphanedStores(_ identifiers: [UUID]) {
-        UserDefaults.standard.set(identifiers.map(\.uuidString), forKey: SiloStore.orphanedStoresKey)
+    private static func loadRecycledStores() -> [UUID] {
+        let stored = UserDefaults.standard.array(forKey: SiloStore.recycledStoresKey) as? [String] ?? []
+        let legacy = UserDefaults.standard.array(forKey: SiloStore.legacyOrphanedStoresKey) as? [String] ?? []
+        UserDefaults.standard.removeObject(forKey: SiloStore.legacyOrphanedStoresKey)
+        return (stored + legacy).compactMap(UUID.init(uuidString:))
     }
 
-    /// Deletes the store files a deleted book left behind. Only reached from
-    /// init, where no web view can exist yet.
-    private func emptyOrphanedStores() {
-        guard !orphanedStores.isEmpty else { return }
-        let doomed = orphanedStores
-        let live = Set(silos.map(\.storageID))
-        WKWebsiteDataStore.fetchAllDataStoreIdentifiers { identifiers in
-            let present = Set(identifiers)
-            for identifier in doomed where !live.contains(identifier) && present.contains(identifier) {
-                WKWebsiteDataStore.remove(forIdentifier: identifier) { _ in }
+    private static func persistRecycledStores(_ identifiers: [UUID]) {
+        UserDefaults.standard.set(identifiers.map(\.uuidString), forKey: SiloStore.recycledStoresKey)
+    }
+
+    private static func loadPendingWipes() -> Set<UUID> {
+        Set((UserDefaults.standard.array(forKey: SiloStore.pendingWipesKey) as? [String] ?? [])
+            .compactMap(UUID.init(uuidString:)))
+    }
+
+    private static func persistPendingWipes(_ identifiers: Set<UUID>) {
+        UserDefaults.standard.set(identifiers.map(\.uuidString), forKey: SiloStore.pendingWipesKey)
+    }
+
+    // MARK: - After the first frame
+
+    /// Work that needs WebKit, run once the shelf is on screen instead of from
+    /// `init`. A launch that died before this ran twice in a row is a launch
+    /// this work is stopping, so it is dropped and the app is allowed to open:
+    /// a browser that will not start is worse than one that has not learned
+    /// where its connection exits.
+    func startPostLaunchWork() {
+        guard !postLaunchStarted else { return }
+        postLaunchStarted = true
+        let sensorIsSuspect = launchAttempts >= 2
+            || UserDefaults.standard.bool(forKey: SiloStore.regionProbeOffKey)
+        guard !sensorIsSuspect else {
+            if launchAttempts >= 2 {
+                UserDefaults.standard.set(true, forKey: SiloStore.regionProbeOffKey)
             }
-            DispatchQueue.main.async {
-                self.orphanedStores.removeAll { !live.contains($0) }
-                SiloStore.persistOrphanedStores(self.orphanedStores)
-            }
+            markLaunchHealthy()
+            return
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            self?.detectDirectRegion()
+        }
+        // The launch only counts as healthy once the probe has had its moment.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            self?.markLaunchHealthy()
+        }
+    }
+
+    private func markLaunchHealthy() {
+        UserDefaults.standard.set(0, forKey: SiloStore.launchAttemptKey)
     }
 
     private static let cacheTypes: Set<String> = [

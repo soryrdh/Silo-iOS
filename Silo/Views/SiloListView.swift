@@ -149,6 +149,9 @@ struct SiloListView: View {
             .onOpenURL { url in
                 handleIncoming(url)
             }
+            // The first frame is where the work that needs WebKit starts: a
+            // launch must not be waiting on any of it.
+            .onAppear { store.startPostLaunchWork() }
         }
     }
 

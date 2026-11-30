@@ -110,7 +110,15 @@ enum UserAgentPool {
         // iPhone 17 Pro shipped iOS 26.
         entry("iPhone 17 Pro", 402, 874, 3, 6, os: "26_1", safari: "26.0"),
         // iPhone 17 Pro Max shipped iOS 26.
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_2", safari: "26.0")
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_2", safari: "26.0"),
+        // iPhone 12 Pro and 12 Pro Max shipped iOS 14 and run iOS 26.
+        entry("iPhone 12 Pro", 390, 844, 3, 6, os: "18_2", safari: "18.0"),
+        entry("iPhone 12 Pro Max", 428, 926, 3, 6, os: "18_4", safari: "18.0"),
+        // iPhone 14 Pro Max shipped iOS 16 and runs iOS 26.
+        entry("iPhone 14 Pro Max", 430, 932, 3, 6, os: "18_7", safari: "18.0"),
+        // iPhone 18 Pro and 18 Pro Max shipped iOS 27.
+        entry("iPhone 18 Pro", 402, 874, 3, 6, os: "27_0_1", safari: "27.0"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0", safari: "27.0")
     ]
 
     static var count: Int { entries.count }
