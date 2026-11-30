@@ -199,16 +199,7 @@ struct SiloListView: View {
     }
 
     private func open(_ destination: String) {
-        var target = store.quickSilo
-        if target == nil {
-            var created = Silo(name: "Silo 1",
-                               colorHex: SiloPalette.colors[0],
-                               homeURL: "https://duckduckgo.com")
-            store.fingerprintDefaults.apply(to: &created)
-            store.add(created)
-            target = created
-        }
-        guard let silo = target else { return }
+        guard let silo = store.externalSilo else { return }
         path.append(HomeRoute(silo: silo, startURL: destination))
     }
 

@@ -11,16 +11,17 @@ final class SiloStore: ObservableObject {
     /// The silo the home search bar starts browsing in.
     @Published private(set) var lastOpenedID: UUID?
 
-    /// The silo that opens links handed to Silo by other apps (Silo as the
-    /// default browser). `nil` means use the silo browsed last.
-    @Published private(set) var quickSiloID: UUID?
+    /// The silo every outside link and the home search bar open in. It is a
+    /// silo of its own, so browsing from other apps never mixes with a silo you
+    /// made for something else. Always set once the store has loaded.
+    @Published private(set) var defaultSiloID: UUID?
 
     /// Anti-fingerprinting settings new silos are created with.
     @Published private(set) var fingerprintDefaults: FingerprintSettings
 
     private static let engineKey = "silo.defaultSearchEngine"
     private static let lastSiloKey = "silo.lastOpenedSilo"
-    private static let quickSiloKey = "silo.quickSilo"
+    private static let defaultSiloKey = "silo.defaultSilo"
     private static let fingerprintKey = "silo.fingerprintDefaults"
 
     private let fileURL: URL
@@ -33,7 +34,7 @@ final class SiloStore: ObservableObject {
         fingerprintDefaults = SiloStore.loadFingerprintDefaults()
         defaultSearchEngine = SearchEngine(rawValue: UserDefaults.standard.string(forKey: SiloStore.engineKey) ?? "") ?? .duckduckgo
         lastOpenedID = UserDefaults.standard.string(forKey: SiloStore.lastSiloKey).flatMap(UUID.init(uuidString:))
-        quickSiloID = UserDefaults.standard.string(forKey: SiloStore.quickSiloKey).flatMap(UUID.init(uuidString:))
+        defaultSiloID = UserDefaults.standard.string(forKey: SiloStore.defaultSiloKey).flatMap(UUID.init(uuidString:))
         let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         fileURL = directory.appendingPathComponent("silos.json")
         proxiesURL = directory.appendingPathComponent("proxies.json")
@@ -47,6 +48,13 @@ final class SiloStore: ObservableObject {
             silos = [personal, shopping]
             persist()
         }
+        // Every install has a Default Silo: the browser outside links land in.
+        if let id = defaultSiloID, silos.contains(where: { $0.id == id }) {
+            return
+        }
+        let created = Silo(name: "Default", colorHex: "#5E5CE6", homeURL: "https://duckduckgo.com")
+        add(created)
+        setDefaultSilo(created.id)
     }
 
     // MARK: - Silos
@@ -100,7 +108,7 @@ final class SiloStore: ObservableObject {
         silos.removeAll { $0.id == silo.id }
         persist()
         clearData(for: silo)
-        if quickSiloID == silo.id { setQuickSilo(nil) }
+        keepDefaultSilo(afterRemoving: [silo])
     }
 
     func delete(at offsets: IndexSet) {
@@ -110,9 +118,14 @@ final class SiloStore: ObservableObject {
         for silo in removed {
             clearData(for: silo)
         }
-        if let id = quickSiloID, removed.contains(where: { $0.id == id }) {
-            setQuickSilo(nil)
-        }
+        keepDefaultSilo(afterRemoving: removed)
+    }
+
+    /// Deleting the Default Silo hands the job to another silo, so outside
+    /// links always have somewhere to open.
+    private func keepDefaultSilo(afterRemoving removed: [Silo]) {
+        guard let id = defaultSiloID, removed.contains(where: { $0.id == id }) else { return }
+        setDefaultSilo(silos.first?.id)
     }
 
     // MARK: - Proxies
@@ -144,24 +157,28 @@ final class SiloStore: ObservableObject {
         UserDefaults.standard.set(silo.id.uuidString, forKey: SiloStore.lastSiloKey)
     }
 
-    /// Where an address typed on the home screen or a link handed to Silo
-    /// opens: the chosen Quick Silo, then the last silo browsed, then any.
-    var quickSilo: Silo? {
-        if let id = quickSiloID, let silo = silos.first(where: { $0.id == id }) {
-            return silo
-        }
+    /// The Default Silo itself.
+    var defaultSilo: Silo? {
+        guard let id = defaultSiloID else { return nil }
+        return silos.first { $0.id == id }
+    }
+
+    /// Where an address typed on the home screen or a link handed to Silo by
+    /// another app opens: the Default Silo, then the last one browsed, then any.
+    var externalSilo: Silo? {
+        if let silo = defaultSilo { return silo }
         if let id = lastOpenedID, let silo = silos.first(where: { $0.id == id }) {
             return silo
         }
         return silos.first
     }
 
-    func setQuickSilo(_ id: UUID?) {
-        quickSiloID = id
+    func setDefaultSilo(_ id: UUID?) {
+        defaultSiloID = id
         if let id {
-            UserDefaults.standard.set(id.uuidString, forKey: SiloStore.quickSiloKey)
+            UserDefaults.standard.set(id.uuidString, forKey: SiloStore.defaultSiloKey)
         } else {
-            UserDefaults.standard.removeObject(forKey: SiloStore.quickSiloKey)
+            UserDefaults.standard.removeObject(forKey: SiloStore.defaultSiloKey)
         }
     }
 

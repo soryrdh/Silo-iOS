@@ -80,16 +80,21 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Picker("Quick Silo", selection: quickSiloBinding) {
-                        Text("Automatic (last used)").tag(UUID?.none)
-                        ForEach(store.silos) { silo in
-                            Text(silo.name).tag(UUID?.some(silo.id))
+                    NavigationLink {
+                        DefaultSiloView()
+                            .environmentObject(store)
+                    } label: {
+                        HStack {
+                            Text("Default Silo")
+                            Spacer()
+                            Text(store.defaultSilo?.name ?? "Not set")
+                                .foregroundStyle(.secondary)
                         }
                     }
                 } header: {
-                    Text("Quick Silo")
+                    Text("Default Silo")
                 } footer: {
-                    Text("Links you tap in other apps open in this silo, with its proxy, cookies and persona. The search bar on the Silos screen uses it too. Automatic picks the silo you browsed last.")
+                    Text("Every link you tap in another app, and the search bar on the Silos screen, open in this silo. It keeps its own cookies, storage, proxy, locale, language, time zone and user agent, separate from every other silo.")
                 }
 
                 Section {
@@ -126,8 +131,4 @@ struct SettingsView: View {
         }
     }
 
-    private var quickSiloBinding: Binding<UUID?> {
-        Binding(get: { store.quickSiloID },
-                set: { store.setQuickSilo($0) })
-    }
 }
