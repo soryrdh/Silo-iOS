@@ -20,7 +20,7 @@ struct FingerprintSettingsView: View {
             } header: {
                 Text("Anti-Fingerprinting")
             } footer: {
-                Text("Locale, language, time zone and user agent always stay the silo's own, so these extras are the only optional part. New silos start with these settings; each silo keeps its own copy, so open a silo's editor afterwards to change that one without affecting the others.")
+                Text("Locale, language, time zone and user agent always stay the book's own, so these extras are the only optional part. New books start with these settings; each book keeps its own copy, so open a book's editor afterwards to change that one without affecting the others.")
             }
 
             Section {
@@ -32,7 +32,7 @@ struct FingerprintSettingsView: View {
             } header: {
                 Text("Device hardening")
             } footer: {
-                Text("WebRTC can reveal your real address behind a proxy, and these APIs add ways to recognise the device. They stay on independently of Anti-fingerprinting, and a silo's editor can turn any of them off for that silo alone.")
+                Text("WebRTC can reveal your real address behind a proxy, and these APIs add ways to recognise the device. They stay on independently of Anti-fingerprinting, and a book's editor can turn any of them off for that book alone.")
             }
         }
         .navigationTitle("Anti-Fingerprinting")

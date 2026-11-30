@@ -23,7 +23,8 @@ targets:
     info:
       path: Support/Info.plist
       properties:
-        CFBundleDisplayName: Silo
+        CFBundleDisplayName: Books
+        CFBundleName: Books
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true

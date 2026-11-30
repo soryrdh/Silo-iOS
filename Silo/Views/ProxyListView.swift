@@ -30,7 +30,7 @@ struct ProxyListView: View {
                         }
                     }
                 } footer: {
-                    Text("Each silo can use a different proxy, so every silo gets its own exit address. A proxy that asks for a sign-in takes a username and password; one that authorises by IP address leaves them empty.")
+                    Text("Each book can use a different proxy, so every book gets its own exit address. A proxy that asks for a sign-in takes a username and password; one that authorises by IP address leaves them empty.")
                 }
             }
             .navigationTitle("Proxies")
@@ -171,7 +171,7 @@ struct ProxyEditorView: View {
             } header: {
                 Text("Location")
             } footer: {
-                Text("Connects through the proxy once and reads the country it exits from. Silos set to match their connection take this country's time zone, language and locale from it.")
+                Text("Connects through the proxy once and reads the country it exits from. Books set to match their connection take this country's time zone, language and locale from it.")
             }
 
             if let message {

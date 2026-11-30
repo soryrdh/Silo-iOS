@@ -21,7 +21,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Search bar")
                 } footer: {
-                    Text("The search bar on the Silos screen searches with this engine. Each silo keeps its own engine for the address bar inside it.")
+                    Text("The search bar on the Books screen searches with this engine. Each book keeps its own engine for the address bar inside it.")
                 }
 
                 Section {
@@ -42,7 +42,7 @@ struct SettingsView: View {
                     Text("Default browser")
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Silo already declares the http and https schemes, but iOS only offers an app as the default browser after Apple grants it the com.apple.developer.web-browser entitlement and the app is signed with it. A sideloaded build has no such entitlement, so iOS will not list Silo under Default Browser App.")
+                        Text("Book already declares the http and https schemes, but iOS only offers an app as the default browser after Apple grants it the com.apple.developer.web-browser entitlement and the app is signed with it. A sideloaded build has no such entitlement, so iOS will not list Book under Default Browser App.")
                         Link("Request the entitlement from Apple",
                              destination: URL(string: "https://developer.apple.com/contact/request/default-browser-entitlement/")!)
                     }
@@ -63,7 +63,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Protection")
                 } footer: {
-                    Text("These options apply to the browser of every silo that still uses the defaults. Change one in a silo's editor to give that silo its own copy.")
+                    Text("These options apply to the browser of every book that still uses the defaults. Change one in a book's editor to give that book its own copy.")
                 }
 
                 Section {
@@ -76,7 +76,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Storage")
                 } footer: {
-                    Text("See how much room each silo takes, then clear caches or all of its data.")
+                    Text("See how much room each book takes, then clear caches or all of its data.")
                 }
 
                 Section {
@@ -85,16 +85,16 @@ struct SettingsView: View {
                             .environmentObject(store)
                     } label: {
                         HStack {
-                            Text("Default Silo")
+                            Text("Default Book")
                             Spacer()
                             Text(store.defaultSilo?.name ?? "Not set")
                                 .foregroundStyle(.secondary)
                         }
                     }
                 } header: {
-                    Text("Default Silo")
+                    Text("Default Book")
                 } footer: {
-                    Text("Every link you tap in another app, and the search bar on the Silos screen, open in this silo. It keeps its own cookies, storage, proxy, locale, language, time zone and user agent, separate from every other silo.")
+                    Text("Every link you tap in another app, and the search bar on the Books screen, open in this book. It keeps its own cookies, storage, proxy, locale, language, time zone and user agent, separate from every other book.")
                 }
 
                 Section {
@@ -114,7 +114,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Connection")
                 } footer: {
-                    Text("Add proxies here, then tick the ones a silo uses under Connection in the silo editor. A silo left alone uses this device's connection.")
+                    Text("Add proxies here, then tick the ones a book uses under Connection in the book editor. A book left alone uses this device's connection.")
                 }
             }
             .navigationTitle("Settings")

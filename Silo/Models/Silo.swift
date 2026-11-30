@@ -7,7 +7,7 @@ struct Silo: Identifiable, Codable, Hashable {
     var id: UUID = UUID()
 
     // Identity
-    var name: String = "New Silo"
+    var name: String = "New Book"
     var colorHex: String = "#0091FF"
     var homeURL: String = "https://www.google.com"
     var searchEngine: SearchEngine = .google

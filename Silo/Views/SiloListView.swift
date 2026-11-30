@@ -33,7 +33,7 @@ struct SiloListView: View {
                         header
 
                         if store.silos.isEmpty {
-                            Text("No silos yet. Tap + to make one.")
+                            Text("No books yet. Tap + to make one.")
                                 .font(.subheadline)
                                 .foregroundStyle(.white.opacity(0.5))
                                 .padding(.top, 40)
@@ -69,7 +69,7 @@ struct SiloListView: View {
                                         Button {
                                             duplicate(silo)
                                         } label: {
-                                            Label("Duplicate Silo", systemImage: "square.on.square")
+                                            Label("Duplicate Book", systemImage: "square.on.square")
                                         }
                                         Button {
                                             clearCache(silo)
@@ -98,7 +98,7 @@ struct SiloListView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom) { bottomBar }
-            .confirmationDialog("Clear all data from \(clearAllTarget?.name ?? "this silo")?",
+            .confirmationDialog("Clear all data from \(clearAllTarget?.name ?? "this book")?",
                                 isPresented: presenting($clearAllTarget),
                                 titleVisibility: .visible,
                                 presenting: clearAllTarget) { silo in
@@ -109,9 +109,9 @@ struct SiloListView: View {
                     }
                 }
             } message: { _ in
-                Text("Cookies, saved logins and site storage are removed, so every site signs out. The silo itself stays.")
+                Text("Cookies, saved logins and site storage are removed, so every site signs out. The book itself stays.")
             }
-            .confirmationDialog("Delete \(deleteTarget?.name ?? "this silo")?",
+            .confirmationDialog("Delete \(deleteTarget?.name ?? "this book")?",
                                 isPresented: presenting($deleteTarget),
                                 titleVisibility: .visible,
                                 presenting: deleteTarget) { silo in
@@ -122,19 +122,19 @@ struct SiloListView: View {
                     }
                 }
             } message: { silo in
-                Text("The silo and everything it stored are removed. This cannot be undone.")
+                Text("The book and everything it stored are removed. This cannot be undone.")
             }
             .navigationDestination(for: HomeRoute.self) { route in
                 BrowserScreen(silo: route.silo, store: store, initialURL: route.startURL)
             }
             .sheet(item: $newSilo) { draft in
-                SiloEditorView(title: "New Silo", silo: draft, proxies: store.proxies,
+                SiloEditorView(title: "New Book", silo: draft, proxies: store.proxies,
                                directRegion: store.directRegion, isNew: true) { saved in
                     store.add(saved)
                 }
             }
             .sheet(item: $editingSilo) { draft in
-                SiloEditorView(title: "Edit Silo", silo: draft, proxies: store.proxies,
+                SiloEditorView(title: "Edit Book", silo: draft, proxies: store.proxies,
                                directRegion: store.directRegion) { saved in
                     store.update(saved)
                 }
@@ -156,7 +156,7 @@ struct SiloListView: View {
 
     private var header: some View {
         HStack(alignment: .center) {
-            Text("Silos")
+            Text("Books")
                 .font(.system(size: 40, weight: .bold))
                 .foregroundStyle(.white)
 
@@ -164,7 +164,7 @@ struct SiloListView: View {
 
             HStack(spacing: 12) {
                 CircleButton(systemName: "plus") {
-                    newSilo = Silo(name: "Silo \(store.silos.count + 1)",
+                    newSilo = Silo(name: "Book \(store.silos.count + 1)",
                                    colorHex: SiloPalette.colors[store.silos.count % SiloPalette.colors.count],
                                    homeURL: "https://www.google.com")
                 }
@@ -237,7 +237,7 @@ struct SiloListView: View {
                     }
                 }
             }
-            .navigationTitle("Open a silo")
+            .navigationTitle("Open a book")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

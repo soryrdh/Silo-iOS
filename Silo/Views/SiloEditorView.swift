@@ -28,7 +28,7 @@ struct SiloEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Silo") {
+                Section("Book") {
                     TextField("Name", text: $silo.name)
                     TextField("Home page", text: $silo.homeURL)
                         .textInputAutocapitalization(.never)
@@ -91,7 +91,7 @@ struct SiloEditorView: View {
                     } header: {
                         Text("Fingerprint")
                     } footer: {
-                        Text("Each silo gets its own stable set of values, so the same silo looks like the same device every visit while different silos look like different devices. This silo follows the defaults in Settings until you change one here; after that it keeps its own copy.")
+                        Text("Each book gets its own stable set of values, so the same book looks like the same device every visit while different books look like different devices. This book follows the defaults in Settings until you change one here; after that it keeps its own copy.")
                     }
                 }
 
@@ -154,9 +154,9 @@ struct SiloEditorView: View {
             return "Traffic follows the device's own Wi-Fi or cellular connection."
         }
         if silo.proxyIDs.count == 1 {
-            return "This silo's traffic goes through this proxy. Add a second one to rotate between them."
+            return "This book's traffic goes through this proxy. Add a second one to rotate between them."
         }
-        return "This silo rotates through the proxies you chose. Long-press the silo and choose Rotate Proxy to move to the next one."
+        return "This book rotates through the proxies you chose. Long-press the book and choose Rotate Proxy to move to the next one."
     }
 
     /// What the Proxies row says without opening it.
@@ -176,7 +176,7 @@ struct SiloEditorView: View {
         } header: {
             Text("Bot checks")
         } footer: {
-            Text("Sites that ask \"verify you are human\" reject a browser whose canvas, screen size or user agent has been edited, and can stall when the page's scripts are blocked. Compatibility mode turns all of that off for this silo and keeps only the language and time zone that match the connection.")
+            Text("Sites that ask \"verify you are human\" reject a browser whose canvas, screen size or user agent has been edited, and can stall when the page's scripts are blocked. Compatibility mode turns all of that off for this book and keeps only the language and time zone that match the connection.")
         }
     }
 
@@ -194,7 +194,7 @@ struct SiloEditorView: View {
     private var personaSource: String {
         if let proxy = selectedProxy {
             return proxy.region == nil
-                ? "this proxy has no detected exit region yet, so the silo's own values are used"
+                ? "this proxy has no detected exit region yet, so the book's own values are used"
                 : "the proxy's exit region"
         }
         return directRegion == nil

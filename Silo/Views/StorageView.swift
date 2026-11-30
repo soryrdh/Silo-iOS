@@ -44,7 +44,7 @@ struct StorageView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { reload() }
-        .confirmationDialog("Clear cached files from all silos?",
+        .confirmationDialog("Clear cached files from all books?",
                             isPresented: $confirmClearCache,
                             titleVisibility: .visible) {
             Button("Clear cache") {
@@ -54,14 +54,14 @@ struct StorageView: View {
         } message: {
             Text("Cookies and saved site data stay, so you stay signed in.")
         }
-        .confirmationDialog("Clear all data from all silos?",
+        .confirmationDialog("Clear all data from all books?",
                             isPresented: $confirmClearAll,
                             titleVisibility: .visible) {
             Button("Clear all data", role: .destructive) {
                 DispatchQueue.main.async { clearAll() }
             }
         } message: {
-            Text("Cookies, storage and caches are removed. Every silo is signed out.")
+            Text("Cookies, storage and caches are removed. Every book is signed out.")
         }
     }
 
@@ -169,7 +169,7 @@ struct StorageView: View {
 
     private var silosSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            label("Silos")
+            label("Books")
 
             VStack(spacing: 0) {
                 ForEach(store.silos) { silo in
