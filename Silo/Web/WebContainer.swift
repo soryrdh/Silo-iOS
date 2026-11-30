@@ -4,23 +4,49 @@ import WebKit
 struct WebContainer: UIViewRepresentable {
     @ObservedObject var model: BrowserModel
 
-    func makeUIView(context: Context) -> WKWebView {
-        let webView = model.webView
+    func makeUIView(context: Context) -> WebViewHost {
+        let host = WebViewHost()
+        host.attach(model.webView)
+        return host
+    }
+
+    func updateUIView(_ host: WebViewHost, context: Context) {
+        // A book's web view outlives its screen, so a view that closes and
+        // reopens must take the same web view back. Attaching also pulls it
+        // out of any other host that briefly held it.
+        if host.webView !== model.webView || model.webView.superview !== host {
+            host.attach(model.webView)
+        }
+    }
+
+    /// A `WKWebView` has no intrinsic size, so SwiftUI would lay it out at zero
+    /// height inside a stack. Take the size offered and hand it to the host.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: WebViewHost, context: Context) -> CGSize? {
+        guard let width = proposal.width, let height = proposal.height else { return nil }
+        return CGSize(width: width, height: height)
+    }
+}
+
+/// Holds one book's web view. A container of its own is what makes the web
+/// view movable between screens without losing it.
+final class WebViewHost: UIView {
+    private(set) var webView: WKWebView?
+
+    func attach(_ webView: WKWebView) {
+        self.webView = webView
         // A web view with no opaque background shows the app's window through
         // every unpainted area, which looks like a blank black page.
         webView.isOpaque = true
         webView.backgroundColor = .white
         webView.scrollView.backgroundColor = .white
-        return webView
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(webView)
+        webView.frame = bounds
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
-
-    /// A `WKWebView` has no intrinsic size, so SwiftUI would lay it out at zero
-    /// height inside a stack. Take the size offered and hand it to the view.
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: WKWebView, context: Context) -> CGSize? {
-        guard let width = proposal.width, let height = proposal.height else { return nil }
-        return CGSize(width: width, height: height)
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        webView?.frame = bounds
     }
 }
 
