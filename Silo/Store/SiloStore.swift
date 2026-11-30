@@ -119,6 +119,12 @@ final class SiloStore: ObservableObject {
                 taken.insert(agent)
                 continue
             }
+            // A phone picked by hand is the user's choice, so it stays even
+            // when another book reports the same one; only an assigned phone
+            // is moved off a duplicate.
+            if silos[index].userAgentChosen {
+                continue
+            }
             let free = UserAgentPool.allPositions.filter { !taken.contains($0) }
             guard let pick = free.randomElement() else { continue }
             silos[index].userAgentIndex = pick
@@ -130,13 +136,35 @@ final class SiloStore: ObservableObject {
 
     // MARK: - Silos
 
+    /// A blank book for the editor: the anti-fingerprinting settings from
+    /// Settings are applied now, so the sheet shows the fingerprint the book
+    /// will really have, and it is handed a random phone from the pool. The
+    /// editor can change any of it before the book is saved, and `add` keeps
+    /// whatever the sheet ends on.
+    func makeDraft(name: String, colorHex: String, homeURL: String) -> Silo {
+        var draft = Silo(name: name, colorHex: colorHex, homeURL: homeURL)
+        fingerprintDefaults.apply(to: &draft)
+        draft.usesFingerprintDefaults = true
+        draft.userAgentIndex = nextUserAgentIndex()
+        return draft
+    }
+
     /// New silos start with the anti-fingerprinting settings from Settings and
-    /// a phone no other silo is already reporting.
+    /// the phone the editor was showing — a random one, unless it was changed.
     func add(_ silo: Silo) {
         var silo = silo
-        fingerprintDefaults.apply(to: &silo)
-        silo.usesFingerprintDefaults = true
-        silo.userAgentIndex = nextUserAgentIndex()
+        if silo.customFingerprintFlag == nil {
+            fingerprintDefaults.apply(to: &silo)
+            silo.usesFingerprintDefaults = true
+        }
+        if silo.userAgentIndexFlag == nil {
+            silo.userAgentIndex = nextUserAgentIndex()
+        } else {
+            // The phone is remembered as used, so the next new book gets a
+            // different one even though this one was chosen by hand.
+            usedUserAgentIndices.insert(silo.userAgentIndex)
+            persistUsedUserAgents()
+        }
         silos.append(silo)
         persist()
     }
@@ -179,6 +207,8 @@ final class SiloStore: ObservableObject {
     func rotateUserAgent(for silo: Silo) {
         guard let index = silos.firstIndex(where: { $0.id == silo.id }) else { return }
         let current = silos[index].userAgentIndex
+        // The store picks this one, so it is no longer a hand-picked phone.
+        silos[index].userAgentChosen = false
         silos[index].userAgentIndex = nextUserAgentIndex(avoiding: current)
         persist()
     }

@@ -5,9 +5,6 @@ struct SiloEditorView: View {
     @Environment(\.dismiss) private var dismiss
 
     let title: String
-    /// A new silo takes its anti-fingerprinting settings from Settings, so the
-    /// section only appears once the silo exists and can be edited on its own.
-    private let isNew: Bool
     @State private var silo: Silo
     private let proxies: [ProxySettings]
     /// Detected exit region of the device's own connection, for silos with no
@@ -16,9 +13,8 @@ struct SiloEditorView: View {
     private let onSave: (Silo) -> Void
 
     init(title: String, silo: Silo, proxies: [ProxySettings], directRegion: ProxyRegion? = nil,
-         isNew: Bool = false, onSave: @escaping (Silo) -> Void) {
+         onSave: @escaping (Silo) -> Void) {
         self.title = title
-        self.isNew = isNew
         self.proxies = proxies
         self.directRegion = directRegion
         self.onSave = onSave
@@ -76,34 +72,29 @@ struct SiloEditorView: View {
                 }
                 .disabled(silo.compatibilityMode)
 
-                if !isNew {
-                    Section {
-                        Toggle("Spoof user agent", isOn: $silo.spoofUserAgent)
-                            .disabled(silo.compatibilityMode)
-                        if silo.reportsSpoofedUserAgent {
-                            // Every book picks the phone it claims. A new book
-                            // starts on a phone no other book reports, and any
-                            // phone in the pool can be chosen afterwards.
-                            Picker("Reports as", selection: Binding(
-                                get: { silo.userAgentIndex },
-                                set: { silo.userAgentIndex = $0 }
-                            )) {
-                                ForEach(UserAgentPool.allPositions, id: \.self) { index in
-                                    Text(UserAgentPool.agentLabel(at: index)).tag(index)
-                                }
+                Section {
+                    Toggle("Spoof user agent", isOn: editing(\.spoofUserAgent))
+                        .disabled(silo.compatibilityMode)
+                    if silo.reportsSpoofedUserAgent {
+                        // Every book picks the phone it claims. A new book is
+                        // handed a random one, and any phone in the pool can be
+                        // chosen here — while the book is being created too.
+                        Picker("Reports as", selection: agentBinding) {
+                            ForEach(UserAgentPool.allPositions, id: \.self) { index in
+                                Text(UserAgentPool.agentLabel(at: index)).tag(index)
                             }
-                            .disabled(silo.compatibilityMode)
-                            LabeledContent("Screen", value: reportedScreen)
-                            LabeledContent("Cores", value: "\(UserAgentPool.profile(at: silo.userAgentIndex).cores)")
-                            LabeledContent("GPU", value: "Apple GPU")
-                        } else {
-                            LabeledContent("Reports as", value: "This iPhone")
                         }
-                    } header: {
-                        Text("Fingerprint")
-                    } footer: {
-                        Text("The user agent, screen, pixel ratio, canvas, GPU, audio and core count are one phone's, so they always travel together: a book that reports an iPhone reports that iPhone's hardware as well, and turning the agent off reports this phone as it really is. Each book starts on a different phone, and Reports as changes which one it claims. A site that checks the browser is told the phone you picked, with everything else left as iOS built it, so the check is answered instead of blocked. This book follows the defaults in Settings until you change one here; after that it keeps its own copy.")
+                        .disabled(silo.compatibilityMode)
+                        LabeledContent("Screen", value: reportedScreen)
+                        LabeledContent("Cores", value: "\(UserAgentPool.profile(at: silo.userAgentIndex).cores)")
+                        LabeledContent("GPU", value: "Apple GPU")
+                    } else {
+                        LabeledContent("Reports as", value: "This iPhone")
                     }
+                } header: {
+                    Text("Fingerprint")
+                } footer: {
+                    Text("The user agent, screen, pixel ratio, canvas, GPU, audio and core count are one phone's, so they always travel together: a book that reports an iPhone reports that iPhone's hardware as well, and turning the agent off reports this phone as it really is. A new book is handed a random phone from the pool, and Reports as changes which one it claims — here, as the book is created, or any time after. A site that checks the browser is told the phone you picked, with everything else left as iOS built it, so the check is answered instead of blocked. This book follows the defaults in Settings until you change one here; after that it keeps its own copy.")
                 }
 
                 Section {
@@ -139,6 +130,28 @@ struct SiloEditorView: View {
     }
 
     // MARK: - Sections
+
+    /// Any change in the Fingerprint section takes the book off the Settings
+    /// defaults, so what was chosen here — including the phone a brand-new book
+    /// claims — is the book's own afterwards.
+    private func editing<Value>(_ keyPath: WritableKeyPath<Silo, Value>) -> Binding<Value> {
+        Binding(get: { silo[keyPath: keyPath] },
+                set: { value in
+                    silo.usesFingerprintDefaults = false
+                    silo[keyPath: keyPath] = value
+                })
+    }
+
+    /// The phone picker. Choosing a phone by hand also marks it as chosen, so
+    /// launch-time de-duplication never takes it away.
+    private var agentBinding: Binding<Int> {
+        Binding(get: { silo.userAgentIndex },
+                set: { value in
+                    silo.usesFingerprintDefaults = false
+                    silo.userAgentChosen = true
+                    silo.userAgentIndex = value
+                })
+    }
 
     private var connectionSection: some View {
         Section {

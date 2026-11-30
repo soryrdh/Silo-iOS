@@ -129,7 +129,7 @@ struct SiloListView: View {
             }
             .sheet(item: $newSilo) { draft in
                 SiloEditorView(title: "New Book", silo: draft, proxies: store.proxies,
-                               directRegion: store.directRegion, isNew: true) { saved in
+                               directRegion: store.directRegion) { saved in
                     store.add(saved)
                 }
             }
@@ -164,9 +164,11 @@ struct SiloListView: View {
 
             HStack(spacing: 12) {
                 CircleButton(systemName: "plus") {
-                    newSilo = Silo(name: "Book \(store.silos.count + 1)",
-                                   colorHex: SiloPalette.colors[store.silos.count % SiloPalette.colors.count],
-                                   homeURL: "https://www.google.com")
+                    // A new book is handed a random phone; the sheet shows it
+                    // and any phone can be chosen there instead.
+                    newSilo = store.makeDraft(name: "Book \(store.silos.count + 1)",
+                                              colorHex: SiloPalette.colors[store.silos.count % SiloPalette.colors.count],
+                                              homeURL: "https://www.google.com")
                 }
                 CircleButton(systemName: "gearshape") {
                     showSettings = true

@@ -180,6 +180,17 @@ struct Silo: Identifiable, Codable, Hashable {
         set { userAgentIndexFlag = newValue }
     }
 
+    /// Set when the phone was picked by hand in the editor. A phone chosen
+    /// that way is the book's, so launch-time de-duplication leaves it alone
+    /// even when another book already reports the same one. `nil` in files
+    /// written by earlier builds means the store assigned it.
+    private(set) var userAgentChosenFlag: Bool? = nil
+
+    var userAgentChosen: Bool {
+        get { userAgentChosenFlag ?? false }
+        set { userAgentChosenFlag = newValue }
+    }
+
     /// This silo's phone. Browsers that report the real OS version hand out
     /// extra entropy for no benefit, so every silo reports a complete iPhone
     /// Safari agent instead of this device's own.
