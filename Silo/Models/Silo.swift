@@ -10,7 +10,7 @@ struct Silo: Identifiable, Codable, Hashable {
     var name: String = "New Silo"
     var colorHex: String = "#0091FF"
     var homeURL: String = "https://duckduckgo.com"
-    var searchEngine: SearchEngine = .duckduckgo
+    var searchEngine: SearchEngine = .google
     var createdAt: Date = Date()
 
     /// Stable identifier of the WebKit data store. Kept across edits so a silo

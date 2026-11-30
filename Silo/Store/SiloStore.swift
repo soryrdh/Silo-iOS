@@ -46,7 +46,7 @@ final class SiloStore: ObservableObject {
 
     init() {
         fingerprintDefaults = SiloStore.loadFingerprintDefaults()
-        defaultSearchEngine = SearchEngine(rawValue: UserDefaults.standard.string(forKey: SiloStore.engineKey) ?? "") ?? .duckduckgo
+        defaultSearchEngine = SearchEngine(rawValue: UserDefaults.standard.string(forKey: SiloStore.engineKey) ?? "") ?? .google
         lastOpenedID = UserDefaults.standard.string(forKey: SiloStore.lastSiloKey).flatMap(UUID.init(uuidString:))
         defaultSiloID = UserDefaults.standard.string(forKey: SiloStore.defaultSiloKey).flatMap(UUID.init(uuidString:))
         let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
