@@ -155,19 +155,55 @@ final class SiloStore: ObservableObject {
 
     // MARK: - Storage
 
-    /// Byte counts shown by the Storage screen. Ephemeral silos keep nothing on
-    /// disk, so they always report zero.
+    /// Byte counts shown by the Storage screen. WebKit has no public API for the
+    /// size of a data store before iOS 26, so this measures the folders WebKit
+    /// keeps for the silo's identifier inside the app's Library. Ephemeral silos
+    /// keep nothing on disk and always report zero.
     func storageSize(for silo: Silo, completion: @escaping (Int64) -> Void) {
         guard !silo.isEphemeral else {
             DispatchQueue.main.async { completion(0) }
             return
         }
-        let dataStore = WKWebsiteDataStore(forIdentifier: silo.storageID)
-        let types = WKWebsiteDataStore.allWebsiteDataTypes()
-        dataStore.fetchDataRecords(ofTypes: types) { records in
-            let bytes = records.reduce(Int64(0)) { $0 + Int64($1.size) }
+        let identifier = silo.storageID
+        DispatchQueue.global(qos: .userInitiated).async {
+            let bytes = SiloStore.diskUsage(for: identifier)
             DispatchQueue.main.async { completion(bytes) }
         }
+    }
+
+    private static func diskUsage(for identifier: UUID) -> Int64 {
+        let manager = FileManager.default
+        guard let library = manager.urls(for: .libraryDirectory, in: .userDomainMask).first else { return 0 }
+        let webKit = library.appendingPathComponent("WebKit", isDirectory: true)
+        let target = identifier.uuidString.lowercased()
+
+        var matches: [URL] = []
+        if let walker = manager.enumerator(at: webKit,
+                                           includingPropertiesForKeys: [.isDirectoryKey],
+                                           options: [.skipsHiddenFiles]) {
+            for case let url as URL in walker {
+                let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                if isDirectory, url.lastPathComponent.lowercased() == target {
+                    matches.append(url)
+                    walker.skipDescendants()
+                }
+                if matches.count == 4 { break }
+            }
+        }
+
+        var bytes: Int64 = 0
+        for root in matches {
+            guard let walker = manager.enumerator(at: root,
+                                                  includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+                                                  options: [.skipsHiddenFiles]) else { continue }
+            for case let url as URL in walker {
+                let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                if values?.isRegularFile == true, let size = values?.fileSize {
+                    bytes += Int64(size)
+                }
+            }
+        }
+        return bytes
     }
 
     /// Clears cached files and caches but keeps cookies, localStorage and other
