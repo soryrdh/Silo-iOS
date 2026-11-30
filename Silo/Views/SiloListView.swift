@@ -48,7 +48,11 @@ struct SiloListView: View {
                                             Label("Edit", systemImage: "slider.horizontal.3")
                                         }
                                         Button(role: .destructive) {
-                                            store.remove(silo)
+                                            // Let the menu close before the
+                                            // card it belongs to disappears.
+                                            DispatchQueue.main.async {
+                                                store.remove(silo)
+                                            }
                                         } label: {
                                             Label("Delete", systemImage: "trash")
                                         }

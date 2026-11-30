@@ -385,53 +385,72 @@ final class SiloStore: ObservableObject {
         return bytes
     }
 
-    /// Cached files also live in `Library/Caches`, outside the site-data records
-    /// WebKit removes, so the cache clear deletes those folders too.
-    private static func deleteCacheFolders(for identifier: UUID) {
-        for url in entries(named: identifier, inSubdirectory: "Caches") {
-            try? FileManager.default.removeItem(at: url)
-        }
-    }
-
-    private static func deleteStoreFolders(for identifier: UUID) {
-        deleteCacheFolders(for: identifier)
-        for url in entries(named: identifier, inSubdirectory: "WebKit") {
-            try? FileManager.default.removeItem(at: url)
-        }
-    }
-
     /// Clears cached files and caches but keeps cookies, localStorage and other
     /// site data, so sessions stay signed in.
+    ///
+    /// Uses WebKit's oldest clearing call: it needs no data records and no store
+    /// lifetime, so it cannot fail on a store a page is still using. WebKit
+    /// deletes its own files, so nothing here touches `Library` by hand.
     func clearCache(for silo: Silo, completion: @escaping () -> Void) {
         guard !silo.isEphemeral else {
             DispatchQueue.main.async { completion() }
             return
         }
         let store = dataStore(for: silo)
-        let types = SiloStore.cacheTypes
-        store.fetchDataRecords(ofTypes: types) { records in
-            store.removeData(ofTypes: types, for: records) {
-                SiloStore.deleteCacheFolders(for: silo.storageID)
-                DispatchQueue.main.async { completion() }
-            }
+        store.removeData(ofTypes: SiloStore.cacheTypes, modifiedSince: .distantPast) {
+            DispatchQueue.main.async { completion() }
         }
     }
 
     /// Removes everything a silo holds: cookies, caches, localStorage,
-    /// IndexedDB, databases and service workers. WebKit removes the whole data
-    /// store for the identifier, which is more complete than deleting the data
-    /// records one by one; the silo gets a fresh, empty store next launch.
+    /// IndexedDB, databases and service workers. WebKit deletes the whole store
+    /// for the identifier; when a page still holds that store WebKit refuses to
+    /// delete it, so the silo's records are removed instead and it is emptied
+    /// either way. The silo comes back on a new phone once it is empty.
     func clearAllData(for silo: Silo, completion: @escaping () -> Void) {
-        // A cleared silo is a new identity, so it also comes back on a new phone.
-        rotateUserAgent(for: silo)
         guard !silo.isEphemeral else {
-            DispatchQueue.main.async { completion() }
+            DispatchQueue.main.async {
+                self.rotateUserAgent(for: silo)
+                completion()
+            }
             return
         }
         dataStores[silo.storageID] = nil
-        WKWebsiteDataStore.remove(forIdentifier: silo.storageID) { _ in
-            SiloStore.deleteStoreFolders(for: silo.storageID)
-            DispatchQueue.main.async { completion() }
+        let identifier = silo.storageID
+        // Only remove a store that exists on disk: asking WebKit to delete one
+        // it never created is what a silo that was never opened would do.
+        WKWebsiteDataStore.fetchAllDataStoreIdentifiers { identifiers in
+            DispatchQueue.main.async {
+                guard identifiers.contains(identifier) else {
+                    // Nothing ever reached disk, so the silo is already empty.
+                    self.rotateUserAgent(for: silo)
+                    completion()
+                    return
+                }
+                WKWebsiteDataStore.remove(forIdentifier: identifier) { error in
+                    DispatchQueue.main.async {
+                        if error == nil {
+                            self.rotateUserAgent(for: silo)
+                            completion()
+                        } else {
+                            self.clearEveryRecord(of: silo, completion: completion)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Fallback when the silo's store cannot be deleted because something still
+    /// holds it: clear every kind of site data it contains instead.
+    private func clearEveryRecord(of silo: Silo, completion: @escaping () -> Void) {
+        let store = dataStore(for: silo)
+        store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                         modifiedSince: .distantPast) {
+            DispatchQueue.main.async {
+                self.rotateUserAgent(for: silo)
+                completion()
+            }
         }
     }
 

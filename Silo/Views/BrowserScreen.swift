@@ -113,8 +113,10 @@ struct BrowserScreen: View {
                         }
                     }
                     Button {
-                        store.clearData(for: silo)
-                        model.goHome()
+                        DispatchQueue.main.async {
+                            store.clearData(for: silo)
+                            model.goHome()
+                        }
                     } label: {
                         Label("Clear this silo's data", systemImage: "trash")
                     }
@@ -143,8 +145,10 @@ struct BrowserScreen: View {
         .confirmationDialog("Clear all cookies and storage for \(silo.name)?",
                             isPresented: $showClearConfirm, titleVisibility: .visible) {
             Button("Clear data", role: .destructive) {
-                store.clearData(for: silo)
-                model.goHome()
+                DispatchQueue.main.async {
+                    store.clearData(for: silo)
+                    model.goHome()
+                }
             }
         }
     }

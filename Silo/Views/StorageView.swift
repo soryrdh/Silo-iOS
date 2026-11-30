@@ -47,14 +47,19 @@ struct StorageView: View {
         .confirmationDialog("Clear cached files from all silos?",
                             isPresented: $confirmClearCache,
                             titleVisibility: .visible) {
-            Button("Clear cache") { clearCache() }
+            Button("Clear cache") {
+                // Let the dialog finish dismissing before touching WebKit.
+                DispatchQueue.main.async { clearCache() }
+            }
         } message: {
             Text("Cookies and saved site data stay, so you stay signed in.")
         }
         .confirmationDialog("Clear all data from all silos?",
                             isPresented: $confirmClearAll,
                             titleVisibility: .visible) {
-            Button("Clear all data", role: .destructive) { clearAll() }
+            Button("Clear all data", role: .destructive) {
+                DispatchQueue.main.async { clearAll() }
+            }
         } message: {
             Text("Cookies, storage and caches are removed. Every silo is signed out.")
         }
