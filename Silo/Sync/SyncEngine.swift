@@ -301,6 +301,21 @@ final class SyncEngine: ObservableObject {
 
     private func message(for error: Error) -> String {
         if let failure = error as? SyncFailure { return failure.text }
+        let problem = error as NSError
+        if problem.domain == NSURLErrorDomain {
+            switch problem.code {
+            case NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost, NSURLErrorDNSLookupFailed:
+                return "No account server answers at \(config.url). Check the address."
+            case NSURLErrorNotConnectedToInternet:
+                return "This iPhone is offline."
+            case NSURLErrorTimedOut:
+                return "The account server took too long to answer."
+            case NSURLErrorAppTransportSecurityRequiresSecureConnection:
+                return "The account server has to use https."
+            default:
+                break
+            }
+        }
         let text = error.localizedDescription
         if text.isEmpty { return "The account server could not be reached." }
         return text

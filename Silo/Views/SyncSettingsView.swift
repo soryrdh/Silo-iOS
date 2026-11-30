@@ -48,7 +48,7 @@ struct SyncSettingsView: View {
                 Button("Save server") {
                     sync.configure(url: serverURL)
                 }
-                .disabled(serverURL.isEmpty)
+                .disabled(SyncConfig(url: serverURL).base == nil)
             } header: {
                 Text("Account server")
             } footer: {

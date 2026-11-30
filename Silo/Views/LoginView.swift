@@ -62,7 +62,7 @@ struct LoginView: View {
             Button("Use this server") {
                 sync.configure(url: serverURL)
             }
-            .disabled(serverURL.isEmpty)
+            .disabled(typedServer == nil)
         } footer: {
             Text("The address of the Books account server. Nothing leaves this iPhone until you sign in to it.")
         }
@@ -119,6 +119,9 @@ struct LoginView: View {
         !email.trimmingCharacters(in: .whitespaces).isEmpty && password.count >= 6
     }
 
+    /// The address as typed, when it looks like one. The buttons wait for it.
+    private var typedServer: URL? { SyncConfig(url: serverURL).base }
+
     @ViewBuilder
     private var serverField: some View {
         TextField(SyncEngine.suggestedServer, text: $serverURL)
@@ -128,6 +131,6 @@ struct LoginView: View {
         Button("Save server") {
             sync.configure(url: serverURL)
         }
-        .disabled(serverURL.isEmpty)
+        .disabled(typedServer == nil)
     }
 }
