@@ -53,6 +53,18 @@ enum Fingerprint {
         return parts.joined(separator: "\n")
     }
 
+    /// The script a plain web view gets while a site verifies the browser:
+    /// locale and time zone only. Nothing about the browser is invented, so a
+    /// check that compares the page with the request behind it finds them
+    /// agreeing. Locale stays the silo's, which is what the Accept-Language
+    /// header still says, so a proxy keeps matching its country.
+    static func plainScript(for silo: Silo) -> String? {
+        let parts = [header(),
+                     localePatch(silo.localeIdentifier),
+                     timezonePatch(silo.timeZoneIdentifier)]
+        return parts.joined(separator: "\n")
+    }
+
     // MARK: - Pieces
 
     /// Installs the helpers every other piece uses to look native: a patched
@@ -132,7 +144,9 @@ enum Fingerprint {
             var tool = window.__silo;
             var tag = "\(tag)";
             var languages = [tag, "\(language)"];
-            tool.define(Navigator.prototype, "language", "\(language)");
+            // language is languages[0], as Safari reports it, and it matches
+            // the Accept-Language header the silo sends.
+            tool.define(Navigator.prototype, "language", tag);
             // A fresh array per read, like the platform gives, so a page cannot
             // change this book's answer by pushing into the last one.
             Object.defineProperty(Navigator.prototype, "languages", {
@@ -513,7 +527,9 @@ enum Fingerprint {
           try {
             var tool = window.__silo;
             tool.define(Navigator.prototype, "hardwareConcurrency", \(phone.cores));
-            tool.define(Navigator.prototype, "doNotTrack", "1");
+            // doNotTrack is left alone: Safari reports null unless the user
+            // turned tracking protection on, and a "1" that no DNT header
+            // backs up is a mismatch a browser check can see.
           } catch (e) {}
         })();
         """

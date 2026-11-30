@@ -17,6 +17,20 @@ final class BrowserModel: NSObject, ObservableObject {
     private var prepared = false
     private var started = false
 
+    /// True while the web view presents this book: its fingerprint script, its
+    /// blocking rules and its user agent. A site that verifies the browser is
+    /// shown the plain web view instead, because a check that is fed a made-up
+    /// browser is a check that fails.
+    private var presentingSpoof = true
+
+    /// Hosts whose verification page was answered plainly. They stay plain for
+    /// the life of this web view so the token they earned keeps working.
+    private var plainHosts: Set<String> = []
+
+    /// Bumped on every presentation swap, so a rule list that finishes
+    /// compiling for the old one cannot land on the new one.
+    private var presentationGeneration = 0
+
     /// Called when a page finishes loading, so the book can be reopened there.
     var onPageSettled: ((String?) -> Void)?
 
@@ -33,12 +47,6 @@ final class BrowserModel: NSObject, ObservableObject {
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
-        // The Safari suffix belongs to the spoof: it is what turns WebKit's own
-        // agent into a Safari one. Without it the web view reports the phone it
-        // actually runs on, which is what the user agent switch leaves behind.
-        if silo.reportsSpoofedUserAgent {
-            configuration.applicationNameForUserAgent = "Version/17.0 Mobile/15E148 Safari/604.1"
-        }
 
         let controller = WKUserContentController()
         if let script = Fingerprint.script(for: silo) {
@@ -54,6 +62,7 @@ final class BrowserModel: NSObject, ObservableObject {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
+        presentingSpoof = !silo.compatibilityMode
         // Every silo sends its own user agent, so the phone's own is never
         // shared between silos. Compatibility mode and a silo with the switch
         // off are the exceptions: both deliberately report what the browser
@@ -68,7 +77,7 @@ final class BrowserModel: NSObject, ObservableObject {
     func prepare() {
         guard !prepared else { return }
         prepared = true
-        compileRules { [weak self] in
+        compileRules(spoofing: presentingSpoof) { [weak self] in
             guard let self else { return }
             self.load(self.startURL ?? self.silo.homeURL)
         }
@@ -91,23 +100,12 @@ final class BrowserModel: NSObject, ObservableObject {
     /// matches its country.
     func adoptCompatibility() {
         silo.compatibilityMode = true
-        webView.customUserAgent = nil
         challengeSuspected = false
         errorMessage = nil
-
-        let controller = webView.configuration.userContentController
-        controller.removeAllUserScripts()
-        controller.removeAllContentRuleLists()
-        if let script = Fingerprint.script(for: silo) {
-            controller.addUserScript(WKUserScript(source: script,
-                                                  injectionTime: .atDocumentStart,
-                                                  forMainFrameOnly: false))
-        }
-
-        let target = webView.url
-        compileRules { [weak self] in
+        present(spoofing: false)
+        compileRules(spoofing: false) { [weak self] in
             guard let self else { return }
-            if let target {
+            if let target = self.webView.url {
                 self.webView.load(URLRequest(url: target))
             } else {
                 self.load(self.silo.homeURL)
@@ -115,20 +113,58 @@ final class BrowserModel: NSObject, ObservableObject {
         }
     }
 
+    // MARK: - Presentation
+
+    /// Swaps the web view between this book's spoof and a plain browser. Both
+    /// halves are swapped together — scripts, rules and the agent — because a
+    /// browser that reports one phone in its request and another in its
+    /// JavaScript is exactly what a bot check looks for.
+    private func present(spoofing: Bool) {
+        presentationGeneration &+= 1
+        let controller = webView.configuration.userContentController
+        controller.removeAllUserScripts()
+        controller.removeAllContentRuleLists()
+        let script = spoofing ? Fingerprint.script(for: silo) : Fingerprint.plainScript(for: silo)
+        if let script {
+            controller.addUserScript(WKUserScript(source: script,
+                                                  injectionTime: .atDocumentStart,
+                                                  forMainFrameOnly: false))
+        }
+
+        if spoofing, silo.reportsSpoofedUserAgent {
+            webView.customUserAgent = silo.userAgent
+        } else {
+            webView.customUserAgent = nil
+        }
+        presentingSpoof = spoofing
+    }
+
+    private func presentationFits(host: String?) {
+        guard let host, !host.isEmpty else { return }
+        let wantsSpoof = !silo.compatibilityMode && !plainHosts.contains(host)
+        guard wantsSpoof != presentingSpoof else { return }
+        present(spoofing: wantsSpoof)
+        compileRules(spoofing: wantsSpoof) {}
+    }
+
     /// Building the EasyList rule sets parses the bundled file the first time, so it
     /// runs off the main thread; WebKit then compiles each list in parallel.
-    private func compileRules(completion: @escaping () -> Void) {
+    private func compileRules(spoofing: Bool, completion: @escaping () -> Void) {
         let silo = self.silo
+        let generation = presentationGeneration
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let sets = RuleBuilder.ruleSets(for: silo)
+            let sets = spoofing ? RuleBuilder.ruleSets(for: silo) : RuleBuilder.plainRuleSets(for: silo)
             DispatchQueue.main.async {
-                guard let self else { return }
-                self.install(sets, completion: completion)
+                guard let self, generation == self.presentationGeneration else {
+                    completion()
+                    return
+                }
+                self.install(sets, generation: generation, completion: completion)
             }
         }
     }
 
-    private func install(_ sets: [RuleBuilder.RuleSet], completion: @escaping () -> Void) {
+    private func install(_ sets: [RuleBuilder.RuleSet], generation: Int, completion: @escaping () -> Void) {
         guard !sets.isEmpty else {
             completion()
             return
@@ -138,10 +174,12 @@ final class BrowserModel: NSObject, ObservableObject {
         for set in sets {
             group.enter()
             WKContentRuleListStore.default().compileContentRuleList(forIdentifier: set.identifier,
-                                                                    encodedContentRuleList: set.encoded) { list, _ in
+                                                                    encodedContentRuleList: set.encoded) { [weak self] list, _ in
                 DispatchQueue.main.async {
                     // A list WebKit refuses is dropped; the others still apply.
-                    if let list {
+                    // A list that finishes after the presentation changed is
+                    // dropped too, so a plain page never inherits blocking.
+                    if let list, let self, generation == self.presentationGeneration {
                         controller.add(list)
                     }
                     group.leave()
@@ -260,6 +298,45 @@ extension BrowserModel: WKNavigationDelegate {
         syncState()
     }
 
+    /// A bot wall answered a spoofed request with a challenge page. The same
+    /// URL is handed to a plain web view once, so the verification runs against
+    /// the real browser and can pass; the host then keeps the plain
+    /// presentation, because the token it earns is tied to the browser that
+    /// earned it.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        guard presentingSpoof, !silo.compatibilityMode,
+              navigationResponse.isForMainFrame,
+              let response = navigationResponse.response as? HTTPURLResponse,
+              let url = response.url,
+              let host = url.host?.lowercased(), !host.isEmpty,
+              response.mimeType?.contains("html") == true,
+              !plainHosts.contains(host) else {
+            decisionHandler(.allow)
+            return
+        }
+        // Cloudflare and AWS WAF both mark their challenge pages in a header,
+        // which is a firmer signal than the status alone.
+        let header = { (name: String) in
+            response.value(forHTTPHeaderField: name)?.lowercased() ?? ""
+        }
+        let status = response.statusCode
+        let statusWall = status == 403 || status == 429 || status == 503
+        let wafWall = header("x-amzn-waf-action").contains("challenge") || header("x-amzn-waf-action").contains("captcha")
+        let cloudflareWall = header("cf-mitigated").contains("challenge")
+        guard statusWall || wafWall || cloudflareWall else {
+            decisionHandler(.allow)
+            return
+        }
+        plainHosts.insert(host)
+        let target = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        present(spoofing: false)
+        decisionHandler(.cancel)
+        compileRules(spoofing: false) { [weak self] in
+            self?.webView.load(target)
+        }
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else {
@@ -268,6 +345,9 @@ extension BrowserModel: WKNavigationDelegate {
         }
         let scheme = url.scheme?.lowercased() ?? ""
         if scheme == "http" || scheme == "https" || scheme == "about" || scheme == "data" || scheme == "blob" || scheme == "file" {
+            if (scheme == "http" || scheme == "https"), navigationAction.targetFrame?.isMainFrame == true {
+                presentationFits(host: url.host?.lowercased())
+            }
             decisionHandler(.allow)
         } else {
             // Hand non-web schemes (mailto:, tel:, app links) to the system.

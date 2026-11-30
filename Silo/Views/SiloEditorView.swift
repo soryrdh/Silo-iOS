@@ -178,7 +178,7 @@ struct SiloEditorView: View {
         } header: {
             Text("Bot checks")
         } footer: {
-            Text("Sites that ask \"verify you are human\" reject a browser whose canvas, screen size or user agent has been edited, and can stall when the page's scripts are blocked. Compatibility mode turns all of that off for this book and keeps only the language and time zone that match the connection.")
+            Text("Sites that ask \"verify you are human\" reject a browser whose canvas, screen size or user agent has been edited. When one of them answers with its check, Silo reloads that page as a plain browser, so the check sees what the phone really is and passes; every other site keeps this book's settings. Compatibility mode does it for every page.")
         }
     }
 

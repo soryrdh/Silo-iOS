@@ -125,6 +125,15 @@ enum RuleBuilder {
         return sets
     }
 
+    /// The header rewrite on its own. This is what a plain web view gets while
+    /// a site verifies the browser: nothing is blocked, and the request still
+    /// carries the silo's language, so the page and its headers agree.
+    static func plainRuleSets(for silo: Silo) -> [RuleSet] {
+        let core: [[String: Any]] = [acceptLanguageRule(for: silo)]
+        guard let json = encode(core) else { return [] }
+        return [RuleSet(identifier: identifier(for: silo) + "-plain", encoded: json)]
+    }
+
     static func identifier(for silo: Silo) -> String {
         // The locale is part of the key so changing it recompiles the rules
         // that rewrite Accept-Language.
