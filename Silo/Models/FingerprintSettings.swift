@@ -10,9 +10,6 @@ struct FingerprintSettings: Codable, Equatable {
     var obfuscateAudio = true
     var randomizeScreen = true
     var spoofHardware = true
-    var obfuscateTimezone = true
-    var obfuscateLocale = true
-    var obfuscateUserAgent = true
 
     // Device hardening. Stored behind optionals so settings saved by earlier
     // builds, which had no hardening keys, still decode.
@@ -56,9 +53,6 @@ struct FingerprintSettings: Codable, Equatable {
             && silo.obfuscateAudio == obfuscateAudio
             && silo.randomizeScreen == randomizeScreen
             && silo.spoofHardware == spoofHardware
-            && silo.obfuscateTimezone == obfuscateTimezone
-            && silo.obfuscateLocale == obfuscateLocale
-            && silo.obfuscateUserAgent == obfuscateUserAgent
             && silo.disableWebRTC == disableWebRTC
             && silo.disableWebGPU == disableWebGPU
             && silo.disableWebTransport == disableWebTransport
@@ -73,9 +67,6 @@ struct FingerprintSettings: Codable, Equatable {
         silo.obfuscateAudio = obfuscateAudio
         silo.randomizeScreen = randomizeScreen
         silo.spoofHardware = spoofHardware
-        silo.obfuscateTimezone = obfuscateTimezone
-        silo.obfuscateLocale = obfuscateLocale
-        silo.obfuscateUserAgent = obfuscateUserAgent
         silo.disableWebRTC = disableWebRTC
         silo.disableWebGPU = disableWebGPU
         silo.disableWebTransport = disableWebTransport

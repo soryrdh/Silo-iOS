@@ -63,7 +63,7 @@ enum RuleBuilder {
         let localeHash = silo.acceptLanguage.unicodeScalars.reduce(0) { partial, scalar in
             (partial &* 31 &+ Int(scalar.value)) % 1000000
         }
-        return "silo-\(silo.storageID.uuidString)-\(silo.blockTrackers ? 1 : 0)\(silo.disablePing ? 1 : 0)\(silo.obfuscateLocale ? 1 : 0)-\(localeHash)\(silo.compatibilityMode ? "c" : "n")"
+        return "silo-\(silo.storageID.uuidString)-\(silo.blockTrackers ? 1 : 0)\(silo.disablePing ? 1 : 0)-\(localeHash)\(silo.compatibilityMode ? "c" : "n")"
     }
 
     static func encodedRules(for silo: Silo) -> String? {
@@ -93,18 +93,18 @@ enum RuleBuilder {
             }
         }
 
-        if silo.obfuscateLocale {
-            rules.append([
-                "trigger": ["url-filter": ".*"],
-                "action": [
-                    "type": "modify-headers",
-                    "priority": 0,
-                    "request-headers": [
-                        ["operation": "set", "header": "accept-language", "value": silo.acceptLanguage]
-                    ]
+        // The silo's language is part of its identity, so the phone's own
+        // Accept-Language is never allowed through.
+        rules.append([
+            "trigger": ["url-filter": ".*"],
+            "action": [
+                "type": "modify-headers",
+                "priority": 0,
+                "request-headers": [
+                    ["operation": "set", "header": "accept-language", "value": silo.acceptLanguage]
                 ]
-            ])
-        }
+            ]
+        ])
 
         guard !rules.isEmpty else { return nil }
         guard let data = try? JSONSerialization.data(withJSONObject: rules, options: []),

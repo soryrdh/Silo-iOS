@@ -43,7 +43,10 @@ final class BrowserModel: NSObject, ObservableObject {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
-        if silo.obfuscateUserAgent && !silo.compatibilityMode {
+        // Every silo sends its own user agent, so the phone's own is never
+        // shared between silos. Compatibility mode is the one exception: it
+        // deliberately reports what the browser really is.
+        if !silo.compatibilityMode {
             webView.customUserAgent = silo.userAgent
         }
     }

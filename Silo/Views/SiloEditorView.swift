@@ -86,9 +86,6 @@ struct SiloEditorView: View {
                             Toggle("Obfuscate audio", isOn: $silo.obfuscateAudio)
                             Toggle("Randomise screen size", isOn: $silo.randomizeScreen)
                             Toggle("Spoof hardware", isOn: $silo.spoofHardware)
-                            Toggle("Obfuscate time zone", isOn: $silo.obfuscateTimezone)
-                            Toggle("Obfuscate locale", isOn: $silo.obfuscateLocale)
-                            Toggle("Obfuscate user agent", isOn: $silo.obfuscateUserAgent)
                         }
                         .disabled(!silo.antiFingerprinting || silo.compatibilityMode)
                     } header: {

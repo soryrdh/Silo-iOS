@@ -69,9 +69,6 @@ struct Silo: Identifiable, Codable, Hashable {
     var obfuscateAudio: Bool = true
     var randomizeScreen: Bool = true
     var spoofHardware: Bool = true
-    var obfuscateTimezone: Bool = true
-    var obfuscateLocale: Bool = true
-    var obfuscateUserAgent: Bool = true
 
     // Hardening
     var disableWebRTC: Bool = true

@@ -7,27 +7,21 @@ import Foundation
 enum Fingerprint {
 
     static func script(for silo: Silo) -> String? {
-        // Compatibility mode: only the locale and time zone the persona needs.
-        // Everything else is what bot checks use to spot a modified browser.
+        // Locale, language and time zone are not optional: they are how a silo
+        // stays separate from the phone it runs on. Every silo reports its own
+        // values, whatever its other settings are.
+        var parts: [String] = []
+        parts.append(header(seed: silo.fingerprintSeed))
+        parts.append(localePatch(silo.localeIdentifier))
+        parts.append(timezonePatch(silo.timeZoneIdentifier))
+        parts.append(userAgentPatch(silo.userAgent))
+
+        // Compatibility mode drops the patches a bot check treats as tampering.
         if silo.compatibilityMode {
-            var parts: [String] = [header(seed: silo.fingerprintSeed)]
-            if silo.obfuscateLocale { parts.append(localePatch(silo.localeIdentifier)) }
-            if silo.obfuscateTimezone { parts.append(timezonePatch(silo.timeZoneIdentifier)) }
             return parts.joined(separator: "\n")
         }
 
-        guard silo.antiFingerprinting || silo.disableWebRTC || silo.disableWebGPU
-            || silo.disableWebTransport || silo.disableApplePay || silo.disableWebAuthn else {
-            return nil
-        }
-
-        var parts: [String] = []
-        parts.append(header(seed: silo.fingerprintSeed))
-
         if silo.antiFingerprinting {
-            if silo.obfuscateLocale { parts.append(localePatch(silo.localeIdentifier)) }
-            if silo.obfuscateTimezone { parts.append(timezonePatch(silo.timeZoneIdentifier)) }
-            if silo.obfuscateUserAgent { parts.append(userAgentPatch(silo.userAgent)) }
             if silo.randomizeCanvas { parts.append(canvasPatch) }
             if silo.obfuscateWebGL { parts.append(webglPatch) }
             if silo.obfuscateAudio { parts.append(audioPatch) }

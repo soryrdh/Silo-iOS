@@ -15,15 +15,12 @@ struct FingerprintSettingsView: View {
                     Toggle("Obfuscate audio", isOn: fingerprintToggle(\.obfuscateAudio))
                     Toggle("Randomise screen size", isOn: fingerprintToggle(\.randomizeScreen))
                     Toggle("Spoof hardware", isOn: fingerprintToggle(\.spoofHardware))
-                    Toggle("Obfuscate time zone", isOn: fingerprintToggle(\.obfuscateTimezone))
-                    Toggle("Obfuscate locale", isOn: fingerprintToggle(\.obfuscateLocale))
-                    Toggle("Obfuscate user agent", isOn: fingerprintToggle(\.obfuscateUserAgent))
                 }
                 .disabled(!store.fingerprintDefaults.isEnabled)
             } header: {
                 Text("Anti-Fingerprinting")
             } footer: {
-                Text("New silos start with these settings. Each silo keeps its own copy, so open a silo's editor afterwards to change that one without affecting the others.")
+                Text("Locale, language, time zone and user agent always stay the silo's own, so these extras are the only optional part. New silos start with these settings; each silo keeps its own copy, so open a silo's editor afterwards to change that one without affecting the others.")
             }
 
             Section {
