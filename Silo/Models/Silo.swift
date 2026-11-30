@@ -100,18 +100,27 @@ struct Silo: Identifiable, Codable, Hashable {
     }
 
     /// A copy of this silo with locale, language and time zone matched to the
-    /// proxy's exit region. Browsing uses this copy, so a proxy that moves
-    /// region changes the persona without editing the silo.
+    /// connection it browses through: the proxy's exit region, or this device's
+    /// own region when the silo uses the direct connection. Browsing uses this
+    /// copy, so a proxy that moves region changes the persona without editing
+    /// the silo.
     func matched(to proxy: ProxySettings?) -> Silo {
-        guard matchesConnection, let region = proxy?.region else { return self }
+        guard matchesConnection else { return self }
         var copy = self
-        let persona = RegionMap.persona(for: region.countryCode)
-        if let persona {
-            copy.localeIdentifier = persona.locale
+
+        if let proxy {
+            guard let region = proxy.region else { return self }
+            if let persona = RegionMap.persona(for: region.countryCode) {
+                copy.localeIdentifier = persona.locale
+                copy.timeZoneIdentifier = region.timeZoneIdentifier ?? persona.timeZone
+            }
+            return copy
         }
-        if let zone = region.timeZoneIdentifier {
-            copy.timeZoneIdentifier = zone
-        } else if let persona {
+
+        // No proxy: the direct connection is this device's own, so its region
+        // decides the language and time zone.
+        if let code = RegionMap.deviceCountryCode, let persona = RegionMap.persona(for: code) {
+            copy.localeIdentifier = persona.locale
             copy.timeZoneIdentifier = persona.timeZone
         }
         return copy

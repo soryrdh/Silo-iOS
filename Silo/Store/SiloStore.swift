@@ -216,14 +216,12 @@ final class SiloStore: ObservableObject {
         return proxies.first { $0.id == id }
     }
 
-    /// Language the silo types in: the proxy's exit country when it has one,
-    /// otherwise this device's own region.
+    /// Language the silo types in. Taken from the same persona browsing uses, so
+    /// the keyboard can never disagree with the language pages receive: the
+    /// proxy's exit region, or this device's own region on a direct connection.
     func keyboardLanguageCode(for silo: Silo) -> String? {
-        let country = proxy(for: silo)?.region?.countryCode ?? RegionMap.deviceCountryCode
-        if let country, let persona = RegionMap.persona(for: country) {
-            return persona.language
-        }
-        return Locale.current.language.languageCode?.identifier
+        let locale = silo.matched(to: proxy(for: silo)).localeIdentifier
+        return locale.split(separator: "_").first.map(String.init)
     }
 
     /// Rebinding a silo to a changed proxy: the browsing model resolves the

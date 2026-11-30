@@ -179,11 +179,11 @@ struct SiloEditorView: View {
         } header: {
             Text("Persona")
         } footer: {
-            Text(matchedPersona
-                 ? "Sites see this locale and time zone instead of your real ones, matched to the connection's exit region. Pick a different route to change them."
+            Text(followsConnection
+                 ? "Sites see this locale and time zone instead of your real ones, matched to \(selectedProxy == nil ? "this device's own connection" : "the proxy's exit region"). Turn off Match in Connection to choose them yourself."
                  : "Sites see this locale and time zone instead of your real ones.")
         }
-        .disabled(matchedPersona)
+        .disabled(followsConnection)
     }
 
     private var languageSection: some View {
@@ -207,8 +207,12 @@ struct SiloEditorView: View {
         return proxies.first { $0.id == id }
     }
 
-    private var matchedPersona: Bool {
-        silo.matchesConnection && selectedProxy?.region != nil
+    /// Whether the connection decides the persona, which is what browsing uses
+    /// whenever the match toggle is on and the region is known.
+    private var followsConnection: Bool {
+        guard silo.matchesConnection else { return false }
+        if selectedProxy != nil { return selectedProxy?.region != nil }
+        return RegionMap.deviceCountryCode != nil
     }
 
     private var resolved: Silo {
@@ -225,8 +229,13 @@ struct SiloEditorView: View {
            let name = RegionMap.keyboardLanguage(for: code) {
             return name
         }
-        if selectedProxy != nil { return "Exit region not detected" }
-        return RegionMap.directConnectionKeyboardLanguage()
+        if selectedProxy == nil, let code = RegionMap.deviceCountryCode,
+           let name = RegionMap.keyboardLanguage(for: code) {
+            return name
+        }
+        // Same source as the language, so the two cannot disagree.
+        let language = resolved.localeIdentifier.split(separator: "_").first.map(String.init) ?? "en"
+        return Locale.current.localizedString(forIdentifier: language) ?? language
     }
 
     private func openKeyboardSettings() {
