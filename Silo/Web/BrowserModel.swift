@@ -44,7 +44,7 @@ final class BrowserModel: NSObject, ObservableObject {
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         if silo.obfuscateUserAgent && !silo.compatibilityMode {
-            webView.customUserAgent = Silo.frozenUserAgent
+            webView.customUserAgent = silo.userAgent
         }
     }
 

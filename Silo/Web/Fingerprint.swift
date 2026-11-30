@@ -27,7 +27,7 @@ enum Fingerprint {
         if silo.antiFingerprinting {
             if silo.obfuscateLocale { parts.append(localePatch(silo.localeIdentifier)) }
             if silo.obfuscateTimezone { parts.append(timezonePatch(silo.timeZoneIdentifier)) }
-            if silo.obfuscateUserAgent { parts.append(userAgentPatch(Silo.frozenUserAgent, language: silo.acceptLanguage)) }
+            if silo.obfuscateUserAgent { parts.append(userAgentPatch(silo.userAgent)) }
             if silo.randomizeCanvas { parts.append(canvasPatch) }
             if silo.obfuscateWebGL { parts.append(webglPatch) }
             if silo.obfuscateAudio { parts.append(audioPatch) }
@@ -129,7 +129,7 @@ enum Fingerprint {
         """
     }
 
-    private static func userAgentPatch(_ agent: String, language: String) -> String {
+    private static func userAgentPatch(_ agent: String) -> String {
         """
         (function () {
           try {

@@ -120,9 +120,12 @@ struct Silo: Identifiable, Codable, Hashable {
         return copy
     }
 
-    /// A frozen, generic Safari user agent. Browsers that report the real OS
-    /// version hand out extra entropy for no benefit.
-    static let frozenUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+    /// This silo's phone, picked from the pool by its seed. Browsers that report
+    /// the real OS version hand out extra entropy for no benefit, so every silo
+    /// reports a complete iPhone Safari agent instead of this device's own.
+    var userAgent: String {
+        UserAgentPool.agent(for: fingerprintSeed)
+    }
 }
 
 enum SiloPalette {
