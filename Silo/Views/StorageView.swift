@@ -9,6 +9,7 @@ struct StorageView: View {
     @State private var sizes: [UUID: Int64] = [:]
     @State private var isLoading = true
     @State private var isClearing = false
+    @State private var status: String?
     @State private var confirmClearCache = false
     @State private var confirmClearAll = false
 
@@ -137,12 +138,28 @@ struct StorageView: View {
     }
 
     private var actionsFooter: some View {
-        Text("Clear cache keeps cookies but removes cached files and site data. Clear all data removes everything including cookies.")
-            .font(.system(size: 13))
-            .foregroundStyle(.white.opacity(0.5))
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 2)
-            .padding(.top, -6)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Clear cache keeps cookies but removes cached files and site data. Clear all data removes everything including cookies.")
+                .font(.system(size: 13))
+                .foregroundStyle(.white.opacity(0.5))
+                .fixedSize(horizontal: false, vertical: true)
+
+            if isClearing {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(.white)
+                    Text("Clearing…")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+            } else if let status {
+                Text(status)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.30, green: 0.85, blue: 0.45))
+            }
+        }
+        .padding(.horizontal, 2)
     }
 
     private var silosSection: some View {
@@ -225,24 +242,42 @@ struct StorageView: View {
     }
 
     private func clearCache() {
-        runClear { silo, done in store.clearCache(for: silo, completion: done) }
+        runClear(message: "Cache cleared") { silo, done in
+            store.clearCache(for: silo, completion: done)
+        }
     }
 
     private func clearAll() {
-        runClear { silo, done in store.clearAllData(for: silo, completion: done) }
+        runClear(message: "All data cleared") { silo, done in
+            store.clearAllData(for: silo, completion: done)
+        }
     }
 
-    private func runClear(_ work: @escaping (Silo, @escaping () -> Void) -> Void) {
+    /// One silo at a time: WebKit finishes a per-store removal more reliably
+    /// when it is not competing with several others.
+    private func runClear(message: String,
+                          _ work: @escaping (Silo, @escaping () -> Void) -> Void) {
+        let silos = store.silos
+        guard !silos.isEmpty else { return }
         isClearing = true
-        let group = DispatchGroup()
-        for silo in store.silos {
-            group.enter()
-            work(silo) { group.leave() }
+        status = nil
+        var index = 0
+        var next: (() -> Void)!
+        next = {
+            guard index < silos.count else {
+                self.isClearing = false
+                self.status = message
+                self.sizes = [:]
+                self.reload()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    if self.status == message { self.status = nil }
+                }
+                return
+            }
+            let silo = silos[index]
+            index += 1
+            work(silo) { next() }
         }
-        group.notify(queue: .main) {
-            isClearing = false
-            sizes = [:]
-            reload()
-        }
+        next()
     }
 }

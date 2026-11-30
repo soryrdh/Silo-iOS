@@ -22,6 +22,9 @@ final class SiloStore: ObservableObject {
     private let fileURL: URL
     private let proxiesURL: URL
 
+    /// One data store per silo, so clearing acts on the same store browsing uses.
+    private var dataStores: [UUID: WKWebsiteDataStore] = [:]
+
     init() {
         defaultSearchEngine = SearchEngine(rawValue: UserDefaults.standard.string(forKey: SiloStore.engineKey) ?? "") ?? .duckduckgo
         lastOpenedID = UserDefaults.standard.string(forKey: SiloStore.lastSiloKey).flatMap(UUID.init(uuidString:))
@@ -142,9 +145,18 @@ final class SiloStore: ObservableObject {
     // MARK: - WebKit storage
 
     func dataStore(for silo: Silo) -> WKWebsiteDataStore {
-        let store: WKWebsiteDataStore = silo.isEphemeral
-            ? .nonPersistent()
-            : WKWebsiteDataStore(forIdentifier: silo.storageID)
+        if silo.isEphemeral {
+            let store = WKWebsiteDataStore.nonPersistent()
+            ProxyConfigurator.apply(proxy(for: silo), to: store)
+            return store
+        }
+        let store: WKWebsiteDataStore
+        if let existing = dataStores[silo.storageID] {
+            store = existing
+        } else {
+            store = WKWebsiteDataStore(forIdentifier: silo.storageID)
+            dataStores[silo.storageID] = store
+        }
         ProxyConfigurator.apply(proxy(for: silo), to: store)
         return store
     }
@@ -157,8 +169,9 @@ final class SiloStore: ObservableObject {
 
     /// Byte counts shown by the Storage screen. WebKit has no public API for the
     /// size of a data store before iOS 26, so this measures the folders WebKit
-    /// keeps for the silo's identifier inside the app's Library. Ephemeral silos
-    /// keep nothing on disk and always report zero.
+    /// keeps for the silo's identifier inside the app's Library: site data under
+    /// `Library/WebKit` and on-disk caches under `Library/Caches`. Ephemeral
+    /// silos keep nothing on disk and always report zero.
     func storageSize(for silo: Silo, completion: @escaping (Int64) -> Void) {
         guard !silo.isEphemeral else {
             DispatchQueue.main.async { completion(0) }
@@ -172,38 +185,71 @@ final class SiloStore: ObservableObject {
     }
 
     private static func diskUsage(for identifier: UUID) -> Int64 {
-        let manager = FileManager.default
-        guard let library = manager.urls(for: .libraryDirectory, in: .userDomainMask).first else { return 0 }
-        let webKit = library.appendingPathComponent("WebKit", isDirectory: true)
-        let target = identifier.uuidString.lowercased()
+        var bytes: Int64 = 0
+        for root in entries(named: identifier, inSubdirectory: "WebKit")
+                    + entries(named: identifier, inSubdirectory: "Caches") {
+            bytes += size(of: root)
+        }
+        return bytes
+    }
 
+    private static func libraryDirectory() -> URL? {
+        FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first
+    }
+
+    /// Every folder or file WebKit keeps for one store identifier under a
+    /// Library subdirectory, such as `Library/WebKit` or `Library/Caches`.
+    private static func entries(named identifier: UUID, inSubdirectory name: String) -> [URL] {
+        let manager = FileManager.default
+        guard let library = libraryDirectory() else { return [] }
+        let root = library.appendingPathComponent(name, isDirectory: true)
+        let target = identifier.uuidString.lowercased()
         var matches: [URL] = []
-        if let walker = manager.enumerator(at: webKit,
-                                           includingPropertiesForKeys: [.isDirectoryKey],
-                                           options: [.skipsHiddenFiles]) {
-            for case let url as URL in walker {
-                let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-                if isDirectory, url.lastPathComponent.lowercased() == target {
-                    matches.append(url)
-                    walker.skipDescendants()
-                }
-                if matches.count == 4 { break }
+        guard let walker = manager.enumerator(at: root,
+                                              includingPropertiesForKeys: [.isDirectoryKey],
+                                              options: [.skipsHiddenFiles]) else { return [] }
+        for case let url as URL in walker {
+            if url.lastPathComponent.lowercased() == target {
+                matches.append(url)
+                walker.skipDescendants()
             }
         }
+        return matches
+    }
 
+    private static func size(of root: URL) -> Int64 {
+        let manager = FileManager.default
+        let isDirectory = (try? root.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+        guard isDirectory else {
+            let values = try? root.resourceValues(forKeys: [.fileSizeKey])
+            return Int64(values?.fileSize ?? 0)
+        }
         var bytes: Int64 = 0
-        for root in matches {
-            guard let walker = manager.enumerator(at: root,
-                                                  includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
-                                                  options: [.skipsHiddenFiles]) else { continue }
-            for case let url as URL in walker {
-                let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-                if values?.isRegularFile == true, let size = values?.fileSize {
-                    bytes += Int64(size)
-                }
+        guard let walker = manager.enumerator(at: root,
+                                              includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+                                              options: [.skipsHiddenFiles]) else { return 0 }
+        for case let url as URL in walker {
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            if values?.isRegularFile == true, let size = values?.fileSize {
+                bytes += Int64(size)
             }
         }
         return bytes
+    }
+
+    /// Cached files also live in `Library/Caches`, outside the site-data records
+    /// WebKit removes, so the cache clear deletes those folders too.
+    private static func deleteCacheFolders(for identifier: UUID) {
+        for url in entries(named: identifier, inSubdirectory: "Caches") {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private static func deleteStoreFolders(for identifier: UUID) {
+        deleteCacheFolders(for: identifier)
+        for url in entries(named: identifier, inSubdirectory: "WebKit") {
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     /// Clears cached files and caches but keeps cookies, localStorage and other
@@ -213,28 +259,29 @@ final class SiloStore: ObservableObject {
             DispatchQueue.main.async { completion() }
             return
         }
-        let dataStore = WKWebsiteDataStore(forIdentifier: silo.storageID)
+        let store = dataStore(for: silo)
         let types = SiloStore.cacheTypes
-        dataStore.fetchDataRecords(ofTypes: types) { records in
-            dataStore.removeData(ofTypes: types, for: records) {
+        store.fetchDataRecords(ofTypes: types) { records in
+            store.removeData(ofTypes: types, for: records) {
+                SiloStore.deleteCacheFolders(for: silo.storageID)
                 DispatchQueue.main.async { completion() }
             }
         }
     }
 
     /// Removes everything a silo holds: cookies, caches, localStorage,
-    /// IndexedDB and databases.
+    /// IndexedDB, databases and service workers. WebKit removes the whole data
+    /// store for the identifier, which is more complete than deleting the data
+    /// records one by one; the silo gets a fresh, empty store next launch.
     func clearAllData(for silo: Silo, completion: @escaping () -> Void) {
         guard !silo.isEphemeral else {
             DispatchQueue.main.async { completion() }
             return
         }
-        let dataStore = WKWebsiteDataStore(forIdentifier: silo.storageID)
-        let types = WKWebsiteDataStore.allWebsiteDataTypes()
-        dataStore.fetchDataRecords(ofTypes: types) { records in
-            dataStore.removeData(ofTypes: types, for: records) {
-                DispatchQueue.main.async { completion() }
-            }
+        dataStores[silo.storageID] = nil
+        WKWebsiteDataStore.remove(forIdentifier: silo.storageID) { _ in
+            SiloStore.deleteStoreFolders(for: silo.storageID)
+            DispatchQueue.main.async { completion() }
         }
     }
 
@@ -242,7 +289,8 @@ final class SiloStore: ObservableObject {
         WKWebsiteDataTypeDiskCache,
         WKWebsiteDataTypeMemoryCache,
         WKWebsiteDataTypeOfflineWebApplicationCache,
-        WKWebsiteDataTypeFetchCache
+        WKWebsiteDataTypeFetchCache,
+        WKWebsiteDataTypeServiceWorkerRegistrations
     ]
 
     // MARK: - Persistence
