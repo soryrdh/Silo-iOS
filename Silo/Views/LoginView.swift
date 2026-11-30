@@ -66,17 +66,7 @@ struct LoginView: View {
             }
 
             Section {
-                TextField("https://your-project.supabase.co", text: $serverURL)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                TextField("Anon key", text: $serverKey)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                Button("Save server") {
-                    sync.configure(url: serverURL, key: serverKey)
-                }
-                .disabled(serverURL.isEmpty || serverKey.isEmpty)
+                serverFields
             } footer: {
                 Text("The key is public by design: every row is locked to the account that wrote it. Nothing is sent until you sign in.")
             }
@@ -126,9 +116,39 @@ struct LoginView: View {
                     .foregroundStyle(.red)
             }
         } header: {
-            Text("Silo account")
+            Text("Books account")
         } footer: {
             Text("Signed in, this shelf is saved to the account, and a device that signs in with the same email gets it back. When two devices change the same thing, the newest change wins.")
         }
+
+        Section {
+            DisclosureGroup("Sync server") {
+                serverFields
+            }
+        } footer: {
+            Text("The same project on every device. Saving a different one signs this account out.")
+        }
+    }
+
+    /// The project the account lives on. Shown while signed out, and folded
+    /// away under the account once signed in, so the same page can move the
+    /// account to another server without a separate screen.
+    @ViewBuilder
+    private var serverFields: some View {
+        TextField("https://your-project.supabase.co", text: $serverURL)
+            .keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+        TextField("Anon key", text: $serverKey)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+        Button("Save server") {
+            let moved = serverURL != sync.config.url || serverKey != sync.config.key
+            sync.configure(url: serverURL, key: serverKey)
+            if moved && sync.isSignedIn {
+                Task { await sync.signOut() }
+            }
+        }
+        .disabled(serverURL.isEmpty || serverKey.isEmpty)
     }
 }
