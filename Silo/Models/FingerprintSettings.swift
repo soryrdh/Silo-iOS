@@ -14,6 +14,39 @@ struct FingerprintSettings: Codable, Equatable {
     var obfuscateLocale = true
     var obfuscateUserAgent = true
 
+    // Device hardening. Stored behind optionals so settings saved by earlier
+    // builds, which had no hardening keys, still decode.
+    private(set) var disableWebRTCFlag: Bool? = nil
+    private(set) var disableWebGPUFlag: Bool? = nil
+    private(set) var disableWebTransportFlag: Bool? = nil
+    private(set) var disableApplePayFlag: Bool? = nil
+    private(set) var disableWebAuthnFlag: Bool? = nil
+
+    var disableWebRTC: Bool {
+        get { disableWebRTCFlag ?? true }
+        set { disableWebRTCFlag = newValue }
+    }
+
+    var disableWebGPU: Bool {
+        get { disableWebGPUFlag ?? true }
+        set { disableWebGPUFlag = newValue }
+    }
+
+    var disableWebTransport: Bool {
+        get { disableWebTransportFlag ?? true }
+        set { disableWebTransportFlag = newValue }
+    }
+
+    var disableApplePay: Bool {
+        get { disableApplePayFlag ?? true }
+        set { disableApplePayFlag = newValue }
+    }
+
+    var disableWebAuthn: Bool {
+        get { disableWebAuthnFlag ?? true }
+        set { disableWebAuthnFlag = newValue }
+    }
+
     /// Whether a silo still carries exactly these settings, which is how a
     /// silo is known to be following Settings rather than its own copy.
     func matches(_ silo: Silo) -> Bool {
@@ -26,6 +59,11 @@ struct FingerprintSettings: Codable, Equatable {
             && silo.obfuscateTimezone == obfuscateTimezone
             && silo.obfuscateLocale == obfuscateLocale
             && silo.obfuscateUserAgent == obfuscateUserAgent
+            && silo.disableWebRTC == disableWebRTC
+            && silo.disableWebGPU == disableWebGPU
+            && silo.disableWebTransport == disableWebTransport
+            && silo.disableApplePay == disableApplePay
+            && silo.disableWebAuthn == disableWebAuthn
     }
 
     func apply(to silo: inout Silo) {
@@ -38,5 +76,10 @@ struct FingerprintSettings: Codable, Equatable {
         silo.obfuscateTimezone = obfuscateTimezone
         silo.obfuscateLocale = obfuscateLocale
         silo.obfuscateUserAgent = obfuscateUserAgent
+        silo.disableWebRTC = disableWebRTC
+        silo.disableWebGPU = disableWebGPU
+        silo.disableWebTransport = disableWebTransport
+        silo.disableApplePay = disableApplePay
+        silo.disableWebAuthn = disableWebAuthn
     }
 }

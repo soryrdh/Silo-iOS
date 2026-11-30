@@ -25,6 +25,18 @@ struct FingerprintSettingsView: View {
             } footer: {
                 Text("New silos start with these settings. Each silo keeps its own copy, so open a silo's editor afterwards to change that one without affecting the others.")
             }
+
+            Section {
+                Toggle("Disable WebRTC", isOn: fingerprintToggle(\.disableWebRTC))
+                Toggle("Disable WebGPU", isOn: fingerprintToggle(\.disableWebGPU))
+                Toggle("Disable WebTransport", isOn: fingerprintToggle(\.disableWebTransport))
+                Toggle("Disable Apple Pay", isOn: fingerprintToggle(\.disableApplePay))
+                Toggle("Disable WebAuthn", isOn: fingerprintToggle(\.disableWebAuthn))
+            } header: {
+                Text("Device hardening")
+            } footer: {
+                Text("WebRTC can reveal your real address behind a proxy, and these APIs add ways to recognise the device. They stay on independently of Anti-fingerprinting, and a silo's editor can turn any of them off for that silo alone.")
+            }
         }
         .navigationTitle("Anti-Fingerprinting")
         .navigationBarTitleDisplayMode(.inline)
