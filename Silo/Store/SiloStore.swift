@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import WebKit
 
 final class SiloStore: ObservableObject {
@@ -77,7 +78,28 @@ final class SiloStore: ObservableObject {
             add(created)
             setDefaultSilo(created.id)
         }
+        normalizeUserAgents()
         detectDirectRegion()
+    }
+
+    /// The width a page lays this phone out at, in CSS pixels. Every silo has to
+    /// report a screen at least this wide, because the viewport itself is real.
+    private static var deviceScreenWidth: Int {
+        let bounds = UIScreen.main.bounds
+        return Int(min(bounds.width, bounds.height).rounded())
+    }
+
+    /// Moves any silo saved on a phone that does not fit this one's viewport onto
+    /// one that does. Runs on every launch, so a restored backup or a build from
+    /// before this rule is repaired without the user doing anything.
+    private func normalizeUserAgents() {
+        let fitting = Set(UserAgentPool.compatibleIndices(minWidth: SiloStore.deviceScreenWidth))
+        var changed = false
+        for index in silos.indices where !fitting.contains(silos[index].userAgentIndex) {
+            silos[index].userAgentIndex = nextUserAgentIndex(avoiding: silos[index].userAgentIndex)
+            changed = true
+        }
+        if changed { persist() }
     }
 
     // MARK: - Silos
@@ -100,10 +122,14 @@ final class SiloStore: ObservableObject {
         if usedUserAgentIndices.count >= UserAgentPool.count {
             usedUserAgentIndices.removeAll()
         }
-        var candidates = (0..<UserAgentPool.count)
-            .filter { !usedUserAgentIndices.contains($0) && $0 != current }
+        // Only phones whose screen is at least as wide as this one's viewport.
+        let fitting = UserAgentPool.compatibleIndices(minWidth: SiloStore.deviceScreenWidth)
+        var candidates = fitting.filter { !usedUserAgentIndices.contains($0) && $0 != current }
         if candidates.isEmpty {
-            candidates = (0..<UserAgentPool.count).filter { $0 != current }
+            candidates = fitting.filter { $0 != current }
+        }
+        if candidates.isEmpty {
+            candidates = fitting
         }
         // Prefer one no silo is reporting right now; after a reset that may be
         // impossible, and sharing is better than reusing a just-seen agent.

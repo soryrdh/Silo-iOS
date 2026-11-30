@@ -17,15 +17,15 @@ struct FingerprintSettingsView: View {
             }
 
             Section {
-                Toggle("Disable WebRTC", isOn: fingerprintToggle(\.disableWebRTC))
+                Toggle("Block WebRTC leaks", isOn: fingerprintToggle(\.disableWebRTC))
                 Toggle("Disable WebGPU", isOn: fingerprintToggle(\.disableWebGPU))
-                Toggle("Disable WebTransport", isOn: fingerprintToggle(\.disableWebTransport))
+                Toggle("Block WebTransport", isOn: fingerprintToggle(\.disableWebTransport))
                 Toggle("Disable Apple Pay", isOn: fingerprintToggle(\.disableApplePay))
-                Toggle("Disable WebAuthn", isOn: fingerprintToggle(\.disableWebAuthn))
+                Toggle("Block WebAuthn", isOn: fingerprintToggle(\.disableWebAuthn))
             } header: {
                 Text("Device hardening")
             } footer: {
-                Text("WebRTC can reveal your real address behind a proxy, and these APIs add ways to recognise the device. They stay on independently of Anti-fingerprinting, and a book's editor can turn any of them off for that book alone.")
+                Text("Each of these APIs stays visible to pages, because a browser missing one is itself a signal that it was edited. Blocking removes what the API would expose instead: WebRTC connections are relayed with no ICE servers, WebGPU hands out no adapter, WebTransport refuses to open, WebAuthn refuses passkeys, and Apple Pay is removed. Password sign-in keeps working. They stay on independently of Anti-fingerprinting, and a book's editor can turn any of them off for that book alone.")
             }
         }
         .navigationTitle("Anti-Fingerprinting")

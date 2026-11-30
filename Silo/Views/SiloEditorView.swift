@@ -93,12 +93,16 @@ struct SiloEditorView: View {
                     }
                 }
 
-                Section("Device hardening") {
-                    Toggle("Disable WebRTC", isOn: $silo.disableWebRTC)
+                Section {
+                    Toggle("Block WebRTC leaks", isOn: $silo.disableWebRTC)
                     Toggle("Disable WebGPU", isOn: $silo.disableWebGPU)
-                    Toggle("Disable WebTransport", isOn: $silo.disableWebTransport)
+                    Toggle("Block WebTransport", isOn: $silo.disableWebTransport)
                     Toggle("Disable Apple Pay", isOn: $silo.disableApplePay)
-                    Toggle("Disable WebAuthn", isOn: $silo.disableWebAuthn)
+                    Toggle("Block WebAuthn", isOn: $silo.disableWebAuthn)
+                } header: {
+                    Text("Device hardening")
+                } footer: {
+                    Text("Each of these APIs stays visible to pages, because a browser missing one is itself a signal that it was edited. Blocking removes what the API would expose instead: WebRTC connections are relayed with no ICE servers, WebGPU hands out no adapter, WebTransport refuses to open, WebAuthn refuses passkeys, and Apple Pay is removed. Password sign-in keeps working.")
                 }
 
                 personaSection

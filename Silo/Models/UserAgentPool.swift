@@ -137,6 +137,26 @@ enum UserAgentPool {
         return "\(entry.device) · \(entry.profile.width)×\(entry.profile.height)"
     }
 
+    /// The screen width of the phone at a pool position, in CSS pixels.
+    static func width(at index: Int) -> Int {
+        entries[position(index)].profile.width
+    }
+
+    /// The positions whose phone is not narrower than the real viewport. A page
+    /// reads the viewport width from the layout, so a phone with a narrower
+    /// screen than this one would be a screen smaller than the window looking at
+    /// it — a combination no real iPhone produces. The narrowest fitting screen
+    /// wins, so a 402-point phone reports a 402-point screen rather than a
+    /// 440-point one. Only when nothing fits (a phone wider than the pool) does
+    /// the whole pool stay available.
+    static func compatibleIndices(minWidth: Int) -> [Int] {
+        let widths = entries.map { $0.profile.width }
+        guard let smallest = widths.filter({ $0 >= minWidth }).min() else {
+            return Array(entries.indices)
+        }
+        return widths.indices.filter { widths[$0] == smallest }
+    }
+
     /// A stable starting position for a silo that has never been assigned one.
     static func index(for seed: Int) -> Int {
         ((seed - 1) % count + count) % count

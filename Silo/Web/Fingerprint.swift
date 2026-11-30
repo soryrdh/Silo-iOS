@@ -36,28 +36,88 @@ enum Fingerprint {
             parts.append(gpuPatch(phone))
             parts.append(audioPatch(phone))
             parts.append(screenPatch(phone))
+            parts.append(mediaPatch(phone))
             parts.append(hardwarePatch(phone))
         }
 
-        if silo.disableWebRTC { parts.append(removeGlobals(["RTCPeerConnection", "webkitRTCPeerConnection", "RTCSessionDescription", "RTCIceCandidate", "RTCDataChannel"])) }
-        if silo.disableWebGPU { parts.append(removeGlobals(["GPU", "GPUAdapter", "GPUDevice"])) }
-        if silo.disableWebTransport { parts.append(removeGlobals(["WebTransport"])) }
+        // Hardening never deletes an API a Safari on this phone would have:
+        // an undefined constructor is itself a fingerprint, and it is the one a
+        // bot check looks for first. Each toggle leaves the surface in place and
+        // removes what it would expose.
+        if silo.disableWebRTC { parts.append(webRTCPatch()) }
+        if silo.disableWebGPU { parts.append(webGPUPatch()) }
+        if silo.disableWebTransport { parts.append(webTransportPatch()) }
         if silo.disableApplePay { parts.append(removeGlobals(["ApplePaySession"])) }
-        if silo.disableWebAuthn { parts.append(removeGlobals(["PublicKeyCredential", "AuthenticatorAssertionResponse", "AuthenticatorAttestationResponse"])) }
+        if silo.disableWebAuthn { parts.append(webAuthnPatch()) }
 
         return parts.joined(separator: "\n")
     }
 
     // MARK: - Pieces
 
-    /// Marked once per page so a second document-start copy of the script does
-    /// not patch the same prototypes twice.
+    /// Installs the helpers every other piece uses to look native: a patched
+    /// function that prints its own source (or a getter that prints its own
+    /// getter) is the easiest way to see that a browser was edited, so each
+    /// replacement is registered as "[native code]" and the toString that
+    /// reports it is itself registered. Also marks the page, so a second
+    /// document-start copy of the script does not patch anything twice.
     private static func header() -> String {
         """
         (function () {
+          if (window.__silo && window.__silo.mask) { return; }
+          var fakes = new WeakMap();
+          var nativeToString = Function.prototype.toString;
+          var mask = function (fn, name) {
+            try {
+              if (typeof fn !== "function") { return fn; }
+              fakes.set(fn, "function " + (name || "anonymous") + "() { [native code] }");
+              try { Object.defineProperty(fn, "name", { value: name || "", configurable: true }); } catch (e) {}
+            } catch (e) {}
+            return fn;
+          };
+          var toString = function () {
+            try {
+              var fake = fakes.get(this);
+              if (fake) { return fake; }
+            } catch (e) {}
+            return nativeToString.apply(this, arguments);
+          };
+          mask(toString, "toString");
+          fakes.set(nativeToString, "function toString() { [native code] }");
+          Function.prototype.toString = toString;
+          var define = function (target, name, value) {
+            try {
+              var getter = mask(function () { return value; }, "get " + name);
+              Object.defineProperty(target, name, { get: getter, configurable: true, enumerable: true });
+            } catch (e) {}
+          };
+          var replace = function (target, name, method) {
+            try {
+              mask(method, name);
+              var descriptor = Object.getOwnPropertyDescriptor(target, name);
+              if (descriptor && descriptor.get) {
+                Object.defineProperty(target, name, { get: method, configurable: true, enumerable: descriptor.enumerable });
+              } else {
+                target[name] = method;
+              }
+            } catch (e) {}
+            return method;
+          };
+          var assign = function (target, name, value) {
+            try {
+              if (typeof value === "function") { mask(value, name); }
+              Object.defineProperty(target, name, { value: value, writable: true, configurable: true, enumerable: true });
+            } catch (e) {}
+            return value;
+          };
+          var windowProto = function () {
+            try { return Object.getPrototypeOf(window) || window; } catch (e) { return window; }
+          };
           try {
-            if (window.__silo) { return; }
-            window.__silo = true;
+            Object.defineProperty(window, "__silo", {
+              value: { mask: mask, define: define, replace: replace, assign: assign, windowProto: windowProto },
+              writable: false, configurable: false, enumerable: false
+            });
           } catch (e) {}
         })();
         """
@@ -69,25 +129,31 @@ enum Fingerprint {
         return """
         (function () {
           try {
+            var tool = window.__silo;
             var tag = "\(tag)";
             var languages = [tag, "\(language)"];
-            Object.defineProperty(Navigator.prototype, "language", { get: function () { return "\(language)"; }, configurable: true });
-            Object.defineProperty(Navigator.prototype, "languages", { get: function () { return languages.slice(); }, configurable: true });
-            if (window.Intl && Intl.DateTimeFormat) {
+            tool.define(Navigator.prototype, "language", "\(language)");
+            // A fresh array per read, like the platform gives, so a page cannot
+            // change this book's answer by pushing into the last one.
+            Object.defineProperty(Navigator.prototype, "languages", {
+              get: tool.mask(function () { return languages.slice(); }, "get languages"),
+              configurable: true, enumerable: true
+            });
+            if (window.Intl && Intl.DateTimeFormat && Intl.DateTimeFormat.prototype.resolvedOptions) {
               var resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
-              Intl.DateTimeFormat.prototype.resolvedOptions = function () {
+              tool.replace(Intl.DateTimeFormat.prototype, "resolvedOptions", function () {
                 var options = resolved.apply(this, arguments);
                 try { options.locale = tag; } catch (e) {}
                 return options;
-              };
+              });
             }
-            if (window.Intl && Intl.NumberFormat) {
+            if (window.Intl && Intl.NumberFormat && Intl.NumberFormat.prototype.resolvedOptions) {
               var numberResolved = Intl.NumberFormat.prototype.resolvedOptions;
-              Intl.NumberFormat.prototype.resolvedOptions = function () {
+              tool.replace(Intl.NumberFormat.prototype, "resolvedOptions", function () {
                 var options = numberResolved.apply(this, arguments);
                 try { options.locale = tag; } catch (e) {}
                 return options;
-              };
+              });
             }
           } catch (e) {}
         })();
@@ -98,6 +164,7 @@ enum Fingerprint {
         """
         (function () {
           try {
+            var tool = window.__silo;
             var zone = "\(zone)";
             function offsetMinutes(date) {
               try {
@@ -113,17 +180,17 @@ enum Fingerprint {
                                      parseInt(parts.day, 10), hour, parseInt(parts.minute, 10), parseInt(parts.second, 10));
                 return -Math.round((asUTC - date.getTime()) / 60000);
               } catch (e) {
-                return date.getTimezoneOffset();
+                return 0;
               }
             }
-            Date.prototype.getTimezoneOffset = function () { return offsetMinutes(this); };
-            if (window.Intl && Intl.DateTimeFormat) {
+            tool.replace(Date.prototype, "getTimezoneOffset", function () { return offsetMinutes(this); });
+            if (window.Intl && Intl.DateTimeFormat && Intl.DateTimeFormat.prototype.resolvedOptions) {
               var resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
-              Intl.DateTimeFormat.prototype.resolvedOptions = function () {
+              tool.replace(Intl.DateTimeFormat.prototype, "resolvedOptions", function () {
                 var options = resolved.apply(this, arguments);
                 try { options.timeZone = zone; } catch (e) {}
                 return options;
-              };
+              });
             }
           } catch (e) {}
         })();
@@ -134,14 +201,13 @@ enum Fingerprint {
         """
         (function () {
           try {
+            var tool = window.__silo;
             var agent = "\(agent)";
-            Object.defineProperty(Navigator.prototype, "userAgent", { get: function () { return agent; }, configurable: true });
-            Object.defineProperty(Navigator.prototype, "appVersion", {
-              get: function () { return agent.replace("Mozilla/", ""); }, configurable: true
-            });
-            Object.defineProperty(Navigator.prototype, "vendor", { get: function () { return "Apple Computer, Inc."; }, configurable: true });
-            Object.defineProperty(Navigator.prototype, "platform", { get: function () { return "iPhone"; }, configurable: true });
-            Object.defineProperty(Navigator.prototype, "maxTouchPoints", { get: function () { return 5; }, configurable: true });
+            tool.define(Navigator.prototype, "userAgent", agent);
+            tool.define(Navigator.prototype, "appVersion", agent.replace("Mozilla/", ""));
+            tool.define(Navigator.prototype, "vendor", "Apple Computer, Inc.");
+            tool.define(Navigator.prototype, "platform", "iPhone");
+            tool.define(Navigator.prototype, "maxTouchPoints", 5);
           } catch (e) {}
         })();
         """
@@ -151,11 +217,13 @@ enum Fingerprint {
     /// changes between two reads is itself a fingerprint. The noise comes from a
     /// sequence seeded with this phone's own seed and restarted on every read, so
     /// the same page always gets the same image and two books reporting different
-    /// phones get different ones.
+    /// phones get different ones. OffscreenCanvas is patched the same way: a page
+    /// that hashes one and not the other would otherwise catch the difference.
     private static func canvasPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         """
         (function () {
           try {
+            var tool = window.__silo;
             var seed = \(phone.canvasSeed) + 1;
             var state = seed;
             var next = function () {
@@ -172,40 +240,58 @@ enum Fingerprint {
               } catch (e) {}
               return image;
             };
-            var getImageData = CanvasRenderingContext2D.prototype.getImageData;
-            CanvasRenderingContext2D.prototype.getImageData = function () {
-              return noise(getImageData.apply(this, arguments));
-            };
-            var toDataURL = HTMLCanvasElement.prototype.toDataURL;
-            HTMLCanvasElement.prototype.toDataURL = function () {
-              try {
-                var copy = document.createElement("canvas");
-                copy.width = this.width;
-                copy.height = this.height;
-                var context = copy.getContext("2d");
-                context.drawImage(this, 0, 0);
-                var image = noise(context.getImageData(0, 0, copy.width, copy.height));
-                context.putImageData(image, 0, 0);
-                return toDataURL.apply(copy, arguments);
-              } catch (e) {
-                return toDataURL.apply(this, arguments);
+            if (window.CanvasRenderingContext2D) {
+              var getImageData = CanvasRenderingContext2D.prototype.getImageData;
+              if (getImageData) {
+                tool.replace(CanvasRenderingContext2D.prototype, "getImageData", function () {
+                  return noise(getImageData.apply(this, arguments));
+                });
               }
-            };
-            var toBlob = HTMLCanvasElement.prototype.toBlob;
-            HTMLCanvasElement.prototype.toBlob = function (callback) {
-              try {
-                var copy = document.createElement("canvas");
-                copy.width = this.width;
-                copy.height = this.height;
-                var context = copy.getContext("2d");
-                context.drawImage(this, 0, 0);
-                var image = noise(context.getImageData(0, 0, copy.width, copy.height));
-                context.putImageData(image, 0, 0);
-                return toBlob.apply(copy, arguments);
-              } catch (e) {
-                return toBlob.apply(this, arguments);
+            }
+            if (window.OffscreenCanvasRenderingContext2D) {
+              var offscreen = OffscreenCanvasRenderingContext2D.prototype.getImageData;
+              if (offscreen) {
+                tool.replace(OffscreenCanvasRenderingContext2D.prototype, "getImageData", function () {
+                  return noise(offscreen.apply(this, arguments));
+                });
               }
-            };
+            }
+            if (window.HTMLCanvasElement) {
+              var toDataURL = HTMLCanvasElement.prototype.toDataURL;
+              if (toDataURL) {
+                tool.replace(HTMLCanvasElement.prototype, "toDataURL", function () {
+                  try {
+                    var copy = document.createElement("canvas");
+                    copy.width = this.width;
+                    copy.height = this.height;
+                    var context = copy.getContext("2d");
+                    context.drawImage(this, 0, 0);
+                    var image = context.getImageData(0, 0, copy.width, copy.height);
+                    context.putImageData(image, 0, 0);
+                    return toDataURL.apply(copy, arguments);
+                  } catch (e) {
+                    return toDataURL.apply(this, arguments);
+                  }
+                });
+              }
+              var toBlob = HTMLCanvasElement.prototype.toBlob;
+              if (toBlob) {
+                tool.replace(HTMLCanvasElement.prototype, "toBlob", function (callback) {
+                  try {
+                    var copy = document.createElement("canvas");
+                    copy.width = this.width;
+                    copy.height = this.height;
+                    var context = copy.getContext("2d");
+                    context.drawImage(this, 0, 0);
+                    var image = context.getImageData(0, 0, copy.width, copy.height);
+                    context.putImageData(image, 0, 0);
+                    return toBlob.apply(copy, arguments);
+                  } catch (e) {
+                    return toBlob.apply(this, arguments);
+                  }
+                });
+              }
+            }
           } catch (e) {}
         })();
         """
@@ -222,6 +308,7 @@ enum Fingerprint {
         return """
         (function () {
           try {
+            var tool = window.__silo;
             var limits = {
               3379: \(gpu.maxTextureSize),
               34024: \(gpu.maxRenderbufferSize),
@@ -231,15 +318,15 @@ enum Fingerprint {
               34076: \(gpu.cubeMapSize)
             };
             var patch = function (prototype) {
-              if (!prototype) { return; }
+              if (!prototype || !prototype.getParameter) { return; }
               var getParameter = prototype.getParameter;
-              prototype.getParameter = function (parameter) {
+              tool.replace(prototype, "getParameter", function (parameter) {
                 if (parameter === 37445) { return "\(gpu.vendor)"; }
                 if (parameter === 37446) { return "\(gpu.renderer)"; }
                 if (parameter === 3386) { return new Int32Array([\(gpu.maxViewport), \(gpu.maxViewport)]); }
                 if (Object.prototype.hasOwnProperty.call(limits, parameter)) { return limits[parameter]; }
                 return getParameter.apply(this, arguments);
-              };
+              });
             };
             patch(window.WebGLRenderingContext && WebGLRenderingContext.prototype);
             patch(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);
@@ -255,14 +342,16 @@ enum Fingerprint {
         """
         (function () {
           try {
+            var tool = window.__silo;
             var seed = \(phone.audioSeed) + 1;
             var state = seed;
             var next = function () {
               state = (state * 1103515245 + 12345) % 2147483648;
               return state / 2147483648;
             };
+            if (!window.AnalyserNode || !AnalyserNode.prototype.getFloatFrequencyData) { return; }
             var getFloatFrequencyData = AnalyserNode.prototype.getFloatFrequencyData;
-            AnalyserNode.prototype.getFloatFrequencyData = function (array) {
+            tool.replace(AnalyserNode.prototype, "getFloatFrequencyData", function (array) {
               getFloatFrequencyData.apply(this, arguments);
               try {
                 state = seed;
@@ -270,17 +359,19 @@ enum Fingerprint {
                   array[i] = array[i] + (next() - 0.5) * 0.00002;
                 }
               } catch (e) {}
-            };
+            });
             var getByteFrequencyData = AnalyserNode.prototype.getByteFrequencyData;
-            AnalyserNode.prototype.getByteFrequencyData = function (array) {
-              getByteFrequencyData.apply(this, arguments);
-              try {
-                state = seed;
-                for (var i = 0; i < array.length; i += 89) {
-                  array[i] = (array[i] + (next() < 0.5 ? 1 : 255)) % 256;
-                }
-              } catch (e) {}
-            };
+            if (getByteFrequencyData) {
+              tool.replace(AnalyserNode.prototype, "getByteFrequencyData", function (array) {
+                getByteFrequencyData.apply(this, arguments);
+                try {
+                  state = seed;
+                  for (var i = 0; i < array.length; i += 89) {
+                    array[i] = (array[i] + (next() < 0.5 ? 1 : 255)) % 256;
+                  }
+                } catch (e) {}
+              });
+            }
           } catch (e) {}
         })();
         """
@@ -288,42 +379,253 @@ enum Fingerprint {
 
     /// The size and pixel ratio of the phone the agent names. iOS reports the
     /// whole screen as available — the toolbars sit over the page instead of
-    /// taking screen space away, and only `window.innerHeight` shrinks — so
-    /// `availWidth` and `availHeight` equal the screen here.
+    /// taking screen space away, and only window.innerHeight shrinks — so
+    /// availWidth and availHeight equal the screen here. The values go on the
+    /// prototypes, where WebKit keeps them: a copy on the instance would show up
+    /// in an own-property check.
     private static func screenPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         """
         (function () {
           try {
-            var define = function (target, name, value) {
-              try { Object.defineProperty(target, name, { get: function () { return value; }, configurable: true }); } catch (e) {}
+            var tool = window.__silo;
+            tool.define(Screen.prototype, "width", \(phone.width));
+            tool.define(Screen.prototype, "height", \(phone.height));
+            tool.define(Screen.prototype, "availWidth", \(phone.width));
+            tool.define(Screen.prototype, "availHeight", \(phone.height));
+            tool.define(tool.windowProto(), "devicePixelRatio", \(phone.scale));
+          } catch (e) {}
+        })();
+        """
+    }
+
+    /// The media queries behind the screen. WebKit answers (device-width: ...),
+    /// (device-height: ...), the resolution queries and the pixel-ratio queries
+    /// from the real phone, so a page that asks the stylesheet instead of the
+    /// screen would see the phone the browser really runs on. They are answered
+    /// from the same profile here, and queries about the viewport keep the
+    /// browser's own answer because the viewport is real.
+    private static func mediaPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
+        """
+        (function () {
+          try {
+            var tool = window.__silo;
+            if (!window.matchMedia || !window.MediaQueryList) { return; }
+            var native = window.matchMedia;
+            var descriptor = Object.getOwnPropertyDescriptor(MediaQueryList.prototype, "matches");
+            if (!descriptor || !descriptor.get) { return; }
+            var nativeMatches = descriptor.get;
+            var asked = new WeakMap();
+            var width = \(phone.width);
+            var height = \(phone.height);
+            var scale = \(phone.scale);
+            // Read on every question, so a phone turned sideways answers as one.
+            var isPortrait = function () {
+              try { return window.innerWidth <= window.innerHeight; } catch (e) { return true; }
             };
-            define(Screen.prototype, "width", \(phone.width));
-            define(Screen.prototype, "height", \(phone.height));
-            define(Screen.prototype, "availWidth", \(phone.width));
-            define(Screen.prototype, "availHeight", \(phone.height));
-            define(Screen.prototype, "colorDepth", 24);
-            define(Screen.prototype, "pixelDepth", 24);
-            if (window.screen) {
-              define(window.screen, "width", \(phone.width));
-              define(window.screen, "height", \(phone.height));
-            }
-            define(window, "devicePixelRatio", \(phone.scale));
+            var number = function (value) {
+              var parsed = parseFloat(value);
+              return isNaN(parsed) ? null : parsed;
+            };
+            var resolution = function (value) {
+              var parsed = number(value);
+              if (parsed === null) { return null; }
+              if (value.indexOf("dppx") >= 0) { return parsed; }
+              if (value.indexOf("dpi") >= 0) { return parsed / 96; }
+              if (value.indexOf("dpcm") >= 0) { return parsed * 2.54 / 96; }
+              // A bare number is a pixel ratio, as in (-webkit-device-pixel-ratio: 3).
+              return parsed;
+            };
+            var verdict = function (name, value) {
+              var parsed = number(value);
+              if (name === "device-width") { return parsed === width; }
+              if (name === "device-height") { return parsed === height; }
+              if (name === "min-device-width") { return parsed !== null && width >= parsed; }
+              if (name === "max-device-width") { return parsed !== null && width <= parsed; }
+              if (name === "min-device-height") { return parsed !== null && height >= parsed; }
+              if (name === "max-device-height") { return parsed !== null && height <= parsed; }
+              if (name === "resolution" || name === "min-resolution" || name === "max-resolution" ||
+                  name === "device-pixel-ratio" || name === "min-device-pixel-ratio" || name === "max-device-pixel-ratio" ||
+                  name === "-webkit-device-pixel-ratio" || name === "min--webkit-device-pixel-ratio" || name === "max--webkit-device-pixel-ratio") {
+                var ratio = resolution(value);
+                if (ratio === null) { return null; }
+                var prefix = name.indexOf("min") === 0 ? "min" : (name.indexOf("max") === 0 ? "max" : "exact");
+                if (prefix === "min") { return scale >= ratio - 0.001; }
+                if (prefix === "max") { return scale <= ratio + 0.001; }
+                return Math.abs(scale - ratio) < 0.01;
+              }
+              if (name === "orientation") { return value === (isPortrait() ? "portrait" : "landscape"); }
+              return null;
+            };
+            var decide = function (query) {
+              try {
+                var compact = "";
+                var text = String(query).toLowerCase();
+                for (var i = 0; i < text.length; i++) {
+                  var character = text.charAt(i);
+                  if (character !== " " && character !== "\t") { compact += character; }
+                }
+                if (compact === "") { return null; }
+                var pieces = compact.split(")and(");
+                for (var p = 0; p < pieces.length; p++) {
+                  var piece = pieces[p];
+                  if (piece.charAt(0) === "(") { piece = piece.slice(1); }
+                  if (piece.charAt(piece.length - 1) === ")") { piece = piece.slice(0, piece.length - 1); }
+                  var colon = piece.indexOf(":");
+                  if (colon < 0) { return null; }
+                  var answer = verdict(piece.slice(0, colon), piece.slice(colon + 1));
+                  if (answer === null) { return null; }
+                  if (!answer) { return false; }
+                }
+                return true;
+              } catch (e) {
+                return null;
+              }
+            };
+            tool.assign(window, "matchMedia", tool.mask(function (query) {
+              var list = native.apply(window, arguments);
+              try { asked.set(list, String(query)); } catch (e) {}
+              return list;
+            }, "matchMedia"));
+            Object.defineProperty(MediaQueryList.prototype, "matches", {
+              get: tool.mask(function () {
+                try {
+                  var query = asked.get(this);
+                  if (query) {
+                    var answer = decide(query);
+                    if (answer !== null) { return answer; }
+                  }
+                } catch (e) {}
+                return nativeMatches.apply(this, arguments);
+              }, "get matches"),
+              configurable: true,
+              enumerable: descriptor.enumerable
+            });
           } catch (e) {}
         })();
         """
     }
 
     /// The core count of the chip inside that phone. Safari has no
-    /// `deviceMemory`, so defining one would expose a property no iPhone has.
+    /// deviceMemory, so defining one would expose a property no iPhone has.
     private static func hardwarePatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         """
         (function () {
           try {
-            var define = function (target, name, value) {
-              try { Object.defineProperty(target, name, { get: function () { return value; }, configurable: true }); } catch (e) {}
+            var tool = window.__silo;
+            tool.define(Navigator.prototype, "hardwareConcurrency", \(phone.cores));
+            tool.define(Navigator.prototype, "doNotTrack", "1");
+          } catch (e) {}
+        })();
+        """
+    }
+
+    /// WebRTC with the address discovery removed. The constructor stays, so a
+    /// feature check still finds it, but every connection is forced to relay and
+    /// has its ICE servers dropped: no STUN and no host candidates means no
+    /// public or local address for the page to read out of ICE.
+    private static func webRTCPatch() -> String {
+        """
+        (function () {
+          try {
+            var tool = window.__silo;
+            var Native = window.RTCPeerConnection || window.webkitRTCPeerConnection;
+            if (!Native) { return; }
+            var copy = function (configuration) {
+              var options = {};
+              try {
+                for (var key in configuration) {
+                  try { options[key] = configuration[key]; } catch (e) {}
+                }
+              } catch (e) {}
+              options.iceServers = [];
+              options.iceTransportPolicy = "relay";
+              return options;
             };
-            define(Navigator.prototype, "hardwareConcurrency", \(phone.cores));
-            define(Navigator.prototype, "doNotTrack", "1");
+            var Guarded = function (configuration) {
+              return new Native(copy(configuration));
+            };
+            Guarded.prototype = Native.prototype;
+            try {
+              Object.defineProperty(Native.prototype, "constructor",
+                { value: Guarded, writable: true, configurable: true });
+            } catch (e) {}
+            tool.assign(window, "RTCPeerConnection", tool.mask(Guarded, "RTCPeerConnection"));
+            if (window.webkitRTCPeerConnection) {
+              tool.assign(window, "webkitRTCPeerConnection", tool.mask(Guarded, "webkitRTCPeerConnection"));
+            }
+            if (Native.prototype.setConfiguration) {
+              var setConfiguration = Native.prototype.setConfiguration;
+              tool.replace(Native.prototype, "setConfiguration", function (configuration) {
+                return setConfiguration.call(this, copy(configuration));
+              });
+            }
+          } catch (e) {}
+        })();
+        """
+    }
+
+    /// WebGPU without an adapter. navigator.gpu and requestAdapter are what a
+    /// page checks, and both stay; the request resolves to null, which is the
+    /// answer a real Safari gives when no adapter matches.
+    private static func webGPUPatch() -> String {
+        """
+        (function () {
+          try {
+            var tool = window.__silo;
+            if (!window.GPU || !GPU.prototype || !GPU.prototype.requestAdapter) { return; }
+            tool.replace(GPU.prototype, "requestAdapter", function () {
+              return Promise.resolve(null);
+            });
+          } catch (e) {}
+        })();
+        """
+    }
+
+    /// WebTransport stays a constructor, so typeof WebTransport matches a real
+    /// Safari, but opening a session throws the error a browser without support
+    /// gives.
+    private static func webTransportPatch() -> String {
+        """
+        (function () {
+          try {
+            var tool = window.__silo;
+            var Native = window.WebTransport;
+            if (!Native) { return; }
+            var Refused = function () {
+              throw new DOMException("WebTransport is not available.", "NotSupportedError");
+            };
+            Refused.prototype = Native.prototype;
+            try {
+              Object.defineProperty(Native.prototype, "constructor",
+                { value: Refused, writable: true, configurable: true });
+            } catch (e) {}
+            tool.assign(window, "WebTransport", tool.mask(Refused, "WebTransport"));
+          } catch (e) {}
+        })();
+        """
+    }
+
+    /// WebAuthn stays visible; only the passkey calls are refused, and password
+    /// credentials keep working. Deleting PublicKeyCredential would leave a hole
+    /// no Safari on a phone with a Secure Enclave has.
+    private static func webAuthnPatch() -> String {
+        """
+        (function () {
+          try {
+            var tool = window.__silo;
+            if (!window.CredentialsContainer || !window.PublicKeyCredential) { return; }
+            ["create", "get"].forEach(function (name) {
+              var method = CredentialsContainer.prototype[name];
+              if (!method) { return; }
+              tool.replace(CredentialsContainer.prototype, name, function (options) {
+                try {
+                  if (options && options.publicKey) {
+                    return Promise.reject(new DOMException("The operation is not allowed.", "NotAllowedError"));
+                  }
+                } catch (e) {}
+                return method.apply(this, arguments);
+              });
+            });
           } catch (e) {}
         })();
         """
@@ -335,16 +637,13 @@ enum Fingerprint {
         (function () {
           try {
             [\(list)].forEach(function (name) {
-              try {
-                Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false });
-              } catch (e) {
+              // A browser without the API has no property at all, so delete
+              // first and only fall back to an undefined value if it sticks.
+              try { delete window[name]; } catch (e) {}
+              if (name in window) {
                 try { window[name] = undefined; } catch (inner) {}
               }
             });
-            try {
-              Object.defineProperty(Navigator.prototype, "gpu", { get: function () { return undefined; }, configurable: true });
-              Object.defineProperty(Navigator.prototype, "credentials", { get: function () { return undefined; }, configurable: true });
-            } catch (e) {}
           } catch (e) {}
         })();
         """
