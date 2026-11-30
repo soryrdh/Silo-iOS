@@ -60,6 +60,9 @@ async function call(path, options = {}) {
 
 function bearer(token) { return { headers: { authorization: "Bearer " + token } }; }
 
+const home = await call("/");
+check("the address answers a browser", home.status === 200 && typeof home.body === "string" && home.body.includes("Books account"), home.status);
+
 const health = await call("/v1/health");
 check("health answers", health.status === 200 && health.body.ok === true, health.body);
 

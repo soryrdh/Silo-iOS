@@ -26,6 +26,7 @@ export default {
     }
 
     try {
+      if (path === "/") return landing(env, request);
       if (path === "/v1/health") {
         return json({ ok: true, name: "silo" }, 200, env, request);
       }
@@ -43,6 +44,29 @@ export default {
     }
   }
 };
+
+/// The address itself, opened in a browser: proof the Worker is live without
+/// reading or writing any account.
+function landing(env, request) {
+  const html = "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">" +
+    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+    "<title>Books account</title><style>" +
+    ":root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;" +
+    "font:16px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;" +
+    "background:#f6f5f2;color:#1c1b19}@media(prefers-color-scheme:dark){body{background:#16151a;" +
+    "color:#ecebf0}}main{max-width:26rem;padding:2rem}small{color:#77757d}" +
+    "</style><main><h1>Books account</h1>" +
+    "<p>This address holds the accounts for Books: the shelf, the notes and the settings," +
+    "one copy per account.</p>" +
+    "<p><strong>Running.</strong></p>" +
+    "<p>Sign in from the app: Settings, then Across devices.</p>" +
+    "<p><small>A Cloudflare Worker with a D1 database. There is nothing to do on this page.</small></p>" +
+    "</main></html>";
+  const headers = cors(env, request);
+  headers["content-type"] = "text/html; charset=utf-8";
+  headers["cache-control"] = "no-store";
+  return new Response(html, { status: 200, headers: headers });
+}
 
 // MARK: - Accounts
 
