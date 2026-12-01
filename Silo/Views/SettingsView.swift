@@ -37,12 +37,6 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    AccountRow(sync: store.sync)
-                } header: {
-                    Text("Across devices")
-                }
-
-                Section {
                     NavigationLink {
                         FingerprintSettingsView()
                             .environmentObject(store)
@@ -85,6 +79,12 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Connection")
+                }
+
+                Section {
+                    AccountRow(sync: store.sync)
+                } header: {
+                    Text("Sync")
                 }
             }
             .navigationTitle("Settings")
