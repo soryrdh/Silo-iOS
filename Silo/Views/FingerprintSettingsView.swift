@@ -13,7 +13,7 @@ struct FingerprintSettingsView: View {
             } header: {
                 Text("Anti-Fingerprinting")
             } footer: {
-                Text("A book that spoofs its user agent reports the screen, pixel ratio, canvas readback, GPU constants, audio signature and core count of the phone that agent names, because a page reads all of them and they have to describe one device. Turning the agent off reports this phone as it really is. Locale, language and time zone always stay the book's own. New books start with these settings; each book keeps its own copy, so open a book's editor afterwards to change that one without affecting the others.")
+                Text("A Cellu that spoofs its user agent reports the screen, pixel ratio, canvas readback, GPU constants, audio signature and core count of the phone that agent names, because a page reads all of them and they have to describe one device. Turning the agent off reports this phone as it really is. Locale, language and time zone always stay the Cellu's own. New Cellu start with these settings; each Cellu keeps its own copy, so open a Cellu's editor afterwards to change that one without affecting the others.")
             }
 
             Section {
@@ -25,7 +25,7 @@ struct FingerprintSettingsView: View {
             } header: {
                 Text("Device hardening")
             } footer: {
-                Text("Each of these APIs stays visible to pages, because a browser missing one is itself a signal that it was edited. Blocking removes what the API would expose instead: WebRTC connections are relayed with no ICE servers, WebGPU hands out no adapter, WebTransport refuses to open, WebAuthn refuses passkeys, and Apple Pay is removed. Password sign-in keeps working. They stay on independently of Anti-fingerprinting, and a book's editor can turn any of them off for that book alone.")
+                Text("Each of these APIs stays visible to pages, because a browser missing one is itself a signal that it was edited. Blocking removes what the API would expose instead: WebRTC connections are relayed with no ICE servers, WebGPU hands out no adapter, WebTransport refuses to open, WebAuthn refuses passkeys, and Apple Pay is removed. Password sign-in keeps working. They stay on independently of Anti-fingerprinting, and a Cellu's editor can turn any of them off for that Cellu alone.")
             }
         }
         .navigationTitle("Anti-Fingerprinting")

@@ -31,13 +31,13 @@ struct SiloEditorView: View {
             Form {
                 if let linksDelete {
                     Section {
-                        Toggle("Delete the book when I leave it", isOn: linksDelete)
+                        Toggle("Delete the Cellu when I leave it", isOn: linksDelete)
                     } header: {
                         Text("Tapped links")
                     }
                 }
 
-                Section("Book") {
+                Section("Cellu") {
                     TextField("Name", text: $silo.name)
                     TextField("Home page", text: $silo.homeURL)
                         .textInputAutocapitalization(.never)
@@ -107,7 +107,7 @@ struct SiloEditorView: View {
                 } header: {
                     Text("Fingerprint")
                 } footer: {
-                    Text("The user agent, screen, pixel ratio, canvas, GPU, audio and core count are one phone's, so they always travel together: a book that reports an iPhone reports that iPhone's hardware as well, and turning the agent off reports this phone as it really is. A new book is handed a random phone from the pool, and Reports as changes which one it claims — here, as the book is created, or any time after. A site that checks the browser is told the phone you picked, with everything else left as iOS built it, so the check is answered instead of blocked. This book follows the defaults in Settings until you change one here; after that it keeps its own copy.")
+                    Text("The user agent, screen, pixel ratio, canvas, GPU, audio and core count are one phone's, so they always travel together: a Cellu that reports an iPhone reports that iPhone's hardware as well, and turning the agent off reports this phone as it really is. A new Cellu is handed a random phone from the pool, and Reports as changes which one it claims — here, as the Cellu is created, or any time after. A site that checks the browser is told the phone you picked, with everything else left as iOS built it, so the check is answered instead of blocked. This Cellu follows the defaults in Settings until you change one here; after that it keeps its own copy.")
                 }
 
                 Section {
@@ -195,9 +195,9 @@ struct SiloEditorView: View {
             return "Traffic follows the device's own Wi-Fi or cellular connection."
         }
         if silo.proxyIDs.count == 1 {
-            return "This book's traffic goes through this proxy. Add a second one to rotate between them."
+            return "This Cellu's traffic goes through this proxy. Add a second one to rotate between them."
         }
-        return "This book rotates through the proxies you chose. Long-press the book and choose Rotate Proxy to move to the next one."
+        return "This Cellu rotates through the proxies you chose. Long-press the Cellu and choose Rotate Proxy to move to the next one."
     }
 
     /// What the Proxies row says without opening it.
@@ -217,7 +217,7 @@ struct SiloEditorView: View {
         } header: {
             Text("Bot checks")
         } footer: {
-            Text("Sites that ask \"verify you are human\" reject a browser whose canvas, screen size or user agent has been edited. When one of them answers with its check, Silo reloads that page as a plain browser, so the check sees what the phone really is and passes; every other site keeps this book's settings. Compatibility mode does it for every page.")
+            Text("Sites that ask \"verify you are human\" reject a browser whose canvas, screen size or user agent has been edited. When one of them answers with its check, Cellu reloads that page as a plain browser, so the check sees what the phone really is and passes; every other site keeps this Cellu's settings. Compatibility mode does it for every page.")
         }
     }
 
@@ -235,7 +235,7 @@ struct SiloEditorView: View {
     private var personaSource: String {
         if let proxy = selectedProxy {
             return proxy.region == nil
-                ? "this proxy has no detected exit region yet, so the book's own values are used"
+                ? "this proxy has no detected exit region yet, so the Cellu's own values are used"
                 : "the proxy's exit region"
         }
         return directRegion == nil

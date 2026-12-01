@@ -12,7 +12,7 @@ enum HomeSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .books:
-            return "Books"
+            return "Cellu"
         case .notes:
             return "Notes"
         }

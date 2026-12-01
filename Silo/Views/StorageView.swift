@@ -45,7 +45,7 @@ struct StorageView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { reload() }
-        .confirmationDialog("Clear cached files from all books?",
+        .confirmationDialog("Clear cached files from all Cellu?",
                             isPresented: $confirmClearCache,
                             titleVisibility: .visible) {
             Button("Clear cache") {
@@ -55,24 +55,24 @@ struct StorageView: View {
         } message: {
             Text("Cookies and saved site data stay, so you stay signed in.")
         }
-        .confirmationDialog("Clear all data from all books?",
+        .confirmationDialog("Clear all data from all Cellu?",
                             isPresented: $confirmClearAll,
                             titleVisibility: .visible) {
             Button("Clear all data", role: .destructive) {
                 DispatchQueue.main.async { clearAll() }
             }
         } message: {
-            Text("Cookies, storage and caches are removed. Every book is signed out.")
+            Text("Cookies, storage and caches are removed. Every Cellu is signed out.")
         }
-        .confirmationDialog("Delete all books?",
+        .confirmationDialog("Delete all Cellu?",
                             isPresented: $confirmDeleteAll,
                             titleVisibility: .visible) {
-            Button("Delete all books", role: .destructive) {
+            Button("Delete all Cellu", role: .destructive) {
                 // Let the dialog finish dismissing before the shelf changes.
                 DispatchQueue.main.async { deleteAllBooks() }
             }
         } message: {
-            Text("Every book is taken off the shelf along with its cookies and storage. This cannot be undone.")
+            Text("Every Cellu is taken off the shelf along with its cookies and storage. This cannot be undone.")
         }
     }
 
@@ -157,7 +157,7 @@ struct StorageView: View {
                 Button {
                     confirmDeleteAll = true
                 } label: {
-                    Text("Delete All Books")
+                    Text("Delete All Cellu")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Color(red: 1.0, green: 0.30, blue: 0.27))
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -174,7 +174,7 @@ struct StorageView: View {
 
     private var actionsFooter: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Clear cache keeps cookies but removes cached files and site data. Clear all data removes everything including cookies. Delete all books also takes the books off the shelf.")
+            Text("Clear cache keeps cookies but removes cached files and site data. Clear all data removes everything including cookies. Delete all Cellu also takes the Cellu off the shelf.")
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.5))
                 .fixedSize(horizontal: false, vertical: true)
@@ -199,11 +199,11 @@ struct StorageView: View {
 
     private var silosSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            label("Books")
+            label("Cellu")
 
             VStack(spacing: 0) {
                 if store.silos.isEmpty {
-                    Text("No books")
+                    Text("No Cellu")
                         .font(.system(size: 15))
                         .foregroundStyle(.white.opacity(0.5))
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -307,7 +307,7 @@ struct StorageView: View {
         store.removeAll()
         sizes = [:]
         reload()
-        let message = count == 1 ? "Book deleted" : "All \(count) books deleted"
+        let message = count == 1 ? "Cellu deleted" : "All \(count) Cellu deleted"
         status = message
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             if status == message { status = nil }

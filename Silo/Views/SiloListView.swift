@@ -37,7 +37,7 @@ struct SiloListView: View {
                         header
 
                         if store.silos.isEmpty {
-                            Text("No books yet. Tap + to make one.")
+                            Text("No Cellu yet. Tap + to make one.")
                                 .font(.subheadline)
                                 .foregroundStyle(.white.opacity(0.5))
                                 .padding(.top, 40)
@@ -73,7 +73,7 @@ struct SiloListView: View {
                                         Button {
                                             duplicate(silo)
                                         } label: {
-                                            Label("Duplicate Book", systemImage: "square.on.square")
+                                            Label("Duplicate Cellu", systemImage: "square.on.square")
                                         }
                                         Button {
                                             clearCache(silo)
@@ -102,7 +102,7 @@ struct SiloListView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom) { bottomBar }
-            .confirmationDialog("Clear all data from \(clearAllTarget?.name ?? "this book")?",
+            .confirmationDialog("Clear all data from \(clearAllTarget?.name ?? "this Cellu")?",
                                 isPresented: presenting($clearAllTarget),
                                 titleVisibility: .visible,
                                 presenting: clearAllTarget) { silo in
@@ -113,9 +113,9 @@ struct SiloListView: View {
                     }
                 }
             } message: { _ in
-                Text("Cookies, saved logins, site storage and cached files are removed, so every site signs out. The book itself stays.")
+                Text("Cookies, saved logins, site storage and cached files are removed, so every site signs out. The Cellu itself stays.")
             }
-            .confirmationDialog("Delete \(deleteTarget?.name ?? "this book")?",
+            .confirmationDialog("Delete \(deleteTarget?.name ?? "this Cellu")?",
                                 isPresented: presenting($deleteTarget),
                                 titleVisibility: .visible,
                                 presenting: deleteTarget) { silo in
@@ -126,19 +126,19 @@ struct SiloListView: View {
                     }
                 }
             } message: { silo in
-                Text("The book and everything it stored are removed. This cannot be undone.")
+                Text("The Cellu and everything it stored are removed. This cannot be undone.")
             }
             .navigationDestination(for: HomeRoute.self) { route in
                 BrowserScreen(silo: route.silo, store: store, initialURL: route.startURL)
             }
             .sheet(item: $newSilo) { draft in
-                SiloEditorView(title: "New Book", silo: draft, proxies: store.proxies,
+                SiloEditorView(title: "New Cellu", silo: draft, proxies: store.proxies,
                                directRegion: store.directRegion) { saved in
                     store.add(saved)
                 }
             }
             .sheet(item: $editingSilo) { draft in
-                SiloEditorView(title: "Edit Book", silo: draft, proxies: store.proxies,
+                SiloEditorView(title: "Edit Cellu", silo: draft, proxies: store.proxies,
                                directRegion: store.directRegion) { saved in
                     store.update(saved)
                 }
@@ -162,7 +162,7 @@ struct SiloListView: View {
 
     private var header: some View {
         HStack(alignment: .center) {
-            Text("Books")
+            Text("Cellu")
                 .font(.system(size: 40, weight: .bold))
                 .foregroundStyle(.white)
 
@@ -172,7 +172,7 @@ struct SiloListView: View {
                 CircleButton(systemName: "plus") {
                     // A new book is handed a random phone; the sheet shows it
                     // and any phone can be chosen there instead.
-                    newSilo = store.makeDraft(name: "Book \(store.silos.count + 1)",
+                    newSilo = store.makeDraft(name: "Cellu \(store.silos.count + 1)",
                                               colorHex: SiloPalette.colors[store.silos.count % SiloPalette.colors.count],
                                               homeURL: "https://www.google.com")
                 }

@@ -35,7 +35,7 @@ struct NotesView: View {
                         }
                     }
                 } footer: {
-                    Text("A note is typed in place. A links note is read as links and saved from its editor; tapping one opens a new book inside Silo, so nothing leaves the app.")
+                    Text("A note is typed in place. A links note is read as links and saved from its editor; tapping one opens a new Cellu, so nothing leaves the app.")
                 }
             }
             .navigationTitle("Notes")
@@ -47,7 +47,7 @@ struct NotesView: View {
                     } label: {
                         Image(systemName: "books.vertical")
                     }
-                    .accessibilityLabel("Books")
+                    .accessibilityLabel("Cellu")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -212,7 +212,7 @@ private struct TextNoteView: View {
             } header: {
                 Text("Links")
             } footer: {
-                Text("Opens the address as a new book inside Silo. Nothing is handed to another app.")
+                Text("Opens the address as a new Cellu. Nothing is handed to another app.")
             }
         }
         .navigationTitle(note?.heading ?? "Note")
@@ -272,7 +272,7 @@ private struct LinksNoteView: View {
                 Text(editing ? "Edit links" : "Links")
             } footer: {
                 Text(editing ? "One link per line. Saving turns each one into a link you can tap."
-                     : "Tap a link to open it in a new book every time. Nothing leaves Silo.")
+                     : "Tap a link to open it in a new Cellu every time. Nothing leaves Cellu.")
             }
         }
         .navigationTitle(editing ? "Edit links" : (note?.heading ?? "Links"))

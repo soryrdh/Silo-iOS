@@ -273,7 +273,7 @@ final class SyncEngine: ObservableObject {
         } catch {
             // A payload this build cannot read was written by a newer one.
             // Refusing the pull leaves it alone instead of overwriting it.
-            throw SyncFailure("This account holds a newer format than this version of Books understands. Update the app, then sync again.")
+            throw SyncFailure("This account holds a newer format than this version of Cellu understands. Update the app, then sync again.")
         }
     }
 

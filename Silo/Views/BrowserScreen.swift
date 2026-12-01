@@ -134,7 +134,7 @@ struct BrowserScreen: View {
                     .background(Circle().fill(Color(.secondarySystemBackground)))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(model.canGoBack ? "Back" : "Back to books")
+            .accessibilityLabel(model.canGoBack ? "Back" : "Back to Cellu")
 
             HStack(spacing: 6) {
                 Image(systemName: model.addressText.hasPrefix("https://") ? "lock.fill" : "globe")
@@ -255,11 +255,11 @@ struct BrowserScreen: View {
         Button(role: .destructive) {
             showClearConfirm = true
         } label: {
-            Label("Clear this book's data", systemImage: "trash")
+            Label("Clear this Cellu's data", systemImage: "trash")
         }
 
         if silo.isEphemeral {
-            Text("Ephemeral book: everything disappears on relaunch.")
+            Text("Ephemeral Cellu: everything disappears on relaunch.")
         }
     }
 }

@@ -36,7 +36,7 @@ struct SyncSettingsView: View {
                     } else if let summary = sync.summary {
                         Text(summary)
                     }
-                    Text("The books, the notes and the settings are saved to the account shortly after they change, and read back when Books opens. When two devices change the same thing, the newest change wins.")
+                    Text("The Cellu, the notes and the settings are saved to the account shortly after they change, and read back when Cellu opens. When two devices change the same thing, the newest change wins.")
                 }
             }
 

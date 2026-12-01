@@ -21,7 +21,7 @@ struct LoginView: View {
                 Section {
                     Button("Continue without an account") { dismiss() }
                 } footer: {
-                    Text("Books works without an account. The shelf, the notes and the settings then stay on this iPhone.")
+                    Text("Cellu works without an account. The shelf, the notes and the settings then stay on this iPhone.")
                 }
             }
             .navigationTitle("Account")
@@ -47,7 +47,7 @@ struct LoginView: View {
     @ViewBuilder
     private var setup: some View {
         Section {
-            Text("An account keeps the books, the notes and the settings on one server, so a second device that signs in gets the same shelf. Type the address of that server once.")
+            Text("An account keeps the Cellu, the notes and the settings on one server, so a second device that signs in gets the same shelf. Type the address of that server once.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         } header: {
@@ -64,7 +64,7 @@ struct LoginView: View {
             }
             .disabled(typedServer == nil)
         } footer: {
-            Text("The address of the Books account server, which has to be an https:// one. Nothing leaves this iPhone until you sign in to it.")
+            Text("The address of the Cellu account server, which has to be an https:// one. Nothing leaves this iPhone until you sign in to it.")
         }
     }
 
@@ -101,7 +101,7 @@ struct LoginView: View {
                     .foregroundStyle(.red)
             }
         } header: {
-            Text("Books account")
+            Text("Cellu account")
         } footer: {
             Text("The same email and password on every device. When two devices change the same thing, the newest change wins.")
         }
