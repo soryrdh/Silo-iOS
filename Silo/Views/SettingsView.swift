@@ -25,7 +25,7 @@ struct SettingsView: View {
                         showDefaultBook = true
                     } label: {
                         HStack {
-                            Text("Default Book")
+                            Text("Links")
                             Spacer()
                             Image(systemName: "chevron.right")
                                 .font(.caption.weight(.semibold))
@@ -101,7 +101,7 @@ struct SettingsView: View {
             // The Default Book is set up exactly like a new book: the same
             // editor, the same options, saved instead of added to the shelf.
             .sheet(isPresented: $showDefaultBook) {
-                SiloEditorView(title: "Default Book",
+                SiloEditorView(title: "Links",
                                silo: store.defaultBookTemplate,
                                proxies: store.proxies,
                                directRegion: store.directRegion) { book in
