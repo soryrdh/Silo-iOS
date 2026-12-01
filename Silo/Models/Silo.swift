@@ -20,6 +20,18 @@ struct Silo: Identifiable, Codable, Hashable {
     /// Ephemeral silos live in memory only and lose everything on relaunch.
     var isEphemeral: Bool = false
 
+    /// Stored as an optional so files written before a book could be temporary
+    /// still decode.
+    private(set) var temporaryFlag: Bool? = nil
+
+    /// A book made for one tapped link, never meant to outlive its visit: it is
+    /// taken off the shelf and every trace of it is dropped when the browser
+    /// closes. That is also why it is ephemeral — nothing reaches the disk.
+    var isTemporary: Bool {
+        get { temporaryFlag ?? false }
+        set { temporaryFlag = newValue }
+    }
+
     // Connection
 
     /// Written by earlier builds, which allowed one proxy per silo. Migrated

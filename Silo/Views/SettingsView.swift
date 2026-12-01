@@ -104,7 +104,9 @@ struct SettingsView: View {
                 SiloEditorView(title: "Links",
                                silo: store.defaultBookTemplate,
                                proxies: store.proxies,
-                               directRegion: store.directRegion) { book in
+                               directRegion: store.directRegion,
+                               linksDelete: Binding(get: { store.linksDeleteWhenClosed },
+                                                    set: { store.setLinksDeleteWhenClosed($0) })) { book in
                     store.setDefaultBook(book)
                 }
             }

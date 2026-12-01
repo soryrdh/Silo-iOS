@@ -96,6 +96,9 @@ struct BrowserScreen: View {
             // Leaving the screen keeps the session alive; only the page is
             // written down, so the book also resumes after a restart.
             store.rememberPage(model.currentURL, for: silo)
+            // A link book that was not meant to be saved ends with the visit:
+            // book, memory-only store and remembered page all go.
+            store.endTemporaryBook(silo)
         }
         .onChange(of: model.addressText) { _, newValue in
             if !editingAddress {

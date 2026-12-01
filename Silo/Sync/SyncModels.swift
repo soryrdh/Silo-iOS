@@ -40,6 +40,10 @@ struct SyncSnapshot: Codable {
     /// The blueprint a tapped link builds its book from. Optional so a snapshot
     /// saved before the Default Book was a blueprint still decodes.
     var defaultBook: Silo?
+
+    /// Whether a tapped link builds a book that is dropped when it is closed.
+    /// Optional so snapshots written before the setting existed still decode.
+    var linksDeleteWhenClosed: Bool?
     var defaultSearchEngine: String
 }
 

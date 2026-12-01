@@ -10,13 +10,18 @@ struct SiloEditorView: View {
     /// Detected exit region of the device's own connection, for silos with no
     /// proxy. Persona follows it the same way it follows a proxy's region.
     private let directRegion: ProxyRegion?
+    /// Shown only by the Links screen, where the book being edited is the one a
+    /// tapped link builds: it decides whether that book is kept afterwards.
+    private let linksDelete: Binding<Bool>?
     private let onSave: (Silo) -> Void
 
     init(title: String, silo: Silo, proxies: [ProxySettings], directRegion: ProxyRegion? = nil,
+         linksDelete: Binding<Bool>? = nil,
          onSave: @escaping (Silo) -> Void) {
         self.title = title
         self.proxies = proxies
         self.directRegion = directRegion
+        self.linksDelete = linksDelete
         self.onSave = onSave
         _silo = State(initialValue: silo)
     }
@@ -24,6 +29,14 @@ struct SiloEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let linksDelete {
+                    Section {
+                        Toggle("Delete the book when I leave it", isOn: linksDelete)
+                    } header: {
+                        Text("Tapped links")
+                    }
+                }
+
                 Section("Book") {
                     TextField("Name", text: $silo.name)
                     TextField("Home page", text: $silo.homeURL)

@@ -23,6 +23,10 @@ final class SiloStore: ObservableObject {
                                                                 colorHex: "#5E5CE6",
                                                                 homeURL: "https://www.google.com")
 
+    /// A link tapped in a note builds a book that is dropped the moment the
+    /// browser closes, instead of one that stays on the shelf.
+    @Published private(set) var linksDeleteWhenClosed = false
+
     /// Anti-fingerprinting settings new silos are created with.
     @Published private(set) var fingerprintDefaults: FingerprintSettings
 
@@ -35,6 +39,7 @@ final class SiloStore: ObservableObject {
     private static let engineKey = "silo.defaultSearchEngine"
     private static let lastSiloKey = "silo.lastOpenedSilo"
     private static let defaultBookKey = "silo.defaultBook"
+    private static let linksDeleteKey = "silo.linksDeleteWhenClosed"
     private static let fingerprintKey = "silo.fingerprintDefaults"
     private static let directRegionKey = "silo.directRegion"
     private static let directRegionCheckedKey = "silo.directRegionChecked"
@@ -113,6 +118,7 @@ final class SiloStore: ObservableObject {
         defaultSearchEngine = SearchEngine(rawValue: UserDefaults.standard.string(forKey: SiloStore.engineKey) ?? "") ?? .google
         lastOpenedID = UserDefaults.standard.string(forKey: SiloStore.lastSiloKey).flatMap(UUID.init(uuidString:))
         defaultBookTemplate = SiloStore.loadDefaultBookTemplate()
+        linksDeleteWhenClosed = UserDefaults.standard.object(forKey: SiloStore.linksDeleteKey) as? Bool ?? false
         let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         fileURL = directory.appendingPathComponent("silos.json")
         proxiesURL = directory.appendingPathComponent("proxies.json")
@@ -120,6 +126,18 @@ final class SiloStore: ObservableObject {
         load()
         loadProxies()
         loadNotes()
+        // A temporary link book that outlived its visit — the app was killed
+        // while it was open — is a trace of a page the user asked to leave no
+        // trace of, so it goes before anything else reads the shelf.
+        if silos.contains(where: { $0.isTemporary }) {
+            var pages = storedLastPages()
+            for silo in silos where silo.isTemporary {
+                pages.removeValue(forKey: silo.id.uuidString)
+            }
+            UserDefaults.standard.set(pages, forKey: SiloStore.lastPagesKey)
+            silos.removeAll { $0.isTemporary }
+            persist()
+        }
         if silos.isEmpty {
             var personal = Silo(name: "Personal", colorHex: "#0091FF", homeURL: "https://www.google.com")
             var shopping = Silo(name: "Shopping", colorHex: "#FF9F0A", homeURL: "https://www.amazon.com")
@@ -214,7 +232,9 @@ final class SiloStore: ObservableObject {
         }
         // A new book can wear the empty shell of a deleted one, so WebKit's
         // store count stays flat without ever deleting a store.
-        if let recycled = recycledStores.popLast() {
+        // A temporary book keeps nothing on disk, so it has no use for a
+        // recycled store; taking one would only burn it.
+        if !silo.isEphemeral, let recycled = recycledStores.popLast() {
             SiloStore.persistRecycledStores(recycledStores)
             pendingWipes.insert(recycled)
             SiloStore.persistPendingWipes(pendingWipes)
@@ -517,6 +537,10 @@ final class SiloStore: ObservableObject {
         draft.name = name
         draft.homeURL = url.absoluteString
         draft.activeProxyIndex = 0
+        // The Links setting decides whether this book survives the visit. A
+        // temporary one is ephemeral as well, so its cookies never reach disk.
+        draft.isTemporary = linksDeleteWhenClosed
+        if draft.isTemporary { draft.isEphemeral = true }
         // The phone picked in the blueprint is kept where it is still free, so
         // a deliberate choice survives; a phone another book already reports is
         // replaced, because two books must never look like one browser.
@@ -527,6 +551,17 @@ final class SiloStore: ObservableObject {
         // The new book may have taken a recycled store, so it is read back
         // from the list rather than returned as the draft.
         return silos.last ?? draft
+    }
+
+    /// Ends a temporary link book: leaving it takes the book, its memory-only
+    /// store and anything remembered about it with it.
+    func endTemporaryBook(_ silo: Silo) {
+        guard silo.isTemporary else { return }
+        sessions.discard(silo.id)
+        forgetPage(for: silo)
+        discardStore(of: silo)
+        silos.removeAll { $0.id == silo.id }
+        persist()
     }
 
     private func scheduleNotesSave() {
@@ -540,6 +575,8 @@ final class SiloStore: ObservableObject {
     }
 
     func markOpened(_ silo: Silo) {
+        // A temporary book is not somewhere a later link should land.
+        guard !silo.isTemporary else { return }
         lastOpenedID = silo.id
         UserDefaults.standard.set(silo.id.uuidString, forKey: SiloStore.lastSiloKey)
     }
@@ -561,6 +598,13 @@ final class SiloStore: ObservableObject {
         if let data = try? JSONEncoder().encode(book) {
             UserDefaults.standard.set(data, forKey: SiloStore.defaultBookKey)
         }
+        notifySync()
+    }
+
+    /// Whether a tapped link builds a book that disappears when it is closed.
+    func setLinksDeleteWhenClosed(_ value: Bool) {
+        linksDeleteWhenClosed = value
+        UserDefaults.standard.set(value, forKey: SiloStore.linksDeleteKey)
         notifySync()
     }
 
@@ -1081,6 +1125,7 @@ final class SiloStore: ObservableObject {
                      notes: notes,
                      fingerprintDefaults: fingerprintDefaults,
                      defaultBook: defaultBookTemplate,
+                     linksDeleteWhenClosed: linksDeleteWhenClosed,
                      defaultSearchEngine: defaultSearchEngine.rawValue)
     }
 
@@ -1102,6 +1147,9 @@ final class SiloStore: ObservableObject {
         }
         if let book = snapshot.defaultBook {
             setDefaultBook(book)
+        }
+        if let deletes = snapshot.linksDeleteWhenClosed {
+            setLinksDeleteWhenClosed(deletes)
         }
         usedUserAgentIndices.formUnion(silos.map(\.userAgentIndex))
         persistUsedUserAgents()
