@@ -139,7 +139,11 @@ private struct NoteTextEditor: UIViewRepresentable {
     var keyboard: UIKeyboardType = .default
 
     func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
+        let view = Editor()
+        context.coordinator.editor = view
+        view.onAttach = { [weak coordinator = context.coordinator] scrollView in
+            coordinator?.install(on: scrollView)
+        }
         view.delegate = context.coordinator
         view.font = .preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true
@@ -177,10 +181,57 @@ private struct NoteTextEditor: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
+    /// The editor itself. Once it is in the note page it reports that page's
+    /// scroll view, so a tap anywhere the note does not respond can be caught.
+    final class Editor: UITextView {
+        var onAttach: ((UIScrollView) -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            var view: UIView? = superview
+            while let current = view {
+                if let scrollView = current as? UIScrollView {
+                    onAttach?(scrollView)
+                    return
+                }
+                view = current.superview
+            }
+        }
+    }
+
+    /// Named so a recycled row's recogniser replaces the one before it instead
+    /// of stacking up on the same note page.
+    final class PageTap: UITapGestureRecognizer {}
+
     final class Coordinator: NSObject, UITextViewDelegate {
+        weak var editor: UIView?
+
         private let text: Binding<String>
+        private weak var installed: UIScrollView?
 
         init(text: Binding<String>) { self.text = text }
+
+        /// One tap recogniser on the note page. It never eats a touch, so the
+        /// links, the title field and the buttons still work; it only drops the
+        /// keyboard when the tap lands somewhere the note does not respond.
+        func install(on scrollView: UIScrollView) {
+            guard installed !== scrollView else { return }
+            installed = scrollView
+            for old in scrollView.gestureRecognizers ?? [] where old is PageTap {
+                scrollView.removeGestureRecognizer(old)
+            }
+            let tap = PageTap(target: self, action: #selector(pageTapped(_:)))
+            tap.cancelsTouchesInView = false
+            scrollView.addGestureRecognizer(tap)
+        }
+
+        @objc private func pageTapped(_ gesture: UITapGestureRecognizer) {
+            guard let editor else { return }
+            guard !editor.bounds.contains(gesture.location(in: editor)) else { return }
+            UIApplication.shared.sendAction(
+                #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
 
         func textViewDidChange(_ textView: UITextView) {
             text.wrappedValue = textView.text
