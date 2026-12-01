@@ -12,6 +12,9 @@ enum Fingerprint {
         // values, whatever its other settings are.
         var parts: [String] = []
         parts.append(header())
+        // Every silo, in every mode: a page never reads the clipboard, so iOS
+        // never shows — or keeps — the app the text was copied from.
+        parts.append(clipboardLock())
         parts.append(localePatch(silo.localeIdentifier))
         parts.append(timezonePatch(silo.timeZoneIdentifier))
         // With the user agent switch off the page keeps WebKit's own agent, so
@@ -60,6 +63,7 @@ enum Fingerprint {
     /// header still says, so a proxy keeps matching its country.
     static func plainScript(for silo: Silo) -> String? {
         let parts = [header(),
+                     clipboardLock(),
                      localePatch(silo.localeIdentifier),
                      timezonePatch(silo.timeZoneIdentifier)]
         return parts.joined(separator: "\n")
@@ -76,7 +80,7 @@ enum Fingerprint {
     /// Locale and time zone stay the book's own, matching the Accept-Language
     /// header, so a proxy still lines up with its country.
     static func agentScript(for silo: Silo) -> String? {
-        var parts = [header()]
+        var parts = [header(), clipboardLock()]
         if silo.reportsSpoofedUserAgent {
             parts.append(userAgentPatch(silo.userAgent))
         }
@@ -150,6 +154,63 @@ enum Fingerprint {
               value: { mask: mask, define: define, replace: replace, assign: assign, windowProto: windowProto },
               writable: false, configurable: false, enumerable: false
             });
+          } catch (e) {}
+        })();
+        """
+    }
+
+    /// A page never reads the clipboard, in any silo and in any mode. The read
+    /// is what makes iOS show its paste prompt and keep the name of the app the
+    /// text was copied from, and it hands a site text the user copied somewhere
+    /// else. Copying and cutting stay exactly as WebKit built them; only reading
+    /// is refused, with the same NotAllowedError Safari raises when the read is
+    /// not permitted, so a page cannot tell this apart from a denied read.
+    private static func clipboardLock() -> String {
+        """
+        (function () {
+          try {
+            var tool = window.__silo;
+            var deny = function () {
+              return Promise.reject(new DOMException("Read permission denied.", "NotAllowedError"));
+            };
+            if (window.Clipboard && Clipboard.prototype) {
+              tool.replace(Clipboard.prototype, "read", deny);
+              tool.replace(Clipboard.prototype, "readText", deny);
+            }
+            var clipboard = navigator.clipboard;
+            if (clipboard) {
+              tool.replace(clipboard, "read", deny);
+              tool.replace(clipboard, "readText", deny);
+            }
+            // Asking for the read permission reports what a refusal reports, so
+            // a feature test and a real read agree with each other.
+            var permissions = navigator.permissions;
+            if (permissions && permissions.query) {
+              var query = permissions.query;
+              tool.replace(permissions, "query", function (descriptor) {
+                try {
+                  if (descriptor && descriptor.name === "clipboard-read") {
+                    var status = { state: "denied", name: "clipboard-read", onchange: null };
+                    status.addEventListener = function () {};
+                    status.removeEventListener = function () {};
+                    status.dispatchEvent = function () { return true; };
+                    return Promise.resolve(status);
+                  }
+                } catch (e) {}
+                return query.apply(this, arguments);
+              });
+            }
+            // The editing command is the other way to ask for a paste, so it is
+            // refused too; copy, cut and the rest are left alone.
+            if (window.Document && Document.prototype.execCommand) {
+              var execCommand = Document.prototype.execCommand;
+              tool.replace(Document.prototype, "execCommand", function (command) {
+                try {
+                  if (String(command).toLowerCase() === "paste") { return false; }
+                } catch (e) {}
+                return execCommand.apply(this, arguments);
+              });
+            }
           } catch (e) {}
         })();
         """
