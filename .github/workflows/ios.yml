@@ -13,6 +13,9 @@ on:
 jobs:
   ipa:
     runs-on: macos-latest
+    # Needed to create the release and upload the IPA to it.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -55,3 +58,22 @@ jobs:
           name: Silo-unsigned-ipa
           path: Silo-unsigned.ipa
           if-no-files-found: error
+
+      # A release outlives the workflow artifact (which expires), so the IPA keeps
+      # a permanent download link. The newest build is always the "Latest" release,
+      # so this URL never changes:
+      #   https://github.com/aloayeigueh-stack/Silo-iOS/releases/latest/download/Silo-unsigned.ipa
+      - name: Publish the IPA as a release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Silo build ${{ github.run_number }}
+          body: |
+            Unsigned IPA for sideloading, built from commit ${{ github.sha }}.
+            Install it with a signing tool on the device; it cannot be installed as-is.
+
+            Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          files: Silo-unsigned.ipa
+          # Re-running the same run number must replace the asset, not fail.
+          overwrite_files: true
+          make_latest: true
