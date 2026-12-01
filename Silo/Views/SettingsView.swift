@@ -49,7 +49,7 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Protection")
+                    Text("Privacy")
                 }
 
                 Section {
