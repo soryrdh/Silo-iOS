@@ -98,6 +98,28 @@ struct NoteLink: Identifiable, Hashable {
     /// line that is only a site, like trustpilot.com, counts as a link too.
     static func all(in text: String) -> [NoteLink] {
         guard !text.isEmpty else { return [] }
+        let key = text as NSString
+        if let boxed = cache.object(forKey: key) { return boxed.links }
+        let links = detect(in: text)
+        cache.setObject(LinkBox(links), forKey: key)
+        return links
+    }
+
+    /// Finding links walks the whole text, and every row of the notes list asks
+    /// for its links on every redraw. The last results are kept, so typing in
+    /// one note no longer re-scans all the others.
+    private static let cache: NSCache<NSString, LinkBox> = {
+        let cache = NSCache<NSString, LinkBox>()
+        cache.countLimit = 48
+        return cache
+    }()
+
+    private final class LinkBox {
+        let links: [NoteLink]
+        init(_ links: [NoteLink]) { self.links = links }
+    }
+
+    private static func detect(in text: String) -> [NoteLink] {
         var seen = Set<String>()
         var links: [NoteLink] = []
         func add(_ url: URL) {

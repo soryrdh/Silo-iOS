@@ -31,6 +31,15 @@ final class SyncEngine: ObservableObject {
     private var pushWork: DispatchWorkItem?
     private let deviceID: String
 
+    /// One request at a time. A save that lands while another request is in
+    /// flight waits for it instead of being dropped.
+    private var busy = false
+    private var pendingPush = false
+    private var needsSync = false
+    /// When the account was last asked for news, so coming back to the app
+    /// does not turn every edit into a wait for a round trip.
+    private var lastAsked: Date?
+
     private static let configKey = "silo.sync.config"
     private static let sessionKey = "silo.sync.session"
     private static let deviceKey = "silo.sync.device"
@@ -148,8 +157,11 @@ final class SyncEngine: ObservableObject {
     // MARK: - Keeping the shelf in step
 
     /// Called when the app comes to the foreground or a Settings screen opens.
+    /// It asks the account at most every twenty seconds: asking on every screen
+    /// change made every edit wait behind a round trip.
     func start() {
         guard isSignedIn, isConfigured else { return }
+        if let asked = lastAsked, Date().timeIntervalSince(asked) < 20 { return }
         Task { await syncNow() }
     }
 
@@ -163,11 +175,19 @@ final class SyncEngine: ObservableObject {
             Task { await self.pushIfChanged() }
         }
         pushWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
     }
 
     func syncNow() async {
-        guard isSignedIn, isConfigured, phase != .working else { return }
+        guard isSignedIn, isConfigured else { return }
+        lastAsked = Date()
+        guard !busy else {
+            // Asked while a save was in flight: run once more when it finishes
+            // instead of doing nothing.
+            needsSync = true
+            return
+        }
+        busy = true
         phase = .working
         do {
             let local = store.snapshot()
@@ -183,7 +203,7 @@ final class SyncEngine: ObservableObject {
                 markSynced(at: remote.savedAt, hash: hash(remote.state))
                 summary = "Updated from your account."
             } else {
-                try await push(local)
+                try await push(local, hash: localHash)
                 summary = "Saved to your account."
             }
             lastSynced = stamp
@@ -191,20 +211,42 @@ final class SyncEngine: ObservableObject {
         } catch {
             phase = .failed(message(for: error))
         }
+        busy = false
+        runPendingWork()
     }
 
     private func pushIfChanged() async {
-        guard isSignedIn, isConfigured, phase != .working else { return }
+        guard isSignedIn, isConfigured else { return }
         let snapshot = store.snapshot()
-        guard hash(snapshot) != syncedHash else { return }
+        let localHash = hash(snapshot)
+        guard localHash != syncedHash else { return }
+        guard !busy else {
+            // What was just changed is written when the request in flight ends.
+            pendingPush = true
+            return
+        }
+        busy = true
         phase = .working
         do {
-            try await push(snapshot)
+            try await push(snapshot, hash: localHash)
             summary = "Saved to your account."
             lastSynced = Date()
             phase = .idle
         } catch {
             phase = .failed(message(for: error))
+        }
+        busy = false
+        runPendingWork()
+    }
+
+    /// Work that arrived while a request was running, done now that it ended.
+    private func runPendingWork() {
+        if pendingPush {
+            pendingPush = false
+            Task { await pushIfChanged() }
+        } else if needsSync {
+            needsSync = false
+            Task { await syncNow() }
         }
     }
 
@@ -223,7 +265,7 @@ final class SyncEngine: ObservableObject {
         }
     }
 
-    private func push(_ snapshot: SyncSnapshot) async throws {
+    private func push(_ snapshot: SyncSnapshot, hash localHash: String) async throws {
         guard let token = try await validToken() else { return }
         let envelope = SyncEnvelope(device: deviceID, savedAt: Date(), state: snapshot)
         let encoded = try JSONEncoder().encode(envelope)
@@ -233,7 +275,7 @@ final class SyncEngine: ObservableObject {
             "savedAt": envelope.savedAt.timeIntervalSince1970,
             "device": deviceID
         ], token: token)
-        markSynced(at: envelope.savedAt, hash: hash(snapshot))
+        markSynced(at: envelope.savedAt, hash: localHash)
     }
 
     private func markSynced(at date: Date, hash value: String) {

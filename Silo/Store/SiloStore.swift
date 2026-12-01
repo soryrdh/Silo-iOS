@@ -513,7 +513,7 @@ final class SiloStore: ObservableObject {
     func flushNotes() {
         notesSave?.cancel()
         notesSave = nil
-        persistNotes()
+        persistNotes(synchronously: true)
     }
 
     /// A book whose home page is `url`, so a link in a note opens inside Silo
@@ -1017,9 +1017,19 @@ final class SiloStore: ObservableObject {
         if migrated { persist() }
     }
 
+    /// Files are written on their own queue, so saving never waits on the
+    /// shelf redrawing. The queue is serial, so writes land in the order they
+    /// were asked for and the newest copy is the one left on disk.
+    private static let writeQueue = DispatchQueue(label: "org.iadvocacy.silo.writes",
+                                                  qos: .utility)
+
     private func persist() {
-        guard let data = try? JSONEncoder().encode(silos) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+        let silos = self.silos
+        let url = fileURL
+        SiloStore.writeQueue.async {
+            guard let data = try? JSONEncoder().encode(silos) else { return }
+            try? data.write(to: url, options: .atomic)
+        }
         notifySync()
     }
 
@@ -1029,8 +1039,12 @@ final class SiloStore: ObservableObject {
     }
 
     private func persistProxies() {
-        guard let data = try? JSONEncoder().encode(proxies) else { return }
-        try? data.write(to: proxiesURL, options: .atomic)
+        let proxies = self.proxies
+        let url = proxiesURL
+        SiloStore.writeQueue.async {
+            guard let data = try? JSONEncoder().encode(proxies) else { return }
+            try? data.write(to: url, options: .atomic)
+        }
         notifySync()
     }
 
@@ -1039,9 +1053,20 @@ final class SiloStore: ObservableObject {
         notes = (try? JSONDecoder().decode([Note].self, from: data)) ?? []
     }
 
-    private func persistNotes() {
-        guard let data = try? JSONEncoder().encode(notes) else { return }
-        try? data.write(to: notesURL, options: .atomic)
+    private func persistNotes(synchronously: Bool = false) {
+        let notes = self.notes
+        let url = notesURL
+        let write = {
+            guard let data = try? JSONEncoder().encode(notes) else { return }
+            try? data.write(to: url, options: .atomic)
+        }
+        // Leaving the app waits for the write: after that the system may stop
+        // the app, and anything still queued would be lost.
+        if synchronously {
+            SiloStore.writeQueue.sync(execute: write)
+        } else {
+            SiloStore.writeQueue.async(execute: write)
+        }
         notifySync()
     }
 
