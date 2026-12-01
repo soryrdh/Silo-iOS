@@ -48,22 +48,10 @@ struct SettingsView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                } header: {
-                    Text("Privacy")
-                }
 
-                Section {
-                    NavigationLink {
-                        StorageView()
-                            .environmentObject(store)
-                    } label: {
-                        Text("Manage Storage")
-                    }
-                } header: {
-                    Text("Storage")
-                }
-
-                Section {
+                    // Which connection a book's traffic leaves through is part of
+                    // the same question as what the site sees, so both rows sit
+                    // under Privacy.
                     Button {
                         showProxies = true
                     } label: {
@@ -78,7 +66,18 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Connection")
+                    Text("Privacy")
+                }
+
+                Section {
+                    NavigationLink {
+                        StorageView()
+                            .environmentObject(store)
+                    } label: {
+                        Text("Manage Storage")
+                    }
+                } header: {
+                    Text("Storage")
                 }
 
                 Section {
