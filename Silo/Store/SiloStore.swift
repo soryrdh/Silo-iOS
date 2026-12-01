@@ -94,6 +94,12 @@ final class SiloStore: ObservableObject {
     /// is always after the first frame, never inside `init`.
     private var pendingWipes: Set<UUID> = []
 
+    /// Stores whose wipe is still running, and the first loads waiting for it to
+    /// end. A book that took over a deleted book's store must not send a request
+    /// before that book's cookies are gone.
+    private var wiping: Set<UUID> = []
+    private var readyWaits: [UUID: [() -> Void]] = []
+
     /// Launches that ended before the app finished starting. Two in a row means
     /// the work done just after the shelf appears is what stopped it.
     private var launchAttempts = 0
@@ -733,6 +739,19 @@ final class SiloStore: ObservableObject {
         return store
     }
 
+    /// Runs `completion` when the book's store is safe for its first page: it
+    /// exists, and a store recycled from a deleted book has finished being wiped.
+    /// Loading before that wipe ends would let the new book arrive carrying the
+    /// old one's cookies.
+    func whenStoreReady(for silo: Silo, completion: @escaping () -> Void) {
+        _ = dataStore(for: silo)
+        guard wiping.contains(silo.storageID) else {
+            completion()
+            return
+        }
+        readyWaits[silo.storageID, default: []].append(completion)
+    }
+
     func clearData(for silo: Silo) {
         clearAllData(for: silo) {}
     }
@@ -913,8 +932,20 @@ final class SiloStore: ObservableObject {
         guard pendingWipes.contains(identifier) else { return }
         pendingWipes.remove(identifier)
         SiloStore.persistPendingWipes(pendingWipes)
+        // The wipe is waited for, not fire-and-forget: the first page of the book
+        // wearing this store has to be loaded after it, or that page goes out
+        // with the cookies of the book the store came from.
+        wiping.insert(identifier)
         store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
-                         modifiedSince: .distantPast) {}
+                         modifiedSince: .distantPast) { [weak self] in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.wiping.remove(identifier)
+                for work in self.readyWaits.removeValue(forKey: identifier) ?? [] {
+                    work()
+                }
+            }
+        }
     }
 
     private static func loadRecycledStores() -> [UUID] {
@@ -1082,7 +1113,10 @@ final class SiloStore: ObservableObject {
                                                   qos: .utility)
 
     private func persist() {
-        let silos = self.silos
+        // A book made for one tapped link is never written to a file: it exists
+        // for the length of its visit, and a copy left on disk is exactly the
+        // trace that book promises not to leave.
+        let silos = self.silos.filter { !$0.isTemporary }
         let url = fileURL
         SiloStore.writeQueue.async {
             guard let data = try? JSONEncoder().encode(silos) else { return }
@@ -1101,7 +1135,10 @@ final class SiloStore: ObservableObject {
         let url = proxiesURL
         SiloStore.writeQueue.async {
             guard let data = try? JSONEncoder().encode(proxies) else { return }
-            try? data.write(to: url, options: .atomic)
+            // This is the only file that holds a password, so it is sealed while
+            // the phone is locked as well. It is only written while the app is
+            // open, which is always after the first unlock.
+            try? data.write(to: url, options: [.atomic, .completeFileProtection])
         }
         notifySync()
     }
@@ -1134,8 +1171,18 @@ final class SiloStore: ObservableObject {
     /// phone this install hands out, are left out: they describe this copy of
     /// the app rather than the account.
     func snapshot() -> SyncSnapshot {
-        SyncSnapshot(silos: silos,
-                     proxies: proxies,
+        // The account carries the shelf, never this device's throwaway books and
+        // never a proxy's password: a memory-only book and a link that leaves no
+        // trace must not reach the server, and a sign-in belongs to the phone it
+        // was typed on.
+        let shared = silos.filter { !$0.isEphemeral && !$0.isTemporary }
+        let sharedProxies = proxies.map { proxy -> ProxySettings in
+            var copy = proxy
+            copy.password = nil
+            return copy
+        }
+        return SyncSnapshot(silos: shared,
+                     proxies: sharedProxies,
                      notes: notes,
                      fingerprintDefaults: fingerprintDefaults,
                      defaultBook: defaultBookTemplate,
@@ -1146,8 +1193,29 @@ final class SiloStore: ObservableObject {
     /// Replaces this install with the account copy: the shelf, the proxies and
     /// the notes become the ones saved on the other device.
     func apply(_ snapshot: SyncSnapshot) {
-        silos = snapshot.silos
-        proxies = snapshot.proxies
+        let previous = silos
+        // A book the account does not carry is never put back on this shelf: a
+        // link book lives for its visit and a memory-only book is this device's
+        // alone. Those books stay where they are, unless this very snapshot
+        // holds the same one.
+        let incoming = snapshot.silos.filter { !$0.isTemporary }
+        let localOnly = previous.filter { book in
+            book.isEphemeral && !incoming.contains { $0.id == book.id }
+        }
+        silos = incoming + localOnly
+
+        // A proxy's password is the one part of it that stays on the phone that
+        // typed it: an address already known here keeps the password it has.
+        var knownPasswords: [UUID: String] = [:]
+        for proxy in proxies {
+            if let password = proxy.password { knownPasswords[proxy.id] = password }
+        }
+        proxies = snapshot.proxies.map { saved in
+            var proxy = saved
+            if proxy.password == nil { proxy.password = knownPasswords[proxy.id] }
+            return proxy
+        }
+
         notes = snapshot.notes
         fingerprintDefaults = snapshot.fingerprintDefaults
         if let data = try? JSONEncoder().encode(snapshot.fingerprintDefaults) {
@@ -1170,6 +1238,14 @@ final class SiloStore: ObservableObject {
         persist()
         persistProxies()
         persistNotes()
+        // A book this device had and the account no longer does is gone for
+        // good: its store and the page it was left on go with it. Left behind,
+        // its cookies and logins would sit on disk with no book to clear them.
+        let kept = Set(silos.map(\.id))
+        for book in previous where !kept.contains(book.id) {
+            forgetPage(for: book)
+            discardStore(of: book)
+        }
     }
 
     /// Tells the account that something it keeps has changed. Nothing is sent

@@ -44,9 +44,18 @@ final class BrowserSessions {
             if let startURL { existing.open(startURL) }
             return existing
         }
-        let model = BrowserModel(silo: silo,
-                                 dataStore: store?.dataStore(for: silo) ?? WKWebsiteDataStore.default(),
-                                 startURL: startURL)
+        // Fail closed: a book never falls back to the app-wide default store,
+        // which would be one cookie jar for every book. Without the shelf it gets
+        // a store of its own that is thrown away with the web view.
+        let dataStore = store?.dataStore(for: silo) ?? WKWebsiteDataStore.nonPersistent()
+        let model = BrowserModel(silo: silo, dataStore: dataStore, startURL: startURL)
+        model.waitForStore = { [weak store] done in
+            guard let store else {
+                done()
+                return
+            }
+            store.whenStoreReady(for: silo, completion: done)
+        }
         let id = silo.id
         // Remembered as pages settle, so a book survives even a force quit.
         model.onPageSettled = { [weak self] url in

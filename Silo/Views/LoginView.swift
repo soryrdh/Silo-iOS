@@ -64,7 +64,7 @@ struct LoginView: View {
             }
             .disabled(typedServer == nil)
         } footer: {
-            Text("The address of the Books account server. Nothing leaves this iPhone until you sign in to it.")
+            Text("The address of the Books account server, which has to be an https:// one. Nothing leaves this iPhone until you sign in to it.")
         }
     }
 

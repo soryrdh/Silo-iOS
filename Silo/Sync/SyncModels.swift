@@ -6,12 +6,17 @@ import Foundation
 struct SyncConfig: Codable, Equatable {
     var url: String = ""
 
-    /// The address without a trailing slash.
+    /// The address without a trailing slash. https only: the account's password
+    /// and its tokens travel with every request, so a plain address would put
+    /// them on the network in the clear. Loopback is the one exception, for a
+    /// server run on the same machine while working on it.
     var base: URL? {
         var text = url.trimmingCharacters(in: .whitespacesAndNewlines)
         while text.hasSuffix("/") { text.removeLast() }
-        guard !text.isEmpty, let url = URL(string: text), let scheme = url.scheme,
-              scheme == "https" || scheme == "http", url.host != nil else { return nil }
+        guard !text.isEmpty, let url = URL(string: text),
+              let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased() else { return nil }
+        let loopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
+        guard scheme == "https" || (scheme == "http" && loopback) else { return nil }
         return url
     }
 

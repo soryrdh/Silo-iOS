@@ -211,7 +211,9 @@ struct BrowserScreen: View {
 
     @ViewBuilder
     private var pageMenu: some View {
-        if let proxy = store.proxy(for: silo) {
+        // A proxy without a host or with a bad port cannot carry the traffic, so
+        // the menu says the truth: this book leaves from the device.
+        if let proxy = store.proxy(for: silo), proxy.isUsable {
             Text("Exit: \(proxy.regionLabel) · \(proxy.summary)")
         } else {
             Text("Connection: this device")

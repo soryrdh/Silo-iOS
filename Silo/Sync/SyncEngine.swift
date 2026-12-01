@@ -41,6 +41,7 @@ final class SyncEngine: ObservableObject {
     private var lastAsked: Date?
 
     private static let configKey = "silo.sync.config"
+    /// Also the account name of the keychain item holding the session.
     private static let sessionKey = "silo.sync.session"
     private static let deviceKey = "silo.sync.device"
     private static let syncedAtKey = "silo.sync.syncedAt"
@@ -55,10 +56,15 @@ final class SyncEngine: ObservableObject {
         } else {
             config = SyncConfig()
         }
-        if let data = defaults.data(forKey: Self.sessionKey),
+        if let data = Self.loadSession(),
            let saved = try? JSONDecoder().decode(SyncSession.self, from: data) {
             session = saved
             email = saved.email
+            // A session saved by an earlier build in the preferences moves into
+            // the keychain as soon as this build reads it.
+            if Keychain.read(account: Self.sessionKey) == nil {
+                Self.storeSession(data)
+            }
         }
         if let saved = defaults.string(forKey: Self.deviceKey) {
             deviceID = saved
@@ -88,6 +94,11 @@ final class SyncEngine: ObservableObject {
         config = next
         if let data = try? JSONEncoder().encode(config) {
             UserDefaults.standard.set(data, forKey: Self.configKey)
+        }
+        // An address this app will not talk to says why, instead of looking
+        // saved and then failing at the sign-in.
+        if !next.url.isEmpty, !next.isReady {
+            summary = "The account server has to be an https:// address."
         }
         guard moved, session != nil else { return }
         session = nil
@@ -149,6 +160,7 @@ final class SyncEngine: ObservableObject {
 
     private func clearSyncedState() {
         let defaults = UserDefaults.standard
+        Keychain.delete(account: Self.sessionKey)
         defaults.removeObject(forKey: Self.sessionKey)
         defaults.removeObject(forKey: Self.syncedAtKey)
         defaults.removeObject(forKey: Self.hashKey)
@@ -278,6 +290,23 @@ final class SyncEngine: ObservableObject {
         markSynced(at: envelope.savedAt, hash: localHash)
     }
 
+    /// The saved session: the keychain first, then the preferences copy an
+    /// earlier build left there.
+    private static func loadSession() -> Data? {
+        Keychain.read(account: sessionKey) ?? UserDefaults.standard.data(forKey: sessionKey)
+    }
+
+    /// Keeps the session out of the preferences when the keychain takes it. A
+    /// build that cannot use the keychain still has to stay signed in, so the
+    /// preferences copy is the fallback rather than a failure.
+    private static func storeSession(_ data: Data) {
+        if Keychain.save(data, account: sessionKey) {
+            UserDefaults.standard.removeObject(forKey: sessionKey)
+        } else {
+            UserDefaults.standard.set(data, forKey: sessionKey)
+        }
+    }
+
     private func markSynced(at date: Date, hash value: String) {
         syncedAt = date
         syncedHash = value
@@ -330,7 +359,7 @@ final class SyncEngine: ObservableObject {
         session = adopted
         email = adopted.email
         if let saved = try? JSONEncoder().encode(adopted) {
-            UserDefaults.standard.set(saved, forKey: Self.sessionKey)
+            Self.storeSession(saved)
         }
         phase = .idle
     }

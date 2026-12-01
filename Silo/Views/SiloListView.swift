@@ -326,7 +326,7 @@ struct SiloCard: View {
             HStack(spacing: 4) {
                 flag
                 Spacer(minLength: 2)
-                Text(proxy?.name ?? "Local")
+                Text(connectionLabel)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.white.opacity(0.4))
                     .lineLimit(1)
@@ -379,8 +379,17 @@ struct SiloCard: View {
         }
     }
 
+    /// The proxy is only named while it can carry traffic: a proxy with no host
+    /// or a bad port leaves the book on the device's own connection, and the
+    /// card must never read as if the traffic went somewhere it does not.
+    private var connectionLabel: String {
+        guard let proxy, proxy.isUsable else { return "Local" }
+        return proxy.name
+    }
+
     private var flagEmoji: String? {
-        guard let code = proxy?.region?.countryCode, code.count == 2 else { return nil }
+        guard let proxy, proxy.isUsable,
+              let code = proxy.region?.countryCode, code.count == 2 else { return nil }
         let base: UInt32 = 127397
         var emoji = ""
         for scalar in code.uppercased().unicodeScalars {

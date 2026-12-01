@@ -50,6 +50,11 @@ final class BrowserModel: NSObject, ObservableObject {
     /// Called when a page finishes loading, so the book can be reopened there.
     var onPageSettled: ((String?) -> Void)?
 
+    /// Waits until the book's data store is safe to use. A store taken over from
+    /// a deleted book is wiped first, so the first page never leaves carrying
+    /// that book's cookies.
+    var waitForStore: ((@escaping () -> Void) -> Void)?
+
     /// The page on screen right now, or nothing while the web view is blank.
     var currentURL: String? { webView.url?.absoluteString }
 
@@ -104,7 +109,18 @@ final class BrowserModel: NSObject, ObservableObject {
         prepared = true
         compileRules(spoofing: presentation == .spoof) { [weak self] in
             guard let self else { return }
-            self.load(self.startURL ?? self.silo.homeURL)
+            // The page waits for the store: a store recycled from a deleted book
+            // is still being emptied, and a request sent before that ends would
+            // arrive with that book's cookies.
+            let load = { [weak self] in
+                guard let self else { return }
+                self.load(self.startURL ?? self.silo.homeURL)
+            }
+            if let wait = self.waitForStore {
+                wait(load)
+            } else {
+                load()
+            }
         }
     }
 
