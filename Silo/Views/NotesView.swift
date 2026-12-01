@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The notes section: notes that are typed in place, and notes that are a set
 /// of links read and opened as books. A link never leaves the app.
@@ -129,6 +130,53 @@ private struct NoteRow: View {
     }
 }
 
+/// The note's editor. `TextEditor` has no setting for its scroll bar, so this
+/// is the same editor over `UITextView`, where the bar can be switched off: the
+/// note still scrolls, it just does so without a bar over its text.
+private struct NoteTextEditor: UIViewRepresentable {
+    @Binding var text: String
+    var keyboard: UIKeyboardType = .default
+
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView()
+        view.delegate = context.coordinator
+        view.font = .preferredFont(forTextStyle: .body)
+        view.adjustsFontForContentSizeCategory = true
+        view.backgroundColor = .clear
+        view.textContainerInset = UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
+        view.textContainer.lineFragmentPadding = 0
+        view.isScrollEnabled = true
+        view.autocapitalizationType = .none
+        view.autocorrectionType = .no
+        view.spellCheckingType = .no
+        view.keyboardType = keyboard
+        view.showsVerticalScrollIndicator = false
+        view.showsHorizontalScrollIndicator = false
+        view.text = text
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {
+        if view.text != text { view.text = text }
+        view.keyboardType = keyboard
+        // Form recycles its rows, so both are set again here.
+        view.showsVerticalScrollIndicator = false
+        view.showsHorizontalScrollIndicator = false
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        private let text: Binding<String>
+
+        init(text: Binding<String>) { self.text = text }
+
+        func textViewDidChange(_ textView: UITextView) {
+            text.wrappedValue = textView.text
+        }
+    }
+}
+
 /// One link drawn as the link it is: highlighted, and tapped to open.
 private struct LinkChip: View {
     let link: NoteLink
@@ -182,12 +230,10 @@ private struct TextNoteView: View {
             }
 
             Section {
-                TextEditor(text: Binding(
+                NoteTextEditor(text: Binding(
                     get: { note?.text ?? "" },
                     set: { store.updateNote(noteID, text: $0) }))
                     .frame(minHeight: 220)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
             } header: {
                 Text("Note")
             } footer: {
@@ -215,6 +261,9 @@ private struct TextNoteView: View {
                 Text("Opens the address as a new Cellu. Nothing is handed to another app.")
             }
         }
+        // The page scrolls without a bar over it, so the note reads as one piece
+        // of text from the top of the screen to the bottom.
+        .scrollIndicators(.hidden)
         .navigationTitle(note?.heading ?? "Note")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -249,11 +298,8 @@ private struct LinksNoteView: View {
         Form {
             Section {
                 if editing {
-                    TextEditor(text: $draft)
+                    NoteTextEditor(text: $draft, keyboard: .URL)
                         .frame(minHeight: 220)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
                 } else if links.isEmpty {
                     Text("No links saved yet. Tap the pencil to paste some.")
                         .font(.footnote)
@@ -275,6 +321,7 @@ private struct LinksNoteView: View {
                      : "Tap a link to open it in a new Cellu every time. Nothing leaves Cellu.")
             }
         }
+        .scrollIndicators(.hidden)
         .navigationTitle(editing ? "Edit links" : (note?.heading ?? "Links"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
