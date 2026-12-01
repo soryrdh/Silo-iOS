@@ -68,7 +68,7 @@ struct NotesView: View {
                 if store.notes.first(where: { $0.id == id })?.isLinks == true {
                     LinksNoteView(noteID: id, openLink: open)
                 } else {
-                    TextNoteView(noteID: id, openLink: open)
+                    TextNoteView(noteID: id)
                 }
             }
         }
@@ -277,13 +277,11 @@ private struct LinkChip: View {
 /// saved as it is typed and always reads back what was typed last.
 private struct TextNoteView: View {
     let noteID: UUID
-    let openLink: (URL) -> Void
 
     @EnvironmentObject private var store: SiloStore
     @Environment(\.dismiss) private var dismiss
 
     private var note: Note? { store.notes.first { $0.id == noteID } }
-    private var links: [NoteLink] { note?.links ?? [] }
 
     var body: some View {
         Form {
@@ -300,29 +298,6 @@ private struct TextNoteView: View {
                     .frame(minHeight: 220)
             } header: {
                 Text("Note")
-            } footer: {
-                Text("Paste text or links. A link appears below as soon as its address is complete.")
-            }
-
-            Section {
-                if links.isEmpty {
-                    Text("No links in this note.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(links) { link in
-                        Button {
-                            openLink(link.url)
-                        } label: {
-                            LinkChip(link: link)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            } header: {
-                Text("Links")
-            } footer: {
-                Text("Opens the address as a new Cellu. Nothing is handed to another app.")
             }
         }
         // The page scrolls without a bar over it, so the note reads as one piece
