@@ -15,10 +15,13 @@ final class SiloStore: ObservableObject {
     /// The silo the home search bar starts browsing in.
     @Published private(set) var lastOpenedID: UUID?
 
-    /// The silo every outside link and the home search bar open in. It is a
-    /// silo of its own, so browsing from other apps never mixes with a silo you
-    /// made for something else. Always set once the store has loaded.
-    @Published private(set) var defaultSiloID: UUID?
+    /// The blueprint a link tapped in a note turns into: the same options the
+    /// editor offers for a new book, saved in Settings. It is not a book on the
+    /// shelf, so it never holds cookies of its own; every tap builds a fresh
+    /// book from it.
+    @Published private(set) var defaultBookTemplate: Silo = Silo(name: "Default",
+                                                                colorHex: "#5E5CE6",
+                                                                homeURL: "https://www.google.com")
 
     /// Anti-fingerprinting settings new silos are created with.
     @Published private(set) var fingerprintDefaults: FingerprintSettings
@@ -31,7 +34,7 @@ final class SiloStore: ObservableObject {
 
     private static let engineKey = "silo.defaultSearchEngine"
     private static let lastSiloKey = "silo.lastOpenedSilo"
-    private static let defaultSiloKey = "silo.defaultSilo"
+    private static let defaultBookKey = "silo.defaultBook"
     private static let fingerprintKey = "silo.fingerprintDefaults"
     private static let directRegionKey = "silo.directRegion"
     private static let directRegionCheckedKey = "silo.directRegionChecked"
@@ -109,7 +112,7 @@ final class SiloStore: ObservableObject {
         fingerprintDefaults = SiloStore.loadFingerprintDefaults()
         defaultSearchEngine = SearchEngine(rawValue: UserDefaults.standard.string(forKey: SiloStore.engineKey) ?? "") ?? .google
         lastOpenedID = UserDefaults.standard.string(forKey: SiloStore.lastSiloKey).flatMap(UUID.init(uuidString:))
-        defaultSiloID = UserDefaults.standard.string(forKey: SiloStore.defaultSiloKey).flatMap(UUID.init(uuidString:))
+        defaultBookTemplate = SiloStore.loadDefaultBookTemplate()
         let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         fileURL = directory.appendingPathComponent("silos.json")
         proxiesURL = directory.appendingPathComponent("proxies.json")
@@ -138,12 +141,6 @@ final class SiloStore: ObservableObject {
         }
         if let data = UserDefaults.standard.data(forKey: SiloStore.directRegionKey) {
             directRegion = try? JSONDecoder().decode(ProxyRegion.self, from: data)
-        }
-        // Every install has a Default Silo: the browser outside links land in.
-        if defaultSiloID == nil || !silos.contains(where: { $0.id == defaultSiloID }) {
-            let created = Silo(name: "Default", colorHex: "#5E5CE6", homeURL: "https://www.google.com")
-            add(created)
-            setDefaultSilo(created.id)
         }
         normalizeUserAgents()
         // Nothing here may build a web view or ask WebKit about its stores: a
@@ -353,7 +350,6 @@ final class SiloStore: ObservableObject {
         persist()
         forgetPage(for: silo)
         discardStore(of: silo)
-        keepDefaultSilo(afterRemoving: [silo])
     }
 
     func delete(at offsets: IndexSet) {
@@ -364,18 +360,15 @@ final class SiloStore: ObservableObject {
             forgetPage(for: silo)
             discardStore(of: silo)
         }
-        keepDefaultSilo(afterRemoving: removed)
     }
 
     /// Deletes every book at once, from Manage Storage. The shelf is left
     /// empty on purpose: every book's store is emptied and recycled for a
-    /// future book, and the Default Silo is unset until one is made again (or
-    /// the next launch makes it).
+    /// future book. The Default Book is a blueprint, not a book, so it stays.
     func removeAll() {
         let removed = silos
         guard !removed.isEmpty else { return }
         silos.removeAll()
-        setDefaultSilo(nil)
         lastOpenedID = nil
         UserDefaults.standard.removeObject(forKey: SiloStore.lastSiloKey)
         persist()
@@ -383,13 +376,6 @@ final class SiloStore: ObservableObject {
             forgetPage(for: silo)
             discardStore(of: silo)
         }
-    }
-
-    /// Deleting the Default Silo hands the job to another silo, so outside
-    /// links always have somewhere to open.
-    private func keepDefaultSilo(afterRemoving removed: [Silo]) {
-        guard let id = defaultSiloID, removed.contains(where: { $0.id == id }) else { return }
-        setDefaultSilo(silos.first?.id)
     }
 
     // MARK: - Proxies
@@ -521,9 +507,22 @@ final class SiloStore: ObservableObject {
     func book(for url: URL) -> Silo {
         let host = NoteLink(url: url).host
         let name = host.isEmpty ? "Link" : String(host.prefix(16))
-        let draft = makeDraft(name: name,
-                              colorHex: SiloPalette.colors[silos.count % SiloPalette.colors.count],
-                              homeURL: url.absoluteString)
+        // The Default Book is the blueprint: its options, its proxies and its
+        // colour, with an identity of its own. A new store and a new phone are
+        // what keep this book from sharing a cookie or an agent with any other.
+        var draft = defaultBookTemplate
+        draft.id = UUID()
+        draft.storageID = UUID()
+        draft.createdAt = Date()
+        draft.name = name
+        draft.homeURL = url.absoluteString
+        draft.activeProxyIndex = 0
+        // The phone picked in the blueprint is kept where it is still free, so
+        // a deliberate choice survives; a phone another book already reports is
+        // replaced, because two books must never look like one browser.
+        let held = Set(silos.map(\.userAgentIndex))
+        let chosen = defaultBookTemplate.userAgentIndex
+        draft.userAgentIndex = held.contains(chosen) ? nextUserAgentIndex() : chosen
         add(draft)
         // The new book may have taken a recycled store, so it is read back
         // from the list rather than returned as the draft.
@@ -545,30 +544,31 @@ final class SiloStore: ObservableObject {
         UserDefaults.standard.set(silo.id.uuidString, forKey: SiloStore.lastSiloKey)
     }
 
-    /// The Default Silo itself.
-    var defaultSilo: Silo? {
-        guard let id = defaultSiloID else { return nil }
-        return silos.first { $0.id == id }
-    }
-
     /// Where an address typed on the home screen or a link handed to Silo by
-    /// another app opens: the Default Silo, then the last one browsed, then any.
+    /// another app opens: the book last browsed, then any. The Default Book is a
+    /// blueprint rather than a book, so there is nothing else to fall back to.
     var externalSilo: Silo? {
-        if let silo = defaultSilo { return silo }
         if let id = lastOpenedID, let silo = silos.first(where: { $0.id == id }) {
             return silo
         }
         return silos.first
     }
 
-    func setDefaultSilo(_ id: UUID?) {
-        defaultSiloID = id
-        if let id {
-            UserDefaults.standard.set(id.uuidString, forKey: SiloStore.defaultSiloKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: SiloStore.defaultSiloKey)
+    /// Saves the blueprint. Every link tapped in a note afterwards builds its
+    /// book out of these options.
+    func setDefaultBook(_ book: Silo) {
+        defaultBookTemplate = book
+        if let data = try? JSONEncoder().encode(book) {
+            UserDefaults.standard.set(data, forKey: SiloStore.defaultBookKey)
         }
         notifySync()
+    }
+
+    private static func loadDefaultBookTemplate() -> Silo {
+        let fallback = Silo(name: "Default", colorHex: "#5E5CE6", homeURL: "https://www.google.com")
+        guard let data = UserDefaults.standard.data(forKey: SiloStore.defaultBookKey),
+              let book = try? JSONDecoder().decode(Silo.self, from: data) else { return fallback }
+        return book
     }
 
     /// Changing an option here changes the browser for every silo that still
@@ -1080,7 +1080,7 @@ final class SiloStore: ObservableObject {
                      proxies: proxies,
                      notes: notes,
                      fingerprintDefaults: fingerprintDefaults,
-                     defaultSiloID: defaultSiloID,
+                     defaultBook: defaultBookTemplate,
                      defaultSearchEngine: defaultSearchEngine.rawValue)
     }
 
@@ -1100,10 +1100,8 @@ final class SiloStore: ObservableObject {
         if silos.isEmpty {
             silos = [Silo(name: "Default", colorHex: "#5E5CE6", homeURL: "https://www.google.com")]
         }
-        if let id = snapshot.defaultSiloID, silos.contains(where: { $0.id == id }) {
-            setDefaultSilo(id)
-        } else {
-            setDefaultSilo(silos.first?.id)
+        if let book = snapshot.defaultBook {
+            setDefaultBook(book)
         }
         usedUserAgentIndices.formUnion(silos.map(\.userAgentIndex))
         persistUsedUserAgents()

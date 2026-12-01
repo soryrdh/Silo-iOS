@@ -4,6 +4,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: SiloStore
     @State private var showProxies = false
+    @State private var showDefaultBook = false
 
     var body: some View {
         NavigationStack {
@@ -54,15 +55,15 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    NavigationLink {
-                        DefaultSiloView()
-                            .environmentObject(store)
+                    Button {
+                        showDefaultBook = true
                     } label: {
                         HStack {
                             Text("Default Book")
                             Spacer()
-                            Text(store.defaultSilo?.name ?? "Not set")
-                                .foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
                         }
                     }
                 } header: {
@@ -97,6 +98,16 @@ struct SettingsView: View {
             .sheet(isPresented: $showProxies) {
                 ProxyListView()
                     .environmentObject(store)
+            }
+            // The Default Book is set up exactly like a new book: the same
+            // editor, the same options, saved instead of added to the shelf.
+            .sheet(isPresented: $showDefaultBook) {
+                SiloEditorView(title: "Default Book",
+                               silo: store.defaultBookTemplate,
+                               proxies: store.proxies,
+                               directRegion: store.directRegion) { book in
+                    store.setDefaultBook(book)
+                }
             }
         }
     }

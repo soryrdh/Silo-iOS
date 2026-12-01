@@ -37,7 +37,9 @@ struct SyncSnapshot: Codable {
     var proxies: [ProxySettings]
     var notes: [Note]
     var fingerprintDefaults: FingerprintSettings
-    var defaultSiloID: UUID?
+    /// The blueprint a tapped link builds its book from. Optional so a snapshot
+    /// saved before the Default Book was a blueprint still decodes.
+    var defaultBook: Silo?
     var defaultSearchEngine: String
 }
 
