@@ -9,6 +9,19 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                // The app is two sections. This is the one that is already
+                // open when the app is, and the other is one tap away.
+                Section {
+                    Picker("Start in", selection: Binding(get: { store.homeSection },
+                                                         set: { store.setHomeSection($0) })) {
+                        ForEach(HomeSection.allCases) { section in
+                            Text(section.title).tag(section)
+                        }
+                    }
+                } header: {
+                    Text("Home")
+                }
+
                 // What the browser does before a book is opened: which engine
                 // the search bar asks, and the options a tapped link builds its
                 // book from. Both sit at the top, under one heading.

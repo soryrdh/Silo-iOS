@@ -3,8 +3,10 @@ import SwiftUI
 /// The notes section: notes that are typed in place, and notes that are a set
 /// of links read and opened as books. A link never leaves the app.
 struct NotesView: View {
+    /// Which section the app is showing, so the books button can hand over.
+    @Binding var section: HomeSection
+
     @EnvironmentObject private var store: SiloStore
-    @Environment(\.dismiss) private var dismiss
     @State private var path: [UUID] = []
     @State private var opened: OpenedLink?
 
@@ -40,7 +42,12 @@ struct NotesView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    Button {
+                        section = .books
+                    } label: {
+                        Image(systemName: "books.vertical")
+                    }
+                    .accessibilityLabel("Books")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {

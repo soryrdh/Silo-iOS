@@ -7,7 +7,7 @@ struct SiloApp: App {
 
     var body: some Scene {
         WindowGroup {
-            SiloListView()
+            RootView(initial: store.homeSection)
                 .environmentObject(store)
                 .preferredColorScheme(.dark)
                 .onChange(of: scenePhase) { _, phase in

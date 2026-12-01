@@ -27,6 +27,10 @@ final class SiloStore: ObservableObject {
     /// browser closes, instead of one that stays on the shelf.
     @Published private(set) var linksDeleteWhenClosed = false
 
+    /// Which of the app's two sections opens first: the shelf of books or the
+    /// notes. The other one is a tap away from the button in its corner.
+    @Published private(set) var homeSection: HomeSection
+
     /// Anti-fingerprinting settings new silos are created with.
     @Published private(set) var fingerprintDefaults: FingerprintSettings
 
@@ -40,6 +44,7 @@ final class SiloStore: ObservableObject {
     private static let lastSiloKey = "silo.lastOpenedSilo"
     private static let defaultBookKey = "silo.defaultBook"
     private static let linksDeleteKey = "silo.linksDeleteWhenClosed"
+    private static let homeSectionKey = "silo.homeSection"
     private static let fingerprintKey = "silo.fingerprintDefaults"
     private static let directRegionKey = "silo.directRegion"
     private static let directRegionCheckedKey = "silo.directRegionChecked"
@@ -119,6 +124,8 @@ final class SiloStore: ObservableObject {
         lastOpenedID = UserDefaults.standard.string(forKey: SiloStore.lastSiloKey).flatMap(UUID.init(uuidString:))
         defaultBookTemplate = SiloStore.loadDefaultBookTemplate()
         linksDeleteWhenClosed = UserDefaults.standard.object(forKey: SiloStore.linksDeleteKey) as? Bool ?? false
+        homeSection = UserDefaults.standard.string(forKey: SiloStore.homeSectionKey)
+            .flatMap(HomeSection.init(rawValue:)) ?? .books
         let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         fileURL = directory.appendingPathComponent("silos.json")
         proxiesURL = directory.appendingPathComponent("proxies.json")
@@ -606,6 +613,13 @@ final class SiloStore: ObservableObject {
         linksDeleteWhenClosed = value
         UserDefaults.standard.set(value, forKey: SiloStore.linksDeleteKey)
         notifySync()
+    }
+
+    /// The section the app opens on. It is remembered on this device only: the
+    /// order the two sections are read in is a habit, not part of the account.
+    func setHomeSection(_ section: HomeSection) {
+        homeSection = section
+        UserDefaults.standard.set(section.rawValue, forKey: SiloStore.homeSectionKey)
     }
 
     private static func loadDefaultBookTemplate() -> Silo {
