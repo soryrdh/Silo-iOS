@@ -131,8 +131,9 @@ private struct NoteRow: View {
 }
 
 /// The note's editor. `TextEditor` has no setting for its scroll bar, so this
-/// is the same editor over `UITextView`, where the bar can be switched off: the
-/// note still scrolls, it just does so without a bar over its text.
+/// is the same editor over `UITextView`, where the bar can be switched off. The
+/// editor grows with its text instead of scrolling inside a fixed box, so a note
+/// opens in full and the page around it does the scrolling.
 private struct NoteTextEditor: UIViewRepresentable {
     @Binding var text: String
     var keyboard: UIKeyboardType = .default
@@ -145,7 +146,8 @@ private struct NoteTextEditor: UIViewRepresentable {
         view.backgroundColor = .clear
         view.textContainerInset = UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
         view.textContainer.lineFragmentPadding = 0
-        view.isScrollEnabled = true
+        // No inner scrolling: the text view grows, and the note page scrolls.
+        view.isScrollEnabled = false
         view.autocapitalizationType = .none
         view.autocorrectionType = .no
         view.spellCheckingType = .no
@@ -164,6 +166,15 @@ private struct NoteTextEditor: UIViewRepresentable {
         view.showsHorizontalScrollIndicator = false
     }
 
+    /// The whole note is laid out, so the row is as tall as the text in it and
+    /// the page scrolls instead of the note.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        let width = proposal.width ?? uiView.bounds.width
+        guard width > 0 else { return nil }
+        let fitted = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        return CGSize(width: width, height: max(fitted.height, 1))
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
     final class Coordinator: NSObject, UITextViewDelegate {
@@ -173,6 +184,8 @@ private struct NoteTextEditor: UIViewRepresentable {
 
         func textViewDidChange(_ textView: UITextView) {
             text.wrappedValue = textView.text
+            // A longer or shorter note changes the row's height.
+            textView.invalidateIntrinsicContentSize()
         }
     }
 }
