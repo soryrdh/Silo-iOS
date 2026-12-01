@@ -98,7 +98,7 @@ final class SiloStore: ObservableObject {
     /// end. A book that took over a deleted book's store must not send a request
     /// before that book's cookies are gone.
     private var wiping: Set<UUID> = []
-    private var readyWaits: [UUID: [() -> Void]] = []
+    private var readyWaits: [UUID: [() -> Void]] = [:]
 
     /// Launches that ended before the app finished starting. Two in a row means
     /// the work done just after the shelf appears is what stopped it.
