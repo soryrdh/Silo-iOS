@@ -9,6 +9,9 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                // What the browser does before a book is opened: which engine
+                // the search bar asks, and the options a tapped link builds its
+                // book from. Both sit at the top, under one heading.
                 Section {
                     Picker("Default search engine",
                            selection: Binding(get: { store.defaultSearchEngine },
@@ -17,8 +20,20 @@ struct SettingsView: View {
                             Text(engine.title).tag(engine)
                         }
                     }
+
+                    Button {
+                        showDefaultBook = true
+                    } label: {
+                        HStack {
+                            Text("Default Book")
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
                 } header: {
-                    Text("Search bar")
+                    Text("Browsing")
                 }
 
                 Section {
@@ -52,22 +67,6 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Storage")
-                }
-
-                Section {
-                    Button {
-                        showDefaultBook = true
-                    } label: {
-                        HStack {
-                            Text("Default Book")
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                } header: {
-                    Text("Default Book")
                 }
 
                 Section {
