@@ -33,6 +33,8 @@ struct SiloProxiesView: View {
                             }
                     }
                 }
+            } footer: {
+                Text("Ticked proxies carry this Cellu's traffic, in this order. More than one rotates: long-press the Cellu and choose Rotate Proxy to move on.")
             }
 
             if let proxy = activeProxy {

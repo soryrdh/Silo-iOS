@@ -81,9 +81,7 @@ struct SiloEditorView: View {
                 } header: {
                     Text("Blocking")
                 } footer: {
-                    // Attribution for the bundled EasyList subset; CC BY-SA 3.0
-                    // obliges us to keep the credit visible somewhere.
-                    Text("Rules from easylist.to (CC BY-SA 3.0).")
+                    Text("Blocks the bundled EasyList subset plus a built-in tracker list. Rules from easylist.to (CC BY-SA 3.0). Sites that break usually work with blocking turned off.")
                 }
                 .disabled(silo.compatibilityMode)
 
@@ -108,6 +106,8 @@ struct SiloEditorView: View {
                     }
                 } header: {
                     Text("Fingerprint")
+                } footer: {
+                    Text("The user agent, screen, pixel ratio, canvas, GPU, audio and core count are one phone's, so they always travel together: a Cellu that reports an iPhone reports that iPhone's hardware as well, and turning the agent off reports this phone as it really is. A new Cellu is handed a random phone from the pool, and Reports as changes which one it claims — here, as the Cellu is created, or any time after. A site that checks the browser is told the phone you picked, with everything else left as iOS built it, so the check is answered instead of blocked. This Cellu follows the defaults in Settings until you change one here; after that it keeps its own copy.")
                 }
 
                 Section {
@@ -118,6 +118,8 @@ struct SiloEditorView: View {
                     Toggle("Block WebAuthn", isOn: $silo.disableWebAuthn)
                 } header: {
                     Text("Device hardening")
+                } footer: {
+                    Text("Each of these APIs stays visible to pages, because a browser missing one is itself a signal that it was edited. Blocking removes what the API would expose instead: WebRTC connections are relayed with no ICE servers, WebGPU hands out no adapter, WebTransport refuses to open, WebAuthn refuses passkeys, and Apple Pay is removed. Password sign-in keeps working.")
                 }
 
                 personaSection
@@ -175,10 +177,27 @@ struct SiloEditorView: View {
             if let proxy = selectedProxy {
                 LabeledContent("Now using", value: proxy.name)
                 LabeledContent("Exit region", value: proxy.regionLabel)
+                if proxy.region == nil {
+                    Text("Open Proxies and run Detect exit region so this proxy's country is known.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
         } header: {
             Text("Connection")
+        } footer: {
+            Text(connectionFooter)
         }
+    }
+
+    private var connectionFooter: String {
+        if silo.proxyIDs.isEmpty {
+            return "Traffic follows the device's own Wi-Fi or cellular connection."
+        }
+        if silo.proxyIDs.count == 1 {
+            return "This Cellu's traffic goes through this proxy. Add a second one to rotate between them."
+        }
+        return "This Cellu rotates through the proxies you chose. Long-press the Cellu and choose Rotate Proxy to move to the next one."
     }
 
     /// What the Proxies row says without opening it.
@@ -197,6 +216,8 @@ struct SiloEditorView: View {
                                  set: { silo.compatibilityMode = $0 }))
         } header: {
             Text("Bot checks")
+        } footer: {
+            Text("Sites that ask \"verify you are human\" reject a browser whose canvas, screen size or user agent has been edited. When one of them answers with its check, Cellu reloads that page as a plain browser, so the check sees what the phone really is and passes; every other site keeps this Cellu's settings. Compatibility mode does it for every page.")
         }
     }
 
@@ -206,7 +227,20 @@ struct SiloEditorView: View {
             LabeledContent("Time zone", value: resolved.timeZoneIdentifier)
         } header: {
             Text("Persona")
+        } footer: {
+            Text("The persona always follows the connection, so it can never disagree with where the traffic leaves from: \(personaSource). Change the route in Connection to change it.")
         }
+    }
+
+    private var personaSource: String {
+        if let proxy = selectedProxy {
+            return proxy.region == nil
+                ? "this proxy has no detected exit region yet, so the Cellu's own values are used"
+                : "the proxy's exit region"
+        }
+        return directRegion == nil
+            ? "this device's own region is used until the connection's exit region is detected"
+            : "this device's own connection"
     }
 
     private var languageSection: some View {
@@ -218,6 +252,8 @@ struct SiloEditorView: View {
             }
         } header: {
             Text("Language")
+        } footer: {
+            Text("Pages receive this language in Accept-Language and in navigator.language. The address bar asks the keyboard for the same language. iOS only offers keyboards you have added in Settings, so add it there to type in it.")
         }
     }
 

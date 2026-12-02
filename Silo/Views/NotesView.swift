@@ -137,9 +137,13 @@ private struct NoteRow: View {
 private struct NoteTextEditor: UIViewRepresentable {
     @Binding var text: String
     var keyboard: UIKeyboardType = .default
+    /// An editor that opens for typing asks for the keyboard itself, so the
+    /// cursor is ready instead of waiting for a tap on the note.
+    var takesFocus = false
 
     func makeUIView(context: Context) -> UITextView {
         let view = Editor()
+        view.wantsFocus = takesFocus
         context.coordinator.editor = view
         view.onAttach = { [weak coordinator = context.coordinator] scrollView in
             coordinator?.install(on: scrollView)
@@ -186,9 +190,15 @@ private struct NoteTextEditor: UIViewRepresentable {
     final class Editor: UITextView {
         var onAttach: ((UIScrollView) -> Void)?
 
+        /// Set for an editor that opens ready to type. It is cleared once the
+        /// keyboard is up, so a keyboard the user dismissed stays down.
+        var wantsFocus = false
+        private var focusAttempts = 0
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
             guard window != nil else { return }
+            if wantsFocus { takeFocus() }
             var view: UIView? = superview
             while let current = view {
                 if let scrollView = current as? UIScrollView {
@@ -198,11 +208,48 @@ private struct NoteTextEditor: UIViewRepresentable {
                 view = current.superview
             }
         }
+
+        /// The cursor is put at the end of the text as soon as the note page
+        /// has finished laying the editor out, so opening an editor is enough
+        /// to start typing. The first attempt can land while the page is still
+        /// sliding in, so it is tried again a moment later.
+        private func takeFocus() {
+            guard !isFirstResponder else {
+                wantsFocus = false
+                return
+            }
+            let delay = focusAttempts == 0 ? 0 : 0.1
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, self.wantsFocus, self.window != nil else { return }
+                if self.becomeFirstResponder() {
+                    self.wantsFocus = false
+                    let end = self.endOfDocument
+                    self.selectedTextRange = self.textRange(from: end, to: end)
+                    return
+                }
+                self.focusAttempts += 1
+                guard self.focusAttempts < 4 else {
+                    self.wantsFocus = false
+                    return
+                }
+                self.takeFocus()
+            }
+        }
     }
 
     /// Named so a recycled row's recogniser replaces the one before it instead
     /// of stacking up on the same note page.
-    final class PageTap: UITapGestureRecognizer {}
+    final class PageTap: UITapGestureRecognizer {
+        /// Taps that land on the note's own editor are left entirely to it, so
+        /// the first tap places the cursor where it was tapped.
+        weak var editor: UIView?
+
+        override func shouldReceive(_ touch: UITouch) -> Bool {
+            guard super.shouldReceive(touch) else { return false }
+            guard let editor, editor.window != nil else { return false }
+            return !editor.bounds.contains(touch.location(in: editor))
+        }
+    }
 
     final class Coordinator: NSObject, UITextViewDelegate {
         weak var editor: UIView?
@@ -222,7 +269,12 @@ private struct NoteTextEditor: UIViewRepresentable {
                 scrollView.removeGestureRecognizer(old)
             }
             let tap = PageTap(target: self, action: #selector(pageTapped(_:)))
+            tap.editor = editor
             tap.cancelsTouchesInView = false
+            // A tap on the note reaches the editor straight away instead of
+            // after the page has decided the touch was not a scroll, which is
+            // what made the first tap look like it did nothing.
+            scrollView.delaysContentTouches = false
             scrollView.addGestureRecognizer(tap)
         }
 
@@ -329,6 +381,7 @@ private struct LinksNoteView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editing = false
     @State private var draft = ""
+    @State private var openedEditor = false
 
     private var note: Note? { store.notes.first { $0.id == noteID } }
     private var links: [NoteLink] { note?.links ?? [] }
@@ -337,7 +390,7 @@ private struct LinksNoteView: View {
         Form {
             Section {
                 if editing {
-                    NoteTextEditor(text: $draft, keyboard: .URL)
+                    NoteTextEditor(text: $draft, keyboard: .URL, takesFocus: true)
                         .frame(minHeight: 220)
                 } else if links.isEmpty {
                     Text("No links saved yet. Tap the pencil to paste some.")
@@ -361,6 +414,9 @@ private struct LinksNoteView: View {
             }
         }
         .scrollIndicators(.hidden)
+        // A links note with nothing in it opens ready to paste, so making a
+        // link does not begin with a tap on the pencil.
+        .onAppear { startEditingIfEmpty() }
         .navigationTitle(editing ? "Edit links" : (note?.heading ?? "Links"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -388,6 +444,16 @@ private struct LinksNoteView: View {
                 }
             }
         }
+    }
+
+    /// Only the first appearance counts: coming back from a link the note
+    /// opened must not drop the user into the editor again.
+    private func startEditingIfEmpty() {
+        guard !openedEditor else { return }
+        openedEditor = true
+        guard links.isEmpty else { return }
+        draft = note?.text ?? ""
+        editing = true
     }
 
     /// Saving keeps only the links, one address per line, so the note reopens
