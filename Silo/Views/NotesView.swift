@@ -140,6 +140,10 @@ private struct NoteTextEditor: UIViewRepresentable {
     /// An editor that opens for typing asks for the keyboard itself, so the
     /// cursor is ready instead of waiting for a tap on the note.
     var takesFocus = false
+    /// An empty note is still this tall. The editor fills that space, so the
+    /// cursor starts at its top instead of sitting in the middle of a shorter
+    /// text view centred in the row.
+    var minimumHeight: CGFloat = 220
 
     func makeUIView(context: Context) -> UITextView {
         let view = Editor()
@@ -180,7 +184,7 @@ private struct NoteTextEditor: UIViewRepresentable {
         let width = proposal.width ?? uiView.bounds.width
         guard width > 0 else { return nil }
         let fitted = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        return CGSize(width: width, height: max(fitted.height, 1))
+        return CGSize(width: width, height: max(fitted.height, minimumHeight))
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
@@ -346,7 +350,6 @@ private struct TextNoteView: View {
                 NoteTextEditor(text: Binding(
                     get: { note?.text ?? "" },
                     set: { store.updateNote(noteID, text: $0) }))
-                    .frame(minHeight: 220)
             } header: {
                 Text("Note")
             }
@@ -390,7 +393,6 @@ private struct LinksNoteView: View {
             Section {
                 if editing {
                     NoteTextEditor(text: $draft, keyboard: .URL, takesFocus: true)
-                        .frame(minHeight: 220)
                 } else if links.isEmpty {
                     Text("No links saved yet. Tap the pencil to paste some.")
                         .font(.footnote)
