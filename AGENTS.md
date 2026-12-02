@@ -29,9 +29,11 @@ script — and the release page itself works too when someone is signed in.)
 
 Destinations, all three of them, every time:
 
-1. `silo-ios/artifacts/Silo-unsigned.ipa` in the working folder (the local reference copy).
-2. `G:\My Drive\myapp\Silo iOS\Silo-unsigned.ipa`
-3. `G:\My Drive\myapp\Silo iOS\Silo.ipa`
+1. `silo-ios/artifacts/Silo-unsigned.ipa` in the working folder (the local reference copy, alongside the
+   same bytes named `Silo.ipa`).
+2. `G:\My Drive\Cellu.ipa` — the Drive keeps one `<App>.ipa` per app at its root (`Cellu.ipa`,
+   `Nook.ipa`, `TradeDesk.ipa`). The `myapp\Silo iOS\` folder this rule used to name no longer exists.
+3. If that Drive folder tree is ever recreated, mirror there too; report the Drive path actually written.
 
 Then verify with `md5sum` that all copies are identical to the downloaded file, and report the
 size and the md5 in the final message.
