@@ -312,10 +312,8 @@ final class BrowserModel: NSObject, ObservableObject {
                                           "pardon our interruption", "ddos-guard"]
 
     private func updateChallengeState() {
-        guard !silo.compatibilityMode else {
-            challengeSuspected = false
-            return
-        }
+        // Compatibility mode is watched too: it has no spoof to trade away, but
+        // a reader who turned it on still wants to know how the check ended.
         let title = (webView.title ?? "").lowercased()
         let url = (webView.url?.absoluteString ?? "").lowercased()
         let titleHit = Self.challengeTitles.contains { title.contains($0) }
@@ -333,7 +331,6 @@ final class BrowserModel: NSObject, ObservableObject {
     /// check is seen, whether the page named itself in its title or the host
     /// marked the response itself as a wall.
     private func beginChallengeWatch(host: String?) {
-        guard !silo.compatibilityMode else { return }
         challengeHost = host ?? webView.url?.host?.lowercased()
         challengeWasSeen = true
         challengeSuspected = true
@@ -430,8 +427,7 @@ extension BrowserModel: WKNavigationDelegate {
     /// the token it earns is tied to the browser that earned it.
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        guard presentation != .plain, !silo.compatibilityMode,
-              navigationResponse.isForMainFrame,
+        guard navigationResponse.isForMainFrame,
               let response = navigationResponse.response as? HTTPURLResponse,
               let url = response.url,
               let host = url.host?.lowercased(), !host.isEmpty,
@@ -455,6 +451,15 @@ extension BrowserModel: WKNavigationDelegate {
         // A wall that names itself in a header may leave no trace in the page
         // title at all, so the watch starts here as well.
         if !challengeWasSeen { beginChallengeWatch(host: host) }
+
+        // Compatibility mode — and a host already answered by plain WebKit —
+        // has no presentation left to try. The check is watched, not answered:
+        // the page is shown as the site sent it, and the verdict comes from
+        // whether the check clears or only times out.
+        if silo.compatibilityMode || presentation == .plain {
+            decisionHandler(.allow)
+            return
+        }
         let target = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
 
         // Step one: give the check the phone this book chose. The agent is the

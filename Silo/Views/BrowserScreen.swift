@@ -57,19 +57,28 @@ struct BrowserScreen: View {
                             .font(.caption.weight(.semibold))
                         Text(verdict == .passed
                              ? "The site accepted this browser and let the page through."
-                             : "The site is still refusing this browser after every presentation.")
+                             : (model.silo.compatibilityMode
+                                ? "The site has not let plain WebKit through."
+                                : "The site is still refusing this browser after every presentation."))
                             .font(.caption2)
                     }
                     Spacer(minLength: 4)
                     if verdict == .failed {
-                        Button("Retry plainly") {
-                            model.dismissChallengeVerdict()
-                            model.adoptCompatibility()
-                            var updated = silo
-                            updated.compatibilityMode = true
-                            store.update(updated)
+                        // Compatibility mode is already plain, so there is
+                        // nothing left to retry — only the note to clear.
+                        if model.silo.compatibilityMode {
+                            Button("Dismiss") { model.dismissChallengeVerdict() }
+                                .font(.caption.weight(.semibold))
+                        } else {
+                            Button("Retry plainly") {
+                                model.dismissChallengeVerdict()
+                                model.adoptCompatibility()
+                                var updated = silo
+                                updated.compatibilityMode = true
+                                store.update(updated)
+                            }
+                            .font(.caption.weight(.semibold))
                         }
-                        .font(.caption.weight(.semibold))
                     }
                 }
                 .padding(.horizontal, 14)
@@ -81,17 +90,21 @@ struct BrowserScreen: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("This page is checking whether the browser is real")
                             .font(.caption.weight(.semibold))
-                        Text("Its check can reject spoofed canvas, screen size or user agent.")
+                        Text(model.silo.compatibilityMode
+                             ? "Compatibility mode is on, so nothing is being spoofed for it."
+                             : "Its check can reject spoofed canvas, screen size or user agent.")
                             .font(.caption2)
                     }
                     Spacer(minLength: 4)
-                    Button("Retry plainly") {
-                        model.adoptCompatibility()
-                        var updated = silo
-                        updated.compatibilityMode = true
-                        store.update(updated)
+                    if !model.silo.compatibilityMode {
+                        Button("Retry plainly") {
+                            model.adoptCompatibility()
+                            var updated = silo
+                            updated.compatibilityMode = true
+                            store.update(updated)
+                        }
+                        .font(.caption.weight(.semibold))
                     }
-                    .font(.caption.weight(.semibold))
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
