@@ -98,6 +98,19 @@ struct SettingsView: View {
                 } header: {
                     Text("Sync")
                 }
+
+                // Which build this is, read from the bundle rather than typed
+                // in twice. Builds add 0.5 to it.
+                Section {
+                    HStack {
+                        Text("Version")
+                        Spacer()
+                        Text(AppInfo.version)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("About")
+                }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
