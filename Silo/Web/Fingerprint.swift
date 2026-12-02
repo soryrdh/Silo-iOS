@@ -16,13 +16,22 @@ enum Fingerprint {
         // never shows — or keeps — the app the text was copied from.
         parts.append(clipboardLock())
         parts.append(localePatch(silo.localeIdentifier))
-        parts.append(timezonePatch(silo.timeZoneIdentifier))
+        parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
         // With the user agent switch off the page keeps WebKit's own agent, so
         // there is nothing to patch. Compatibility mode drops it the same way.
         let reportsPhone = silo.reportsSpoofedUserAgent
         if reportsPhone {
             parts.append(userAgentPatch(silo.userAgent))
         }
+
+        // WebRTC is the one entry here that describes the route rather than the
+        // device: a page that opens a connection can read the address the phone
+        // really has, behind any proxy, which is how a site learns its visitor is
+        // tunnelled. It is applied in every presentation — the plain and agent
+        // ones below included — because a check runs while the browser is being
+        // verified, which is exactly when the real address is looked for. It
+        // invents nothing about the browser, so compatibility mode keeps it too.
+        if silo.disableWebRTC { parts.append(webRTCPatch()) }
 
         // Compatibility mode drops the patches a bot check treats as tampering.
         if silo.compatibilityMode {
@@ -47,10 +56,9 @@ enum Fingerprint {
         // an undefined constructor is itself a fingerprint, and it is the one a
         // bot check looks for first. Each toggle leaves the surface in place and
         // removes what it would expose.
-        if silo.disableWebRTC { parts.append(webRTCPatch()) }
         if silo.disableWebGPU { parts.append(webGPUPatch()) }
         if silo.disableWebTransport { parts.append(webTransportPatch()) }
-        if silo.disableApplePay { parts.append(removeGlobals(["ApplePaySession"])) }
+        if silo.disableApplePay { parts.append(applePayPatch()) }
         if silo.disableWebAuthn { parts.append(webAuthnPatch()) }
 
         return parts.joined(separator: "\n")
@@ -62,10 +70,13 @@ enum Fingerprint {
     /// agreeing. Locale stays the silo's, which is what the Accept-Language
     /// header still says, so a proxy keeps matching its country.
     static func plainScript(for silo: Silo) -> String? {
-        let parts = [header(),
+        var parts = [header(),
                      clipboardLock(),
                      localePatch(silo.localeIdentifier),
-                     timezonePatch(silo.timeZoneIdentifier)]
+                     timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier)]
+        // The real address behind the proxy is not part of what is being
+        // verified, and it is the loudest VPN tell there is.
+        if silo.disableWebRTC { parts.append(webRTCPatch()) }
         return parts.joined(separator: "\n")
     }
 
@@ -85,7 +96,10 @@ enum Fingerprint {
             parts.append(userAgentPatch(silo.userAgent))
         }
         parts.append(localePatch(silo.localeIdentifier))
-        parts.append(timezonePatch(silo.timeZoneIdentifier))
+        parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
+        // A browser check is where the address behind the proxy is most likely
+        // to be read out of ICE, so the guard travels with it.
+        if silo.disableWebRTC { parts.append(webRTCPatch()) }
         return parts.joined(separator: "\n")
     }
 
@@ -100,7 +114,11 @@ enum Fingerprint {
     private static func header() -> String {
         """
         (function () {
-          if (window.__silo && window.__silo.mask) { return; }
+          // The helper is kept on a symbol, not on a named global: a page that
+          // asks what is unusual on `window` finds nothing, while the scripts
+          // sharing this page still share one mask and one toString.
+          var KEY = Symbol.for("silo.tool");
+          if (window[KEY] && window[KEY].mask) { return; }
           var fakes = new WeakMap();
           var nativeToString = Function.prototype.toString;
           var mask = function (fn, name) {
@@ -150,7 +168,7 @@ enum Fingerprint {
             try { return Object.getPrototypeOf(window) || window; } catch (e) { return window; }
           };
           try {
-            Object.defineProperty(window, "__silo", {
+            Object.defineProperty(window, KEY, {
               value: { mask: mask, define: define, replace: replace, assign: assign, windowProto: windowProto },
               writable: false, configurable: false, enumerable: false
             });
@@ -169,7 +187,7 @@ enum Fingerprint {
         """
         (function () {
           try {
-            var tool = window.__silo;
+            var tool = window[Symbol.for("silo.tool")];
             var deny = function () {
               return Promise.reject(new DOMException("Read permission denied.", "NotAllowedError"));
             };
@@ -222,7 +240,7 @@ enum Fingerprint {
         return """
         (function () {
           try {
-            var tool = window.__silo;
+            var tool = window[Symbol.for("silo.tool")];
             var tag = "\(tag)";
             var languages = [tag, "\(language)"];
             // language is languages[0], as Safari reports it, and it matches
@@ -255,13 +273,24 @@ enum Fingerprint {
         """
     }
 
-    private static func timezonePatch(_ zone: String) -> String {
-        """
+    /// The whole date surface, not just one number. WebKit answers the offset
+    /// and the resolved options from the phone's zone, and it answers
+    /// `toString`, `toTimeString`, the three locale methods and what a formatter
+    /// prints from that same zone: leaving one of them on the device zone gives
+    /// a browser whose clock disagrees with itself, which is a plainer tell than
+    /// the wrong zone would have been. Every one of them is answered from the
+    /// silo's zone here, so the clock a site reads is the clock of the country
+    /// its proxy exits in.
+    private static func timezonePatch(_ zone: String, _ locale: String) -> String {
+        let tag = locale.replacingOccurrences(of: "_", with: "-")
+        return """
         (function () {
           try {
-            var tool = window.__silo;
+            var tool = window[Symbol.for("silo.tool")];
             var zone = "\(zone)";
-            function offsetMinutes(date) {
+            var tag = "\(tag)";
+            var nativeOffset = Date.prototype.getTimezoneOffset;
+            function zoneOffset(date) {
               try {
                 var formatter = new Intl.DateTimeFormat("en-US", {
                   timeZone: zone, hour12: false,
@@ -275,10 +304,109 @@ enum Fingerprint {
                                      parseInt(parts.day, 10), hour, parseInt(parts.minute, 10), parseInt(parts.second, 10));
                 return -Math.round((asUTC - date.getTime()) / 60000);
               } catch (e) {
-                return 0;
+                return null;
               }
             }
-            tool.replace(Date.prototype, "getTimezoneOffset", function () { return offsetMinutes(this); });
+            // An instant that, rendered by the phone's own rules, shows the wall
+            // clock the silo's zone would show. The native formatters then do
+            // the formatting, so the shape of the string stays Apple's.
+            function wall(date) {
+              var real = null;
+              try { real = nativeOffset.call(date); } catch (e) {}
+              var mine = zoneOffset(date);
+              if (real === null || mine === null || real === mine) { return null; }
+              return new Date(date.getTime() + (real - mine) * 60000);
+            }
+            function label(date) {
+              try {
+                var parts = new Intl.DateTimeFormat(tag, { timeZone: zone, timeZoneName: "long" }).formatToParts(date);
+                for (var i = 0; i < parts.length; i++) {
+                  if (parts[i].type === "timeZoneName") { return parts[i].value; }
+                }
+              } catch (e) {}
+              return "";
+            }
+            // "GMT+0100 (CET)", spelled the way Date.toString spells it.
+            function suffix(date) {
+              var mine = zoneOffset(date);
+              if (mine === null) { return null; }
+              var sign = mine <= 0 ? "+" : "-";
+              var abs = Math.abs(mine);
+              var hours = Math.floor(abs / 60);
+              var minutes = abs % 60;
+              var stamp = "GMT" + sign + (hours < 10 ? "0" : "") + hours + (minutes < 10 ? "0" : "") + minutes;
+              var name = label(date);
+              return name ? stamp + " (" + name + ")" : stamp;
+            }
+            tool.replace(Date.prototype, "getTimezoneOffset", function () {
+              var mine = zoneOffset(this);
+              return mine === null ? nativeOffset.call(this) : mine;
+            });
+            var nativeToString = Date.prototype.toString;
+            tool.replace(Date.prototype, "toString", function () {
+              // Same offset as the device: the wall clock is already right and
+              // only the zone name has to be corrected.
+              var moved = wall(this) || this;
+              var tail = suffix(this);
+              if (!tail) { return nativeToString.apply(this, arguments); }
+              try {
+                return nativeToString.call(moved).replace(/GMT[+-]\\d{4}( \\([^)]*\\))?$/, tail);
+              } catch (e) {
+                return nativeToString.apply(this, arguments);
+              }
+            });
+            var nativeTimeString = Date.prototype.toTimeString;
+            if (nativeTimeString) {
+              tool.replace(Date.prototype, "toTimeString", function () {
+                var moved = wall(this) || this;
+                var tail = suffix(this);
+                if (!tail) { return nativeTimeString.apply(this, arguments); }
+                try {
+                  return nativeTimeString.call(moved).replace(/GMT[+-]\\d{4}( \\([^)]*\\))?$/, tail);
+                } catch (e) {
+                  return nativeTimeString.apply(this, arguments);
+                }
+              });
+            }
+            // The locale methods take the same zone unless the page names one.
+            var shapes = {
+              toLocaleString: { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" },
+              toLocaleDateString: { year: "numeric", month: "numeric", day: "numeric" },
+              toLocaleTimeString: { hour: "numeric", minute: "numeric", second: "numeric" }
+            };
+            Object.keys(shapes).forEach(function (name) {
+              var original = Date.prototype[name];
+              if (!original) { return; }
+              tool.replace(Date.prototype, name, function (locales, options) {
+                try {
+                  var shape = {};
+                  var base = shapes[name];
+                  for (var key in base) { shape[key] = base[key]; }
+                  if (options) { for (var given in options) { shape[given] = options[given]; } }
+                  if (!shape.timeZone) { shape.timeZone = zone; }
+                  return new Intl.DateTimeFormat(locales, shape).format(this);
+                } catch (e) {
+                  return original.apply(this, arguments);
+                }
+              });
+            });
+            // A formatter asks the phone for its zone when the page does not name
+            // one, so the default answer is the silo's zone too.
+            if (window.Intl && Intl.DateTimeFormat) {
+              var NativeFormat = Intl.DateTimeFormat;
+              var ZonedFormat = function (locales, options) {
+                var shape = {};
+                try { if (options) { for (var key in options) { shape[key] = options[key]; } } } catch (e) {}
+                if (!shape.timeZone) { shape.timeZone = zone; }
+                return new NativeFormat(locales, shape);
+              };
+              ZonedFormat.prototype = NativeFormat.prototype;
+              try { ZonedFormat.supportedLocalesOf = NativeFormat.supportedLocalesOf; } catch (e) {}
+              // A plain assignment keeps the property's own flags, so the
+              // formatter is not suddenly enumerable on `Intl`.
+              var masked = tool.mask(ZonedFormat, "DateTimeFormat");
+              try { Intl.DateTimeFormat = masked; } catch (e) { tool.assign(Intl, "DateTimeFormat", masked); }
+            }
             if (window.Intl && Intl.DateTimeFormat && Intl.DateTimeFormat.prototype.resolvedOptions) {
               var resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
               tool.replace(Intl.DateTimeFormat.prototype, "resolvedOptions", function () {
@@ -296,7 +424,7 @@ enum Fingerprint {
         """
         (function () {
           try {
-            var tool = window.__silo;
+            var tool = window[Symbol.for("silo.tool")];
             var agent = "\(agent)";
             tool.define(Navigator.prototype, "userAgent", agent);
             tool.define(Navigator.prototype, "appVersion", agent.replace("Mozilla/", ""));
@@ -318,7 +446,7 @@ enum Fingerprint {
         """
         (function () {
           try {
-            var tool = window.__silo;
+            var tool = window[Symbol.for("silo.tool")];
             var seed = \(phone.canvasSeed) + 1;
             var state = seed;
             var next = function () {
@@ -403,7 +531,7 @@ enum Fingerprint {
         return """
         (function () {
           try {
-            var tool = window.__silo;
+            var tool = window[Symbol.for("silo.tool")];
             var limits = {
               3379: \(gpu.maxTextureSize),
               34024: \(gpu.maxRenderbufferSize),
@@ -437,7 +565,7 @@ enum Fingerprint {
         """
         (function () {
           try {
-            var tool = window.__silo;
+            var tool = window[Symbol.for("silo.tool")];
             var seed = \(phone.audioSeed) + 1;
             var state = seed;
             var next = function () {
@@ -482,7 +610,7 @@ enum Fingerprint {
         """
         (function () {
           try {
-            var tool = window.__silo;
+            var tool = window[Symbol.for("silo.tool")];
             // A page reads the viewport from the layout, so a screen narrower
             // than the window looking at it is a combination no iPhone makes.
             // A book may wear a phone narrower than this one, in which case the
@@ -514,7 +642,7 @@ enum Fingerprint {
         """
         (function () {
           try {
-            var tool = window.__silo;
+            var tool = window[Symbol.for("silo.tool")];
             if (!window.matchMedia || !window.MediaQueryList) { return; }
             var native = window.matchMedia;
             var descriptor = Object.getOwnPropertyDescriptor(MediaQueryList.prototype, "matches");
@@ -617,7 +745,7 @@ enum Fingerprint {
         """
         (function () {
           try {
-            var tool = window.__silo;
+            var tool = window[Symbol.for("silo.tool")];
             tool.define(Navigator.prototype, "hardwareConcurrency", \(phone.cores));
             // doNotTrack is left alone: Safari reports null unless the user
             // turned tracking protection on, and a "1" that no DNT header
@@ -635,7 +763,7 @@ enum Fingerprint {
         """
         (function () {
           try {
-            var tool = window.__silo;
+            var tool = window[Symbol.for("silo.tool")];
             var Native = window.RTCPeerConnection || window.webkitRTCPeerConnection;
             if (!Native) { return; }
             var copy = function (configuration) {
@@ -679,7 +807,7 @@ enum Fingerprint {
         """
         (function () {
           try {
-            var tool = window.__silo;
+            var tool = window[Symbol.for("silo.tool")];
             if (!window.GPU || !GPU.prototype || !GPU.prototype.requestAdapter) { return; }
             tool.replace(GPU.prototype, "requestAdapter", function () {
               return Promise.resolve(null);
@@ -696,7 +824,7 @@ enum Fingerprint {
         """
         (function () {
           try {
-            var tool = window.__silo;
+            var tool = window[Symbol.for("silo.tool")];
             var Native = window.WebTransport;
             if (!Native) { return; }
             var Refused = function () {
@@ -720,7 +848,7 @@ enum Fingerprint {
         """
         (function () {
           try {
-            var tool = window.__silo;
+            var tool = window[Symbol.for("silo.tool")];
             if (!window.CredentialsContainer || !window.PublicKeyCredential) { return; }
             ["create", "get"].forEach(function (name) {
               var method = CredentialsContainer.prototype[name];
@@ -734,6 +862,46 @@ enum Fingerprint {
                 return method.apply(this, arguments);
               });
             });
+          } catch (e) {}
+        })();
+        """
+    }
+
+    /// Apple Pay stays a constructor, because a Safari on this phone has one and
+    /// a missing global is the plainest browser check there is. What it reports
+    /// is a phone with no card set up: payments are refused and a session cannot
+    /// be opened, so nothing can be paid — but nothing is missing either.
+    private static func applePayPatch() -> String {
+        """
+        (function () {
+          try {
+            var tool = window[Symbol.for("silo.tool")];
+            var Native = window.ApplePaySession;
+            if (!Native) { return; }
+            try {
+              tool.replace(Native, "canMakePayments", function () { return false; });
+            } catch (e) {}
+            try {
+              if (Native.canMakePaymentsWithActiveCard) {
+                tool.replace(Native, "canMakePaymentsWithActiveCard", function () { return Promise.resolve(false); });
+              }
+            } catch (e) {}
+            var Refused = function () {
+              throw new DOMException("Apple Pay is not available.", "NotSupportedError");
+            };
+            Refused.prototype = Native.prototype;
+            // The version helpers stay where a page expects them, so a feature
+            // test finds a whole ApplePaySession and only a payment is refused.
+            Object.getOwnPropertyNames(Native).forEach(function (name) {
+              if (name === "prototype" || name === "length" || name === "name" ||
+                  name === "caller" || name === "arguments") { return; }
+              try { Refused[name] = Native[name]; } catch (e) {}
+            });
+            try {
+              Object.defineProperty(Native.prototype, "constructor",
+                { value: Refused, writable: true, configurable: true });
+            } catch (e) {}
+            tool.assign(window, "ApplePaySession", tool.mask(Refused, "ApplePaySession"));
           } catch (e) {}
         })();
         """
