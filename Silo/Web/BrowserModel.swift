@@ -11,6 +11,23 @@ final class BrowserModel: NSObject, ObservableObject {
     @Published var errorMessage: String?
     @Published var challengeSuspected = false
 
+    /// How a site's browser check ended. A check that lets the browser through
+    /// has to say so: the warning used to vanish the moment the real page
+    /// arrived, which is indistinguishable from the warning never appearing.
+    enum ChallengeVerdict: Equatable { case passed, failed }
+    @Published var challengeVerdict: ChallengeVerdict?
+
+    /// The host whose check is being watched, and a counter that dates every
+    /// verdict so a timer from an abandoned check cannot overwrite a newer one.
+    private var challengeHost: String?
+    private var challengeWasSeen = false
+    private var challengeWatch = 0
+
+    /// How long a check may sit on screen before it counts as a failure. The
+    /// ladder itself re-presents and reloads up to twice, so this is longer
+    /// than the check alone.
+    private static let challengeTimeout: TimeInterval = 25
+
     let webView: WKWebView
     private(set) var silo: Silo
     private var startURL: String?
@@ -303,7 +320,61 @@ final class BrowserModel: NSObject, ObservableObject {
         let url = (webView.url?.absoluteString ?? "").lowercased()
         let titleHit = Self.challengeTitles.contains { title.contains($0) }
         let urlHit = url.contains("/verify") || url.contains("challenge")
-        challengeSuspected = titleHit || urlHit
+        let suspected = titleHit || urlHit
+        challengeSuspected = suspected
+        if suspected {
+            if !challengeWasSeen { beginChallengeWatch(host: webView.url?.host?.lowercased()) }
+        } else {
+            resolveChallengeIfCleared()
+        }
+    }
+
+    /// Starts the clock on one site's browser check. Called the first time the
+    /// check is seen, whether the page named itself in its title or the host
+    /// marked the response itself as a wall.
+    private func beginChallengeWatch(host: String?) {
+        guard !silo.compatibilityMode else { return }
+        challengeHost = host ?? webView.url?.host?.lowercased()
+        challengeWasSeen = true
+        challengeSuspected = true
+        challengeVerdict = nil
+        challengeWatch += 1
+        let ticket = challengeWatch
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.challengeTimeout) { [weak self] in
+            guard let self, self.challengeWatch == ticket, self.challengeWasSeen else { return }
+            self.challengeWasSeen = false
+            self.challengeVerdict = .failed
+        }
+    }
+
+    /// The check let the browser through: the page that settled is no longer a
+    /// challenge. The confirmation has to be real but brief, because what the
+    /// reader wants is the page behind the check.
+    private func resolveChallengeIfCleared() {
+        guard challengeWasSeen else { return }
+        challengeWasSeen = false
+        challengeWatch += 1
+        challengeVerdict = .passed
+        let ticket = challengeWatch
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            guard let self, self.challengeWatch == ticket, self.challengeVerdict == .passed else { return }
+            self.challengeVerdict = nil
+        }
+    }
+
+    /// The ladder ran out — the book's spoofed phone, then this phone's own
+    /// agent, then plain WebKit — and the host still answered with a wall.
+    private func failChallenge() {
+        challengeWasSeen = false
+        challengeSuspected = false
+        challengeWatch += 1
+        challengeVerdict = .failed
+    }
+
+    /// The reader answered the banner, so it should not stay on screen.
+    func dismissChallengeVerdict() {
+        challengeWatch += 1
+        challengeVerdict = nil
     }
 
     private func syncState() {
@@ -381,6 +452,9 @@ extension BrowserModel: WKNavigationDelegate {
             decisionHandler(.allow)
             return
         }
+        // A wall that names itself in a header may leave no trace in the page
+        // title at all, so the watch starts here as well.
+        if !challengeWasSeen { beginChallengeWatch(host: host) }
         let target = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
 
         // Step one: give the check the phone this book chose. The agent is the
@@ -407,6 +481,9 @@ extension BrowserModel: WKNavigationDelegate {
             return
         }
 
+        // Every presentation this book has has now been tried and the host is
+        // still refusing it. That is a failed check, not a pending one.
+        if wafWall || cloudflareWall || challengeSuspected { failChallenge() }
         decisionHandler(.allow)
     }
 
@@ -419,7 +496,14 @@ extension BrowserModel: WKNavigationDelegate {
         let scheme = url.scheme?.lowercased() ?? ""
         if scheme == "http" || scheme == "https" || scheme == "about" || scheme == "data" || scheme == "blob" || scheme == "file" {
             if (scheme == "http" || scheme == "https"), navigationAction.targetFrame?.isMainFrame == true {
-                presentationFits(host: url.host?.lowercased())
+                let host = url.host?.lowercased()
+                presentationFits(host: host)
+                // Leaving the site whose check was being watched ends the watch
+                // quietly: its verdict no longer describes what is on screen.
+                if challengeWasSeen, let host, let watched = challengeHost, host != watched {
+                    challengeWasSeen = false
+                    challengeWatch += 1
+                }
             }
             decisionHandler(.allow)
         } else {

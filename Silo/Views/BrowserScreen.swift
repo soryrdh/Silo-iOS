@@ -47,7 +47,35 @@ struct BrowserScreen: View {
                 .background(.yellow.opacity(0.18))
             }
 
-            if model.challengeSuspected {
+            // A site's browser check has three states, and the reader is told
+            // which one it is in: running, passed, or failed.
+            if let verdict = model.challengeVerdict {
+                HStack(spacing: 8) {
+                    Image(systemName: verdict == .passed ? "checkmark.shield.fill" : "xmark.shield.fill")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verdict == .passed ? "Browser check passed" : "Browser check failed")
+                            .font(.caption.weight(.semibold))
+                        Text(verdict == .passed
+                             ? "The site accepted this browser and let the page through."
+                             : "The site is still refusing this browser after every presentation.")
+                            .font(.caption2)
+                    }
+                    Spacer(minLength: 4)
+                    if verdict == .failed {
+                        Button("Retry plainly") {
+                            model.dismissChallengeVerdict()
+                            model.adoptCompatibility()
+                            var updated = silo
+                            updated.compatibilityMode = true
+                            store.update(updated)
+                        }
+                        .font(.caption.weight(.semibold))
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(verdict == .passed ? Color.green.opacity(0.18) : Color.red.opacity(0.18))
+            } else if model.challengeSuspected {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.shield.fill")
                     VStack(alignment: .leading, spacing: 2) {
