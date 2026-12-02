@@ -239,19 +239,9 @@ private struct NoteTextEditor: UIViewRepresentable {
 
     /// Named so a recycled row's recogniser replaces the one before it instead
     /// of stacking up on the same note page.
-    final class PageTap: UITapGestureRecognizer {
-        /// Taps that land on the note's own editor are left entirely to it, so
-        /// the first tap places the cursor where it was tapped.
-        weak var editor: UIView?
+    final class PageTap: UITapGestureRecognizer {}
 
-        override func shouldReceive(_ touch: UITouch) -> Bool {
-            guard super.shouldReceive(touch) else { return false }
-            guard let editor, editor.window != nil else { return false }
-            return !editor.bounds.contains(touch.location(in: editor))
-        }
-    }
-
-    final class Coordinator: NSObject, UITextViewDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
         weak var editor: UIView?
 
         private let text: Binding<String>
@@ -269,13 +259,22 @@ private struct NoteTextEditor: UIViewRepresentable {
                 scrollView.removeGestureRecognizer(old)
             }
             let tap = PageTap(target: self, action: #selector(pageTapped(_:)))
-            tap.editor = editor
+            tap.delegate = self
             tap.cancelsTouchesInView = false
             // A tap on the note reaches the editor straight away instead of
             // after the page has decided the touch was not a scroll, which is
             // what made the first tap look like it did nothing.
             scrollView.delaysContentTouches = false
             scrollView.addGestureRecognizer(tap)
+        }
+
+        /// Taps that land on the note's own editor are left entirely to it, so
+        /// the first tap places the cursor where it was tapped instead of
+        /// being taken as a tap on the page.
+        func gestureRecognizer(_ gesture: UIGestureRecognizer,
+                               shouldReceive touch: UITouch) -> Bool {
+            guard let editor, editor.window != nil else { return false }
+            return !editor.bounds.contains(touch.location(in: editor))
         }
 
         @objc private func pageTapped(_ gesture: UITapGestureRecognizer) {
