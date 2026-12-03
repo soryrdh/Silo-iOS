@@ -105,6 +105,11 @@ The GitHub token is obtained without printing it:
   redefining `innerWidth`/`innerHeight` in JavaScript and never by letterboxing or horizontal scroll:
   `Fingerprint.viewportZoom` zooms in until both axes fit, clamps to 1–2, and only the spoof
   presentation, on a book that reports its agent, applies it (build #96).
+- A claim may not outrun the engine: a new book is only ever handed a pool entry whose iOS major is at
+  or below the app's own, because the spoof can fake values but not APIs the WebKit build does not have.
+  WebGPU follows the same rule from the other side: native on claimed iOS 26+, absent before it
+  (build #97).
+
 - Clearing uses WebKit APIs only (`removeData(ofTypes:modifiedSince:)`, `remove(forIdentifier:)` after
   `fetchAllDataStoreIdentifiers`). Never delete files in `Library/WebKit` by hand.
 - The Default Silo is a normal silo flagged by `defaultSiloID`, so it inherits storage/UA/clear behaviour.
@@ -136,6 +141,8 @@ The GitHub token is obtained without printing it:
    For #96 specifically: on a book claiming a smaller phone than the hardware, `innerWidth` must come out
    at or under the claimed width, the page must fill the window with no side gap and no sideways scroll,
    and the text must be the size that phone would show.
+   For #97: a book claiming iOS 26 (`navigator.gpu.requestAdapter()` resolves an adapter) and a book
+   claiming iOS 18.7 (`navigator.gpu` is undefined) must each read the way Safari on that release does.
 2. Verify the 100-agent pool rotates as intended on a real install, and that two silos on the same agent
    show different canvas/audio signatures.
    Cross-phone overlap is possible and cannot be checked here: nothing is shared between installs, so two
@@ -165,12 +172,36 @@ returning silently off the main thread, and the probe sets its proxy before its 
 
 ## Current build
 
-**Version 4.5.** Build `#96` from commit `6819eb2` ("Bring the layout viewport inside the screen the book
-claims"), GitHub Actions `iOS IPA` run 47115840993 — success. IPA 1,862,929 bytes, md5
-`ee554d65f910ff9e357506b83c23914e`, from the `build-96` release. The same bytes are at
+**Version 5.0.** Build `#97` from commit `56e214a` ("Match WebGPU and the phone pool to the engine
+behind them"), GitHub Actions `iOS IPA` run 47121123171 — success. IPA 1,865,770 bytes, md5
+`844994ef47d382e627813d413a4c6665`, from the `build-97` release. The same bytes are at
 `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked).
-The unpacked `Info.plist` of #96 reads `CFBundleShortVersionString = 4.5` and is 1,608 bytes, the same
-length every 0.5 step has had since #92; the binary carries `viewportZoom`. **The next build is 5.0.**
+The unpacked `Info.plist` of #97 reads `CFBundleShortVersionString = 5.0` and is 1,608 bytes, the same
+length every 0.5 step has had since #92; the binary carries `iosMajor`. **The next build is 5.5.**
+
+What changed in #97, and why (the request: make the default settings not put a review into a category
+a fraud system calls fabricated — the four Trustpilot publishes are reviewer behaviour, reviewer
+history, fraud patterns and content, and only "device characteristics" under fraud patterns is a
+setting at all):
+
+- **A claimed iOS 26 phone had no WebGPU adapter.** The hardening patch answered
+  `navigator.gpu.requestAdapter()` with `null`, and Safari ships WebGPU on by default from 26.0 — so
+  every book claiming one of the four iOS 26 entries in the pool described a phone that cannot exist,
+  the plainest edited-browser signal a check that feature-tests can find. The patch now follows the
+  claimed release: on 26 and later it does nothing, and the real adapter stays, exactly as that phone
+  answers; before 26 it removes `navigator.gpu` and the GPU constructors, which is what Safari 17.4–18.7
+  (flag off, so absent) and earlier (no support) answer. `UserAgentPool.iosMajor(in:)` reads the release
+  out of the agent.
+- **A book could be handed a phone newer than the engine.** An iOS 18 phone claiming an iOS 26 iPhone
+  has no WebGPU at all, so the claim is missing an API that release has. `SiloStore.nextUserAgentIndex`
+  now only offers entries whose iOS major is at or below `ProcessInfo.operatingSystemVersion.majorVersion`;
+  saved books keep the phone they already wear.
+- Settings and the Cellu editor no longer say WebGPU "hands out no adapter"; they say it is absent
+  before iOS 26 and left to the real adapter on a phone that has it.
+
+Not verified on a device. What IS verified in the shipped binary: the plist reads 5.0 and `iosMajor` is
+present. The behaviour itself — Safari 26 resolving an adapter, <26 not exposing `navigator.gpu` — comes
+from WebKit's own release notes, not from a test here.
 
 What changed in #96, and why:
 
