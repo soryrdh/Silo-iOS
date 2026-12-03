@@ -288,7 +288,13 @@ final class SiloStore: ObservableObject {
         if usedUserAgentIndices.count >= UserAgentPool.count {
             usedUserAgentIndices.removeAll()
         }
-        let all = UserAgentPool.allPositions
+        // A phone newer than the WebKit build running this app claims APIs
+        // that build does not have — an iOS 26 iPhone on an iOS 18 engine has
+        // no WebGPU at all — so a new book is never handed one. Saved books
+        // keep the phone they already wear.
+        let engine = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        let supported = UserAgentPool.allPositions.filter { UserAgentPool.iosMajor(at: $0) <= engine }
+        let all = supported.isEmpty ? UserAgentPool.allPositions : supported
         let held = Set(silos.map(\.userAgentIndex))
         var candidates = all.filter { !held.contains($0) && $0 != current }
         if candidates.isEmpty {

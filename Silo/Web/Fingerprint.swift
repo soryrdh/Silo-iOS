@@ -56,7 +56,9 @@ enum Fingerprint {
         // an undefined constructor is itself a fingerprint, and it is the one a
         // bot check looks for first. Each toggle leaves the surface in place and
         // removes what it would expose.
-        if silo.disableWebGPU { parts.append(webGPUPatch()) }
+        if silo.disableWebGPU {
+            parts.append(webGPUPatch(claimedIOS: UserAgentPool.iosMajor(in: silo.userAgent)))
+        }
         if silo.disableWebTransport { parts.append(webTransportPatch()) }
         if silo.disableApplePay { parts.append(applePayPatch()) }
         if silo.disableWebAuthn { parts.append(webAuthnPatch()) }
@@ -828,17 +830,37 @@ enum Fingerprint {
         """
     }
 
-    /// WebGPU without an adapter. navigator.gpu and requestAdapter are what a
-    /// page checks, and both stay; the request resolves to null, which is the
-    /// answer a real Safari gives when no adapter matches.
-    private static func webGPUPatch() -> String {
-        """
+    /// WebGPU as the claimed release actually has it. Safari shipped WebGPU in
+    /// 26.0 with it on by default; 17.4–18.7 had it behind a flag, which is off
+    /// for every ordinary visitor, and earlier releases never had it. Masking
+    /// the adapter to `null` described an iPhone with no GPU — something no
+    /// iPhone of any release is, and on a claimed iOS 26 phone the plainest
+    /// edited-browser signal there is for a fraud check that feature-tests.
+    /// So the claim decides: on 26 and later the real adapter stays, exactly as
+    /// the phone it names would answer, and before 26 the interface is absent,
+    /// exactly as Safari there answers.
+    private static func webGPUPatch(claimedIOS: Int) -> String {
+        // On 26 and later the native surface is the truthful one.
+        if claimedIOS >= 26 { return "" }
+        return """
         (function () {
           try {
-            var tool = window[Symbol.for("silo.tool")];
-            if (!window.GPU || !GPU.prototype || !GPU.prototype.requestAdapter) { return; }
-            tool.replace(GPU.prototype, "requestAdapter", function () {
-              return Promise.resolve(null);
+            try { delete Navigator.prototype.gpu; } catch (e) {}
+            try {
+              if ("gpu" in navigator) {
+                Object.defineProperty(navigator, "gpu", { value: undefined, configurable: true });
+              }
+            } catch (e) {}
+            // A build with the feature off does not expose its interfaces
+            // either, so the constructors go with the accessor.
+            ["GPU", "GPUAdapter", "GPUAdapterInfo", "GPUDevice", "GPUQueue", "GPUBuffer",
+             "GPUCommandEncoder", "GPUComputePassEncoder", "GPUComputePipeline",
+             "GPURenderPassEncoder", "GPURenderPipeline", "GPUSampler", "GPUShaderModule",
+             "GPUTexture", "GPUBindGroup", "GPUBindGroupLayout", "GPUPipelineLayout",
+             "GPUCanvasContext", "GPUError", "GPUOutOfMemoryError", "GPUValidationError",
+             "GPUDeviceLostInfo", "GPUInternalError"].forEach(function (name) {
+              try { delete window[name]; } catch (e) {}
+              if (name in window) { try { window[name] = undefined; } catch (e) {} }
             });
           } catch (e) {}
         })();

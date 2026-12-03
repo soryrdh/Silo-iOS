@@ -285,6 +285,19 @@ enum UserAgentPool {
         entries[position(index)].device
     }
 
+    /// The iOS major release an entry's agent names, for the checks that have
+    /// to stay inside what the engine backing this book can actually do.
+    static func iosMajor(at index: Int) -> Int {
+        iosMajor(in: entries[position(index)].agent)
+    }
+
+    /// The iOS major an agent string names, or 0 when it names none.
+    static func iosMajor(in agent: String) -> Int {
+        guard let marker = agent.range(of: "OS ") else { return 0 }
+        let digits = agent[marker.upperBound...].prefix { $0.isNumber }
+        return Int(digits) ?? 0
+    }
+
     /// Everything the page may read about the phone behind the agent.
     static func profile(at index: Int) -> DeviceProfile {
         entries[position(index)].profile
