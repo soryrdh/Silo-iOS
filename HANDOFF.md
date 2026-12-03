@@ -66,7 +66,8 @@ The GitHub token is obtained without printing it:
 - `Silo/Store/SiloStore.swift` — silos list, default silo, UA memory/rotation, direct-region probe cache,
   clear-data paths, storage measurement.
 - `Silo/Models/Silo.swift` — the silo model; `matched(to:directRegion:)` resolves the persona.
-- `Silo/Models/UserAgentPool.swift` — 25 distinct real iPhone/iOS Safari agents (iOS 12.0 → 26.2).
+- `Silo/Models/UserAgentPool.swift` — 30 distinct real iPhone/iOS Safari agents (iOS 12.0 → 27.0), plus
+  `profile(at:device:)`, which seeds a Cellu's canvas/audio noise from its own device identity.
 - `Silo/Models/FingerprintSettings.swift`, `ProxySettings.swift` (incl. `RegionMap`), `SearchEngine.swift`.
 - `Silo/Web/WebContainer.swift` — WKWebView wrapper, opaque background, full-bleed layout.
 - `Silo/Web/Fingerprint.swift` — user script: always locale/time zone/language/UA; optional canvas, WebGL,
@@ -83,7 +84,12 @@ The GitHub token is obtained without printing it:
   defaults; existing silos keep following them until edited (`Silo.usesFingerprintDefaults`,
   `FingerprintSettings.matches`). Changes there must affect existing silos.
 - User agents rotate per silo and are remembered in `usedUserAgents`; none repeats until all are used, then
-  the memory wipes. Rotation happens when the browser closes and when data is cleared.
+  the memory wipes. Rotation happens when the browser closes and when data is cleared. Past the pool the
+  agent repeats, but the device identity does not (build #91).
+- Every silo has its own device identity: `Silo.deviceIdentity` is FNV-1a over its `id` and the reported
+  agent, the editor shows it as `Device ID`, and `UserAgentPool.profile(at:device:)` derives the canvas and
+  audio seeds from it. It is derived, never stored, so it survives sync and restore, cannot be inherited
+  from a deleted silo's recycled `storageID`, and changes when the reported phone changes. Keep it derived.
 - A Safari UA never names the phone model — only the iOS version. The pool therefore gives a phone several
   entries only where it really ran several releases. Only real releases; iOS 27 / iPhone 18 were left out
   because their shipping builds could not be verified.
@@ -117,7 +123,8 @@ The GitHub token is obtained without printing it:
 ## Open items
 
 1. Device feedback on: the compact bottom bar layout, clear-data/delete stability, UA rotation, Default Silo.
-2. Verify the 25-agent pool rotates as intended on a real install.
+2. Verify the 30-agent pool rotates as intended on a real install, and that two silos on the same agent show
+   different canvas/audio signatures.
 3. Optionally add iOS 27 / iPhone 18 agents once their real build strings can be confirmed.
 4. The browser-check banner now reports passed or failed, in compatibility mode too; unconfirmed on a device
    against a real Cloudflare or AWS WAF wall. The 25 s "failed" timeout is a guess — raise `challengeTimeout`
@@ -125,13 +132,41 @@ The GitHub token is obtained without printing it:
 
 ## Current build
 
-**Version 1.5.** Build `#90` from commit `b94f66f` ("Stop handing sites the tells that reveal a proxy or a
-patched browser"), GitHub Actions `iOS IPA` run 46889062732 — success. IPA 1,846,882 bytes, md5
-`40c2f57bf2f90c11136cc61bc0f9af06`, from the `build-90` release. The same bytes are at
+**Version 2.** Build `#91` from commit `d3c39fa` ("Give every Cellu its own device identity"), GitHub
+Actions `iOS IPA` run 47032571644 — success. IPA 1,848,299 bytes, md5
+`8604c23a12be882df91321265abf53c1`, from the `build-91` release. The same bytes are at
 `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked).
-The unpacked `Info.plist` was read back from that IPA: `CFBundleShortVersionString = 1.5`,
-`CFBundleDisplayName = Cellu`, `CFBundleIdentifier = org.iadvocacy.silo`, and the app binary contains the
-`silo.tool` string and no longer contains `__silo`. **The next build is 2.**
+The unpacked `Info.plist` was read back from that IPA: `CFBundleShortVersionString = 2`,
+`CFBundleDisplayName = Cellu`, `CFBundleIdentifier = org.iadvocacy.silo`, and the app binary contains
+`deviceIdentity`, `deviceIdentifier` and the editor's `Device ID` string. **The next build is 2.5.**
+
+What changed in #91, and why (the user's request was that every Cellu have its own device identifier,
+matching its UA, never repeated):
+
+- **The gap this closed.** The canvas and audio seeds were djb2 of the agent string, so once the 30-agent
+  pool was exhausted two Cellus reporting the same iPhone produced the same canvas and audio signatures —
+  the same device to any fingerprinting script. The agent cannot honestly carry more variety (a Safari UA
+  names only "iPhone" and the iOS release), so the variety had to move to the values a real phone actually
+  differs by.
+- **A device identity per Cellu.** `Silo.deviceIdentity` is FNV-1a over `id.uuidString + "|" + userAgent`:
+  64 bits, made from the Cellu's own id (never two Cellus share one, and duplicating gives the copy a new
+  id) and the phone it reports, so changing the phone changes the identity. Derived rather than stored, so
+  it survives a sync, a restore and an app update, and it cannot be inherited — `storageID` is recycled
+  after a delete, which is why the identity is based on `id` instead.
+- **`UserAgentPool.profile(at:device:)`** keeps the screen, pixel ratio, core count and GPU constants of the
+  phone the agent names, and takes only the two seeds from the identity: 8,000,003 values each, 6.4×10^13
+  for the pair. The cap is deliberate — the canvas patch multiplies the seed by 1,103,515,245 in JavaScript,
+  and 8,000,003 keeps that product under 2^53 so the LCG stays exact (checked: 8,828,126,374,060,980).
+- **Shown, not exposed.** The editor's Fingerprint section now has a `Device ID` row with the four-group hex
+  form. iOS exposes no device identifier to WebKit, so complementing that with, say, `navigator.deviceId`
+  would be a tell, not a defence; pages see the identity as their canvas/audio signature, exactly where a
+  real phone differs.
+- **Consequence:** every existing Cellu's canvas and audio change once on this update, because the seeds are
+  now its own. Nothing else about a Cellu's presentation moved.
+
+Checked in Node (no device): the same Cellu and phone give the same ID and seeds every run; another Cellu on
+that same UA gives a different ID and different seeds; changing the phone gives a new ID; 10,000 random ids
+produced 10,000 distinct IDs and 10,000 distinct seed pairs. Nothing was run on a device.
 
 What changed in #90, and why (the user's request was that a site not be able to use Cellu to detect a VPN or
 a patched browser):
