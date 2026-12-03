@@ -97,8 +97,10 @@ The GitHub token is obtained without printing it:
 - A Safari UA never names the phone model — only the iOS version. The pool therefore gives a phone several
   entries only where it really ran several releases. Only real releases; iOS 27 / iPhone 18 were left out
   because their shipping builds could not be verified.
-- Persona follows the proxy's exit region, then the detected direct region, then the device region.
-  Nothing is user-picked anymore.
+- Persona follows the proxy's exit region, then the detected direct region, then the device region, then
+  the phone's own language, region and zone. Nothing is user-picked anymore, and it is never left on the
+  old `en_US`/`UTC` placeholder; a `UTC` zone reported by a probe is replaced by the country's own
+  (build #95).
 - Clearing uses WebKit APIs only (`removeData(ofTypes:modifiedSince:)`, `remove(forIdentifier:)` after
   `fetchAllDataStoreIdentifiers`). Never delete files in `Library/WebKit` by hand.
 - The Default Silo is a normal silo flagged by `defaultSiloID`, so it inherits storage/UA/clear behaviour.
@@ -149,24 +151,43 @@ The GitHub token is obtained without printing it:
    is not.
 7. `decidePolicyFor navigationAction` allows `file:` with the web schemes, and hands every other scheme to
    `UIApplication.shared.open` with no prompt, so a page can launch an app on the phone.
-8. `screenPatch` reports `max(claimed screen, innerWidth/innerHeight)`, so a Cellu claiming a small iPhone on
-   a big-window device reports a size/DPR pair no iPhone has while its UA still names the small one — the
-   cross-check a bot wall does.
-9. **A proxy with no detected exit region** leaves the book's own locale and zone (default `en_US`/`UTC`) in
-   place while the traffic exits in another country; `matched(to:)` has nothing better until Detect runs.
-   `UTC` is a loud tell.
-10. `ProxyConfigurator.apply` does nothing at all off the main thread (`guard Thread.isMainThread else {
-    return }`), and `ProxyProbeSession` applies the proxy after its `WKWebView` already exists. Every caller
-    is on the main thread today, so this is latent rather than observed.
+Items 8–10 from the #94 pass are fixed in build #95: the screen patch no longer invents a size/DPR pair,
+the persona never falls back to `en_US`/`UTC`, `ProxyConfigurator.apply` applies the proxy instead of
+returning silently off the main thread, and the probe sets its proxy before its `WKWebView` exists. See
+"Current build".
 
 ## Current build
 
-**Version 3.5.** Build `#94` from commit `63adc6d` ("Answer JS dialogs honestly, and stop losing the saved
-session"), GitHub Actions `iOS IPA` run 47044893544 — success. IPA 1,859,141 bytes, md5
-`bd447749c0cd70383ce80d83213699a6`, from the `build-94` release. The same bytes are at
+**Version 4.0.** Build `#95` from commit `6a44b2a` ("Report the claimed phone's screen, and keep the persona
+real"), GitHub Actions `iOS IPA` run 47097093870 — success. IPA 1,859,970 bytes, md5
+`e14f31e87649f15c7d13eff4525f1af4`, from the `build-95` release. The same bytes are at
 `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked).
-The unpacked `Info.plist` of #94 reads `CFBundleShortVersionString = 3.5` and is 1,608 bytes, the length
-#92's `2.5` plist had. **The next build is 4.**
+The unpacked `Info.plist` of #95 reads `CFBundleShortVersionString = 4.0` and is 1,608 bytes, the same
+length every 0.5 step has had since #92. **The next build is 4.5.**
+
+What changed in #95, and why (three faults left over from the #94 pass, each one a cross-check a wall runs):
+
+- **The screen patch reported a phone that does not exist.** It took
+  `max(claimed screen, innerWidth/innerHeight)`, so a Cellu wearing a small iPhone on a bigger one
+  reported the window's size with the small phone's pixel ratio while its agent still named the small
+  phone — exactly the screen-against-agent check a wall makes. `screenPatch` now reports the claimed
+  phone's screen and pixel ratio exactly, and nothing is widened. The viewport is deliberately left real:
+  laying the page out at a smaller size would break it, so on a phone larger than the claimed one the
+  window can still be wider than the reported screen — the one mismatch no patch can remove.
+- **A proxy with no detected exit region left `en_US`/`UTC` in the book.**
+  `Silo.matched(to:directRegion:)` kept the stored placeholder whenever the proxy had no region, so the
+  traffic left in another country while the page still reported UTC — a zone no iPhone reports unless it
+  is set to it. The persona now takes the proxy's exit region, else the device's detected exit region,
+  else the phone's region setting, else the phone's own language, region and zone. A probe that reports
+  `UTC`/`GMT` is replaced by the country's own zone, and the stored `timeZoneIdentifier` default is no
+  longer `UTC`.
+- **Two latent proxy faults.** `ProxyConfigurator.apply` returned silently when called off the main
+  thread, leaving the store with no override and the traffic on the device's own connection while the
+  book believed it was proxied; it now applies the proxy on the main queue and fails an assertion in
+  debug. `ProxyProbeSession` applied its proxy after its `WKWebView` already existed, so the probe's
+  first — and only — request could leave direct; the proxy is now set before the view is constructed.
+
+Nothing above was run: no Mac, no device, so CI compile plus the IPA hash are the only verification.
 
 What changed in #94, and why (the request was a thorough pass for bugs, flaws and leaks): all ~8,000 lines
 of `Silo/` were read. Three faults are fixed; everything else found is a numbered open item below.
