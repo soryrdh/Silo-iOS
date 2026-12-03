@@ -26,6 +26,12 @@ import Foundation
 /// really does hand out a different one every time until the pool is exhausted.
 /// Past the pool the agent repeats, but the Cellu does not: its canvas and audio
 /// seeds come from its own device identity, so the fingerprint stays unique.
+///
+/// The pool holds 100 entries: the 30 a shipped build already handed out, kept
+/// at their positions so a saved Cellu keeps the phone it was wearing, and 70
+/// more real release/model pairs appended after them. Three phones installing
+/// this app, each with its own shelf of Cellus, still draw from 100 distinct
+/// devices before the agent repeats at all.
 enum UserAgentPool {
     /// What WebKit reports about the GPU. iOS answers the debug-renderer query
     /// with the same two constants on every iPhone, and the limits below are the
@@ -123,7 +129,98 @@ enum UserAgentPool {
         // iPhone 18 Pro shipped iOS 27.
         entry("iPhone 18 Pro", 402, 874, 3, 6, os: "27_0_1", safari: "27.0"),
         // iPhone 18 Pro Max: same generation, 6.9-inch screen.
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0", safari: "27.0")
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0", safari: "27.0"),
+
+        // MARK: Appended — real release/model pairs, in iOS order.
+        // Appended rather than inserted: a book stores a pool position, so the
+        // first 30 entries must never move. Each iOS release string is unique
+        // here, which is what keeps every agent string unique.
+
+        // iOS 12, the last release the iPhone 6 and 6 Plus ran.
+        entry("iPhone 6s", 375, 667, 2, 2, os: "12_1", safari: "12.0"),
+        entry("iPhone 6", 375, 667, 2, 2, os: "12_2", safari: "12.0"),
+        entry("iPhone 6s Plus", 414, 736, 3, 2, os: "12_3", safari: "12.0"),
+        entry("iPhone SE", 320, 568, 2, 2, os: "12_4", safari: "12.0"),
+        entry("iPhone 8", 375, 667, 2, 6, os: "12_4_1", safari: "12.0"),
+        entry("iPhone X", 375, 812, 3, 6, os: "12_5", safari: "12.0"),
+        entry("iPhone XS", 375, 812, 3, 6, os: "12_5_1", safari: "12.0"),
+        entry("iPhone XS Max", 414, 896, 3, 6, os: "12_5_2", safari: "12.0"),
+        entry("iPhone XR", 414, 896, 2, 6, os: "12_5_3", safari: "12.0"),
+        entry("iPhone 7 Plus", 414, 736, 3, 4, os: "12_5_4", safari: "12.0"),
+        entry("iPhone 6 Plus", 414, 736, 3, 2, os: "12_5_5", safari: "12.0"),
+        entry("iPhone 8 Plus", 414, 736, 3, 6, os: "12_5_6", safari: "12.0"),
+
+        // iOS 13, the last release the 6s family ran.
+        entry("iPhone 11", 414, 896, 2, 6, os: "13_0", safari: "13.0"),
+        entry("iPhone 11 Pro", 375, 812, 3, 6, os: "13_1", safari: "13.0"),
+        entry("iPhone 11 Pro Max", 414, 896, 3, 6, os: "13_2", safari: "13.0"),
+        entry("iPhone 7 Plus", 414, 736, 3, 4, os: "13_3", safari: "13.0"),
+        entry("iPhone SE (2nd generation)", 375, 667, 2, 6, os: "13_4", safari: "13.0"),
+        entry("iPhone 8 Plus", 414, 736, 3, 6, os: "13_5", safari: "13.0"),
+        entry("iPhone XS", 375, 812, 3, 6, os: "13_6", safari: "13.0"),
+
+        // iOS 14, the last release the 6s family and the SE (1st) ran.
+        entry("iPhone XR", 414, 896, 2, 6, os: "14_0", safari: "14.0"),
+        entry("iPhone 12 mini", 375, 812, 3, 6, os: "14_1", safari: "14.0"),
+        entry("iPhone 12 Pro Max", 428, 926, 3, 6, os: "14_2", safari: "14.0"),
+        entry("iPhone XS Max", 414, 896, 3, 6, os: "14_3", safari: "14.0"),
+        entry("iPhone 11 Pro", 375, 812, 3, 6, os: "14_5", safari: "14.0"),
+        entry("iPhone 7", 375, 667, 2, 4, os: "14_6", safari: "14.0"),
+        entry("iPhone 8", 375, 667, 2, 6, os: "14_7", safari: "14.0"),
+
+        // iOS 15, the last release the iPhone 7 ran.
+        entry("iPhone 13", 390, 844, 3, 6, os: "15_0", safari: "15.0"),
+        entry("iPhone 13 Pro", 390, 844, 3, 6, os: "15_1", safari: "15.0"),
+        entry("iPhone 13 Pro Max", 428, 926, 3, 6, os: "15_2", safari: "15.0"),
+        entry("iPhone SE (2nd generation)", 375, 667, 2, 6, os: "15_3", safari: "15.0"),
+        entry("iPhone SE (3rd generation)", 375, 667, 2, 6, os: "15_4", safari: "15.0"),
+        entry("iPhone XS", 375, 812, 3, 6, os: "15_5", safari: "15.0"),
+        entry("iPhone 7 Plus", 414, 736, 3, 4, os: "15_6", safari: "15.0"),
+        entry("iPhone 6s Plus", 414, 736, 3, 2, os: "15_8", safari: "15.0"),
+
+        // iOS 16, the last release the iPhone 8 and X ran.
+        entry("iPhone 8", 375, 667, 2, 6, os: "16_0", safari: "16.0"),
+        entry("iPhone 14", 390, 844, 3, 6, os: "16_0_2", safari: "16.0"),
+        entry("iPhone 8 Plus", 414, 736, 3, 6, os: "16_1", safari: "16.0"),
+        entry("iPhone 14 Plus", 428, 926, 3, 6, os: "16_2", safari: "16.0"),
+        entry("iPhone XS Max", 414, 896, 3, 6, os: "16_3", safari: "16.0"),
+        entry("iPhone XR", 414, 896, 2, 6, os: "16_4", safari: "16.0"),
+        entry("iPhone 11", 414, 896, 2, 6, os: "16_4_1", safari: "16.0"),
+        entry("iPhone SE (3rd generation)", 375, 667, 2, 6, os: "16_5", safari: "16.0"),
+        entry("iPhone SE (2nd generation)", 375, 667, 2, 6, os: "16_6", safari: "16.0"),
+        entry("iPhone X", 375, 812, 3, 6, os: "16_7", safari: "16.0"),
+
+        // iOS 17, the last release the iPhone XS and XR ran.
+        entry("iPhone 15", 393, 852, 3, 6, os: "17_0", safari: "17.0"),
+        entry("iPhone 15 Pro", 393, 852, 3, 6, os: "17_0_3", safari: "17.0"),
+        entry("iPhone 12 Pro Max", 428, 926, 3, 6, os: "17_1", safari: "17.0"),
+        entry("iPhone 15 Plus", 430, 932, 3, 6, os: "17_2", safari: "17.0"),
+        entry("iPhone SE (2nd generation)", 375, 667, 2, 6, os: "17_2_1", safari: "17.0"),
+        entry("iPhone 15 Pro Max", 430, 932, 3, 6, os: "17_3", safari: "17.0"),
+        entry("iPhone 15", 393, 852, 3, 6, os: "17_3_1", safari: "17.0"),
+        entry("iPhone 13", 390, 844, 3, 6, os: "17_4", safari: "17.0"),
+        entry("iPhone 13 Pro", 390, 844, 3, 6, os: "17_4_1", safari: "17.0"),
+        entry("iPhone 12 Pro", 390, 844, 3, 6, os: "17_5", safari: "17.0"),
+        entry("iPhone 14 Plus", 428, 926, 3, 6, os: "17_5_1", safari: "17.0"),
+        entry("iPhone 13 Pro Max", 428, 926, 3, 6, os: "17_6", safari: "17.0"),
+        entry("iPhone XS Max", 414, 896, 3, 6, os: "17_7", safari: "17.0"),
+
+        // iOS 18, the last release the XS and XR families ran.
+        entry("iPhone 16", 393, 852, 3, 6, os: "18_0_1", safari: "18.0"),
+        entry("iPhone 16 Plus", 430, 932, 3, 6, os: "18_1", safari: "18.0"),
+        entry("iPhone 16 Pro", 402, 874, 3, 6, os: "18_2_1", safari: "18.0"),
+        entry("iPhone 16e", 390, 844, 3, 6, os: "18_3", safari: "18.0"),
+        entry("iPhone 11", 414, 896, 2, 6, os: "18_4_1", safari: "18.0"),
+        entry("iPhone SE (3rd generation)", 375, 667, 2, 6, os: "18_5_1", safari: "18.0"),
+        entry("iPhone 13 mini", 375, 812, 3, 6, os: "18_6_1", safari: "18.0"),
+        entry("iPhone XS", 375, 812, 3, 6, os: "18_7_1", safari: "18.0"),
+        entry("iPhone 12 mini", 375, 812, 3, 6, os: "18_7_2", safari: "18.0"),
+
+        // iOS 26, which runs on the iPhone 11 and later.
+        entry("iPhone 17 Pro", 402, 874, 3, 6, os: "26_0_2", safari: "26.0"),
+        entry("iPhone Air", 420, 912, 3, 6, os: "26_1_1", safari: "26.0"),
+        entry("iPhone 11 Pro Max", 414, 896, 3, 6, os: "26_2_1", safari: "26.0"),
+        entry("iPhone 17", 402, 874, 3, 6, os: "26_3", safari: "26.0")
     ]
 
     static var count: Int { entries.count }
