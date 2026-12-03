@@ -101,6 +101,10 @@ The GitHub token is obtained without printing it:
   the phone's own language, region and zone. Nothing is user-picked anymore, and it is never left on the
   old `en_US`/`UTC` placeholder; a `UTC` zone reported by a probe is replaced by the country's own
   (build #95).
+- The layout viewport is brought inside the claimed screen with WebKit's `pageZoom`, never by
+  redefining `innerWidth`/`innerHeight` in JavaScript and never by letterboxing or horizontal scroll:
+  `Fingerprint.viewportZoom` zooms in until both axes fit, clamps to 1–2, and only the spoof
+  presentation, on a book that reports its agent, applies it (build #96).
 - Clearing uses WebKit APIs only (`removeData(ofTypes:modifiedSince:)`, `remove(forIdentifier:)` after
   `fetchAllDataStoreIdentifiers`). Never delete files in `Library/WebKit` by hand.
 - The Default Silo is a normal silo flagged by `defaultSiloID`, so it inherits storage/UA/clear behaviour.
@@ -129,6 +133,9 @@ The GitHub token is obtained without printing it:
 ## Open items
 
 1. Device feedback on: the compact bottom bar layout, clear-data/delete stability, UA rotation, Default Silo.
+   For #96 specifically: on a book claiming a smaller phone than the hardware, `innerWidth` must come out
+   at or under the claimed width, the page must fill the window with no side gap and no sideways scroll,
+   and the text must be the size that phone would show.
 2. Verify the 100-agent pool rotates as intended on a real install, and that two silos on the same agent
    show different canvas/audio signatures.
    Cross-phone overlap is possible and cannot be checked here: nothing is shared between installs, so two
@@ -158,12 +165,33 @@ returning silently off the main thread, and the probe sets its proxy before its 
 
 ## Current build
 
-**Version 4.0.** Build `#95` from commit `6a44b2a` ("Report the claimed phone's screen, and keep the persona
-real"), GitHub Actions `iOS IPA` run 47097093870 — success. IPA 1,859,970 bytes, md5
-`e14f31e87649f15c7d13eff4525f1af4`, from the `build-95` release. The same bytes are at
+**Version 4.5.** Build `#96` from commit `6819eb2` ("Bring the layout viewport inside the screen the book
+claims"), GitHub Actions `iOS IPA` run 47115840993 — success. IPA 1,862,929 bytes, md5
+`ee554d65f910ff9e357506b83c23914e`, from the `build-96` release. The same bytes are at
 `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked).
-The unpacked `Info.plist` of #95 reads `CFBundleShortVersionString = 4.0` and is 1,608 bytes, the same
-length every 0.5 step has had since #92. **The next build is 4.5.**
+The unpacked `Info.plist` of #96 reads `CFBundleShortVersionString = 4.5` and is 1,608 bytes, the same
+length every 0.5 step has had since #92; the binary carries `viewportZoom`. **The next build is 5.0.**
+
+What changed in #96, and why:
+
+- **The viewport was outside the screen the book claimed.** `innerWidth`/`innerHeight` are the web
+  view's own points and were never touched, so a book wearing a 390-point iPhone inside a 430-point
+  window reported a 430-point viewport beside a 390-point `screen.width` — a viewport wider than the
+  screen, which no iPhone produces, and one more cross-check a wall can run. #95 left that deliberately,
+  because describing a smaller viewport in JavaScript either letterboxes the page or makes `innerWidth`
+  disagree with `clientWidth`, which is worse. This build does it with the web view's own **page zoom**
+  instead: `Fingerprint.viewportZoom` returns `max(1, width/claimWidth, height/claimHeight)`, clamped to
+  2, and `BrowserModel.applyViewportZoom` sets `WKWebView.pageZoom` from the host's laid-out size. Page
+  zoom is the one zoom that changes the CSS viewport, so the page is laid out at the claimed phone's
+  size and drawn larger to fill the window: no letterbox, no horizontal scroll, and `innerWidth`,
+  `clientWidth` and `screen.width` agree again. It never zooms out, so a claim larger than the hardware
+  (already consistent) keeps a zoom of 1. The agent and plain presentations, and a book with the UA
+  spoof off, are not claiming a phone and stay at 1.
+
+Not verified on a device: page zoom is WebKit's own API and WebKit documents it as changing the CSS
+viewport, but nothing here can watch a page read `innerWidth` on an iPhone. Compile plus the IPA hash
+are the only checks. The `mediaPatch` viewport queries keep WebKit's answer, which is now the claimed
+size by construction rather than by patching.
 
 What changed in #95, and why (three faults left over from the #94 pass, each one a cross-check a wall runs):
 
@@ -173,7 +201,8 @@ What changed in #95, and why (three faults left over from the #94 pass, each one
   phone — exactly the screen-against-agent check a wall makes. `screenPatch` now reports the claimed
   phone's screen and pixel ratio exactly, and nothing is widened. The viewport is deliberately left real:
   laying the page out at a smaller size would break it, so on a phone larger than the claimed one the
-  window can still be wider than the reported screen — the one mismatch no patch can remove.
+  window can still be wider than the reported screen. (Reversed in #96: the viewport is now brought
+  inside the claimed screen with page zoom; see "Current build".)
 - **A proxy with no detected exit region left `en_US`/`UTC` in the book.**
   `Silo.matched(to:directRegion:)` kept the stored placeholder whenever the proxy had no region, so the
   traffic left in another country while the page still reported UTC — a zone no iPhone reports unless it
