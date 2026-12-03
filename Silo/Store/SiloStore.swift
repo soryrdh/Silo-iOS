@@ -67,6 +67,17 @@ final class SiloStore: ObservableObject {
     /// order before the pool was sorted by phone; 2 is the sorted list.
     private static let userAgentOrderKey = "silo.userAgentOrder"
     private static let userAgentOrder = 2
+    /// Where this install's Cellus start in the pool. Every fresh install used
+    /// to open on the same two Cellus — slot 0 and slot 1 — so three phones
+    /// handed out the same phone three times. The start comes from the
+    /// device's vendor identifier, which is this phone's own and nobody
+    /// else's, and it is written down the first time, so an identifier that
+    /// changes later cannot move a shelf that already has Cellus on it.
+    private static let poolStartKey = "silo.poolStart"
+
+    /// This install's own stretch of the pool: the position its first Cellu
+    /// takes, and the place new ones are handed out outwards from.
+    private var poolStart = SiloStore.loadPoolStart()
 
     /// Every user agent this install has already shown. A silo only ever gets one
     /// that is not in here, and the memory is wiped once the whole pool has been
@@ -154,10 +165,16 @@ final class SiloStore: ObservableObject {
         if silos.isEmpty {
             var personal = Silo(name: "Personal", colorHex: "#0091FF", homeURL: "https://www.google.com")
             var shopping = Silo(name: "Shopping", colorHex: "#FF9F0A", homeURL: "https://www.amazon.com")
-            personal.userAgentIndex = 0
-            shopping.userAgentIndex = 1
+            // Two Cellus, two phones, and the pair starts where this install
+            // starts: the second sits half a pool away from the first, so the
+            // two are never the same phone, and another phone can land on
+            // either of them only by beginning exactly half a pool from here.
+            personal.userAgentIndex = poolStart
+            shopping.userAgentIndex = (poolStart + UserAgentPool.count / 2) % UserAgentPool.count
             silos = [personal, shopping]
             persist()
+            // A shelf born in the current hand-out order has nothing to move.
+            UserDefaults.standard.set(SiloStore.userAgentOrder, forKey: SiloStore.userAgentOrderKey)
         }
         usedUserAgentIndices = SiloStore.loadUsedUserAgents()
         recycledStores = SiloStore.loadRecycledStores()
@@ -262,6 +279,11 @@ final class SiloStore: ObservableObject {
     /// new book looks new and the two books side by side are never the same
     /// browser. When every phone is already taken the pool starts over: the
     /// caller asked for another book, so sharing is better than refusing.
+    ///
+    /// Within that, the nearest unseen phone to this install's own start is
+    /// taken, so each phone fills its own stretch of the pool instead of
+    /// drawing from all of it: two phones that begin in different places go on
+    /// handing out different phones, rather than meeting by chance.
     private func nextUserAgentIndex(avoiding current: Int? = nil) -> Int {
         if usedUserAgentIndices.count >= UserAgentPool.count {
             usedUserAgentIndices.removeAll()
@@ -276,7 +298,11 @@ final class SiloStore: ObservableObject {
             candidates = all
         }
         let unseen = candidates.filter { !usedUserAgentIndices.contains($0) }
-        let pick = (unseen.isEmpty ? candidates : unseen).randomElement() ?? 0
+        // The nearest unseen phone to this install's start, not a random one:
+        // a random pick puts the same phone on two shelves by chance, which is
+        // the collision this avoids.
+        let pick = (unseen.isEmpty ? candidates : unseen)
+            .min { gap(from: poolStart, to: $0) < gap(from: poolStart, to: $1) } ?? 0
         usedUserAgentIndices.insert(pick)
         persistUsedUserAgents()
         return pick
@@ -309,6 +335,36 @@ final class SiloStore: ObservableObject {
 
     private static func loadUsedUserAgents() -> Set<Int> {
         Set(UserDefaults.standard.array(forKey: SiloStore.usedUserAgentsKey) as? [Int] ?? [])
+    }
+
+    /// The pool position this install starts from. FNV-1a over the vendor
+    /// identifier: a stable hash, unlike `hashValue`, which Swift seeds per
+    /// launch, so the same phone opens on the same Cellu every time it starts.
+    /// The result is written down, so the start survives a vendor identifier
+    /// that iOS later hands out differently.
+    private static func loadPoolStart() -> Int {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: poolStartKey) != nil {
+            return min(max(defaults.integer(forKey: poolStartKey), 0), UserAgentPool.count - 1)
+        }
+        // A device with no vendor identifier yet gets a random start rather
+        // than a shared one, and keeps it from the moment it is written.
+        let vendor = UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in vendor.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 0x0000_0100_0000_01b3
+        }
+        let start = Int(hash % UInt64(UserAgentPool.count))
+        defaults.set(start, forKey: poolStartKey)
+        return start
+    }
+
+    /// How far a pool position sits from this install's start, going round the
+    /// end of the pool: 0 at the start itself, 1 at the next one.
+    private func gap(from start: Int, to index: Int) -> Int {
+        let count = UserAgentPool.count
+        return ((index - start) % count + count) % count
     }
 
     private func persistUsedUserAgents() {
