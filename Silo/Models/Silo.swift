@@ -137,6 +137,42 @@ struct Silo: Identifiable, Codable, Hashable {
     var localeIdentifier: String = "en_US"
     var timeZoneIdentifier: String = "UTC"
 
+    /// This Cellu's own device identity: 64 bits derived from its identifier
+    /// and the phone it reports. It is not a number iOS exposes to a page — no
+    /// iPhone hands one out — so it is used where a device really does differ:
+    /// the canvas and audio noise are seeded from it (see
+    /// `UserAgentPool.profile(at:device:)`).
+    ///
+    /// It is derived rather than stored, so it survives a sync, a restore and an
+    /// app update, and it cannot be handed to another Cellu: `id` is made once
+    /// per Cellu, and duplicating one gives the copy a new `id`. Because the
+    /// agent is part of the hash, changing the phone gives the Cellu a different
+    /// device identity, the way changing the hardware would.
+    var deviceIdentity: UInt64 {
+        // FNV-1a over the Cellu's own id and the agent it reports.
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in (id.uuidString + "|" + userAgent).utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 0x0000_0100_0000_01b3
+        }
+        return hash == 0 ? 1 : hash
+    }
+
+    /// The identity above in the form the editor shows: sixteen hex digits in
+    /// four groups, e.g. `3F7A-91C2-0B44-D8E9`. Two Cellus never print the same
+    /// one because their `id`s differ; the same Cellu always prints this one.
+    var deviceIdentifier: String {
+        let hex = String(deviceIdentity, radix: 16, uppercase: true)
+        let padded = String(repeating: "0", count: max(0, 16 - hex.count)) + hex
+        var groups: [String] = []
+        var rest = padded.suffix(16)
+        while rest.count >= 4 {
+            groups.append(String(rest.prefix(4)))
+            rest = rest.dropFirst(4)
+        }
+        return groups.joined(separator: "-")
+    }
+
     /// Deterministic seed so a silo keeps one consistent "device" between
     /// launches while every silo looks different from every other one.
     var fingerprintSeed: Int {

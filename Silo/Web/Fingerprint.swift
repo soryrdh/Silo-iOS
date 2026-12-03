@@ -43,7 +43,7 @@ enum Fingerprint {
         // is told a phone's agent it is told that phone's hardware too. Every
         // value below comes from the profile of the entry the agent names.
         if reportsPhone {
-            let phone = UserAgentPool.profile(at: silo.userAgentIndex)
+            let phone = UserAgentPool.profile(at: silo.userAgentIndex, device: silo.deviceIdentity)
             parts.append(canvasPatch(phone))
             parts.append(gpuPatch(phone))
             parts.append(audioPatch(phone))

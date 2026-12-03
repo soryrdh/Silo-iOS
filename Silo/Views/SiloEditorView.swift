@@ -101,13 +101,18 @@ struct SiloEditorView: View {
                         LabeledContent("Screen", value: reportedScreen)
                         LabeledContent("Cores", value: "\(UserAgentPool.profile(at: silo.userAgentIndex).cores)")
                         LabeledContent("GPU", value: "Apple GPU")
+                        LabeledContent("Device ID") {
+                            Text(silo.deviceIdentifier)
+                                .font(.system(.body, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
                     } else {
                         LabeledContent("Reports as", value: "This iPhone")
                     }
                 } header: {
                     Text("Fingerprint")
                 } footer: {
-                    Text("The user agent, screen, pixel ratio, canvas, GPU, audio and core count are one phone's, so they always travel together: a Cellu that reports an iPhone reports that iPhone's hardware as well, and turning the agent off reports this phone as it really is. A new Cellu is handed a random phone from the pool, and Reports as changes which one it claims — here, as the Cellu is created, or any time after. A site that checks the browser is told the phone you picked, with everything else left as iOS built it, so the check is answered instead of blocked. This Cellu follows the defaults in Settings until you change one here; after that it keeps its own copy.")
+                    Text("The user agent, screen, pixel ratio, canvas, GPU, audio and core count are one phone's, so they always travel together: a Cellu that reports an iPhone reports that iPhone's hardware as well, and turning the agent off reports this phone as it really is. A new Cellu is handed a random phone from the pool, and Reports as changes which one it claims — here, as the Cellu is created, or any time after. A site that checks the browser is told the phone you picked, with everything else left as iOS built it, so the check is answered instead of blocked. Every Cellu also derives its own Device ID from its identity and the phone it reports, and the canvas and audio signatures are seeded from it: two Cellus that report the same iPhone are still two different devices, the ID never repeats, it stays the same on every launch, and it changes when you change the phone. It is a number for telling Cellus apart — iOS gives no page a device ID, and Cellu does not invent one. This Cellu follows the defaults in Settings until you change one here; after that it keeps its own copy.")
                 }
 
                 Section {

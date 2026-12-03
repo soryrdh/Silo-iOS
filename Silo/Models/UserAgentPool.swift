@@ -24,6 +24,8 @@ import Foundation
 ///
 /// No two entries share an agent string, so the store's memory of used agents
 /// really does hand out a different one every time until the pool is exhausted.
+/// Past the pool the agent repeats, but the Cellu does not: its canvas and audio
+/// seeds come from its own device identity, so the fingerprint stays unique.
 enum UserAgentPool {
     /// What WebKit reports about the GPU. iOS answers the debug-renderer query
     /// with the same two constants on every iPhone, and the limits below are the
@@ -189,6 +191,32 @@ enum UserAgentPool {
     /// Everything the page may read about the phone behind the agent.
     static func profile(at index: Int) -> DeviceProfile {
         entries[position(index)].profile
+    }
+
+    /// The same profile with the canvas and audio noise seeded from a Cellu's
+    /// own device identity instead of the agent alone. The screen, pixel ratio,
+    /// core count and GPU constants still belong to the phone the agent names,
+    /// so the identity matches its UA; only the two values a real phone varies
+    /// by are the Cellu's. That is what makes two Cellus on the same iPhone two
+    /// devices, and the same Cellu the same device on every launch.
+    ///
+    /// The space is 8,000,003 values per surface, 6.4×10^13 for the pair — far
+    /// more than the pool of agents alone, which ran out after 30 Cellus.
+    static func profile(at index: Int, device: UInt64) -> DeviceProfile {
+        let base = entries[position(index)].profile
+        return DeviceProfile(width: base.width, height: base.height, scale: base.scale, cores: base.cores,
+                             canvasSeed: deviceSeed(device, high: false),
+                             audioSeed: deviceSeed(device, high: true),
+                             gpu: base.gpu)
+    }
+
+    /// A seed in 1...8,000,003. The canvas and audio patches multiply it by
+    /// 1,103,515,245 in JavaScript, so the product stays below 2^53 and the
+    /// arithmetic is exact; a larger seed would lose precision and collapse the
+    /// sequence.
+    private static func deviceSeed(_ device: UInt64, high: Bool) -> Int {
+        let word = high ? UInt32(truncatingIfNeeded: device >> 32) : UInt32(truncatingIfNeeded: device)
+        return Int(word % 8_000_003) + 1
     }
 
     /// "iPhone 15 Pro · 393×852": the model and the screen it reports.
