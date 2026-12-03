@@ -6,6 +6,9 @@ struct WebContainer: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WebViewHost {
         let host = WebViewHost()
+        // The page's viewport is the host's own size, so the host reports it
+        // and the book's claimed screen is kept in step with it.
+        host.onLayout = { [model] size in model.applyViewportSize(size) }
         host.attach(model.webView)
         return host
     }
@@ -14,6 +17,7 @@ struct WebContainer: UIViewRepresentable {
         // A book's web view outlives its screen, so a view that closes and
         // reopens must take the same web view back. Attaching also pulls it
         // out of any other host that briefly held it.
+        host.onLayout = { [model] size in model.applyViewportSize(size) }
         if host.webView !== model.webView || model.webView.superview !== host {
             host.attach(model.webView)
         }
@@ -31,6 +35,9 @@ struct WebContainer: UIViewRepresentable {
 /// view movable between screens without losing it.
 final class WebViewHost: UIView {
     private(set) var webView: WKWebView?
+    /// Called with the size the page is laid out at, so its viewport can be
+    /// brought inside the screen the book claims.
+    var onLayout: ((CGSize) -> Void)?
 
     func attach(_ webView: WKWebView) {
         self.webView = webView
@@ -47,6 +54,9 @@ final class WebViewHost: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         webView?.frame = bounds
+        if bounds.width > 0, bounds.height > 0 {
+            onLayout?(bounds.size)
+        }
     }
 }
 

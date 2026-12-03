@@ -606,6 +606,11 @@ enum Fingerprint {
     /// availWidth and availHeight equal the screen here. The values go on the
     /// prototypes, where WebKit keeps them: a copy on the instance would show up
     /// in an own-property check.
+    ///
+    /// The viewport is not described here: it is the web view's own, and
+    /// `viewportZoom` brings it inside this screen with the web view's page
+    /// zoom, so a page laid out in a window wider than the claimed phone still
+    /// reports a viewport the claimed phone could have.
     private static func screenPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         """
         (function () {
@@ -615,7 +620,8 @@ enum Fingerprint {
             // Widening it to the window reported the window's size with the
             // phone's pixel ratio — a pair no iPhone ships, and exactly the
             // screen-against-agent cross-check a wall runs. The viewport is
-            // left real: laying the page out at a smaller size would break it.
+            // not widened either: `viewportZoom` shrinks it with page zoom,
+            // which is a real layout at the claimed width, not a letterbox.
             var width = \(phone.width);
             var height = \(phone.height);
             tool.define(Screen.prototype, "width", width);
@@ -628,12 +634,38 @@ enum Fingerprint {
         """
     }
 
+    /// The page zoom that keeps the layout viewport inside the screen the agent
+    /// names. `innerWidth`/`innerHeight` are the web view's own points, so a
+    /// book claiming a 390-point screen inside a 430-point window reported a
+    /// 430-point viewport — wider than the screen it had just claimed, which no
+    /// iPhone does, and which a screen-against-viewport cross-check reads as a
+    /// tampered browser.
+    ///
+    /// Page zoom is the one zoom that changes the CSS viewport: at 1.2 one CSS
+    /// point takes 1.2 points of the window, so the layout viewport shrinks by
+    /// that factor and the page is drawn larger to fill the same width. Zooming
+    /// in until both axes fit inside the claimed screen leaves the page filling
+    /// the window, with no letterbox and no horizontal scroll, at the size the
+    /// claimed phone would lay it out. It never zooms out: a claim larger than
+    /// the hardware is already consistent, and zooming below 1 would only make
+    /// the page small for nothing.
+    static func viewportZoom(width: Double, height: Double,
+                             phone: UserAgentPool.DeviceProfile) -> Double {
+        guard width > 0, height > 0, phone.width > 0, phone.height > 0 else { return 1 }
+        let fit = max(width / Double(phone.width), height / Double(phone.height))
+        // A claim two generations smaller than the phone would need more than
+        // this; past 2× the page is unreadable and the number is no more
+        // believable than the mismatch it replaces.
+        return min(max(fit, 1), 2)
+    }
+
     /// The media queries behind the screen. WebKit answers (device-width: ...),
     /// (device-height: ...), the resolution queries and the pixel-ratio queries
     /// from the real phone, so a page that asks the stylesheet instead of the
     /// screen would see the phone the browser really runs on. They are answered
     /// from the same profile here, and queries about the viewport keep the
-    /// browser's own answer because the viewport is real.
+    /// browser's own answer because the page really is laid out at that size —
+    /// see `viewportZoom`.
     private static func mediaPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         """
         (function () {
