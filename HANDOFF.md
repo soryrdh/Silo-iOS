@@ -66,7 +66,7 @@ The GitHub token is obtained without printing it:
 - `Silo/Store/SiloStore.swift` — silos list, default silo, UA memory/rotation, direct-region probe cache,
   clear-data paths, storage measurement.
 - `Silo/Models/Silo.swift` — the silo model; `matched(to:directRegion:)` resolves the persona.
-- `Silo/Models/UserAgentPool.swift` — 30 distinct real iPhone/iOS Safari agents (iOS 12.0 → 27.0), plus
+- `Silo/Models/UserAgentPool.swift` — 100 distinct real iPhone/iOS Safari agents (iOS 12.0 → 27.0), plus
   `profile(at:device:)`, which seeds a Cellu's canvas/audio noise from its own device identity.
 - `Silo/Models/FingerprintSettings.swift`, `ProxySettings.swift` (incl. `RegionMap`), `SearchEngine.swift`.
 - `Silo/Web/WebContainer.swift` — WKWebView wrapper, opaque background, full-bleed layout.
@@ -132,13 +132,29 @@ The GitHub token is obtained without printing it:
 
 ## Current build
 
-**Version 2.** Build `#91` from commit `d3c39fa` ("Give every Cellu its own device identity"), GitHub
-Actions `iOS IPA` run 47032571644 — success. IPA 1,848,299 bytes, md5
-`8604c23a12be882df91321265abf53c1`, from the `build-91` release. The same bytes are at
+**Version 2.5.** Build `#92` from commit `93ca617` ("Expand the iPhone pool to 100 real device
+identities"), GitHub Actions `iOS IPA` run 47036288986 — success. IPA 1,856,703 bytes, md5
+`beb1ebb50948bb9181f77aa03db4fab5`, from the `build-92` release. The same bytes are at
 `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked).
-The unpacked `Info.plist` was read back from that IPA: `CFBundleShortVersionString = 2`,
+The unpacked `Info.plist` was read back from that IPA: `CFBundleShortVersionString = 2.5`,
 `CFBundleDisplayName = Cellu`, `CFBundleIdentifier = org.iadvocacy.silo`, and the app binary contains
-`deviceIdentity`, `deviceIdentifier` and the editor's `Device ID` string. **The next build is 2.5.**
+`iPhone Air` and `iPhone 16e`, two of the appended entries. **The next build is 3.**
+
+What changed in #92, and why (the user said the app is going on three phones, so there have to be more
+IDs to go round):
+
+- **The pool went from 30 to 100.** `UserAgentPool.entries` carries 100 distinct real iPhone/iOS-release
+  agents now. The 70 new ones are appended after the original 30, never inserted or sorted: a Cellu
+  stores its phone as a pool position, so positions 0–29 are byte-identical to the last build, every
+  saved Cellu keeps the phone it was wearing, and `shippedOrder` still resolves all 30 old slots.
+- **What was added:** one real model/release pair for the remaining iOS 12–18 and 26 releases — 6 Plus
+  through 18 Pro Max, the SE (1st, 2nd and 3rd generation), 12/13 mini, the 13/14/15/16/17 Plus and Max
+  sizes, 16e and iPhone Air. Screen, pixel ratio and core count are each model's real values (13 distinct
+  screens, DPR 2 or 3, 2/4/6 cores), and the GPU constants stay the platform's.
+- **Every agent string is still unique** — each iOS release string is unique, which is what makes the
+  agent unique — so three phones' shelves hand out 100 different phones before any agent repeats; past
+  that the per-Cellu device identity from #91 still keeps Cellus apart.
+- **Nothing else moved.** No patch, view or model behaviour changed outside the table.
 
 What changed in #91, and why (the user's request was that every Cellu have its own device identifier,
 matching its UA, never repeated):
