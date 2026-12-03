@@ -611,17 +611,13 @@ enum Fingerprint {
         (function () {
           try {
             var tool = window[Symbol.for("silo.tool")];
-            // A page reads the viewport from the layout, so a screen narrower
-            // than the window looking at it is a combination no iPhone makes.
-            // A book may wear a phone narrower than this one, in which case the
-            // screen is widened to the window while the phone's other numbers
-            // stay put: still the chosen phone, never an impossible screen.
+            // The screen is the phone's own, exactly as the agent names it.
+            // Widening it to the window reported the window's size with the
+            // phone's pixel ratio — a pair no iPhone ships, and exactly the
+            // screen-against-agent cross-check a wall runs. The viewport is
+            // left real: laying the page out at a smaller size would break it.
             var width = \(phone.width);
             var height = \(phone.height);
-            try {
-              width = Math.max(width, window.innerWidth || 0);
-              height = Math.max(height, window.innerHeight || 0);
-            } catch (e) {}
             tool.define(Screen.prototype, "width", width);
             tool.define(Screen.prototype, "height", height);
             tool.define(Screen.prototype, "availWidth", width);

@@ -109,6 +109,19 @@ enum RegionMap {
         return region
     }
 
+    /// The phone's own persona, used when neither the proxy's exit region nor
+    /// the device's own connection has given a country we know: the language and
+    /// region this iPhone is really set to, and its real zone.
+    static var devicePersona: Persona {
+        let language = Locale.current.language.languageCode?.identifier ?? "en"
+        let region = Locale.current.region?.identifier.uppercased()
+        let locale = region.map { "\(language)_\($0)" } ?? language
+        return Persona(locale: locale,
+                       language: language,
+                       timeZone: TimeZone.current.identifier,
+                       keyboardLanguage: Locale.current.localizedString(forIdentifier: language) ?? language)
+    }
+
     /// Keyboard language for a silo with no proxy: the device's region when it
     /// is a country we know, otherwise the device's own language.
     static func directConnectionKeyboardLanguage() -> String {

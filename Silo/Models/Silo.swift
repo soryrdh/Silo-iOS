@@ -135,7 +135,12 @@ struct Silo: Identifiable, Codable, Hashable {
 
     // Per-silo persona
     var localeIdentifier: String = "en_US"
-    var timeZoneIdentifier: String = "UTC"
+    /// The phone's own zone until a connection's exit region is known. Never
+    /// "UTC": no iPhone reports it unless it is set to it, so it announces an
+    /// edited clock. Browsing always uses the resolved copy from
+    /// `matched(to:directRegion:)`; this stored value is only what an unknown
+    /// country falls back to.
+    var timeZoneIdentifier: String = TimeZone.current.identifier
 
     /// This Cellu's own device identity: 64 bits derived from its identifier
     /// and the phone it reports. It is not a number iOS exposes to a page — no
@@ -202,19 +207,44 @@ struct Silo: Identifiable, Codable, Hashable {
     /// describe where the traffic leaves from, not what the phone is set to.
     func matched(to proxy: ProxySettings?, directRegion: ProxyRegion? = nil) -> Silo {
         var copy = self
-        let region = proxy?.region ?? (proxy == nil ? directRegion : nil)
 
-        if let region, let persona = RegionMap.persona(for: region.countryCode) {
+        // Where the traffic leaves from: the proxy's detected exit region, then
+        // this device's own connection, then the phone's region setting. A
+        // proxy whose exit has not been detected yet cannot supply one, so it
+        // uses the device's — a real country and zone, never the old en_US/UTC
+        // placeholder that a wall reads as an edited clock.
+        if let exit = proxy?.region ?? directRegion {
+            let persona = RegionMap.persona(for: exit.countryCode) ?? RegionMap.devicePersona
             copy.localeIdentifier = persona.locale
-            copy.timeZoneIdentifier = region.timeZoneIdentifier ?? persona.timeZone
+            copy.timeZoneIdentifier = Silo.zone(for: persona, region: exit)
             return copy
         }
 
-        if proxy == nil, let code = RegionMap.deviceCountryCode, let persona = RegionMap.persona(for: code) {
+        if let code = RegionMap.deviceCountryCode, let persona = RegionMap.persona(for: code) {
             copy.localeIdentifier = persona.locale
             copy.timeZoneIdentifier = persona.timeZone
+            return copy
         }
+
+        // Nothing knows where the traffic leaves from, so the phone's own
+        // settings stand: a language, region and zone this iPhone really has.
+        let fallback = RegionMap.devicePersona
+        copy.localeIdentifier = fallback.locale
+        copy.timeZoneIdentifier = fallback.timeZone
         return copy
+    }
+
+    /// The zone the persona reports. The probe's own zone wins, unless it is
+    /// UTC/GMT: that is the value being removed, not a country's zone.
+    private static func zone(for persona: RegionMap.Persona, region: ProxyRegion) -> String {
+        guard let zone = region.timeZoneIdentifier, !zone.isEmpty else {
+            return persona.timeZone
+        }
+        let lowered = zone.lowercased()
+        if lowered == "utc" || lowered == "gmt" || lowered == "etc/utc" || lowered == "etc/gmt" {
+            return persona.timeZone
+        }
+        return zone
     }
 
     /// Position in `UserAgentPool` this silo reports. Assigned by the store so

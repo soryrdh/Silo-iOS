@@ -30,11 +30,25 @@ enum ProxyConfigurator {
     }
 
     /// Applies the proxy before the first page load, as WebKit requires.
+    ///
+    /// WebKit takes the configuration on the main thread. An off-main call used
+    /// to return silently, leaving the store with no override and the traffic on
+    /// the device's own connection while the book believed it was proxied: it is
+    /// now a debug failure that still applies the proxy, on the main queue, so
+    /// no path can quietly browse direct.
     static func apply(_ proxy: ProxySettings?, to store: WKWebsiteDataStore) {
         let configurations = configurations(for: proxy)
-        guard Thread.isMainThread else { return }
-        MainActor.assumeIsolated {
-            store.proxyConfigurations = configurations
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                store.proxyConfigurations = configurations
+            }
+            return
+        }
+        assertionFailure("ProxyConfigurator.apply must run on the main thread")
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                store.proxyConfigurations = configurations
+            }
         }
     }
 }
@@ -95,15 +109,20 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
         // view that made it, so nothing has to be deleted later and no silo
         // ever sees the probe's cookies. Deleting a store while a web view
         // still holds it is what used to take the app down.
-        store = WKWebsiteDataStore.nonPersistent()
+        let probeStore = WKWebsiteDataStore.nonPersistent()
+        // The proxy goes on before the web view is made: WebKit reads the
+        // store's configuration when the view is created, so applying it
+        // afterwards let the probe's first — and here only — request leave over
+        // the device's own connection and name the phone's real country.
+        if let proxy {
+            ProxyConfigurator.apply(proxy, to: probeStore)
+        }
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = store
+        configuration.websiteDataStore = probeStore
+        store = probeStore
         webView = WKWebView(frame: .zero, configuration: configuration)
 
         super.init()
-        if let proxy {
-            ProxyConfigurator.apply(proxy, to: store)
-        }
         webView.navigationDelegate = self
     }
 
