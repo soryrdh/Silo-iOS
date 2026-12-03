@@ -63,7 +63,7 @@ The GitHub token is obtained without printing it:
 
 ## Architecture map
 
-- `Silo/Store/SiloStore.swift` — silos list, default silo, UA memory/rotation, direct-region probe cache,
+- `Silo/Store/SiloStore.swift` — silos list, default silo, per-install UA start and memory/rotation, direct-region probe cache,
   clear-data paths, storage measurement.
 - `Silo/Models/Silo.swift` — the silo model; `matched(to:directRegion:)` resolves the persona.
 - `Silo/Models/UserAgentPool.swift` — 100 distinct real iPhone/iOS Safari agents (iOS 12.0 → 27.0), plus
@@ -86,6 +86,10 @@ The GitHub token is obtained without printing it:
 - User agents rotate per silo and are remembered in `usedUserAgents`; none repeats until all are used, then
   the memory wipes. Rotation happens when the browser closes and when data is cleared. Past the pool the
   agent repeats, but the device identity does not (build #91).
+- Each install starts at its own place in the pool: `SiloStore.poolStart` is FNV-1a over
+  `UIDevice.identifierForVendor`, written to `silo.poolStart` once, and the two default Cellus sit half a
+  pool apart. New Cellus take the nearest unseen position to that start, not a random one. Do not make that
+  pick random again — a random pick is what handed the same first Cellu to three phones (build #93).
 - Every silo has its own device identity: `Silo.deviceIdentity` is FNV-1a over its `id` and the reported
   agent, the editor shows it as `Device ID`, and `UserAgentPool.profile(at:device:)` derives the canvas and
   audio seeds from it. It is derived, never stored, so it survives sync and restore, cannot be inherited
@@ -123,8 +127,13 @@ The GitHub token is obtained without printing it:
 ## Open items
 
 1. Device feedback on: the compact bottom bar layout, clear-data/delete stability, UA rotation, Default Silo.
-2. Verify the 30-agent pool rotates as intended on a real install, and that two silos on the same agent show
-   different canvas/audio signatures.
+2. Verify the 100-agent pool rotates as intended on a real install, and that two silos on the same agent
+   show different canvas/audio signatures.
+   Cross-phone overlap is possible and cannot be checked here: nothing is shared between installs, so two
+   phones can land on the same phone (measured in Node — 3.10% of three-phone triples share the first
+   Cellu, 5.95% the first two, 37.26% within the first five). Only a shared registry could rule that out,
+   and the account cannot be one: phones on one account share the whole shelf, so their Cellus are the same
+   Cellus rather than different ones.
 3. Optionally add iOS 27 / iPhone 18 agents once their real build strings can be confirmed.
 4. The browser-check banner now reports passed or failed, in compatibility mode too; unconfirmed on a device
    against a real Cloudflare or AWS WAF wall. The 25 s "failed" timeout is a guess — raise `challengeTimeout`
@@ -132,13 +141,37 @@ The GitHub token is obtained without printing it:
 
 ## Current build
 
-**Version 2.5.** Build `#92` from commit `93ca617` ("Expand the iPhone pool to 100 real device
-identities"), GitHub Actions `iOS IPA` run 47036288986 — success. IPA 1,856,703 bytes, md5
-`beb1ebb50948bb9181f77aa03db4fab5`, from the `build-92` release. The same bytes are at
+**Version 3.** Build `#93` from commit `417958b` ("Start every install's Cellus from its own place in the
+pool"), GitHub Actions `iOS IPA` run 47041958282 — success. IPA 1,857,616 bytes, md5
+`765d4c06cc77273a08cf0fb8c5af5125`, from the `build-93` release. The same bytes are at
 `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked).
-The unpacked `Info.plist` was read back from that IPA: `CFBundleShortVersionString = 2.5`,
-`CFBundleDisplayName = Cellu`, `CFBundleIdentifier = org.iadvocacy.silo`, and the app binary contains
-`iPhone Air` and `iPhone 16e`, two of the appended entries. **The next build is 3.**
+The unpacked `Info.plist` was compared against #92 byte for byte: it is two bytes shorter, and the one
+value that changed is the one where #92 read `2.5` and this build reads `3`. The #92 build's plist also
+read `CFBundleDisplayName = Cellu` and `CFBundleIdentifier = org.iadvocacy.silo`, unchanged here.
+**The next build is 3.5.**
+
+What changed in #93, and why (Cellu is going on three phones and every install was handed the same first
+Cellus): a fresh install seeded `Personal` at pool slot 0 and `Shopping` at slot 1, in every install.
+
+- **A start of its own.** `SiloStore.poolStart` is FNV-1a over `UIDevice.identifierForVendor`, taken
+  modulo the pool size and written to `silo.poolStart` the first time, so it is fixed for the install and
+  cannot be moved later by an identifier that changes. `hashValue` was deliberately not used: Swift seeds
+  it per launch, so the start would move on every start.
+- **Two Cellus, half a pool apart.** `Personal` takes the start and `Shopping` takes the start plus half
+  the pool, so the pair can never be the same phone, and another phone lands on either only by beginning
+  exactly half a pool away.
+- **New Cellus walk outwards from the start.** `nextUserAgentIndex` takes the nearest unseen position to
+  that start instead of `randomElement()`, so each phone fills its own stretch of the pool instead of
+  drawing from all of it. Rotation and the used-agent memory are otherwise untouched.
+- **A fresh shelf is marked as born in the current hand-out order**, so the shipped-order migration cannot
+  step on a shelf that never had an older order.
+
+Checked in Node, not on a device: the start reaches all 100 positions across 20,000 identifiers; no install
+hands its two default Cellus the same phone; slot 0 gives 0 and 50, then 1, 2, 3, 4 going outwards; 20,000
+simulated three-phone triples overlap on the first Cellu 3.10% of the time (5.95% on the first two, 37.26%
+within the first five) against 100% before. The shipped binary was also compared with #92: it contains
+`identifierForVendor` (2 occurrences, #92 had none) and `poolStart` (3, #92 had none). Compile is the only
+verification the app itself got.
 
 What changed in #92, and why (the user said the app is going on three phones, so there have to be more
 IDs to go round):
