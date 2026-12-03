@@ -138,17 +138,55 @@ The GitHub token is obtained without printing it:
 4. The browser-check banner now reports passed or failed, in compatibility mode too; unconfirmed on a device
    against a real Cloudflare or AWS WAF wall. The 25 s "failed" timeout is a guess — raise `challengeTimeout`
    if a slow check is cut off.
+5. **A proxy that cannot carry traffic leaves the book on the device's own connection** with nothing in the
+   page to say so: `ProxyConfigurator.configurations` returns an empty list, which WebKit reads as "no
+   override". The shelf card says "Local" and the page menu says "this device", but the traffic still
+   leaves from the real address. Failing closed is the honest fix; it changes behaviour, so it was not done
+   unasked.
+6. **Any 403, 429 or 503 HTML main-frame response counts as a bot wall**, which puts that host on the plain
+   presentation for the life of the web view. A rate-limit page or an ordinary 403 therefore downgrades the
+   book for that host. The header signals (`cf-mitigated`, `x-amzn-waf-action`) are exact; the bare status
+   is not.
+7. `decidePolicyFor navigationAction` allows `file:` with the web schemes, and hands every other scheme to
+   `UIApplication.shared.open` with no prompt, so a page can launch an app on the phone.
+8. `screenPatch` reports `max(claimed screen, innerWidth/innerHeight)`, so a Cellu claiming a small iPhone on
+   a big-window device reports a size/DPR pair no iPhone has while its UA still names the small one — the
+   cross-check a bot wall does.
+9. **A proxy with no detected exit region** leaves the book's own locale and zone (default `en_US`/`UTC`) in
+   place while the traffic exits in another country; `matched(to:)` has nothing better until Detect runs.
+   `UTC` is a loud tell.
+10. `ProxyConfigurator.apply` does nothing at all off the main thread (`guard Thread.isMainThread else {
+    return }`), and `ProxyProbeSession` applies the proxy after its `WKWebView` already exists. Every caller
+    is on the main thread today, so this is latent rather than observed.
 
 ## Current build
 
-**Version 3.** Build `#93` from commit `417958b` ("Start every install's Cellus from its own place in the
-pool"), GitHub Actions `iOS IPA` run 47041958282 — success. IPA 1,857,616 bytes, md5
-`765d4c06cc77273a08cf0fb8c5af5125`, from the `build-93` release. The same bytes are at
+**Version 3.5.** Build `#94` from commit `63adc6d` ("Answer JS dialogs honestly, and stop losing the saved
+session"), GitHub Actions `iOS IPA` run 47044893544 — success. IPA 1,859,141 bytes, md5
+`bd447749c0cd70383ce80d83213699a6`, from the `build-94` release. The same bytes are at
 `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked).
-The unpacked `Info.plist` was compared against #92 byte for byte: it is two bytes shorter, and the one
-value that changed is the one where #92 read `2.5` and this build reads `3`. The #92 build's plist also
-read `CFBundleDisplayName = Cellu` and `CFBundleIdentifier = org.iadvocacy.silo`, unchanged here.
-**The next build is 3.5.**
+The unpacked `Info.plist` of #94 reads `CFBundleShortVersionString = 3.5` and is 1,608 bytes, the length
+#92's `2.5` plist had. **The next build is 4.**
+
+What changed in #94, and why (the request was a thorough pass for bugs, flaws and leaks): all ~8,000 lines
+of `Silo/` were read. Three faults are fixed; everything else found is a numbered open item below.
+
+- **A page's `confirm()` was answered "OK" for the reader.** `runJavaScriptConfirmPanelWithMessage` called
+  `completionHandler(true)`, so a site asking "delete this account?" was told yes with nothing on screen.
+  It shows a real Cancel/OK panel now, and a dialog that cannot be shown answers no.
+- **A JS dialog could never answer, and the page froze.** The alert helper only looked at the first scene's
+  key window: while a modal was up, or during launch, the guard failed, the panel was never presented and
+  WebKit's completion was never called, so that page's script stayed stopped. The dialog now presents on the
+  topmost controller and answers exactly once (`panel(title:message:offerCancel:completion:)`,
+  `topViewController`).
+- **`Keychain.save` destroyed the only copy of the session.** It deleted the item and then added it back, so
+  a build whose keychain refuses the add (unsigned, no entitlement) lost the session outright, and the
+  fallback wrote it into the preferences — the place the file exists to keep it out of. It updates in place
+  and adds only when no item exists.
+- **Copy fix:** the Device hardening footer claimed Apple Pay is removed; since #90 it is a constructor that
+  refuses to pay.
+
+Nothing above was run: no Mac, no device, so CI compile plus the IPA hash are the only verification.
 
 What changed in #93, and why (Cellu is going on three phones and every install was handed the same first
 Cellus): a fresh install seeded `Personal` at pool slot 0 and `Shopping` at slot 1, in every install.
