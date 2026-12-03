@@ -124,7 +124,7 @@ struct SiloEditorView: View {
                 } header: {
                     Text("Device hardening")
                 } footer: {
-                    Text("Each of these APIs stays visible to pages, because a browser missing one is itself a signal that it was edited. Blocking removes what the API would expose instead: WebRTC connections are relayed with no ICE servers, WebGPU hands out no adapter, WebTransport refuses to open, WebAuthn refuses passkeys, and Apple Pay is removed. Password sign-in keeps working.")
+                    Text("Each of these APIs stays visible to pages, because a browser missing one is itself a signal that it was edited. Blocking removes what the API would expose instead: WebRTC connections are relayed with no ICE servers, WebGPU hands out no adapter, WebTransport refuses to open, WebAuthn refuses passkeys, and Apple Pay stays a constructor that will not pay. Password sign-in keeps working.")
                 }
 
                 personaSection

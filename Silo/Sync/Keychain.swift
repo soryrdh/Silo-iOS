@@ -18,9 +18,23 @@ enum Keychain {
     /// Writes the value, replacing what was there. False when this build cannot
     /// use the keychain at all — an unsigned build on some devices has no
     /// entitlements to store an item under — so the caller can keep its old copy.
+    /// Updates the item in place, and only adds one when there is none. The
+    /// old order — delete, then add — threw the only copy away before it knew
+    /// the write would work, so a keychain that refuses the add (an unsigned
+    /// build without the entitlement) silently lost the session it was asked
+    /// to keep.
     @discardableResult
     static func save(_ data: Data, account: String) -> Bool {
-        SecItemDelete(query(account: account) as CFDictionary)
+        let attributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+        ]
+        let updated = SecItemUpdate(query(account: account) as CFDictionary,
+                                    attributes as CFDictionary)
+        if updated == errSecSuccess { return true }
+        // Any other failure means this build cannot write here at all; the
+        // caller keeps its old copy rather than losing it.
+        guard updated == errSecItemNotFound else { return false }
         var item = query(account: account)
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock

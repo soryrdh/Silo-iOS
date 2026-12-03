@@ -532,23 +532,61 @@ extension BrowserModel: WKUIDelegate {
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping () -> Void) {
-        present(title: frame.request.url?.host ?? "Message", message: message, completionHandler: completionHandler)
+        panel(title: frame.request.url?.host ?? "Message", message: message, offerCancel: false) { _ in
+            completionHandler()
+        }
     }
 
+    /// A page's confirm() used to be answered "OK" on the reader's behalf — a
+    /// site asking "delete this account?" was told yes without anything being
+    /// shown. The reader answers it now, and a dialog that cannot be shown
+    /// answers no, which is the safe half of the choice.
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping (Bool) -> Void) {
-        completionHandler(true)
+        panel(title: frame.request.url?.host ?? "Message", message: message, offerCancel: true,
+              completion: completionHandler)
     }
 
-    private func present(title: String, message: String, completionHandler: @escaping () -> Void) {
-        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-              let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
-            completionHandler()
+    /// One JS dialog, answered exactly once. WebKit waits on that answer with
+    /// the page's script stopped, so a dialog the app cannot show — no window
+    /// yet, or the app is backgrounded — still has to answer: a page whose
+    /// script never resumes looks frozen, and nothing the reader can do brings
+    /// it back.
+    private func panel(title: String, message: String, offerCancel: Bool,
+                       completion: @escaping (Bool) -> Void) {
+        var answered = false
+        let answer = { (value: Bool) in
+            guard !answered else { return }
+            answered = true
+            completion(value)
+        }
+        guard let root = Self.topViewController else {
+            answer(!offerCancel)
             return
         }
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+        // Only a confirm() offers a way out; an alert() has the one button the
+        // page's alert() has.
+        if offerCancel {
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer(false) })
+        }
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in answer(true) })
         root.present(alert, animated: true)
+    }
+
+    /// Whatever is on top right now. The old code took the first scene and its
+    /// key window, which is nil while a modal is up or the app is still
+    /// starting; the dialog was then dropped and the page waited forever.
+    private static var topViewController: UIViewController? {
+        let windows = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+        let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first
+        var controller = window?.rootViewController
+        while let presented = controller?.presentedViewController {
+            controller = presented
+        }
+        return controller
     }
 }
