@@ -1,6 +1,6 @@
 import Foundation
 
-/// Safari user agents for iPhones from the iPhone 6 to the iPhone 18 series, in
+/// Safari user agents for iPhones from the iPhone SE and X to the iPhone 18 series, in
 /// the order the phones shipped: each generation, then its Pro and Pro Max.
 ///
 /// A Safari user agent never names the phone: it carries only "iPhone", the iOS
@@ -27,15 +27,22 @@ import Foundation
 /// Past the pool the agent repeats, but the Cellu does not: its canvas and audio
 /// seeds come from its own device identity, so the fingerprint stays unique.
 ///
-/// The pool holds 100 entries: the 30 a shipped build already handed out, kept
-/// at their positions so a saved Cellu keeps the phone it was wearing, and 70
-/// more real release/model pairs appended after them. Three phones installing
-/// this app, each with its own shelf of Cellus, still draw from 100 distinct
-/// devices before the agent repeats at all.
+/// The pool holds 76 entries, every one a real release/model pair. It held 100
+/// until build #98 dropped the iPhone 6, 6s, 6 Plus, 6s Plus, 7, 7 Plus, 8 and
+/// 8 Plus: a phone from 2014–2017 whose newest release is iOS 16 is near enough
+/// absent from real traffic that an agent naming one is worth a second look on
+/// its release alone.
+///
+/// Removing them moved every later position down by the number of entries cut
+/// before it. A Cellu stores its phone as a position, so a saved Cellu wearing
+/// an iPhone X or newer now lands on the phone whose slot it moved into, and a
+/// Cellu wearing a 6–8 is handed whatever sits at that position now — the
+/// shipped-order table below cannot map a phone this build no longer ships, and
+/// is left as it is so old slots still resolve for the phones that survived.
 enum UserAgentPool {
     /// What WebKit reports about the GPU. iOS answers the debug-renderer query
     /// with the same two constants on every iPhone, and the limits below are the
-    /// platform values Apple's A-series GPUs expose from the iPhone 6 onwards.
+    /// platform values Apple's A-series GPUs expose.
     struct GPU {
         let vendor: String
         let renderer: String
@@ -79,19 +86,6 @@ enum UserAgentPool {
     }
 
     static let entries: [Entry] = [
-        // iPhone 6 shipped iOS 8 and finished on iOS 12.
-        entry("iPhone 6", 375, 667, 2, 2, os: "12_0", safari: "12.0"),
-        entry("iPhone 6", 375, 667, 2, 2, os: "12_5_7", safari: "12.0"),
-        // iPhone 6s shipped iOS 9 and finished on iOS 15.
-        entry("iPhone 6s", 375, 667, 2, 2, os: "13_3_1", safari: "13.0"),
-        entry("iPhone 6s", 375, 667, 2, 2, os: "13_7", safari: "13.0"),
-        // iPhone 7 shipped iOS 10 and finished on iOS 15.
-        entry("iPhone 7", 375, 667, 2, 4, os: "14_4_2", safari: "14.0"),
-        entry("iPhone 7", 375, 667, 2, 4, os: "14_8_1", safari: "14.0"),
-        // iPhone 8 shipped iOS 11 and finished on iOS 16.
-        entry("iPhone 8", 375, 667, 2, 6, os: "15_6_1", safari: "15.0"),
-        entry("iPhone 8", 375, 667, 2, 6, os: "15_7_1", safari: "15.0"),
-        entry("iPhone 8", 375, 667, 2, 6, os: "15_8_3", safari: "15.0"),
         // iPhone X shipped iOS 11 and finished on iOS 16.
         entry("iPhone X", 375, 812, 3, 6, os: "16_1_2", safari: "16.0"),
         entry("iPhone X", 375, 812, 3, 6, os: "16_6_1", safari: "16.0"),
@@ -132,56 +126,41 @@ enum UserAgentPool {
         entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0", safari: "27.0"),
 
         // MARK: Appended — real release/model pairs, in iOS order.
-        // Appended rather than inserted: a book stores a pool position, so the
-        // first 30 entries must never move. Each iOS release string is unique
-        // here, which is what keeps every agent string unique.
+        // Appended rather than inserted, so a saved pool position kept meaning
+        // the same phone. Each iOS release string is unique here, which is what
+        // keeps every agent string unique.
 
-        // iOS 12, the last release the iPhone 6 and 6 Plus ran.
-        entry("iPhone 6s", 375, 667, 2, 2, os: "12_1", safari: "12.0"),
-        entry("iPhone 6", 375, 667, 2, 2, os: "12_2", safari: "12.0"),
-        entry("iPhone 6s Plus", 414, 736, 3, 2, os: "12_3", safari: "12.0"),
+        // iOS 12, still supported by the iPhone SE (1st generation) and the X.
         entry("iPhone SE", 320, 568, 2, 2, os: "12_4", safari: "12.0"),
-        entry("iPhone 8", 375, 667, 2, 6, os: "12_4_1", safari: "12.0"),
         entry("iPhone X", 375, 812, 3, 6, os: "12_5", safari: "12.0"),
         entry("iPhone XS", 375, 812, 3, 6, os: "12_5_1", safari: "12.0"),
         entry("iPhone XS Max", 414, 896, 3, 6, os: "12_5_2", safari: "12.0"),
         entry("iPhone XR", 414, 896, 2, 6, os: "12_5_3", safari: "12.0"),
-        entry("iPhone 7 Plus", 414, 736, 3, 4, os: "12_5_4", safari: "12.0"),
-        entry("iPhone 6 Plus", 414, 736, 3, 2, os: "12_5_5", safari: "12.0"),
-        entry("iPhone 8 Plus", 414, 736, 3, 6, os: "12_5_6", safari: "12.0"),
 
-        // iOS 13, the last release the 6s family ran.
+        // iOS 13, which the iPhone 11 series shipped with.
         entry("iPhone 11", 414, 896, 2, 6, os: "13_0", safari: "13.0"),
         entry("iPhone 11 Pro", 375, 812, 3, 6, os: "13_1", safari: "13.0"),
         entry("iPhone 11 Pro Max", 414, 896, 3, 6, os: "13_2", safari: "13.0"),
-        entry("iPhone 7 Plus", 414, 736, 3, 4, os: "13_3", safari: "13.0"),
         entry("iPhone SE (2nd generation)", 375, 667, 2, 6, os: "13_4", safari: "13.0"),
-        entry("iPhone 8 Plus", 414, 736, 3, 6, os: "13_5", safari: "13.0"),
         entry("iPhone XS", 375, 812, 3, 6, os: "13_6", safari: "13.0"),
 
-        // iOS 14, the last release the 6s family and the SE (1st) ran.
+        // iOS 14, which the iPhone 12 series shipped with.
         entry("iPhone XR", 414, 896, 2, 6, os: "14_0", safari: "14.0"),
         entry("iPhone 12 mini", 375, 812, 3, 6, os: "14_1", safari: "14.0"),
         entry("iPhone 12 Pro Max", 428, 926, 3, 6, os: "14_2", safari: "14.0"),
         entry("iPhone XS Max", 414, 896, 3, 6, os: "14_3", safari: "14.0"),
         entry("iPhone 11 Pro", 375, 812, 3, 6, os: "14_5", safari: "14.0"),
-        entry("iPhone 7", 375, 667, 2, 4, os: "14_6", safari: "14.0"),
-        entry("iPhone 8", 375, 667, 2, 6, os: "14_7", safari: "14.0"),
 
-        // iOS 15, the last release the iPhone 7 ran.
+        // iOS 15, which the iPhone 13 series shipped with.
         entry("iPhone 13", 390, 844, 3, 6, os: "15_0", safari: "15.0"),
         entry("iPhone 13 Pro", 390, 844, 3, 6, os: "15_1", safari: "15.0"),
         entry("iPhone 13 Pro Max", 428, 926, 3, 6, os: "15_2", safari: "15.0"),
         entry("iPhone SE (2nd generation)", 375, 667, 2, 6, os: "15_3", safari: "15.0"),
         entry("iPhone SE (3rd generation)", 375, 667, 2, 6, os: "15_4", safari: "15.0"),
         entry("iPhone XS", 375, 812, 3, 6, os: "15_5", safari: "15.0"),
-        entry("iPhone 7 Plus", 414, 736, 3, 4, os: "15_6", safari: "15.0"),
-        entry("iPhone 6s Plus", 414, 736, 3, 2, os: "15_8", safari: "15.0"),
 
-        // iOS 16, the last release the iPhone 8 and X ran.
-        entry("iPhone 8", 375, 667, 2, 6, os: "16_0", safari: "16.0"),
+        // iOS 16, the last release the iPhone X ran.
         entry("iPhone 14", 390, 844, 3, 6, os: "16_0_2", safari: "16.0"),
-        entry("iPhone 8 Plus", 414, 736, 3, 6, os: "16_1", safari: "16.0"),
         entry("iPhone 14 Plus", 428, 926, 3, 6, os: "16_2", safari: "16.0"),
         entry("iPhone XS Max", 414, 896, 3, 6, os: "16_3", safari: "16.0"),
         entry("iPhone XR", 414, 896, 2, 6, os: "16_4", safari: "16.0"),
@@ -335,7 +314,7 @@ enum UserAgentPool {
         return "\(entry.device) · \(entry.profile.width)×\(entry.profile.height)"
     }
 
-    /// "iPhone 8 · iOS 15.7.1": a row for the picker. Several entries share
+    /// "iPhone X · iOS 16.6.1": a row for the picker. Several entries share
     /// a phone and only the iOS release tells them apart, so the release is
     /// what makes each row unique.
     static func agentLabel(at index: Int) -> String {
