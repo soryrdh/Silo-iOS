@@ -66,8 +66,9 @@ The GitHub token is obtained without printing it:
 - `Silo/Store/SiloStore.swift` — silos list, default silo, per-install UA start and memory/rotation, direct-region probe cache,
   clear-data paths, storage measurement.
 - `Silo/Models/Silo.swift` — the silo model; `matched(to:directRegion:)` resolves the persona.
-- `Silo/Models/UserAgentPool.swift` — 100 distinct real iPhone/iOS Safari agents (iOS 12.0 → 27.0), plus
-  `profile(at:device:)`, which seeds a Cellu's canvas/audio noise from its own device identity.
+- `Silo/Models/UserAgentPool.swift` — 76 distinct real iPhone/iOS Safari agents (iOS 12.0 → 27.0,
+  iPhone SE and X onwards), plus `profile(at:device:)`, which seeds a Cellu's canvas/audio noise from its
+  own device identity.
 - `Silo/Models/FingerprintSettings.swift`, `ProxySettings.swift` (incl. `RegionMap`), `SearchEngine.swift`.
 - `Silo/Web/WebContainer.swift` — WKWebView wrapper, opaque background, full-bleed layout.
 - `Silo/Web/Fingerprint.swift` — user script: always locale/time zone/language/UA; optional canvas, WebGL,
@@ -95,8 +96,10 @@ The GitHub token is obtained without printing it:
   audio seeds from it. It is derived, never stored, so it survives sync and restore, cannot be inherited
   from a deleted silo's recycled `storageID`, and changes when the reported phone changes. Keep it derived.
 - A Safari UA never names the phone model — only the iOS version. The pool therefore gives a phone several
-  entries only where it really ran several releases. Only real releases; iOS 27 / iPhone 18 were left out
-  because their shipping builds could not be verified.
+  entries only where it really ran several releases, and every entry is a real release/model pair. The
+  iPhone 6–8 families are deliberately absent from #98 on: a phone from 2014–2017 whose newest release is
+  iOS 16 is the sort of agent a check can single out by its release alone. Do not put them back without a
+  reason to believe traffic still carries them.
 - Persona follows the proxy's exit region, then the detected direct region, then the device region, then
   the phone's own language, region and zone. Nothing is user-picked anymore, and it is never left on the
   old `en_US`/`UTC` placeholder; a `UTC` zone reported by a probe is replaced by the country's own
@@ -132,6 +135,8 @@ The GitHub token is obtained without printing it:
 - `UserAgentPool` entries must stay unique strings, or the "no repeat" promise weakens; check with:
   `node -e "…matchAll(/agent\(os: …"` (see repo history).
 - XcodeGen picks up new files automatically; `project.yml` needs no edit per file.
+- Removing a pool entry moves every later position. Check `shippedOrder`, `position(ofShippedSlot:)` and
+  `silo.userAgentOrder` before cutting one, and say in the change note which Cellus land on a new phone.
 - Git on Windows rewrites LF→CRLF on checkout (harmless warnings). Use `git -c` identity flags; do not
   change global git config.
 
@@ -143,7 +148,7 @@ The GitHub token is obtained without printing it:
    and the text must be the size that phone would show.
    For #97: a book claiming iOS 26 (`navigator.gpu.requestAdapter()` resolves an adapter) and a book
    claiming iOS 18.7 (`navigator.gpu` is undefined) must each read the way Safari on that release does.
-2. Verify the 100-agent pool rotates as intended on a real install, and that two silos on the same agent
+2. Verify the 76-agent pool rotates as intended on a real install, and that two silos on the same agent
    show different canvas/audio signatures.
    Cross-phone overlap is possible and cannot be checked here: nothing is shared between installs, so two
    phones can land on the same phone (measured in Node — 3.10% of three-phone triples share the first
@@ -172,12 +177,35 @@ returning silently off the main thread, and the probe sets its proxy before its 
 
 ## Current build
 
-**Version 5.0.** Build `#97` from commit `56e214a` ("Match WebGPU and the phone pool to the engine
-behind them"), GitHub Actions `iOS IPA` run 47121123171 — success. IPA 1,865,770 bytes, md5
-`844994ef47d382e627813d413a4c6665`, from the `build-97` release. The same bytes are at
+**Version 5.5.** Build `#98` from commit `8d0524e` ("Drop the iPhone 6-8 agents from the pool"),
+GitHub Actions `iOS IPA` run 47434343154 — success. IPA 1,864,039 bytes, md5
+`cceaefd5a155024a795e4afbef3fb7c4`, from the `build-98` release. The same bytes are at
 `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked).
-The unpacked `Info.plist` of #97 reads `CFBundleShortVersionString = 5.0` and is 1,608 bytes, the same
-length every 0.5 step has had since #92; the binary carries `iosMajor`. **The next build is 5.5.**
+The unpacked `Info.plist` of #98 reads `CFBundleShortVersionString = 5.5` and is 1,608 bytes, the same
+length every 0.5 step has had since #92. **The next build is 6.0.**
+
+What changed in #98, and why (the request: drop the iPhone 6–8 agents from the pool):
+
+- **24 entries removed, 100 → 76.** Every iPhone 6, 6s, 6 Plus, 6s Plus, 7, 7 Plus, 8 and 8 Plus
+  release/model pair is gone — the nine that opened the table and the fifteen that were appended across
+  iOS 12–16. What is left is 76 unique agents, 12 distinct screens, and iOS majors 12 through 27.
+- **What that costs.** A Cellu stores its phone as a pool position, so removing entries moves every later
+  position down. A saved Cellu wearing an iPhone X or newer now lands on the phone whose slot it moved
+  into; a Cellu wearing a 6–8 is handed whatever sits at that position now. `shippedOrder` is deliberately
+  untouched: its first nine slots name phones this build no longer ships, so `position(ofShippedSlot:)`
+  returns nil for them — which is what its own doc comment already said nil means — and still resolves
+  every slot whose phone survived. The shipped-order migration itself does not re-run: it is guarded by
+  `silo.userAgentOrder`, which is already 2 on every install.
+- **Core counts narrow to 2 and 6.** The 4-core entries were all iPhone 7/8 family, so
+  `navigator.hardwareConcurrency` now reports one of two values instead of three. Nothing reads it as a
+  range, and both are real.
+- **Docs moved with the table:** the pool's header comment, the GPU comment, the per-release section
+  comments and the `agentLabel` example no longer name a phone that is gone.
+
+Checked here, not on a device: the table parses to 76 entries with 76 unique agent strings, no remaining
+iPhone 6–8 device, and the shipped `Info.plist` reads 5.5 at the usual 1,608 bytes. The behaviour itself —
+which phone an existing Cellu lands on — follows from the position arithmetic and was not observed; no
+device, no simulator.
 
 What changed in #97, and why (the request: make the default settings not put a review into a category
 a fraud system calls fabricated — the four Trustpilot publishes are reviewer behaviour, reviewer
