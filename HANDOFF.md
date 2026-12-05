@@ -142,6 +142,35 @@ The GitHub token is obtained without printing it:
 - A previous crash on delete-silo / clear-data was fixed blind (deferred destructive UI actions with
   `DispatchQueue.main.async`, API-only clearing). Outcome on device is unconfirmed.
 
+## The account admin page (2026-12-05, backend only — no app build)
+
+`https://silo-api.iadvocay.workers.dev/admin` is the owner's page for the accounts: one password field, then
+a table of every account with its sign-up date and how many devices are signed in, and **Block**/**Unblock**
+and **Delete** on each row. Deployed as Worker version `29b80aa6-31e1-4fe1-ae34-c101803bfa88`; no Swift
+changed, so the shipped IPA is still #111 / 12.5.
+
+- **Blocking** deletes the account's sessions and refuses its sign-in (`403 "This account has been blocked."`).
+  An already-installed app notices on its next sync: a refused token ends the session in `SyncEngine` and the
+  gate from #111 takes over, so the sign-in page returns and a new attempt shows the blocked sentence. Nothing
+  the account saved is touched, and **Unblock** lets it sign in again.
+- **Deleting** removes the account row, its sessions, its saved shelf and its block. It cannot be undone.
+- **Sign-in** is the Worker secret `ADMIN_PASSWORD` (set; the value is in the workspace
+  `.secrets/cellu-admin.txt` — never print or commit it). The page's cookie is `silo_admin`,
+  HttpOnly/Secure/SameSite=Strict, twelve hours; attempts are limited to 12 per IP per ten minutes, and a
+  request carrying a foreign `Origin` is refused.
+- **Two tables were added**: `blocks(user_id, blocked_at)` and `admin_sessions(token_hash, created_at,
+  expires_at)`. The Worker creates them on its first request when they are missing, so the live database
+  needed no manual migration; `Backend/schema.sql` has them for a fresh one.
+- Routes: `POST /v1/admin/login` and `/v1/admin/logout`, `GET /v1/admin/accounts`,
+  `POST /v1/admin/accounts/:id/block {blocked}`, `DELETE /v1/admin/accounts/:id`. The behaviour is written
+  up in `Backend/README.md`.
+- **Verified:** `node Backend/test/run.mjs` — 41 checks, all green, including a blocked account's session and
+  sign-in refused, its row and shelf kept, unblock, delete, and a deleted account's session refused. Against
+  the live Worker: `/admin` is `200 text/html` (7,931 bytes, inline script parses), the admin password answers
+  `204` and a wrong one `401`, and `GET /v1/admin/accounts` answers `200` with the one production account,
+  unblocked. The page's buttons were **not** clicked on the live server — nothing in production was blocked
+  or deleted to test it; those transitions ran against real SQLite in the harness.
+
 ## Pitfalls already hit
 
 - A stored property without a default breaks the memberwise `init`.
