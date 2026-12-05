@@ -213,7 +213,7 @@ struct SiloEditorView: View {
     /// What the Proxies row says without opening it.
     private var proxySelectionLabel: String {
         switch silo.proxyIDs.count {
-        case 0: return "None"
+        case 0: return "Direct connection"
         case 1: return "1"
         default: return "\(silo.proxyIDs.count) rotating"
         }

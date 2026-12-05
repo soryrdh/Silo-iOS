@@ -15,6 +15,7 @@ struct SiloProxiesView: View {
     var body: some View {
         List {
             Section {
+                directRow
                 if store.proxies.isEmpty {
                     Text("No proxies yet. Add one with +; it becomes available to every Cellu.")
                         .font(.footnote)
@@ -34,13 +35,15 @@ struct SiloProxiesView: View {
                     }
                 }
             } footer: {
-                Text("Ticked proxies carry this Cellu's traffic, in this order. More than one rotates: long-press the Cellu and choose Rotate Proxy to move on.")
+                Text("Direct connection sends this Cellu's traffic over the phone's own Wi-Fi or cellular network, the way Safari does; choosing it clears the ticks. Ticked proxies carry this Cellu's traffic instead, in this order. More than one rotates: long-press the Cellu and choose Rotate Proxy to move on.")
             }
 
-            if let proxy = activeProxy {
-                Section {
-                    LabeledContent("In use now", value: proxy.name)
+            Section {
+                LabeledContent("In use now", value: activeProxy?.name ?? "Direct connection")
+                if let proxy = activeProxy {
                     LabeledContent("Exit region", value: proxy.regionLabel)
+                } else {
+                    LabeledContent("Exit region", value: "This phone's own connection")
                 }
             }
         }
@@ -71,6 +74,49 @@ struct SiloProxiesView: View {
                 }
             }
         }
+    }
+
+    /// The route every Cellu already has: no proxy at all. It is the absence of
+    /// a ticked proxy, so choosing it clears the ticks instead of adding a saved
+    /// entry that would need a host and a port to be a usable proxy. It is
+    /// therefore also the row that is ticked in a Cellu that was never given a
+    /// proxy, and the one that comes back when the last proxy is unticked.
+    private var directRow: some View {
+        let selected = silo.proxyIDs.isEmpty
+        return HStack(spacing: 12) {
+            Image(systemName: "iphone")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 28, height: 28)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.green))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Direct connection")
+                    .font(.body.weight(.medium))
+                Text("This phone's Wi-Fi or cellular network")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                .font(.title3)
+                .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .onTapGesture { useDirect() }
+    }
+
+    /// No proxy, and no rotation to move to: the phone's own connection is the
+    /// only route left, which is what an empty list already means everywhere
+    /// else in the app (`matched`, the WebRTC guard, the editor's persona).
+    private func useDirect() {
+        guard !silo.proxyIDs.isEmpty else { return }
+        silo.proxyIDs = []
+        silo.activeProxyIndex = 0
     }
 
     private func row(for proxy: ProxySettings) -> some View {
