@@ -203,7 +203,39 @@ returning silently off the main thread, and the probe sets its proxy before its 
     tapping it should clear every tick, and "In use now" should then read "Direct connection" with "This
     phone's own connection" as its exit region.
 
+14. **Region grouping (#103) has never been seen on a device.** With two or more proxies whose exit country is
+    the same, one head appears with a count; opening it lists the members indented; ticking the head ticks
+    exactly those; Rotate Proxy (long-press the Cellu) then cycles within that country and never leaves it; a
+    lone proxy and an undetected one stay as plain rows. The editor's Connection row should read the country
+    with the count while that head is selected.
+
 ## Current build
+
+**Version 8.0.** Build `#103` from commit `2591d5d` ("Group same-region proxies under one head in the
+proxy list"), GitHub Actions `iOS IPA` run 47465849708 — success. IPA 1,893,491 bytes, md5
+`2dbad237655410a252053cc0a01d1677`, from the `build-103` release. The same bytes are at
+`artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked).
+The unpacked `Info.plist` reads `CFBundleShortVersionString = 8.0` and is 1,608 bytes. **The next build is
+8.5.**
+
+What changed in #103 (the request: two or more proxies from the same region fold into a sub-head, choosing
+that head makes Rotate Proxy stay inside the region):
+
+- **Region grouping in a Cellu's proxy list** (`SiloProxiesView`). Saved proxies are bucketed by
+  `region.countryCode`; a country with **two or more** proxies becomes one collapsible head, named by
+  `countryName`, with "N proxies · using <active>" as its subtitle and its members indented underneath when
+  opened. A country with one proxy, and any proxy whose exit region has not been detected, stays a plain row
+  — there is no country to group it under.
+- **Ticking the head picks exactly that region's proxies** (`proxyIDs = members`, `activeProxyIndex = 0`), so
+  `SiloStore.rotateProxy`, which already walks `proxyIDs`, has nowhere to go but the same country. Tapping a
+  selected head again clears the ticks and the Cellu falls to Direct connection. Ticking a member individually
+  still toggles just that proxy, so mixed selections remain possible and rotate across whatever is ticked.
+- The list is driven by a computed `entries: [Entry]` (`.group`/`.single`) rather than `ForEach(store.proxies)`;
+  `proxyRow(_:indented:)` carries the tap-to-edit and swipe-to-delete that used to sit at the call site.
+- The "In use now" section shows "Rotating in <country>" when the whole selection is one country, and the
+  editor's Connection row reads "<country> · N" instead of "N rotating".
+
+## Previous build
 
 **Version 7.5.** Build `#102` from commit `24ba43c` ("Offer Direct connection in a Cellu's proxy
 list"), GitHub Actions `iOS IPA` run 47463856094 — success. IPA 1,870,955 bytes, md5
@@ -221,7 +253,7 @@ What changed in #102 (the request: add a direct connection option in the proxies
 - The "In use now" section now always names the route, with "This phone's own connection" as the exit region
   when it is direct; the editor's Connection row reads "Direct connection" instead of "None".
 
-## Previous build
+## Earlier build: #101
 
 **Version 7.0.** Build `#101` from commit `073b417` ("Report nothing invented on an untunnelled Cellu"),
 GitHub Actions `iOS IPA` run 47462698406 — success. IPA 1,866,056 bytes, md5
