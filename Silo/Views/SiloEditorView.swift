@@ -215,8 +215,20 @@ struct SiloEditorView: View {
         switch silo.proxyIDs.count {
         case 0: return "Direct connection"
         case 1: return "1"
-        default: return "\(silo.proxyIDs.count) rotating"
+        default:
+            // A rotation that never leaves one country is named by it, which is
+            // what picking a region's head in Proxies sets up.
+            if let region = rotationRegion { return "\(region) · \(silo.proxyIDs.count)" }
+            return "\(silo.proxyIDs.count) rotating"
         }
+    }
+
+    private var rotationRegion: String? {
+        let codes = Set(silo.proxyIDs.compactMap { id in
+            proxies.first { $0.id == id }?.region?.countryCode.uppercased()
+        })
+        guard codes.count == 1, let code = codes.first else { return nil }
+        return proxies.first { $0.region?.countryCode.uppercased() == code }?.region?.countryName ?? code
     }
 
     private var compatibilitySection: some View {

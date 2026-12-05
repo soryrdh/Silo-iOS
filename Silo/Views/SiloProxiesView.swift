@@ -11,6 +11,9 @@ struct SiloProxiesView: View {
     @EnvironmentObject private var store: SiloStore
     @Binding var silo: Silo
     @State private var editing: ProxySettings?
+    /// Regions whose sub-head is open. Collapsed by default: the head already
+    /// says how many proxies are inside and which one is carrying traffic.
+    @State private var expanded: Set<String> = []
 
     var body: some View {
         List {
@@ -21,21 +24,22 @@ struct SiloProxiesView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(store.proxies) { proxy in
-                        row(for: proxy)
-                            .contentShape(Rectangle())
-                            .onTapGesture { editing = proxy }
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button(role: .destructive) {
-                                    remove(proxy)
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
+                    ForEach(entries) { entry in
+                        switch entry {
+                        case .group(let group):
+                            regionRow(group)
+                            if expanded.contains(group.code) {
+                                ForEach(group.members) { proxy in
+                                    proxyRow(proxy, indented: true)
                                 }
                             }
+                        case .single(let proxy):
+                            proxyRow(proxy)
+                        }
                     }
                 }
             } footer: {
-                Text("Direct connection sends this Cellu's traffic over the phone's own Wi-Fi or cellular network, the way Safari does; choosing it clears the ticks. Ticked proxies carry this Cellu's traffic instead, in this order. More than one rotates: long-press the Cellu and choose Rotate Proxy to move on.")
+                Text("Direct connection sends this Cellu's traffic over the phone's own Wi-Fi or cellular network, the way Safari does; choosing it clears the ticks. Ticked proxies carry this Cellu's traffic instead, in this order. More than one rotates: long-press the Cellu and choose Rotate Proxy to move on. Proxies that exit from the same country are grouped under it — pick the country and Rotate Proxy stays inside it.")
             }
 
             Section {
@@ -44,6 +48,9 @@ struct SiloProxiesView: View {
                     LabeledContent("Exit region", value: proxy.regionLabel)
                 } else {
                     LabeledContent("Exit region", value: "This phone's own connection")
+                }
+                if let region = selectionRegion {
+                    LabeledContent("Rotating in", value: region)
                 }
             }
         }
@@ -117,6 +124,158 @@ struct SiloProxiesView: View {
         guard !silo.proxyIDs.isEmpty else { return }
         silo.proxyIDs = []
         silo.activeProxyIndex = 0
+    }
+
+    /// A proxy row, indented when it sits under its region's head.
+    private func proxyRow(_ proxy: ProxySettings, indented: Bool = false) -> some View {
+        row(for: proxy)
+            .padding(.leading, indented ? 26 : 0)
+            .contentShape(Rectangle())
+            .onTapGesture { editing = proxy }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button(role: .destructive) {
+                    remove(proxy)
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
+    }
+
+    // MARK: - Regions
+
+    /// One country's proxies. Two or more of them are one choice, so a Cellu set
+    /// to this head rotates between them and never leaves the region.
+    private struct RegionGroup: Identifiable {
+        let code: String
+        let title: String
+        let members: [ProxySettings]
+        var id: String { code }
+    }
+
+    private enum Entry: Identifiable {
+        case group(RegionGroup)
+        case single(ProxySettings)
+
+        var id: String {
+            switch self {
+            case .group(let group): return "region-" + group.code
+            case .single(let proxy): return "proxy-" + proxy.id.uuidString
+            }
+        }
+    }
+
+    /// Saved proxies in display order: a country with two or more of them first,
+    /// as a head, then the ones that stand alone — a country with one proxy, and
+    /// every proxy whose exit region has not been detected, which cannot be
+    /// grouped because there is no country to group it under.
+    private var entries: [Entry] {
+        var byCountry: [String: [ProxySettings]] = [:]
+        var order: [String] = []
+        var alone: [ProxySettings] = []
+        for proxy in store.proxies {
+            guard let code = proxy.region?.countryCode.uppercased(), !code.isEmpty else {
+                alone.append(proxy)
+                continue
+            }
+            if byCountry[code] == nil { order.append(code) }
+            byCountry[code, default: []].append(proxy)
+        }
+        var result: [Entry] = []
+        for code in order {
+            let members = byCountry[code] ?? []
+            if members.count > 1 {
+                let title = members.first?.region?.countryName ?? code
+                result.append(.group(RegionGroup(code: code, title: title, members: members)))
+            } else {
+                result.append(contentsOf: members.map(Entry.single))
+            }
+        }
+        result.append(contentsOf: alone.map(Entry.single))
+        return result
+    }
+
+    private func regionRow(_ group: RegionGroup) -> some View {
+        let ids = Set(group.members.map(\.id))
+        let selected = ids.isSubset(of: Set(silo.proxyIDs))
+        let open = expanded.contains(group.code)
+        return HStack(spacing: 12) {
+            Image(systemName: open ? "chevron.down" : "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 12)
+
+            Image(systemName: "globe")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 28, height: 28)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.indigo))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(group.title)
+                    .font(.body.weight(.medium))
+                Text(regionSubtitle(group))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            Button {
+                select(group)
+            } label: {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+            }
+            .buttonStyle(.borderless)
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .onTapGesture { toggleOpen(group.code) }
+    }
+
+    private func regionSubtitle(_ group: RegionGroup) -> String {
+        let count = group.members.count == 2 ? "2 proxies" : "\(group.members.count) proxies"
+        if let active = activeProxy, group.members.contains(where: { $0.id == active.id }) {
+            return "\(count) · using \(active.name)"
+        }
+        return "\(count) · rotate inside this region"
+    }
+
+    /// Choosing a region is choosing its proxies: exactly those, in list order,
+    /// so `rotateProxy` has nowhere to go but the same country. Tapping it again
+    /// clears them and the Cellu falls back to Direct connection.
+    private func select(_ group: RegionGroup) {
+        let ids = group.members.map(\.id)
+        if Set(ids).isSubset(of: Set(silo.proxyIDs)), silo.proxyIDs.count == ids.count {
+            silo.proxyIDs = []
+            silo.activeProxyIndex = 0
+            return
+        }
+        silo.proxyIDs = ids
+        silo.activeProxyIndex = 0
+        expanded.insert(group.code)
+    }
+
+    private func toggleOpen(_ code: String) {
+        if expanded.contains(code) {
+            expanded.remove(code)
+        } else {
+            expanded.insert(code)
+        }
+    }
+
+    /// The country the whole selection belongs to, when it is more than one
+    /// proxy: what "Rotate Proxy" will stay within.
+    private var selectionRegion: String? {
+        let chosen = silo.proxyIDs.filter { id in store.proxies.contains { $0.id == id } }
+        guard chosen.count > 1 else { return nil }
+        let codes = Set(chosen.compactMap { id in
+            store.proxies.first { $0.id == id }?.region?.countryCode.uppercased()
+        })
+        guard codes.count == 1, let code = codes.first else { return nil }
+        return store.proxies.first { $0.region?.countryCode.uppercased() == code }?.region?.countryName ?? code
     }
 
     private func row(for proxy: ProxySettings) -> some View {
