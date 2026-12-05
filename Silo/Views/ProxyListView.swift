@@ -4,7 +4,8 @@ import SwiftUI
 ///
 /// This screen edits and deletes the list; which proxies a Cellu uses is ticked
 /// on the per-Cellu screen. Proxies that exit from the same country are folded
-/// under one region head here too, so the list reads the same in both places.
+/// under one region head here too, so the list reads the same in both places,
+/// and Direct connection — no proxy at all — heads it the same way.
 struct ProxyListView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: SiloStore
@@ -17,6 +18,7 @@ struct ProxyListView: View {
         NavigationStack {
             List {
                 Section {
+                    directRow
                     if store.proxies.isEmpty {
                         Text("No proxies yet.")
                             .font(.footnote)
@@ -36,7 +38,7 @@ struct ProxyListView: View {
                         }
                     }
                 } footer: {
-                    Text("Each Cellu can use a different proxy, so every Cellu gets its own exit address. A proxy that asks for a sign-in takes a username and password; one that authorises by IP address leaves them empty. Proxies that exit from the same country are grouped under it.")
+                    Text("Each Cellu can use a different proxy, so every Cellu gets its own exit address. A proxy that asks for a sign-in takes a username and password; one that authorises by IP address leaves them empty. A Cellu with no proxy ticked uses Direct connection — the phone's own Wi-Fi or cellular network. Proxies that exit from the same country are grouped under it.")
                 }
             }
             .navigationTitle("Proxies")
@@ -65,6 +67,35 @@ struct ProxyListView: View {
                 }
             }
         }
+    }
+
+    /// The route a Cellu takes when it has no proxy ticked. It is not a saved
+    /// proxy, so there is nothing here to edit, delete or tick: this screen
+    /// shows it so the list says what "no proxy" means.
+    private var directRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "iphone")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.green))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Direct connection")
+                    .font(.body.weight(.medium))
+                Text("This phone's Wi-Fi or cellular network")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            Text("—")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
     }
 
     // MARK: - Regions
