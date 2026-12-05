@@ -459,6 +459,27 @@ extension BrowserModel: WKNavigationDelegate {
         syncState()
     }
 
+    /// The content process behind this book died — a page that exhausted memory,
+    /// a WebKit bug, a site that crashed its renderer.
+    ///
+    /// WebKit shares a content process between the web views of one data store,
+    /// and each Cellu has its own store, so what fell over is this Cellu and only
+    /// this Cellu. The page is asked for again here, so the book comes back where
+    /// it was instead of sitting on a blank view; no other book is reloaded,
+    /// reset or told anything about it.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        isLoading = false
+        guard prepared else { return }
+        // The new process starts blank, but not unpatched: this view's user
+        // scripts and content rule lists live in its configuration and come
+        // back with it, so only the page has to be asked for again.
+        if let url = webView.url {
+            webView.load(URLRequest(url: url))
+        } else {
+            load(silo.homeURL)
+        }
+    }
+
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         isLoading = false
         let code = (error as NSError).code

@@ -777,6 +777,19 @@ final class SiloStore: ObservableObject {
 
     // MARK: - WebKit storage
 
+    /// The store one Cellu browses in.
+    ///
+    /// This is also the process boundary. WebKit gives web views that share a
+    /// data store the same network and content processes, and keeps web views
+    /// with different stores apart, so one Cellu per store is one Cellu per
+    /// process set. That is why the object is cached and handed back rather than
+    /// built again: a second `WKWebsiteDataStore(forIdentifier:)` for the same
+    /// identifier is a different store as far as WebKit is concerned, so it
+    /// would split the processes while still pointing at the same files.
+    ///
+    /// `WKProcessPool` is deliberately not used for this. It has been deprecated
+    /// since iOS 15 and creating instances of it no longer has any effect, so a
+    /// pool per Cellu would look like isolation and give none.
     func dataStore(for silo: Silo) -> WKWebsiteDataStore {
         if silo.isEphemeral {
             let store: WKWebsiteDataStore
