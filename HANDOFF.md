@@ -209,7 +209,35 @@ returning silently off the main thread, and the probe sets its proxy before its 
     lone proxy and an undetected one stay as plain rows. The editor's Connection row should read the country
     with the count while that head is selected.
 
+15. **The grouped list in Settings (#104) has never been seen on a device.** Settings → Privacy → Proxies
+    should show one head per country with two or more saved proxies, "N proxies" beneath the country name,
+    and the members indented when the head is tapped; tapping a member should still open the editor, and
+    swiping one away should drop the country back to a plain row when only one is left.
+
 ## Current build
+
+**Version 8.5.** Build `#104` from commit `2964d4a` ("Group same-region proxies in the Settings proxy
+list"), GitHub Actions `iOS IPA` run 47467628269 — success. IPA 1,910,202 bytes, md5
+`da15539322de0aa575e9b138aba995df`. The same bytes are at `artifacts/Silo-unsigned.ipa`,
+`artifacts/Silo.ipa` and `G:\\My Drive\\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads
+`CFBundleShortVersionString = 8.5` and is 1,608 bytes. **The next build is 9.0.**
+
+What changed in #104 (the request: "the sub head should also be in the proxies in settings"):
+
+- **Region grouping now applies to Settings → Privacy → Proxies too** (`ProxyListView`). The same country
+  buckets drive it: a country with **two or more** saved proxies folds into one collapsible head, named by
+  `countryName`, with "N proxies" and the country code on the right, its members indented underneath. A
+  country with one proxy, and every proxy whose exit region has not been detected, stays a plain row.
+- **This screen ticks nothing**, so the head has no circle: tapping it only opens and closes it. Rows still
+  open the proxy editor on tap, and swiping a member still deletes it — deleting one of two leaves a lone
+  proxy, which the next render shows as a plain row on its own.
+- `ProxyRow` gained an `indented` flag, and the row-with-swipe-action moved into a `row(_:indented:)` helper so
+  grouped and ungrouped rows behave identically. The section footer now says same-country proxies are grouped.
+- The grouping code (`RegionGroup`, `Entry`, `entries`) is deliberately duplicated in both proxy screens
+  rather than shared: the two differ only in the trailing control (tick vs. nothing), and a shared view would
+  have to carry selection state it does not own.
+
+## Previous build
 
 **Version 8.0.** Build `#103` from commit `2591d5d` ("Group same-region proxies under one head in the
 proxy list"), GitHub Actions `iOS IPA` run 47465849708 — success. IPA 1,893,491 bytes, md5
@@ -234,8 +262,7 @@ that head makes Rotate Proxy stay inside the region):
   `proxyRow(_:indented:)` carries the tap-to-edit and swipe-to-delete that used to sit at the call site.
 - The "In use now" section shows "Rotating in <country>" when the whole selection is one country, and the
   editor's Connection row reads "<country> · N" instead of "N rotating".
-
-## Previous build
+## Earlier build: #102
 
 **Version 7.5.** Build `#102` from commit `24ba43c` ("Offer Direct connection in a Cellu's proxy
 list"), GitHub Actions `iOS IPA` run 47463856094 — success. IPA 1,870,955 bytes, md5
@@ -252,7 +279,6 @@ What changed in #102 (the request: add a direct connection option in the proxies
   field, no saved entry, nothing to migrate.
 - The "In use now" section now always names the route, with "This phone's own connection" as the exit region
   when it is direct; the editor's Connection row reads "Direct connection" instead of "None".
-
 ## Earlier build: #101
 
 **Version 7.0.** Build `#101` from commit `073b417` ("Report nothing invented on an untunnelled Cellu"),
