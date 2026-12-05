@@ -44,12 +44,24 @@ final class SyncEngine: ObservableObject {
     /// Also the account name of the keychain item holding the session.
     private static let sessionKey = "silo.sync.session"
     private static let deviceKey = "silo.sync.device"
+    /// Present once this install has run. Deleting the app removes the
+    /// preferences but not the keychain, so its absence is what tells a fresh
+    /// install apart from a relaunch.
+    private static let installedKey = "silo.sync.installed"
     private static let syncedAtKey = "silo.sync.syncedAt"
     private static let hashKey = "silo.sync.hash"
 
     init(store: SiloStore) {
         self.store = store
         let defaults = UserDefaults.standard
+        // A newly installed Cellu starts at the sign-in page. The system keeps
+        // keychain items when an app is deleted, so without this the session
+        // saved by a previous install would open the new one already signed in.
+        if defaults.object(forKey: Self.installedKey) == nil {
+            Keychain.delete(account: Self.sessionKey)
+            defaults.removeObject(forKey: Self.sessionKey)
+            defaults.set(Date(), forKey: Self.installedKey)
+        }
         if let data = defaults.data(forKey: Self.configKey),
            let saved = try? JSONDecoder().decode(SyncConfig.self, from: data) {
             config = saved

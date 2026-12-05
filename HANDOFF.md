@@ -142,6 +142,22 @@ The GitHub token is obtained without printing it:
 - A previous crash on delete-silo / clear-data was fixed blind (deferred destructive UI actions with
   `DispatchQueue.main.async`, API-only clearing). Outcome on device is unconfirmed.
 
+## A new install must sign in (2026-12-05, build #112 / version 13.0)
+
+The request: any time the Cellu app is installed, the user must log in.
+
+- **A fresh install starts signed out.** iOS keeps keychain items when an app is deleted, so the session
+  saved by a previous install would otherwise let the new one open already signed in. `SyncEngine.init`
+  now looks for `silo.sync.installed` in the preferences (which the system does remove with the app); when
+  it is missing, the keychain session item and the preferences copy are deleted before the saved session
+  is read, and the marker is written. A normal relaunch finds the marker and keeps the session, so a
+  reinstall — not every launch — is what asks for the password.
+- **The existing gate does the rest.** `RootView` already shows `LoginView(required: true)` while
+  `sync.isSignedIn` is false (#111), so no view changed.
+- **An update signs in once too**, because an install of #111 or earlier has no marker either. From this
+  build on, only a reinstall signs the app out.
+- Nothing on disk moves: the shelf, the notes and the settings stay where they are, and signing in finds them.
+
 ## The account admin page (2026-12-05, backend only — no app build)
 
 `https://silo-api.iadvocay.workers.dev/admin` is the owner's page for the accounts: one password field, then
