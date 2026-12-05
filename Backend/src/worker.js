@@ -1,10 +1,13 @@
-/// The account server for Books: a Cloudflare Worker over a D1 database.
+/// The account server for Cellu: a Cloudflare Worker over a D1 database.
 ///
 /// It is deliberately small. One row per account holds the shelf the app
 /// uploads, and one row per signed-in device holds a token that can read and
 /// write that shelf. Passwords are never stored, only a PBKDF2 hash of them;
 /// tokens are stored as their SHA-256, so a copy of the database cannot be
 /// replayed against it.
+///
+/// The owner also has one page, /admin, for the accounts themselves: sign in
+/// with the admin password, block or unblock an account, and delete one.
 
 const encoder = new TextEncoder();
 
@@ -16,7 +19,34 @@ const REFRESH_SECONDS = 60 * 60 * 24 * 90;
 const MAX_BODY = 900 * 1024;
 const MIN_PASSWORD = 6;
 
+// The owner's page: one session per browser, twelve hours long.
+const ADMIN_PASSWORD_MIN = 1;
+const ADMIN_SECONDS = 60 * 60 * 12;
+const ADMIN_COOKIE = "silo_admin";
+
 const attempts = new Map();
+
+/// The two tables that were added after the first three, created on the first
+/// request rather than by hand. `schema.sql` has them too; this is what keeps a
+/// database made before them working without a migration step.
+let schemaReady = null;
+
+function ensureSchema(env) {
+  if (!schemaReady) {
+    schemaReady = (async function () {
+      await env.DB.prepare("create table if not exists blocks (" +
+        "user_id text primary key references users (id) on delete cascade, " +
+        "blocked_at integer not null)").run();
+      await env.DB.prepare("create table if not exists admin_sessions (" +
+        "token_hash text primary key, created_at integer not null, " +
+        "expires_at integer not null)").run();
+    })().catch(function (error) {
+      schemaReady = null;
+      throw error;
+    });
+  }
+  return schemaReady;
+}
 
 export default {
   async fetch(request, env) {
@@ -28,10 +58,15 @@ export default {
     }
 
     try {
+      // The block and admin tables may not exist on a database made before
+      // them; every route below reads one of the two.
+      await ensureSchema(env);
       if (path === "/") return landing(env, request);
       if (path === "/v1/health") {
         return json({ ok: true, name: "silo" }, 200, env, request);
       }
+      if (path === "/admin") return adminPage(env, request);
+      if (path.indexOf("/v1/admin/") === 0) return await handleAdmin(request, env, url, path);
       if (path === "/v1/signup" && request.method === "POST") return await signUp(request, env);
       if (path === "/v1/login" && request.method === "POST") return await logIn(request, env);
       if (path === "/v1/refresh" && request.method === "POST") return await refresh(request, env);
@@ -106,6 +141,8 @@ async function logIn(request, env) {
   if (!user || !(await verifyPassword(user.password_hash, password))) {
     return fail("That email and password do not match an account.", 401, env, request);
   }
+  // Checked after the password, so only the account knows it is blocked.
+  if (await isBlocked(env, user.id)) return fail(blockedMessage(), 403, env, request);
 
   const session = await openSession(env, user.id, user.email);
   return json(session, 200, env, request);
@@ -126,6 +163,12 @@ async function refresh(request, env) {
 
   const user = await env.DB.prepare("select id, email from users where id = ?").bind(row.user_id).first();
   if (!user) return fail("Sign in again.", 401, env, request);
+  // A block placed since this device last signed in ends its session here too,
+  // not only on its next request.
+  if (await isBlocked(env, user.id)) {
+    await env.DB.prepare("delete from sessions where user_id = ?").bind(user.id).run();
+    return fail(blockedMessage(), 403, env, request);
+  }
 
   const renewed = await rotate(env, row.token_hash, user);
   return json(renewed, 200, env, request);
@@ -218,6 +261,354 @@ async function currentSession(request, env) {
   return row;
 }
 
+// MARK: - Admin
+
+/// The account is blocked: the owner took it away, no device may use it.
+async function isBlocked(env, userId) {
+  const row = await env.DB.prepare("select user_id from blocks where user_id = ?").bind(userId).first();
+  return Boolean(row);
+}
+
+function blockedMessage() {
+  return "This account has been blocked.";
+}
+
+async function adminSession(request, env) {
+  const raw = readCookie(request, ADMIN_COOKIE);
+  if (!raw) return false;
+  const hash = await sha256Hex(raw);
+  const row = await env.DB.prepare("select expires_at from admin_sessions where token_hash = ?").bind(hash).first();
+  if (!row) return false;
+  if (row.expires_at <= now()) {
+    await env.DB.prepare("delete from admin_sessions where token_hash = ?").bind(hash).run();
+    return false;
+  }
+  return true;
+}
+
+async function handleAdmin(request, env, url, path) {
+  const method = request.method;
+
+  if (path === "/v1/admin/login" && method === "POST") {
+    if (!sameOrigin(request)) return fail("Cross-origin request refused.", 403, env, request);
+    if (!env.ADMIN_PASSWORD || String(env.ADMIN_PASSWORD).length < ADMIN_PASSWORD_MIN) {
+      return fail("Admin sign-in is not set up on this server.", 503, env, request);
+    }
+    if (throttled(request, "admin")) return fail("Too many attempts. Wait a few minutes and try again.", 429, env, request);
+    const body = await readBody(request);
+    const password = typeof (body && body.password) === "string" ? body.password : "";
+    if (!password) return fail("Enter the admin password.", 400, env, request);
+    if (!(await sameString(password, env.ADMIN_PASSWORD))) {
+      return fail("That password is not correct.", 401, env, request);
+    }
+    const token = randomToken();
+    const stamp = now();
+    await env.DB.prepare("insert into admin_sessions (token_hash, created_at, expires_at) values (?, ?, ?)")
+      .bind(await sha256Hex(token), stamp, stamp + ADMIN_SECONDS).run();
+    const answer = new Response(null, { status: 204, headers: cors(env, request) });
+    answer.headers.append("set-cookie", adminCookie(token, ADMIN_SECONDS));
+    return answer;
+  }
+
+  if (!(await adminSession(request, env))) return fail("Sign in to the admin page first.", 401, env, request);
+
+  if (path === "/v1/admin/logout" && method === "POST") {
+    const raw = readCookie(request, ADMIN_COOKIE);
+    if (raw) {
+      await env.DB.prepare("delete from admin_sessions where token_hash = ?").bind(await sha256Hex(raw)).run();
+    }
+    const answer = new Response(null, { status: 204, headers: cors(env, request) });
+    answer.headers.append("set-cookie", adminCookie("", 0));
+    return answer;
+  }
+
+  if (path === "/v1/admin/accounts" && method === "GET") {
+    const rows = await env.DB.prepare("select u.id, u.email, u.created_at, " +
+      "(select count(*) from sessions s where s.user_id = u.id) as sessions, " +
+      "(select saved_at from state st where st.user_id = u.id) as saved_at, " +
+      "(select blocked_at from blocks b where b.user_id = u.id) as blocked_at " +
+      "from users u order by u.created_at desc limit 500").all();
+    const accounts = (rows.results || []).map(function (row) {
+      return {
+        id: row.id,
+        email: row.email,
+        createdAt: row.created_at,
+        sessions: row.sessions,
+        savedAt: row.saved_at || null,
+        blocked: Boolean(row.blocked_at)
+      };
+    });
+    return json({ accounts: accounts }, 200, env, request);
+  }
+
+  const match = path.match(/^\/v1\/admin\/accounts\/([^/]+)(\/block)?$/);
+  if (!match) return fail("Unknown admin request.", 404, env, request);
+  if (!sameOrigin(request)) return fail("Cross-origin request refused.", 403, env, request);
+
+  const userId = decodeURIComponent(match[1]);
+  const user = await env.DB.prepare("select id, email from users where id = ?").bind(userId).first();
+  if (!user) return fail("That account no longer exists.", 404, env, request);
+
+  if (match[2] === "/block" && method === "POST") {
+    const body = await readBody(request);
+    const blocked = Boolean(body && body.blocked);
+    if (blocked) {
+      await env.DB.prepare("insert into blocks (user_id, blocked_at) values (?, ?) " +
+        "on conflict(user_id) do update set blocked_at = excluded.blocked_at").bind(user.id, now()).run();
+      // Every signed-in device is signed out now rather than on its next sync.
+      await env.DB.prepare("delete from sessions where user_id = ?").bind(user.id).run();
+    } else {
+      await env.DB.prepare("delete from blocks where user_id = ?").bind(user.id).run();
+    }
+    return json({ ok: true, blocked: blocked }, 200, env, request);
+  }
+
+  if (!match[2] && method === "DELETE") {
+    await env.DB.prepare("delete from sessions where user_id = ?").bind(user.id).run();
+    await env.DB.prepare("delete from state where user_id = ?").bind(user.id).run();
+    await env.DB.prepare("delete from blocks where user_id = ?").bind(user.id).run();
+    await env.DB.prepare("delete from users where id = ?").bind(user.id).run();
+    return json({ ok: true }, 200, env, request);
+  }
+
+  return fail("Unknown admin request.", 404, env, request);
+}
+
+/// The owner's page. It is a plain page with the password field and the list of
+/// accounts; everything it shows it reads from the routes above, so the page
+/// itself holds no data.
+function adminPage(env, request) {
+  const html = `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Cellu accounts</title>
+<style>
+:root{color-scheme:light dark;--line:#dcdad4;--muted:#77757d;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--line:#33313a;--muted:#9a97a3;--bad:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f6f5f2;color:#1c1b19}
+@media(prefers-color-scheme:dark){body{background:#16151a;color:#ecebf0}}
+main{max-width:46rem;margin:0 auto;padding:2rem 1.25rem 4rem}
+h1{font-size:1.6rem;margin:0 0 .25rem}
+p.lead{margin:0 0 1.5rem;color:var(--muted)}
+section{border:1px solid var(--line);border-radius:12px;padding:1rem;margin:0 0 1rem}
+input,button{font:inherit}
+input{padding:.5rem .6rem;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;width:100%}
+button{padding:.45rem .8rem;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;cursor:pointer}
+button:hover{background:rgba(127,127,127,.12)}
+button.danger{color:var(--bad);border-color:var(--bad)}
+button[disabled]{opacity:.5;cursor:default}
+.row{display:flex;gap:.5rem;align-items:center}
+.row input{flex:1}
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+th,td{text-align:left;padding:.55rem .35rem;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-weight:600;color:var(--muted);font-size:.78rem;text-transform:uppercase;letter-spacing:.04em}
+tr:last-child td{border-bottom:0}
+td.actions{text-align:right;white-space:nowrap}
+td.actions button{margin-left:.35rem}
+.tag{display:inline-block;padding:.05rem .45rem;border-radius:999px;border:1px solid var(--bad);color:var(--bad);font-size:.78rem}
+#status{min-height:1.5rem;margin:.5rem 0 1rem;color:var(--muted)}
+#status.bad{color:var(--bad)}
+.empty{color:var(--muted);padding:1rem .35rem !important}
+</style>
+<main>
+<h1>Cellu accounts</h1>
+<p class="lead">Every account on this server. Blocking one signs its devices out; deleting one removes the account and everything saved for it.</p>
+
+<section id="signin">
+  <form id="form" class="row">
+    <input id="password" type="password" autocomplete="current-password" placeholder="Admin password" aria-label="Admin password" required>
+    <button id="enter" type="submit">Sign in</button>
+  </form>
+</section>
+
+<section id="accounts" hidden>
+  <div class="row" style="justify-content:space-between;margin-bottom:.75rem">
+    <strong>Accounts</strong>
+    <span>
+      <button id="refresh" type="button">Refresh</button>
+      <button id="signout" type="button">Sign out</button>
+    </span>
+  </div>
+  <table>
+    <thead><tr><th>Email</th><th>Created</th><th>Devices</th><th></th></tr></thead>
+    <tbody id="list"></tbody>
+  </table>
+</section>
+
+<p id="status" role="status"></p>
+</main>
+<script>
+var statusBox = document.getElementById("status");
+var signin = document.getElementById("signin");
+var accounts = document.getElementById("accounts");
+var list = document.getElementById("list");
+var form = document.getElementById("form");
+var passwordField = document.getElementById("password");
+var enterButton = document.getElementById("enter");
+var refreshButton = document.getElementById("refresh");
+var signOutButton = document.getElementById("signout");
+
+function say(text, bad) {
+  statusBox.textContent = text || "";
+  statusBox.className = bad ? "bad" : "";
+}
+
+function show(signedIn) {
+  signin.hidden = signedIn;
+  accounts.hidden = !signedIn;
+}
+
+async function api(path, options) {
+  var settings = Object.assign({ credentials: "same-origin", headers: { "content-type": "application/json" } }, options || {});
+  var response = await fetch("/" + path, settings);
+  var body = null;
+  try { body = await response.json(); } catch (error) { body = null; }
+  if (!response.ok) {
+    var problem = new Error((body && body.error) || "The account server answered " + response.status + ".");
+    problem.status = response.status;
+    throw problem;
+  }
+  return body;
+}
+
+function when(seconds) {
+  if (!seconds) return "never";
+  return new Date(seconds * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+function devices(count) {
+  if (!count) return "none";
+  return count === 1 ? "1 device" : count + " devices";
+}
+
+function render(items) {
+  list.textContent = "";
+  if (!items.length) {
+    var empty = document.createElement("tr");
+    var cell = document.createElement("td");
+    cell.colSpan = 4;
+    cell.className = "empty";
+    cell.textContent = "No accounts yet.";
+    empty.appendChild(cell);
+    list.appendChild(empty);
+    return;
+  }
+  items.forEach(function (account) {
+    var row = document.createElement("tr");
+
+    var email = document.createElement("td");
+    email.textContent = account.email;
+    if (account.blocked) {
+      var tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = "blocked";
+      email.appendChild(document.createTextNode(" "));
+      email.appendChild(tag);
+    }
+
+    var made = document.createElement("td");
+    made.textContent = when(account.createdAt);
+
+    var count = document.createElement("td");
+    count.textContent = devices(account.sessions);
+
+    var actions = document.createElement("td");
+    actions.className = "actions";
+
+    var toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.textContent = account.blocked ? "Unblock" : "Block";
+    toggle.addEventListener("click", function () { setBlocked(account, !account.blocked, toggle); });
+
+    var remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "danger";
+    remove.textContent = "Delete";
+    remove.addEventListener("click", function () { removeAccount(account, remove); });
+
+    actions.appendChild(toggle);
+    actions.appendChild(remove);
+    row.appendChild(email);
+    row.appendChild(made);
+    row.appendChild(count);
+    row.appendChild(actions);
+    list.appendChild(row);
+  });
+}
+
+async function load() {
+  try {
+    var answer = await api("v1/admin/accounts");
+    render(answer.accounts || []);
+    show(true);
+  } catch (error) {
+    if (error.status === 401) { show(false); return; }
+    say(error.message, true);
+  }
+}
+
+async function setBlocked(account, blocked, button) {
+  button.disabled = true;
+  try {
+    await api("v1/admin/accounts/" + encodeURIComponent(account.id) + "/block", {
+      method: "POST",
+      body: JSON.stringify({ blocked: blocked })
+    });
+    say(blocked
+      ? "Blocked " + account.email + ". Its devices were signed out."
+      : "Unblocked " + account.email + ". It can sign in again.");
+  } catch (error) {
+    say(error.message, true);
+  }
+  button.disabled = false;
+  await load();
+}
+
+async function removeAccount(account, button) {
+  if (!confirm("Delete " + account.email + " and everything saved for it? This cannot be undone.")) return;
+  button.disabled = true;
+  try {
+    await api("v1/admin/accounts/" + encodeURIComponent(account.id), { method: "DELETE" });
+    say("Deleted " + account.email + ".");
+  } catch (error) {
+    say(error.message, true);
+  }
+  button.disabled = false;
+  await load();
+}
+
+form.addEventListener("submit", async function (event) {
+  event.preventDefault();
+  enterButton.disabled = true;
+  try {
+    await api("v1/admin/login", { method: "POST", body: JSON.stringify({ password: passwordField.value }) });
+    passwordField.value = "";
+    say("");
+    await load();
+  } catch (error) {
+    say(error.message, true);
+  }
+  enterButton.disabled = false;
+});
+
+refreshButton.addEventListener("click", function () { say(""); load(); });
+
+signOutButton.addEventListener("click", async function () {
+  try { await api("v1/admin/logout", { method: "POST" }); } catch (error) { /* already out */ }
+  show(false);
+  say("");
+});
+
+load();
+</script>
+</html>`;
+  const headers = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" };
+  return new Response(html, { status: 200, headers: headers });
+}
+
 // MARK: - Passwords and tokens
 
 async function hashPassword(password) {
@@ -244,6 +635,15 @@ async function verifyPassword(stored, password) {
 async function derive(password, salt, iterations) {
   const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
   return crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: salt, iterations: iterations }, key, 256);
+}
+
+/// Two strings that compare the same way whatever they are, so the time a
+/// comparison takes says nothing about how much of the password was right.
+async function sameString(a, b) {
+  const [left, right] = await Promise.all([sha256Hex(String(a)), sha256Hex(String(b))]);
+  let difference = 0;
+  for (let i = 0; i < left.length; i += 1) difference |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return difference === 0;
 }
 
 function randomToken() {
@@ -312,11 +712,40 @@ function throttled(request, name) {
   return recent.length > 12;
 }
 
+function readCookie(request, name) {
+  const header = request.headers.get("cookie") || "";
+  const wanted = name + "=";
+  const parts = header.split(";");
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i].trim();
+    if (part.indexOf(wanted) === 0) return decodeURIComponent(part.slice(wanted.length));
+  }
+  return "";
+}
+
+function adminCookie(value, maxAge) {
+  return ADMIN_COOKIE + "=" + encodeURIComponent(value) + "; Path=/; Max-Age=" + maxAge +
+    "; HttpOnly; Secure; SameSite=Strict";
+}
+
+/// A request from the page the owner opened. A browser sends Origin on a
+/// cross-site form post; a request without one is a script, which has to be
+/// allowed for `curl` and the app.
+function sameOrigin(request) {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === new URL(request.url).host;
+  } catch (error) {
+    return false;
+  }
+}
+
 function cors(env, request) {
   const allowed = (env && env.ALLOWED_ORIGIN) || "*";
   return {
     "access-control-allow-origin": allowed,
-    "access-control-allow-methods": "GET, POST, PUT, OPTIONS",
+    "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
     "access-control-allow-headers": "authorization, content-type",
     "access-control-max-age": "86400",
     "cache-control": "no-store"

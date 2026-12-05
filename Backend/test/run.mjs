@@ -32,7 +32,7 @@ function adapter(db) {
 
 const db = new DatabaseSync(":memory:");
 db.exec(schema);
-const env = { DB: adapter(db), ALLOWED_ORIGIN: "*" };
+const env = { DB: adapter(db), ALLOWED_ORIGIN: "*", ADMIN_PASSWORD: "owner-pass" };
 
 let failures = 0;
 function check(label, condition, detail) {
@@ -55,7 +55,8 @@ async function call(path, options = {}) {
   let body = null;
   const text = await response.text();
   if (text) { try { body = JSON.parse(text); } catch (error) { body = text; } }
-  return { status: response.status, body: body };
+  const setCookie = response.headers.get("set-cookie");
+  return { status: response.status, body: body, cookie: setCookie ? setCookie.split(";")[0] : null };
 }
 
 function bearer(token) { return { headers: { authorization: "Bearer " + token } }; }
@@ -130,6 +131,69 @@ const tooBig = await call("/v1/state", {
   body: { payload: { notes: "x".repeat(1000000) }, savedAt: 1 }
 });
 check("an oversized shelf is refused", tooBig.status === 413, tooBig.status);
+
+// MARK: - The owner's page
+
+const page = await call("/admin");
+check("the admin page answers a browser", page.status === 200 && typeof page.body === "string" && page.body.includes("Cellu accounts"), page.status);
+
+const noAdmin = await call("/v1/admin/accounts");
+check("the account list needs the admin password", noAdmin.status === 401, noAdmin.body);
+
+const wrongAdmin = await call("/v1/admin/login", { method: "POST", body: { password: "not-it" } });
+check("a wrong admin password is refused", wrongAdmin.status === 401, wrongAdmin.body);
+
+const adminIn = await call("/v1/admin/login", { method: "POST", body: { password: "owner-pass" } });
+check("the admin password signs in", adminIn.status === 204 && Boolean(adminIn.cookie), adminIn);
+const adminCookie = adminIn.cookie;
+
+async function adminCall(path, options = {}) {
+  const headers = Object.assign({ cookie: adminCookie }, options.headers || {});
+  return call(path, Object.assign({}, options, { headers: headers }));
+}
+
+const list = await adminCall("/v1/admin/accounts");
+check("the page lists every account", list.status === 200 && list.body.accounts.length === 2, list.body);
+const readerRow = list.body.accounts.find((account) => account.email === "reader@example.com");
+const otherRow = list.body.accounts.find((account) => account.email === "other@example.com");
+check("an account starts unblocked", readerRow && readerRow.blocked === false, readerRow);
+check("an account shows its devices", readerRow && readerRow.sessions >= 1, readerRow);
+
+const block = await adminCall("/v1/admin/accounts/" + readerRow.id + "/block", { method: "POST", body: { blocked: true } });
+check("an account blocks", block.status === 200 && block.body.blocked === true, block.body);
+
+const blockedToken = await call("/v1/state", bearer(token));
+check("a blocked account's session is refused at once", blockedToken.status === 401, blockedToken.body);
+
+const blockedLogin = await call("/v1/login", { method: "POST", body: { email: "reader@example.com", password: "correct horse" } });
+check("a blocked account cannot sign in", blockedLogin.status === 403 && /blocked/.test(blockedLogin.body.error || ""), blockedLogin.body);
+
+const stillThere = await adminCall("/v1/admin/accounts");
+const blockedRow = stillThere.body.accounts.find((account) => account.id === readerRow.id);
+check("a blocked account keeps its row and its shelf", blockedRow && blockedRow.blocked === true && Boolean(blockedRow.savedAt), blockedRow);
+
+const unblock = await adminCall("/v1/admin/accounts/" + readerRow.id + "/block", { method: "POST", body: { blocked: false } });
+check("an account unblocks", unblock.status === 200 && unblock.body.blocked === false, unblock.body);
+
+const backIn = await call("/v1/login", { method: "POST", body: { email: "reader@example.com", password: "correct horse" } });
+check("an unblocked account signs in again", backIn.status === 200 && Boolean(backIn.body.token), backIn.body);
+
+const removed = await adminCall("/v1/admin/accounts/" + otherRow.id, { method: "DELETE" });
+check("an account deletes", removed.status === 200 && removed.body.ok === true, removed.body);
+
+const goneLogin = await call("/v1/login", { method: "POST", body: { email: "other@example.com", password: "another pass" } });
+check("a deleted account cannot sign in", goneLogin.status === 401, goneLogin.body);
+
+const goneState = await call("/v1/state", bearer(other.body.token));
+check("a deleted account's session is refused", goneState.status === 401, goneState.body);
+
+const afterDelete = await adminCall("/v1/admin/accounts");
+check("a deleted account leaves the list", afterDelete.body.accounts.length === 1 && afterDelete.body.accounts[0].email === "reader@example.com", afterDelete.body.accounts);
+
+const adminOut = await adminCall("/v1/admin/logout", { method: "POST" });
+check("the admin page signs out", adminOut.status === 204, adminOut.body);
+const afterAdminOut = await adminCall("/v1/admin/accounts");
+check("a signed-out admin cookie is refused", afterAdminOut.status === 401, afterAdminOut.body);
 
 console.log("");
 console.log(failures === 0 ? "all checks passed" : failures + " checks failed");

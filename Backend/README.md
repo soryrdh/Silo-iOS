@@ -9,7 +9,7 @@ address.
 | Request | Body | Answer |
 |---|---|---|
 | `POST /v1/signup` | `{email, password}` | `201 {token, refreshToken, expiresAt, user}` |
-| `POST /v1/login` | `{email, password}` | `200` the same shape |
+| `POST /v1/login` | `{email, password}` | `200` the same shape; `403` when the account is blocked |
 | `POST /v1/refresh` | `{refreshToken}` | `200` new pair; the old one stops working |
 | `POST /v1/logout` | — (Bearer) | `204` |
 | `GET /v1/state` | — (Bearer) | `{payload, savedAt}`, or `{}` if never written |
@@ -22,12 +22,46 @@ salt); sessions are kept as the SHA-256 of their tokens, so a copy of the databa
 `savedAt` and `expiresAt` are Unix seconds. The iteration count travels inside each stored hash, so raising
 it later still verifies old passwords.
 
+## The owner's page — `/admin`
+
+Open `https://<worker>/admin` in a browser. It asks for the admin password, then lists every account with
+its sign-up date and how many devices are signed in. Each row has **Block**/**Unblock** and **Delete**:
+
+- **Block** stops the account signing in and deletes its sessions, so every device using it is signed out
+  at that moment. The app then stands on its sign-in page, and signing in answers "This account has been
+  blocked." **Unblock** removes the block; the account can sign in again. Nothing it saved is touched.
+- **Delete** removes the account, its sessions, its saved shelf and its block. It cannot be undone.
+
+The page's own routes, all under the admin cookie (`silo_admin`, HttpOnly, Secure, SameSite=Strict, twelve
+hours):
+
+| Request | Body | Answer |
+|---|---|---|
+| `POST /v1/admin/login` | `{password}` | `204` + cookie; `401` wrong password; `503` if `ADMIN_PASSWORD` is unset |
+| `POST /v1/admin/logout` | — | `204`, cookie cleared |
+| `GET /v1/admin/accounts` | — | `{accounts: [{id, email, createdAt, sessions, savedAt, blocked}]}` |
+| `POST /v1/admin/accounts/:id/block` | `{blocked: true\|false}` | `{ok, blocked}` |
+| `DELETE /v1/admin/accounts/:id` | — | `{ok}` |
+
+The password is a Worker secret, never a value in this repository:
+
+```
+npx.cmd wrangler secret put ADMIN_PASSWORD --config wrangler.toml
+```
+
+Attempts are limited to 12 per IP per ten minutes, and a request carrying a foreign `Origin` is refused.
+Until the secret is set the page loads but sign-in answers that admin sign-in is not set up, so deploying
+before setting it is safe.
+
+The `blocks` and `admin_sessions` tables are created by the Worker on its first request if they are missing,
+so a database made before this page needs no manual migration; `schema.sql` has them for a fresh one.
+
 ## Where it runs
 
 Deployed to the account that holds this repository, with `wrangler.toml` as the only description of it:
 
-| | |
-|---|---|
+| | | |
+|---|---|---|
 | Worker | `silo-api` → https://silo-api.iadvocay.workers.dev |
 | Database | D1 `silo`, `16dbd008-e080-4bd3-a4c8-fa3316d08cc6`, region WEUR |
 | Custom domain | `api.gralb.de`, attached and provisioned, but it only answers once `gralb.de` is delegated to Cloudflare |
@@ -56,6 +90,7 @@ For a fresh Cloudflare account the whole setup is:
 npx.cmd wrangler login
 npx.cmd wrangler d1 create silo           # paste the database_id into wrangler.toml
 npx.cmd wrangler d1 execute silo --remote --file=schema.sql
+npx.cmd wrangler secret put ADMIN_PASSWORD
 npx.cmd wrangler deploy
 ```
 
@@ -67,9 +102,11 @@ node test/run.mjs
 
 The harness runs the worker against real SQLite through `node:sqlite`: signup, duplicate signup, wrong
 password, unknown email, sign-in, save and read the shelf, a second account that cannot read the first
-shelf, refresh rotation, sign-out, and the size limit. The same sequence has been run against the deployed
+shelf, refresh rotation, sign-out, the size limit, and the owner's page — a wrong admin password, the
+account list, blocking (the session and the sign-in are refused), unblocking, and deleting an account
+(its sign-in, its session and its row are gone). The same sequence has been run against the deployed
 Worker with `curl`/`fetch` — 22 checks, all green — which is how the Workers limit on PBKDF2 iterations
-was found.
+was found. The harness sets `ADMIN_PASSWORD` itself; there is no default.
 
 ## Limits worth knowing
 
