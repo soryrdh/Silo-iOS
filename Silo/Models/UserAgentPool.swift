@@ -277,6 +277,24 @@ enum UserAgentPool {
         return Int(digits) ?? 0
     }
 
+    /// The agent this phone's own Safari sends.
+    ///
+    /// A Cellu in compatibility mode claims no other phone, so the honest agent
+    /// for it is this device's. Leaving WebKit's in-app agent in place does not
+    /// give that: it carries `Mobile/15E148` and no `Version/… Safari/…` tokens,
+    /// which is the single string a site uses to separate a browser from an
+    /// app's web view. This is the pool's own shape with this release's
+    /// numbers — Safari keeps the minor version in the OS token and the Safari
+    /// version on the major, so both are built from what the phone reports.
+    static func deviceAgent(version: OperatingSystemVersion, iPad: Bool) -> String {
+        let major = max(version.majorVersion, 12)
+        let minor = max(version.minorVersion, 0)
+        let patch = max(version.patchVersion, 0)
+        let os = patch > 0 ? "\(major)_\(minor)_\(patch)" : "\(major)_\(minor)"
+        let platform = iPad ? "iPad; CPU OS \(os)" : "iPhone; CPU iPhone OS \(os)"
+        return "Mozilla/5.0 (\(platform) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(major).0 Mobile/15E148 Safari/604.1"
+    }
+
     /// Everything the page may read about the phone behind the agent.
     static func profile(at index: Int) -> DeviceProfile {
         entries[position(index)].profile

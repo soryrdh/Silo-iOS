@@ -46,7 +46,9 @@ final class BrowserModel: NSObject, ObservableObject {
         /// answer a site's browser check is given, so the check is told what
         /// this browser is instead of being shut out.
         case agent
-        /// Plain WebKit: locale and time zone only, no agent of our choosing.
+        /// Plain WebKit surfaces, claiming no other phone: locale and time zone
+        /// only, and the agent is this device's own Safari agent rather than
+        /// WebKit's in-app one, which would name the app.
         case plain
     }
 
@@ -110,7 +112,22 @@ final class BrowserModel: NSObject, ObservableObject {
         // really is.
         if presentation != .plain, silo.reportsSpoofedUserAgent {
             webView.customUserAgent = silo.userAgent
+        } else if presentation == .plain {
+            // No other phone is claimed here, but the app must not be named
+            // either: WebKit's in-app agent is the string that gives a browser
+            // away as an app's web view. `deviceAgent` is what Safari on this
+            // phone sends, and `customUserAgent` reaches the request and
+            // `navigator.userAgent` at once, so the two cannot disagree.
+            webView.customUserAgent = Self.deviceAgent
         }
+    }
+
+    /// What a Cellu that claims no other phone sends. It is not a spoof — this is
+    /// the agent Safari on this phone sends — only a refusal to answer with the
+    /// app's own web view agent.
+    private static var deviceAgent: String {
+        UserAgentPool.deviceAgent(version: ProcessInfo.processInfo.operatingSystemVersion,
+                                  iPad: UIDevice.current.userInterfaceIdiom == .pad)
     }
 
     /// The script that matches a presentation, so the two can never disagree.
@@ -195,6 +212,8 @@ final class BrowserModel: NSObject, ObservableObject {
         // whichever one a site reads first it reads the same phone.
         if next != .plain, silo.reportsSpoofedUserAgent {
             webView.customUserAgent = silo.userAgent
+        } else if next == .plain {
+            webView.customUserAgent = Self.deviceAgent
         } else {
             webView.customUserAgent = nil
         }

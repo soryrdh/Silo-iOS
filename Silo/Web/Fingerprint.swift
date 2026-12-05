@@ -78,7 +78,10 @@ enum Fingerprint {
     /// locale and time zone only. Nothing about the browser is invented, so a
     /// check that compares the page with the request behind it finds them
     /// agreeing. Locale stays the silo's, which is what the Accept-Language
-    /// header still says, so a proxy keeps matching its country.
+    /// header still says, so a proxy keeps matching its country. The agent is
+    /// not touched here either: the web view is given this phone's own Safari
+    /// agent (`BrowserModel.deviceAgent`), so the page and the request carry one
+    /// agent that names Safari on this device instead of the app's web view.
     static func plainScript(for silo: Silo) -> String? {
         var parts = [header(), clipboardLock()]
         if !silo.deviceMode && !reportsPhoneItself(silo) {
