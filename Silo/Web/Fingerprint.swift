@@ -7,16 +7,21 @@ import Foundation
 enum Fingerprint {
 
     static func script(for silo: Silo) -> String? {
-        // Locale, language and time zone are not optional: they are how a silo
-        // stays separate from the phone it runs on. Every silo reports its own
-        // values, whatever its other settings are.
+        // Locale, language and time zone are how a silo stays separate from the
+        // phone it runs on, so every silo reports its own values whatever its
+        // other settings are — except one in device mode, which is reporting
+        // the phone itself and so keeps the phone's own.
         var parts: [String] = []
         parts.append(header())
         // Every silo, in every mode: a page never reads the clipboard, so iOS
         // never shows — or keeps — the app the text was copied from.
         parts.append(clipboardLock())
-        parts.append(localePatch(silo.localeIdentifier))
-        parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
+        // A Cellu in device mode reports this phone as it is, language and
+        // clock included, so there is nothing here to rewrite either.
+        if !silo.deviceMode {
+            parts.append(localePatch(silo.localeIdentifier))
+            parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
+        }
         // With the user agent switch off the page keeps WebKit's own agent, so
         // there is nothing to patch. Compatibility mode drops it the same way.
         let reportsPhone = silo.reportsSpoofedUserAgent
@@ -72,10 +77,11 @@ enum Fingerprint {
     /// agreeing. Locale stays the silo's, which is what the Accept-Language
     /// header still says, so a proxy keeps matching its country.
     static func plainScript(for silo: Silo) -> String? {
-        var parts = [header(),
-                     clipboardLock(),
-                     localePatch(silo.localeIdentifier),
-                     timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier)]
+        var parts = [header(), clipboardLock()]
+        if !silo.deviceMode {
+            parts.append(localePatch(silo.localeIdentifier))
+            parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
+        }
         // The real address behind the proxy is not part of what is being
         // verified, and it is the loudest VPN tell there is.
         if silo.disableWebRTC { parts.append(webRTCPatch()) }
@@ -97,8 +103,10 @@ enum Fingerprint {
         if silo.reportsSpoofedUserAgent {
             parts.append(userAgentPatch(silo.userAgent))
         }
-        parts.append(localePatch(silo.localeIdentifier))
-        parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
+        if !silo.deviceMode {
+            parts.append(localePatch(silo.localeIdentifier))
+            parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
+        }
         // A browser check is where the address behind the proxy is most likely
         // to be read out of ICE, so the guard travels with it.
         if silo.disableWebRTC { parts.append(webRTCPatch()) }

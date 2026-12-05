@@ -85,6 +85,26 @@ struct Silo: Identifiable, Codable, Hashable {
         set { compatibilityModeFlag = newValue }
     }
 
+    private(set) var deviceModeFlag: Bool? = nil
+
+    /// Report this iPhone exactly as Safari does, with nothing spoofed: the real
+    /// user agent, screen, canvas, GPU, audio and core count, and on the
+    /// device's own connection the phone's own language and time zone. Only the
+    /// Cellu's cookies, history and sign-ins are its own, so a page sees the
+    /// same device as Safari and as every other Cellu in this mode — one
+    /// device, therefore one visitor ID from a fingerprinting service. That is
+    /// what the mode is for: a separate browser profile on this phone, not a
+    /// separate device.
+    var deviceMode: Bool {
+        get { deviceModeFlag ?? false }
+        set {
+            deviceModeFlag = newValue
+            // Claiming no phone and claiming this one are one switch, so
+            // turning this on clears every spoof instead of leaving a mix.
+            if newValue { spoofUserAgent = false }
+        }
+    }
+
     // Blocking
     var blockTrackers: Bool = true
     var disablePing: Bool = true
@@ -208,6 +228,17 @@ struct Silo: Identifiable, Codable, Hashable {
     func matched(to proxy: ProxySettings?, directRegion: ProxyRegion? = nil) -> Silo {
         var copy = self
 
+        // A Cellu in device mode reports the phone's own language and time
+        // zone, not a country's copy of them, so a page sees exactly what
+        // Safari on this iPhone reports. A proxy still supplies the persona:
+        // one country's clock behind another country's address is itself the
+        // tell this mode exists to avoid.
+        if deviceMode, proxy == nil {
+            copy.localeIdentifier = Locale.current.identifier
+            copy.timeZoneIdentifier = TimeZone.current.identifier
+            return copy
+        }
+
         // Where the traffic leaves from: the proxy's detected exit region, then
         // this device's own connection, then the phone's region setting. A
         // proxy whose exit has not been detected yet cannot supply one, so it
@@ -286,6 +317,8 @@ struct Silo: Identifiable, Codable, Hashable {
         get { spoofUserAgentFlag ?? true }
         set {
             spoofUserAgentFlag = newValue
+            // A Cellu that claims a phone is no longer the pass-through one.
+            if newValue { deviceModeFlag = false }
             // The agent, the screen, the canvas, the GPU, the audio and the
             // core count describe one phone, so they travel together: off
             // means the real browser and nothing else may stay edited, on
@@ -302,7 +335,7 @@ struct Silo: Identifiable, Codable, Hashable {
     /// Whether pages actually get a spoofed agent: the switch can be on while
     /// compatibility mode is suppressing every edit.
     var reportsSpoofedUserAgent: Bool {
-        spoofUserAgent && !compatibilityMode
+        spoofUserAgent && !compatibilityMode && !deviceMode
     }
 }
 
