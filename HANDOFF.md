@@ -106,9 +106,12 @@ The GitHub token is obtained without printing it:
   iPhone 6–8 families are deliberately absent from #98 on: a phone from 2014–2017 whose newest release is
   iOS 16 is the sort of agent a check can single out by its release alone. Do not put them back without a
   reason to believe traffic still carries them.
-- Persona follows the proxy's exit region, then the detected direct region, then the device region, then
-  the phone's own language, region and zone. Nothing is user-picked anymore, and it is never left on the
-  old `en_US`/`UTC` placeholder; a `UTC` zone reported by a probe is replaced by the country's own
+- Persona follows the proxy's exit region, then the detected direct region. When neither is known yet it
+  is the phone's own language, region and real time zone — the values Safari reports. It never reads
+  `Locale.current.region` as a location: that is the region setting, and using it handed a phone sitting
+  in one country a zone from another country's row in `RegionMap`, which is a `timezone_mismatch` on a
+  direct connection (build #100). Nothing is user-picked anymore, and it is never left on the old
+  `en_US`/`UTC` placeholder; a `UTC` zone reported by a probe is replaced by the country's own
   (build #95).
 - The layout viewport is brought inside the claimed screen with WebKit's `pageZoom`, never by
   redefining `innerWidth`/`innerHeight` in JavaScript and never by letterboxing or horizontal scroll:
@@ -188,7 +191,40 @@ returning silently off the main thread, and the probe sets its proxy before its 
     zone; behind a proxy its language and time zone should still follow the exit country. Open Safari and
     the Cellu side by side on a leak-test page to confirm.
 
+12. **The persona fix (#100) has never been run.** On a device whose region setting is not its location
+    (or with the setting moved), a Cellu with no proxy should report the phone's own language and time
+    zone when the direct region is unknown, and the detected country's when it is known — never the zone
+    of the region setting. Compare against a VPN/leak check that reports `timezone_mismatch`.
+
 ## Current build
+
+**Version 6.5.** Build `#100` from commit `add5d8c` ("Follow the detected connection for the persona,
+not the region setting"), GitHub Actions `iOS IPA` run 47459367167 — success. IPA 1,865,427 bytes, md5
+`ad962b0bcba456a511fe3036cd306e48`, from the `build-100` release. The same bytes are at
+`artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked).
+The unpacked `Info.plist` of #100 reads `CFBundleShortVersionString = 6.5` and is 1,608 bytes. **The next
+build is 7.0.**
+
+What changed in #100, and why (the request: fix the VPN false positive — `Silo.matched(to:)` treated the
+phone's region setting as if it were the physical location):
+
+- **The region setting is out of the persona.** `Silo.matched(to:directRegion:)` ended with a branch on
+  `RegionMap.deviceCountryCode`, which is `Locale.current.region` — how the phone is configured, not where
+  it is. Any phone set to one country while sitting in another (travel, a phone bought elsewhere, a region
+  set to get a store) therefore reported that country's fixed zone from the `RegionMap` table —
+  `America/New_York` for a `US` setting — beside a direct IP in its real country, which is exactly the
+  `timezone_mismatch` a VPN check fires on. The branch is deleted: a proxy-less Cellu follows the detected
+  direct region, and when that is not known yet it follows the phone's own language, region and real
+  `TimeZone.current`, which is what Safari on that phone reports and so cannot disagree with its own IP.
+- **`RegionMap.deviceCountryCode` is now read only for the keyboard language**, and its doc comment says
+  so; nothing about the page's persona may use it. Do not reintroduce it as a location.
+- Version 6.0 → 6.5 in `project.yml`.
+
+Checked here, not on a device: the two files on `main` match the bytes CI built (`95c7e84a` /
+`fe075aff`), the plist reads 6.5, and the build is green. Nothing was run: no device, no simulator, so the
+absence of the mismatch was not observed on a phone.
+
+## Previous build
 
 **Version 6.0.** Build `#99` from commit `35e8636` ("Add a per-Cellu pass-through mode that reports this
 iPhone as it is"), GitHub Actions `iOS IPA` run 47456668705 — success. IPA 1,866,183 bytes, md5
@@ -224,7 +260,7 @@ Checked here, not on a device: the three edited files on `main` match the bytes 
 `d2d9c76c`/`a9fe1d6f`/`f70acb88`), the plist reads 6.0, and the build is green. Nothing was run: no
 device, no simulator, so the pause in the spoofs and the persona pass-through are compile-verified only.
 
-## Previous build
+## Earlier build: #98
 
 **Version 5.5.** Build `#98` from commit `8d0524e` ("Drop the iPhone 6-8 agents from the pool"),
 GitHub Actions `iOS IPA` run 47434343154 — success. IPA 1,864,039 bytes, md5
