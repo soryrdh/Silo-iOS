@@ -24,22 +24,24 @@ struct SiloProxiesView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(entries) { entry in
-                        switch entry {
-                        case .group(let group):
-                            regionRow(group)
-                            if expanded.contains(group.code) {
-                                ForEach(group.members) { proxy in
-                                    proxyRow(proxy, indented: true)
-                                }
-                            }
-                        case .single(let proxy):
-                            proxyRow(proxy)
-                        }
+                    ForEach(ownEntries) { entry in
+                        entryRow(entry)
                     }
                 }
             } footer: {
                 Text("Direct connection sends this Cellu's traffic over the phone's own Wi-Fi or cellular network, the way Safari does; choosing it clears the ticks. Ticked proxies carry this Cellu's traffic instead, in this order. More than one rotates: long-press the Cellu and choose Rotate Proxy to move on. Proxies that exit from the same country are grouped under it — pick the country and Rotate Proxy stays inside it.")
+            }
+
+            if !mullvadEntries.isEmpty {
+                Section {
+                    ForEach(mullvadEntries) { entry in
+                        entryRow(entry)
+                    }
+                } header: {
+                    Text(ProxyDefaults.mullvad)
+                } footer: {
+                    Text("Mullvad's SOCKS5 relays, grouped by the country each one exits from: ticking a country gives this Cellu its relays and keeps Rotate Proxy inside it. They answer only a Mullvad account — open one and enter your account number as the username, with mullvad as the password.")
+                }
             }
 
             Section {
@@ -148,8 +150,11 @@ struct SiloProxiesView: View {
     private struct RegionGroup: Identifiable {
         let code: String
         let title: String
+        let provider: String?
         let members: [ProxySettings]
-        var id: String { code }
+        /// A country can appear under each provider that has relays there, so
+        /// the head carries the provider and the two never open together.
+        var id: String { (provider ?? "own") + "-" + code }
     }
 
     private enum Entry: Identifiable {
@@ -168,11 +173,17 @@ struct SiloProxiesView: View {
     /// as a head, then the ones that stand alone — a country with one proxy, and
     /// every proxy whose exit region has not been detected, which cannot be
     /// grouped because there is no country to group it under.
-    private var entries: [Entry] {
+    private var ownEntries: [Entry] { entries(for: nil) }
+
+    /// The built-in proxies, under their own head instead of mixed in with the
+    /// ones this install added.
+    private var mullvadEntries: [Entry] { entries(for: ProxyDefaults.mullvad) }
+
+    private func entries(for provider: String?) -> [Entry] {
         var byCountry: [String: [ProxySettings]] = [:]
         var order: [String] = []
         var alone: [ProxySettings] = []
-        for proxy in store.proxies {
+        for proxy in store.proxies where proxy.provider == provider {
             guard let code = proxy.region?.countryCode.uppercased(), !code.isEmpty else {
                 alone.append(proxy)
                 continue
@@ -185,7 +196,10 @@ struct SiloProxiesView: View {
             let members = byCountry[code] ?? []
             if members.count > 1 {
                 let title = members.first?.region?.countryName ?? code
-                result.append(.group(RegionGroup(code: code, title: title, members: members)))
+                result.append(.group(RegionGroup(code: code,
+                                                title: title,
+                                                provider: provider,
+                                                members: members)))
             } else {
                 result.append(contentsOf: members.map(Entry.single))
             }
@@ -197,7 +211,7 @@ struct SiloProxiesView: View {
     private func regionRow(_ group: RegionGroup) -> some View {
         let ids = Set(group.members.map(\.id))
         let selected = ids.isSubset(of: Set(silo.proxyIDs))
-        let open = expanded.contains(group.code)
+        let open = expanded.contains(group.id)
         return HStack(spacing: 12) {
             Image(systemName: open ? "chevron.down" : "chevron.right")
                 .font(.caption.weight(.semibold))
@@ -232,7 +246,7 @@ struct SiloProxiesView: View {
         }
         .padding(.vertical, 2)
         .contentShape(Rectangle())
-        .onTapGesture { toggleOpen(group.code) }
+        .onTapGesture { toggleOpen(group.id) }
     }
 
     private func regionSubtitle(_ group: RegionGroup) -> String {
@@ -258,11 +272,27 @@ struct SiloProxiesView: View {
         expanded.insert(group.code)
     }
 
-    private func toggleOpen(_ code: String) {
-        if expanded.contains(code) {
-            expanded.remove(code)
+    private func toggleOpen(_ key: String) {
+        if expanded.contains(key) {
+            expanded.remove(key)
         } else {
-            expanded.insert(code)
+            expanded.insert(key)
+        }
+    }
+
+    /// A head, and the proxies inside it once it is open.
+    @ViewBuilder
+    private func entryRow(_ entry: Entry) -> some View {
+        switch entry {
+        case .group(let group):
+            regionRow(group)
+            if expanded.contains(group.id) {
+                ForEach(group.members) { proxy in
+                    proxyRow(proxy, indented: true)
+                }
+            }
+        case .single(let proxy):
+            proxyRow(proxy)
         }
     }
 

@@ -24,21 +24,23 @@ struct ProxyListView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(entries) { entry in
-                        switch entry {
-                        case .group(let group):
-                            regionRow(group)
-                            if expanded.contains(group.code) {
-                                ForEach(group.members) { proxy in
-                                    row(proxy, indented: true)
-                                }
-                            }
-                        case .single(let proxy):
-                            row(proxy)
-                        }
+                    ForEach(ownEntries) { entry in
+                        entryRow(entry)
                     }
                 } footer: {
                     Text("Each Cellu can use a different proxy, so every Cellu gets its own exit address. A proxy that asks for a sign-in takes a username and password; one that authorises by IP address leaves them empty. A Cellu with no proxy ticked uses Direct connection — the phone's own Wi-Fi or cellular network. Proxies that exit from the same country are grouped under it.")
+                }
+
+                if !mullvadEntries.isEmpty {
+                    Section {
+                        ForEach(mullvadEntries) { entry in
+                            entryRow(entry)
+                        }
+                    } header: {
+                        Text(ProxyDefaults.mullvad)
+                    } footer: {
+                        Text("Mullvad's SOCKS5 relays, grouped by the country each one exits from. They are Mullvad's own servers and answer only a Mullvad account: open one and enter your account number as the username, with mullvad as the password.")
+                    }
                 }
             }
             .navigationTitle("Proxies")
@@ -105,8 +107,11 @@ struct ProxyListView: View {
     private struct RegionGroup: Identifiable {
         let code: String
         let title: String
+        let provider: String?
         let members: [ProxySettings]
-        var id: String { code }
+        /// A country can appear under each provider that has relays there, so
+        /// the head carries the provider and the two never open together.
+        var id: String { (provider ?? "own") + "-" + code }
     }
 
     private enum Entry: Identifiable {
@@ -125,11 +130,17 @@ struct ProxyListView: View {
     /// head, then the ones that stand alone — a country with one proxy, and
     /// every proxy whose exit region has not been detected, which cannot be
     /// grouped because there is no country to group it under.
-    private var entries: [Entry] {
+    private var ownEntries: [Entry] { entries(for: nil) }
+
+    /// The built-in proxies, under their own head instead of mixed in with the
+    /// ones this install added.
+    private var mullvadEntries: [Entry] { entries(for: ProxyDefaults.mullvad) }
+
+    private func entries(for provider: String?) -> [Entry] {
         var byCountry: [String: [ProxySettings]] = [:]
         var order: [String] = []
         var alone: [ProxySettings] = []
-        for proxy in store.proxies {
+        for proxy in store.proxies where proxy.provider == provider {
             guard let code = proxy.region?.countryCode.uppercased(), !code.isEmpty else {
                 alone.append(proxy)
                 continue
@@ -142,7 +153,10 @@ struct ProxyListView: View {
             let members = byCountry[code] ?? []
             if members.count > 1 {
                 let title = members.first?.region?.countryName ?? code
-                result.append(.group(RegionGroup(code: code, title: title, members: members)))
+                result.append(.group(RegionGroup(code: code,
+                                                title: title,
+                                                provider: provider,
+                                                members: members)))
             } else {
                 result.append(contentsOf: members.map(Entry.single))
             }
@@ -152,7 +166,7 @@ struct ProxyListView: View {
     }
 
     private func regionRow(_ group: RegionGroup) -> some View {
-        let open = expanded.contains(group.code)
+        let open = expanded.contains(group.id)
         return HStack(spacing: 12) {
             Image(systemName: open ? "chevron.down" : "chevron.right")
                 .font(.caption.weight(.semibold))
@@ -182,14 +196,30 @@ struct ProxyListView: View {
         }
         .contentShape(Rectangle())
         .padding(.vertical, 2)
-        .onTapGesture { toggleOpen(group.code) }
+        .onTapGesture { toggleOpen(group.id) }
     }
 
-    private func toggleOpen(_ code: String) {
-        if expanded.contains(code) {
-            expanded.remove(code)
+    private func toggleOpen(_ key: String) {
+        if expanded.contains(key) {
+            expanded.remove(key)
         } else {
-            expanded.insert(code)
+            expanded.insert(key)
+        }
+    }
+
+    /// A head, and the proxies inside it once it is open.
+    @ViewBuilder
+    private func entryRow(_ entry: Entry) -> some View {
+        switch entry {
+        case .group(let group):
+            regionRow(group)
+            if expanded.contains(group.id) {
+                ForEach(group.members) { proxy in
+                    row(proxy, indented: true)
+                }
+            }
+        case .single(let proxy):
+            row(proxy)
         }
     }
 

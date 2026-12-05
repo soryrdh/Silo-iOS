@@ -355,6 +355,66 @@ enum UserAgentPool {
     /// the window looking at it.
     static var allPositions: [Int] { Array(entries.indices) }
 
+    /// The models the picker offers, oldest first: iPhone X through iPhone 18
+    /// Pro Max, each generation in the order Apple shipped it, with the SE at
+    /// the two points it was released. A phone older than the X — the 2016
+    /// iPhone SE, the only one this pool still holds — is not offered, because
+    /// an agent naming a phone that old is the same second look the 6-to-8
+    /// cull removed; a Cellu already wearing it keeps it.
+    private static let pickerModels: [String] = [
+        "iPhone X", "iPhone XS", "iPhone XS Max", "iPhone XR",
+        "iPhone 11", "iPhone 11 Pro", "iPhone 11 Pro Max",
+        "iPhone SE (2nd generation)",
+        "iPhone 12 mini", "iPhone 12", "iPhone 12 Pro", "iPhone 12 Pro Max",
+        "iPhone 13 mini", "iPhone 13", "iPhone 13 Pro", "iPhone 13 Pro Max",
+        "iPhone SE (3rd generation)",
+        "iPhone 14", "iPhone 14 Plus", "iPhone 14 Pro", "iPhone 14 Pro Max",
+        "iPhone 15", "iPhone 15 Plus", "iPhone 15 Pro", "iPhone 15 Pro Max",
+        "iPhone 16", "iPhone 16 Plus", "iPhone 16 Pro", "iPhone 16 Pro Max",
+        "iPhone 16e",
+        "iPhone 17", "iPhone Air", "iPhone 17 Pro", "iPhone 17 Pro Max",
+        "iPhone 18 Pro", "iPhone 18 Pro Max",
+    ]
+
+    /// What the picker lists, in the order it lists it.
+    ///
+    /// This is deliberately not `entries` in pool order. The pool is in the
+    /// order slots were handed out, because a Cellu stores its phone as a
+    /// position — sorting `entries` itself would move every saved Cellu onto
+    /// another phone. This order is for reading only: phone by phone from the X
+    /// up to the 18 Pro Max, and within one phone the releases it actually ran,
+    /// oldest first.
+    static var pickerPositions: [Int] {
+        let rank = Dictionary(pickerModels.enumerated().map { ($0.element, $0.offset) },
+                              uniquingKeysWith: { first, _ in first })
+        return entries.indices
+            .filter { rank[entries[$0].device] != nil }
+            .sorted { left, right in
+                let leftRank = rank[entries[left].device] ?? 0
+                let rightRank = rank[entries[right].device] ?? 0
+                if leftRank != rightRank { return leftRank < rightRank }
+                let leftRelease = release(at: left), rightRelease = release(at: right)
+                if leftRelease != rightRelease { return leftRelease < rightRelease }
+                return left < right
+            }
+    }
+
+    /// The release an entry names, as major·10,000 + minor·100 + patch, so the
+    /// rows for one phone sort in the order iOS actually shipped them.
+    static func release(at index: Int) -> Int {
+        release(in: entries[position(index)].agent)
+    }
+
+    private static func release(in agent: String) -> Int {
+        guard let marker = agent.range(of: "OS ") else { return 0 }
+        let token = agent[marker.upperBound...].prefix { $0.isNumber || $0 == "_" }
+        let parts = token.split(separator: "_").compactMap { Int($0) }
+        guard let major = parts.first else { return 0 }
+        let minor = parts.count > 1 ? parts[1] : 0
+        let patch = parts.count > 2 ? parts[2] : 0
+        return major * 10_000 + minor * 100 + patch
+    }
+
     /// A stable starting position for a silo that has never been assigned one.
     static func index(for seed: Int) -> Int {
         ((seed - 1) % count + count) % count

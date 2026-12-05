@@ -43,6 +43,7 @@ final class SiloStore: ObservableObject {
     private static let engineKey = "silo.defaultSearchEngine"
     private static let lastSiloKey = "silo.lastOpenedSilo"
     private static let defaultBookKey = "silo.defaultBook"
+    private static let builtInProxiesKey = "silo.builtInProxiesSeeded"
     private static let linksDeleteKey = "silo.linksDeleteWhenClosed"
     private static let homeSectionKey = "silo.homeSection"
     private static let fingerprintKey = "silo.fingerprintDefaults"
@@ -149,6 +150,7 @@ final class SiloStore: ObservableObject {
         notesURL = directory.appendingPathComponent("notes.json")
         load()
         loadProxies()
+        seedBuiltInProxies()
         loadNotes()
         // A temporary link book that outlived its visit — the app was killed
         // while it was open — is a trace of a page the user asked to leave no
@@ -1248,6 +1250,19 @@ final class SiloStore: ObservableObject {
     private func loadProxies() {
         guard let data = try? Data(contentsOf: proxiesURL) else { return }
         proxies = (try? JSONDecoder().decode([ProxySettings].self, from: data)) ?? []
+    }
+
+    /// Writes the built-in proxies into the saved list once. From then on they
+    /// are ordinary saved proxies: a Cellu ticks the ones it wants, the exit
+    /// region can be detected again, and one deleted here stays deleted.
+    private func seedBuiltInProxies() {
+        guard !UserDefaults.standard.bool(forKey: SiloStore.builtInProxiesKey) else { return }
+        UserDefaults.standard.set(true, forKey: SiloStore.builtInProxiesKey)
+        let known = Set(proxies.map { $0.trimmedHost.lowercased() })
+        let missing = ProxyDefaults.all().filter { !known.contains($0.trimmedHost.lowercased()) }
+        guard !missing.isEmpty else { return }
+        proxies.append(contentsOf: missing)
+        persistProxies()
     }
 
     private func persistProxies() {

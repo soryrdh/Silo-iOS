@@ -98,7 +98,10 @@ struct SiloEditorView: View {
                         // handed a random one, and any phone in the pool can be
                         // chosen here — while the book is being created too.
                         Picker("Reports as", selection: agentBinding) {
-                            ForEach(UserAgentPool.allPositions, id: \.self) { index in
+                            // Listed phone by phone from the iPhone X to the 18
+                            // Pro Max, each phone's own releases together, so the
+                            // list reads in the order the phones shipped.
+                            ForEach(UserAgentPool.pickerPositions, id: \.self) { index in
                                 Text(UserAgentPool.agentLabel(at: index)).tag(index)
                             }
                         }

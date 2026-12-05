@@ -36,6 +36,10 @@ struct ProxySettings: Identifiable, Codable, Hashable {
     var host: String = ""
     var port: Int = 1080
 
+    /// Which built-in list a proxy came from, if any: the MULLVAD head on the
+    /// proxy screens is built from this. Nil for a proxy the user added.
+    var provider: String? = nil
+
     /// Optional sign-in. A proxy that authorises by IP address leaves both
     /// empty, which is also how existing saved proxies decode.
     var username: String? = nil
@@ -98,6 +102,12 @@ enum RegionMap {
 
     static func keyboardLanguage(for countryCode: String) -> String? {
         persona(for: countryCode)?.keyboardLanguage
+    }
+
+    /// The zone this country keeps, for a built-in proxy whose exit country is
+    /// known from its address before anything has been dialled.
+    static func timeZone(for countryCode: String) -> String? {
+        table[countryCode.uppercased()]?.zone
     }
 
     /// The country this device is set to, as far as its own settings tell us.
