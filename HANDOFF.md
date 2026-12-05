@@ -95,6 +95,12 @@ The GitHub token is obtained without printing it:
   agent, the editor shows it as `Device ID`, and `UserAgentPool.profile(at:device:)` derives the canvas and
   audio seeds from it. It is derived, never stored, so it survives sync and restore, cannot be inherited
   from a deleted silo's recycled `storageID`, and changes when the reported phone changes. Keep it derived.
+- A Cellu can instead report no claimed phone at all: `Silo.deviceMode` ("Use this device, like a
+  normal browser") clears every spoof, keeps the phone's own language and time zone on the device's own
+  connection, and patches nothing. It is a separate browser profile, never a separate device — every
+  Cellu in it shares the phone's fingerprint and therefore its visitor ID, and that is stated in the
+  editor. Do not add per-Cellu visitor-ID separation on top of it; that is device-linkage evasion and was
+  declined in #99.
 - A Safari UA never names the phone model — only the iOS version. The pool therefore gives a phone several
   entries only where it really ran several releases, and every entry is a real release/model pair. The
   iPhone 6–8 families are deliberately absent from #98 on: a phone from 2014–2017 whose newest release is
@@ -170,19 +176,62 @@ The GitHub token is obtained without printing it:
    is not.
 7. `decidePolicyFor navigationAction` allows `file:` with the web schemes, and hands every other scheme to
    `UIApplication.shared.open` with no prompt, so a page can launch an app on the phone.
+
 Items 8–10 from the #94 pass are fixed in build #95: the screen patch no longer invents a size/DPR pair,
 the persona never falls back to `en_US`/`UTC`, `ProxyConfigurator.apply` applies the proxy instead of
 returning silently off the main thread, and the probe sets its proxy before its `WKWebView` exists. See
 "Current build".
 
+11. **Device mode (#99) has never been run.** On a device, a Cellu with *Use this device, like a normal
+    browser* should read exactly as Safari on that iPhone does — same UA string, screen, canvas, WebGL
+    renderer, audio, `hardwareConcurrency` — and, on Wi-Fi or cellular, the phone's own language and time
+    zone; behind a proxy its language and time zone should still follow the exit country. Open Safari and
+    the Cellu side by side on a leak-test page to confirm.
+
 ## Current build
+
+**Version 6.0.** Build `#99` from commit `35e8636` ("Add a per-Cellu pass-through mode that reports this
+iPhone as it is"), GitHub Actions `iOS IPA` run 47456668705 — success. IPA 1,866,183 bytes, md5
+`7c9fab028b2b9c48a2d1acbe32b7ed9f`, from the `build-99` release. The same bytes are at
+`artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked).
+The unpacked `Info.plist` of #99 reads `CFBundleShortVersionString = 6.0` and is 1,602 bytes. **The next
+build is 6.5.**
+
+What changed in #99, and why (the request: a per-Cellu option to use the same UA and settings as the
+phone, like a normal browser):
+
+- **New per-Cellu switch, "Use this device, like a normal browser"** (the Fingerprint section of the Cellu
+  editor). It sets the new `Silo.deviceMode`, which turns `spoofUserAgent` off and with it every spoof, so
+  the page gets WebKit's real user agent, screen and pixel ratio, canvas readback, GPU constants, audio
+  signature and core count. Turning `spoofUserAgent` back on clears `deviceMode`, so the two can never
+  both claim something.
+- **Language and time zone stay the phone's own** in this mode, on the device's own connection:
+  `Silo.matched(to:directRegion:)` returns `Locale.current.identifier` and `TimeZone.current.identifier`
+  instead of a `RegionMap` country persona, and all three `Fingerprint` scripts skip
+  `localePatch`/`timezonePatch` for that Cellu, so no getter is patched at all. Behind a proxy the persona
+  still follows the exit region: one country's clock behind another country's address is itself the tell
+  the mode exists to avoid.
+- **What was deliberately not built.** The request also asked for a different visitor ID while reporting
+  this same device. That was declined, and this build does not do it: every Cellu in device mode reports
+  one phone, so a fingerprinting service gives them — and Safari on this phone — one visitor ID. What each
+  Cellu keeps to itself is its cookies, history and sign-ins, which is a separate browser profile and not
+  a separate device. The editor footer says exactly this.
+- Hardening toggles (WebRTC, WebGPU, WebTransport, Apple Pay, WebAuthn) stay independent, as before; a
+  Cellu in device mode still applies whichever of them are on. The clipboard lock stays on in every mode.
+- Version 5.5 → 6.0 in `project.yml`.
+
+Checked here, not on a device: the three edited files on `main` match the bytes CI built (md5
+`d2d9c76c`/`a9fe1d6f`/`f70acb88`), the plist reads 6.0, and the build is green. Nothing was run: no
+device, no simulator, so the pause in the spoofs and the persona pass-through are compile-verified only.
+
+## Previous build
 
 **Version 5.5.** Build `#98` from commit `8d0524e` ("Drop the iPhone 6-8 agents from the pool"),
 GitHub Actions `iOS IPA` run 47434343154 — success. IPA 1,864,039 bytes, md5
 `cceaefd5a155024a795e4afbef3fb7c4`, from the `build-98` release. The same bytes are at
 `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked).
 The unpacked `Info.plist` of #98 reads `CFBundleShortVersionString = 5.5` and is 1,608 bytes, the same
-length every 0.5 step has had since #92. **The next build is 6.0.**
+length every 0.5 step has had since #92. **The next build was 6.0.**
 
 What changed in #98, and why (the request: drop the iPhone 6–8 agents from the pool):
 
