@@ -222,9 +222,12 @@ struct Silo: Identifiable, Codable, Hashable {
     /// uses this copy, so moving a proxy to another country changes the persona
     /// without editing the silo.
     ///
-    /// `directRegion` is the detected region of the device's own connection; the
-    /// phone's region setting is only the last resort, because the persona has to
-    /// describe where the traffic leaves from, not what the phone is set to.
+    /// `directRegion` is the detected region of the device's own connection, and
+    /// it is the only thing a proxy-less Cellu follows. The phone's region
+    /// setting is never consulted: it says how the phone is configured, not
+    /// where it is, so a phone set to one country and sitting in another was
+    /// handed a clock from the setting and disagreed with its own direct IP —
+    /// the `timezone_mismatch` a VPN check fires on with nothing tunnelled.
     func matched(to proxy: ProxySettings?, directRegion: ProxyRegion? = nil) -> Silo {
         var copy = self
 
@@ -240,10 +243,11 @@ struct Silo: Identifiable, Codable, Hashable {
         }
 
         // Where the traffic leaves from: the proxy's detected exit region, then
-        // this device's own connection, then the phone's region setting. A
-        // proxy whose exit has not been detected yet cannot supply one, so it
-        // uses the device's — a real country and zone, never the old en_US/UTC
-        // placeholder that a wall reads as an edited clock.
+        // this device's own connection. A proxy whose exit has not been
+        // detected yet cannot supply one, so it uses the device's — a real
+        // country and zone, never the old en_US/UTC placeholder that a wall
+        // reads as an edited clock. The phone's region setting is deliberately
+        // not in this list (see above).
         if let exit = proxy?.region ?? directRegion {
             let persona = RegionMap.persona(for: exit.countryCode) ?? RegionMap.devicePersona
             copy.localeIdentifier = persona.locale
@@ -251,14 +255,11 @@ struct Silo: Identifiable, Codable, Hashable {
             return copy
         }
 
-        if let code = RegionMap.deviceCountryCode, let persona = RegionMap.persona(for: code) {
-            copy.localeIdentifier = persona.locale
-            copy.timeZoneIdentifier = persona.timeZone
-            return copy
-        }
-
         // Nothing knows where the traffic leaves from, so the phone's own
-        // settings stand: a language, region and zone this iPhone really has.
+        // settings stand: a language, region and zone this iPhone really has —
+        // the same values Safari on this phone reports, so they cannot disagree
+        // with a direct connection the way a region setting's guessed country
+        // zone did.
         let fallback = RegionMap.devicePersona
         copy.localeIdentifier = fallback.locale
         copy.timeZoneIdentifier = fallback.timeZone

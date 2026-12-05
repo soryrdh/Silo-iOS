@@ -100,9 +100,11 @@ enum RegionMap {
         persona(for: countryCode)?.keyboardLanguage
     }
 
-    /// The country this device is in, as far as its own settings tell us. A silo
-    /// without a proxy follows this, the same way a proxied silo follows its
-    /// exit country.
+    /// The country this device is set to, as far as its own settings tell us.
+    /// This is a configuration, not a location, so it is never used for the
+    /// persona a page sees: a phone set to one country while sitting in another
+    /// would report that country's zone and disagree with its own direct IP.
+    /// Only the keyboard language reads it.
     static var deviceCountryCode: String? {
         guard let region = Locale.current.region?.identifier.uppercased(),
               table[region] != nil else { return nil }
