@@ -220,7 +220,38 @@ returning silently off the main thread, and the probe sets its proxy before its 
     must not open an editor and it must not offer a delete swipe; the region heads below it must still
     open, edit and delete exactly as they did in #104.
 
+17. **The compatibility agent (#106) has never been seen on a device.** In a Cellu in compatibility mode
+    (or one that adopted it from the banner), the request's `User-Agent` and `navigator.userAgent` should
+    both read `… (iPhone; CPU iPhone OS <major>_<minor> like Mac OS X) AppleWebKit/605.1.15 (KHTML, like
+    Gecko) Version/<major>.0 Mobile/15E148 Safari/604.1`, with this phone's own release in the OS token and
+    no app name or `Mobile/15E148`-only agent anywhere. On an iPad both should read the `(iPad; CPU OS …)`
+    form. Nothing else about compatibility mode should have changed: no canvas, screen or GPU patches.
+
 ## Current build
+
+**Version 9.5.** Build `#106` from commit `8c17e6d` ("Stop the compatibility presentation naming the app"),
+GitHub Actions `iOS IPA` run 47475249902 — success. IPA 1,912,404 bytes, md5 `ca6dbd05c490b9304403ff2cee7456fa`. The same bytes are at
+`artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:My DriveCellu.ipa` (all four md5s checked).
+The unpacked `Info.plist` reads `CFBundleShortVersionString = 9.5` and is 1,608 bytes. **The next build is
+10.0.**
+
+What changed in #106 (the request: fix the leak where the plain presentation names the app):
+
+- **The plain presentation now sends this phone's own Safari agent** (`BrowserModel.deviceAgent` →
+  `UserAgentPool.deviceAgent(version:iPad:)`). With `customUserAgent = nil`, WebKit answers with its in-app
+  agent — `Mobile/15E148` and no `Version/… Safari/…` tokens — which is exactly how a site tells a browser
+  from an app's web view. The new agent keeps the pool's shape and takes this release's own numbers: the OS
+  token keeps the minor (and patch) version, `Version/` stays on the major, as Safari sends them.
+- **One agent for request and page.** It is set with `customUserAgent`, which drives both the `User-Agent`
+  header and `navigator.userAgent`, so a check comparing the page with the request still finds one browser.
+  No JavaScript agent patch was added for plain mode, and `Fingerprint.plainScript` is unchanged apart from
+  its comment.
+- **Only the plain presentation moved.** `.spoof` still sends the Cellu's chosen phone, and a Cellu with the
+  agent switch off — or in device mode — still answers with nil, i.e. WebKit's own agent, because that is what
+  those settings ask for. That last case is the same app-naming shape and is left alone deliberately.
+- An iPad reports the `(iPad; CPU OS …)` form rather than an iPhone one.
+
+## Previous build
 
 **Version 9.0.** Build `#105` from commit `56a1ea0` ("Show Direct connection in the Settings proxies
 list"), GitHub Actions `iOS IPA` run 47471604638 — success. IPA 1,912,620 bytes, md5
@@ -239,7 +270,7 @@ What changed in #105 (the request: "direct connection should be in proxies setti
   every proxy unticked means. On a Cellu's own proxy screen the row is still the tappable one from #102.
 - The section footer now states that a Cellu with no proxy ticked uses Direct connection.
 
-## Previous build
+## Earlier build: #104
 
 **Version 8.5.** Build `#104` from commit `2964d4a` ("Group same-region proxies in the Settings proxy
 list"), GitHub Actions `iOS IPA` run 47467628269 — success. IPA 1,910,202 bytes, md5
