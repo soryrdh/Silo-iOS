@@ -106,11 +106,13 @@ The GitHub token is obtained without printing it:
   iPhone 6–8 families are deliberately absent from #98 on: a phone from 2014–2017 whose newest release is
   iOS 16 is the sort of agent a check can single out by its release alone. Do not put them back without a
   reason to believe traffic still carries them.
-- Persona follows the proxy's exit region, then the detected direct region. When neither is known yet it
-  is the phone's own language, region and real time zone — the values Safari reports. It never reads
-  `Locale.current.region` as a location: that is the region setting, and using it handed a phone sitting
-  in one country a zone from another country's row in `RegionMap`, which is a `timezone_mismatch` on a
-  direct connection (build #100). Nothing is user-picked anymore, and it is never left on the old
+- Persona follows the proxy's exit region when there is a proxy, and **only** then. A Cellu with no proxy
+  reports the phone's own language, region and real `TimeZone.current` — the values Safari reports on that
+  connection — and gets no `localePatch`/`timezonePatch` at all. Neither `Locale.current.region` (the
+  region setting, #100) nor the direct probe's country (#101) may stand in for a location: both are guesses
+  that disagree with the geo database a site scores the same address against, which is `timezone_mismatch`
+  and a `vpn: true` on an untunnelled phone. `directRegion` is only for the keyboard language and for a
+  proxy whose exit has not been detected yet. Nothing is user-picked anymore, and it is never left on the old
   `en_US`/`UTC` placeholder; a `UTC` zone reported by a probe is replaced by the country's own
   (build #95).
 - The layout viewport is brought inside the claimed screen with WebKit's `pageZoom`, never by
@@ -191,12 +193,57 @@ returning silently off the main thread, and the probe sets its proxy before its 
     zone; behind a proxy its language and time zone should still follow the exit country. Open Safari and
     the Cellu side by side on a leak-test page to confirm.
 
-12. **The persona fix (#100) has never been run.** On a device whose region setting is not its location
-    (or with the setting moved), a Cellu with no proxy should report the phone's own language and time
-    zone when the direct region is unknown, and the detected country's when it is known — never the zone
-    of the region setting. Compare against a VPN/leak check that reports `timezone_mismatch`.
+12. **A direct-connection Cellu has never been run against a VPN check.** With no proxy, the page should
+    report the phone's own language and time zone (identical to Safari's), the region setting and the direct
+    probe's country must not appear, and the fingerprint payload should come back with `vpn.result: false`
+    on a phone with no VPN. Also confirm no `Intl` rewrite is installed (the script should not define
+    `navigator.language`).
+13. **Direct connection in the proxy list has never been seen on a device** (#102). In a Cellu editor →
+    Proxies, the first row should be ticked for a Cellu with no proxy, ticking a proxy should untick it,
+    tapping it should clear every tick, and "In use now" should then read "Direct connection" with "This
+    phone's own connection" as its exit region.
 
 ## Current build
+
+**Version 7.5.** Build `#102` from commit `24ba43c` ("Offer Direct connection in a Cellu's proxy
+list"), GitHub Actions `iOS IPA` run 47463856094 — success. IPA 1,870,955 bytes, md5
+`eb836babdfc60590cd561733691c6777`, from the `build-102` release. The same bytes are at
+`artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked).
+The unpacked `Info.plist` reads `CFBundleShortVersionString = 7.5` and is 1,608 bytes. **The next build is
+8.0.**
+
+What changed in #102 (the request: add a direct connection option in the proxies list):
+
+- **"Direct connection" is the first row of a Cellu's proxy list** (`SiloProxiesView`), ticked exactly when
+  no proxy is ticked. Choosing it clears `silo.proxyIDs` and resets `activeProxyIndex`, which is what an
+  empty list already means to `matched(to:directRegion:)`, the WebRTC guard and the editor — no new model
+  field, no saved entry, nothing to migrate.
+- The "In use now" section now always names the route, with "This phone's own connection" as the exit region
+  when it is direct; the editor's Connection row reads "Direct connection" instead of "None".
+
+## Previous build
+
+**Version 7.0.** Build `#101` from commit `073b417` ("Report nothing invented on an untunnelled Cellu"),
+GitHub Actions `iOS IPA` run 47462698406 — success. IPA 1,866,056 bytes, md5
+`fa30a0d5df57a8da6cea7b32ff1b5f02`. The same bytes were copied to both `artifacts/` files and
+`G:\My Drive\Cellu.ipa`; the plist read 7.0 at 1,608 bytes.
+
+What changed in #101 (the request: a direct-connection Cellu is still detected as VPN-enabled with no VPN on
+the phone):
+
+- **A Cellu with no proxy invents nothing.** #100 stopped reading the region *setting*; the direct probe's
+  region was still used, and that country's zone is a guess from a geo database that is not the one the site
+  scores against (mobile carrier NAT, roaming and wrong IP geolocation all make the two disagree). With no
+  proxy the persona is now the phone's own language, region and real `TimeZone.current` — what Safari on
+  that connection reports — so the clock a page reads always agrees with the address it just saw.
+- **No patch when there is nothing to change.** `Fingerprint.reportsPhoneItself(_:)` skips `localePatch`
+  and `timezonePatch` in all three scripts when the resolved persona already equals the phone's own, so a
+  direct Cellu gets no `Intl` rewrite at all (a swapped function is itself a tell). Proxied Cellus are
+  unchanged and still patch to the exit country.
+- `directRegion` survives for the keyboard language and the editor, but is only a fallback for a proxy whose
+  exit has not been detected yet.
+
+## Earlier build: #100
 
 **Version 6.5.** Build `#100` from commit `add5d8c` ("Follow the detected connection for the persona,
 not the region setting"), GitHub Actions `iOS IPA` run 47459367167 — success. IPA 1,865,427 bytes, md5
@@ -224,7 +271,7 @@ Checked here, not on a device: the two files on `main` match the bytes CI built 
 `fe075aff`), the plist reads 6.5, and the build is green. Nothing was run: no device, no simulator, so the
 absence of the mismatch was not observed on a phone.
 
-## Previous build
+## Earlier build: #99
 
 **Version 6.0.** Build `#99` from commit `35e8636` ("Add a per-Cellu pass-through mode that reports this
 iPhone as it is"), GitHub Actions `iOS IPA` run 47456668705 — success. IPA 1,866,183 bytes, md5
