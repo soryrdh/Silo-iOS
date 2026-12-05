@@ -256,6 +256,17 @@ returning silently off the main thread, and the probe sets its proxy before its 
 
 ## Current build
 
+**Version 12.5.** Build `#111` from commit `94d6a6f` ("Open a Cellu only with an active account"), GitHub Actions `iOS IPA` run 47498470690 — success. IPA 1,941,767 bytes, md5 `20af98cb292c6f6420b42b687eb928d7`. The same bytes are at `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 12.5` and is 1,609 bytes. **The next build is 13.0.**
+
+What changed in #111 (the request: a Cellu may only be used while an account is active):
+
+- **The account is now the way in.** `RootView` shows `LoginView` in place of both sections while `sync.isSignedIn` is false, and `LoginView(required: true)` has no Close button and no "Continue without an account" — the old `silo.accountPrompted` launch prompt and its full-screen cover are gone, since there is nothing left to skip.
+- **"Active" means the server still accepts the session.** `SyncEngine.send` treats a 401 or 403 on a request that carried a token — or on the `v1/refresh` call — as the end of the session: `endSession(note:)` drops the session, clears the keychain item and the synced timestamps, and the gate returns with "This account is no longer active. Sign in again." Network failures do not sign anyone out, so an offline phone keeps opening its Cellu.
+- **`RootView` takes the engine as a parameter.** `store.sync` is a lazily created property the store does not publish, so a view reading it through the environment object would never have been redrawn when `isSignedIn` changed; `SiloApp` passes `store.sync` and the view observes it.
+- Nothing on disk moved: the shelf, the notes and the settings files stay where they are while signed out, and signing back in finds them.
+
+## Previous build
+
 **Version 12.0.** Build `#110` from commit `3851e5f` ("Keep the built-in proxies when the account's saved list arrives"), GitHub Actions `iOS IPA` run 47486505500 — success. IPA 1,936,640 bytes, md5 `cb93a9028081af8ec10433541dee1014`. The same bytes are at `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 12.0` and is 1,609 bytes. **The next build is 12.5.**
 
 What changed in #110 (the report: after #109 the MULLVAD proxies were not in Settings → Privacy → Proxies):
@@ -263,7 +274,7 @@ What changed in #110 (the report: after #109 the MULLVAD proxies were not in Set
 - **The account pull was taking them away.** `SiloStore.apply(_ snapshot:)` replaced the whole saved proxy list with the account's copy. A snapshot saved on a build from before the built-ins existed therefore arrived without them, and once `silo.builtInProxiesSeeded` was set nothing ever put them back — a signed-in install could keep an empty MULLVAD section forever.
 - **The built-in list belongs to the app, not the account.** `apply` now re-adds any built-in host the incoming list lacks, and a launch whose flag is set but whose list holds no built-in proxy at all seeds them again. Nothing else moved: a list where the user deleted some of them keeps exactly what it has, and every other proxy, password merge and book in the snapshot applies as before.
 
-## Previous build
+## Earlier build: #109
 
 **Version 11.5.** Build `#109` from commit `8b94ed0` ("Ship Mullvad's relays as default proxies under a MULLVAD head, and pick user agents in shipping order from the iPhone X to the 18 Pro Max"), GitHub Actions `iOS IPA` run 47484735185 — success. IPA 1,936,775 bytes, md5 `e049c8a74e1937aad1694bc79c281f97`. The same bytes are at `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 11.5` and is 1,609 bytes. **The next build is 12.0.**
 
