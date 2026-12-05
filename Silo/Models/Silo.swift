@@ -222,12 +222,17 @@ struct Silo: Identifiable, Codable, Hashable {
     /// uses this copy, so moving a proxy to another country changes the persona
     /// without editing the silo.
     ///
-    /// `directRegion` is the detected region of the device's own connection, and
-    /// it is the only thing a proxy-less Cellu follows. The phone's region
-    /// setting is never consulted: it says how the phone is configured, not
-    /// where it is, so a phone set to one country and sitting in another was
-    /// handed a clock from the setting and disagreed with its own direct IP —
-    /// the `timezone_mismatch` a VPN check fires on with nothing tunnelled.
+    /// Nothing is invented when nothing is tunnelled: with no proxy the page
+    /// gets the phone's own language and real zone, which is what Safari on
+    /// this connection reports. Neither the phone's region setting nor the
+    /// region read from the direct IP may replace them (builds #100, #101).
+    /// `directRegion` is still accepted because callers keep the probe's result
+    /// for the editor and the keyboard, but it is only a fallback for a proxy
+    /// whose exit has not been detected — never the persona of a direct Cellu.
+    /// A carrier IP geolocates to a country the phone is not in often enough
+    /// (CGNAT, roaming, a geo database that disagrees with the one the site
+    /// itself uses), and a country's clock guessed from it is a
+    /// `timezone_mismatch` beside the address the site just read.
     func matched(to proxy: ProxySettings?, directRegion: ProxyRegion? = nil) -> Silo {
         var copy = self
 
@@ -242,24 +247,25 @@ struct Silo: Identifiable, Codable, Hashable {
             return copy
         }
 
-        // Where the traffic leaves from: the proxy's detected exit region, then
-        // this device's own connection. A proxy whose exit has not been
-        // detected yet cannot supply one, so it uses the device's — a real
-        // country and zone, never the old en_US/UTC placeholder that a wall
-        // reads as an edited clock. The phone's region setting is deliberately
-        // not in this list (see above).
-        if let exit = proxy?.region ?? directRegion {
+        // Where the traffic leaves from: the proxy's detected exit region. A
+        // proxy whose exit has not been detected yet cannot supply one, so it
+        // borrows the device's own connection's region — a real country and
+        // zone, never the old en_US/UTC placeholder that a wall reads as an
+        // edited clock.
+        if let proxy = proxy, let exit = proxy.region ?? directRegion {
             let persona = RegionMap.persona(for: exit.countryCode) ?? RegionMap.devicePersona
             copy.localeIdentifier = persona.locale
             copy.timeZoneIdentifier = Silo.zone(for: persona, region: exit)
             return copy
         }
 
-        // Nothing knows where the traffic leaves from, so the phone's own
-        // settings stand: a language, region and zone this iPhone really has —
-        // the same values Safari on this phone reports, so they cannot disagree
-        // with a direct connection the way a region setting's guessed country
-        // zone did.
+        // Nothing is tunnelled, so nothing is invented: the phone's own
+        // language, region and real time zone, exactly as Safari on this
+        // connection reports them. A direct Cellu used to report the country
+        // its region setting named, and then the country the direct probe's geo
+        // database named; either could disagree with the database the site uses
+        // for the same address, which is scored as a VPN even though the phone
+        // is on its own connection.
         let fallback = RegionMap.devicePersona
         copy.localeIdentifier = fallback.locale
         copy.timeZoneIdentifier = fallback.timeZone

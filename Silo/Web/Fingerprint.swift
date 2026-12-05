@@ -8,17 +8,20 @@ enum Fingerprint {
 
     static func script(for silo: Silo) -> String? {
         // Locale, language and time zone are how a silo stays separate from the
-        // phone it runs on, so every silo reports its own values whatever its
-        // other settings are — except one in device mode, which is reporting
-        // the phone itself and so keeps the phone's own.
+        // phone it runs on, so a silo behind a proxy reports its exit country's
+        // values whatever its other settings are — while device mode, and any
+        // Cellu with no proxy at all, reports the phone's own and is left
+        // unpatched. Rewriting Intl to the values the phone already has adds
+        // only a swapped function for a page to find, and nothing is gained.
         var parts: [String] = []
         parts.append(header())
         // Every silo, in every mode: a page never reads the clipboard, so iOS
         // never shows — or keeps — the app the text was copied from.
         parts.append(clipboardLock())
         // A Cellu in device mode reports this phone as it is, language and
-        // clock included, so there is nothing here to rewrite either.
-        if !silo.deviceMode {
+        // clock included, so there is nothing here to rewrite either — and the
+        // same is true of a Cellu with no proxy.
+        if !silo.deviceMode && !reportsPhoneItself(silo) {
             parts.append(localePatch(silo.localeIdentifier))
             parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
         }
@@ -78,7 +81,7 @@ enum Fingerprint {
     /// header still says, so a proxy keeps matching its country.
     static func plainScript(for silo: Silo) -> String? {
         var parts = [header(), clipboardLock()]
-        if !silo.deviceMode {
+        if !silo.deviceMode && !reportsPhoneItself(silo) {
             parts.append(localePatch(silo.localeIdentifier))
             parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
         }
@@ -103,7 +106,7 @@ enum Fingerprint {
         if silo.reportsSpoofedUserAgent {
             parts.append(userAgentPatch(silo.userAgent))
         }
-        if !silo.deviceMode {
+        if !silo.deviceMode && !reportsPhoneItself(silo) {
             parts.append(localePatch(silo.localeIdentifier))
             parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
         }
@@ -111,6 +114,18 @@ enum Fingerprint {
         // to be read out of ICE, so the guard travels with it.
         if silo.disableWebRTC { parts.append(webRTCPatch()) }
         return parts.joined(separator: "\n")
+    }
+
+    /// True when the persona a page is about to get is the phone's own, so the
+    /// locale and time zone patches would only rewrite `Intl` to the values it
+    /// already returns. A direct Cellu resolves to exactly this (see
+    /// `Silo.matched(to:directRegion:)`), which is the connection Safari is on
+    /// and so the one a VPN check has no reason to score.
+    private static func reportsPhoneItself(_ silo: Silo) -> Bool {
+        guard silo.timeZoneIdentifier == TimeZone.current.identifier else { return false }
+        let phone = RegionMap.devicePersona
+        return silo.localeIdentifier == phone.locale
+            || silo.localeIdentifier == Locale.current.identifier
     }
 
     // MARK: - Pieces
