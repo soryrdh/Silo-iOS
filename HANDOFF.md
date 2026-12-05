@@ -227,7 +227,37 @@ returning silently off the main thread, and the probe sets its proxy before its 
     no app name or `Mobile/15E148`-only agent anywhere. On an iPad both should read the `(iPad; CPU OS …)`
     form. Nothing else about compatibility mode should have changed: no canvas, screen or GPU patches.
 
+18. **Deleting a Cellu now removes its files in-session (#107), and that has never been seen.** With a Cellu's
+    page open, delete it, then look at the app container: `Library/WebKit/<storageID>` and the matching
+    `Caches` folder should disappear within a few seconds without a relaunch, and `silo.storePurges` in
+    UserDefaults should no longer name that identifier. Only a force quit in the middle of the delete should
+    leave an identifier behind for the next launch's sweep.
+
 ## Current build
+
+**Version 10.0.** Build `#107` from commit `7fa8484` ("Delete a deleted Cellu's files now, not at the next
+launch"), GitHub Actions `iOS IPA` run 47476206763 — success. IPA 1,914,225 bytes, md5 `c7dd3530853ee045a9c992db627cdeeb`. The same
+bytes are at `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:My DriveCellu.ipa` (all four
+md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 10.0` and is 1,609 bytes.
+**The next build is 10.5.**
+
+What changed in #107 (the request: fix the leak where a deleted Cellu's files lingered until the next
+launch):
+
+- **The purge repeats instead of running once.** `discardStore` emptied the store and ran a single
+  `purgeStoreFiles` pass, but WebKit releases a store asynchronously — the web view that was using it can
+  still hold a file open at that moment — so whatever that pass could not delete sat on disk until
+  `sweepClearedStores` ran at the next launch. It now calls `purgeDeletedStore`, which retries the delete
+  up to six times (0.3 s, then 0.7 s apart) until no entries are left.
+- **The identifier leaves the purge list once its folders are gone.** `forgetPurge` rewrites
+  `silo.storePurges` so a later launch does not look for files that are already deleted. `rememberPurge`
+  still records the identifier before the async delete starts, so a force quit mid-delete still gets finished
+  by the launch sweep — that is now the only path that relies on it.
+- Nothing else moved: the store is still emptied rather than deleted (WebKit's `remove(forIdentifier:)`
+  invalidates a store a live web view may hold, which crashes the app), the identifier is still recycled, and
+  the cache-only and clear-data paths still use the single-pass `purgeStoreFiles`.
+
+## Previous build
 
 **Version 9.5.** Build `#106` from commit `8c17e6d` ("Stop the compatibility presentation naming the app"),
 GitHub Actions `iOS IPA` run 47475249902 — success. IPA 1,912,404 bytes, md5 `ca6dbd05c490b9304403ff2cee7456fa`. The same bytes are at
@@ -251,7 +281,7 @@ What changed in #106 (the request: fix the leak where the plain presentation nam
   those settings ask for. That last case is the same app-naming shape and is left alone deliberately.
 - An iPad reports the `(iPad; CPU OS …)` form rather than an iPhone one.
 
-## Previous build
+## Earlier build: #105
 
 **Version 9.0.** Build `#105` from commit `56a1ea0` ("Show Direct connection in the Settings proxies
 list"), GitHub Actions `iOS IPA` run 47471604638 — success. IPA 1,912,620 bytes, md5
