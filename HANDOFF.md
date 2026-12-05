@@ -155,7 +155,10 @@ changed, so the shipped IPA is still #111 / 12.5.
   the account saved is touched, and **Unblock** lets it sign in again.
 - **Deleting** removes the account row, its sessions, its saved shelf and its block. It cannot be undone.
 - **Sign-in** is the Worker secret `ADMIN_PASSWORD` (set; the value is in the workspace
-  `.secrets/cellu-admin.txt` — never print or commit it). The page's cookie is `silo_admin`,
+  `.secrets/cellu-admin.txt` — never print or commit it). On 2026-12-05 the owner replaced the generated
+  password with a short one of their own choosing; the secret and `.secrets/cellu-admin.txt` were updated
+  together, a live sign-in with it answers `204` and a wrong one `401`, and no code or deploy changed.
+  The page's cookie is `silo_admin`,
   HttpOnly/Secure/SameSite=Strict, twelve hours; attempts are limited to 12 per IP per ten minutes, and a
   request carrying a foreign `Origin` is refused.
 - **Two tables were added**: `blocks(user_id, blocked_at)` and `admin_sessions(token_hash, created_at,
