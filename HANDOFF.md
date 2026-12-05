@@ -214,7 +214,32 @@ returning silently off the main thread, and the probe sets its proxy before its 
     and the members indented when the head is tapped; tapping a member should still open the editor, and
     swiping one away should drop the country back to a plain row when only one is left.
 
+16. **Direct connection in Settings (#105) has never been seen on a device.** Settings → Privacy →
+    Proxies should open with a green iPhone row reading "Direct connection" / "This phone's Wi-Fi or
+    cellular network" and "—" on the right, sitting above "No proxies yet." or the saved list. Tapping it
+    must not open an editor and it must not offer a delete swipe; the region heads below it must still
+    open, edit and delete exactly as they did in #104.
+
 ## Current build
+
+**Version 9.0.** Build `#105` from commit `56a1ea0` ("Show Direct connection in the Settings proxies
+list"), GitHub Actions `iOS IPA` run 47471604638 — success. IPA 1,912,620 bytes, md5
+`a30147da37548471fc27e0ed31076169`. The same bytes are at `artifacts/Silo-unsigned.ipa`,
+`artifacts/Silo.ipa` and `G:My DriveCellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads
+`CFBundleShortVersionString = 9.0` and is 1,608 bytes. **The next build is 9.5.**
+
+What changed in #105 (the request: "direct connection should be in proxies settings too"):
+
+- **Direct connection now heads Settings → Privacy → Proxies too** (`ProxyListView.directRow`). It sits
+  above the saved proxies — and above "No proxies yet." when the list is empty — as a green iPhone row
+  reading "Direct connection" / "This phone's Wi-Fi or cellular network", with "—" in the column where a
+  proxy prints its exit country, because it has none.
+- **It is a plain row there.** That screen ticks nothing, and Direct connection is not a saved proxy, so
+  the row carries no circle, no tap-to-edit and no delete swipe; it exists so the list says what leaving
+  every proxy unticked means. On a Cellu's own proxy screen the row is still the tappable one from #102.
+- The section footer now states that a Cellu with no proxy ticked uses Direct connection.
+
+## Previous build
 
 **Version 8.5.** Build `#104` from commit `2964d4a` ("Group same-region proxies in the Settings proxy
 list"), GitHub Actions `iOS IPA` run 47467628269 — success. IPA 1,910,202 bytes, md5
@@ -237,7 +262,7 @@ What changed in #104 (the request: "the sub head should also be in the proxies i
   rather than shared: the two differ only in the trailing control (tick vs. nothing), and a shared view would
   have to carry selection state it does not own.
 
-## Previous build
+## Earlier build: #103
 
 **Version 8.0.** Build `#103` from commit `2591d5d` ("Group same-region proxies under one head in the
 proxy list"), GitHub Actions `iOS IPA` run 47465849708 — success. IPA 1,893,491 bytes, md5
