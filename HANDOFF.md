@@ -219,7 +219,7 @@ returning silently off the main thread, and the probe sets its proxy before its 
 **Version 8.5.** Build `#104` from commit `2964d4a` ("Group same-region proxies in the Settings proxy
 list"), GitHub Actions `iOS IPA` run 47467628269 — success. IPA 1,910,202 bytes, md5
 `da15539322de0aa575e9b138aba995df`. The same bytes are at `artifacts/Silo-unsigned.ipa`,
-`artifacts/Silo.ipa` and `G:\\My Drive\\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads
+`artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads
 `CFBundleShortVersionString = 8.5` and is 1,608 bytes. **The next build is 9.0.**
 
 What changed in #104 (the request: "the sub head should also be in the proxies in settings"):
