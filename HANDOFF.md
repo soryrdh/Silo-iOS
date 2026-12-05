@@ -142,7 +142,7 @@ The GitHub token is obtained without printing it:
 - A previous crash on delete-silo / clear-data was fixed blind (deferred destructive UI actions with
   `DispatchQueue.main.async`, API-only clearing). Outcome on device is unconfirmed.
 
-## A new install must sign in (2026-12-05, build #112 / version 13.0)
+## A new install must sign in (2026-12-05, shipped as build #112 / version 13.0)
 
 The request: any time the Cellu app is installed, the user must log in.
 
@@ -304,7 +304,18 @@ returning silently off the main thread, and the probe sets its proxy before its 
 
 ## Current build
 
-**Version 12.5.** Build `#111` from commit `94d6a6f` ("Open a Cellu only with an active account"), GitHub Actions `iOS IPA` run 47498470690 — success. IPA 1,941,767 bytes, md5 `20af98cb292c6f6420b42b687eb928d7`. The same bytes are at `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 12.5` and is 1,609 bytes. **The next build is 13.0.**
+**Version 13.0.** Build `#112` from commit `1a86228` ("Sign in again after the app is installed"), GitHub Actions `iOS IPA` run 47524361599 — success. IPA 1,941,726 bytes, md5 `298ee2f30762fe5a3dabe6845942e438`. The same bytes are at `G:\My Drive\Cellu.ipa` (md5 checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 13.0` and is 1,609 bytes, and the app binary contains `silo.sync.installed`. **The next build is 13.5.**
+
+What changed in #112 (the request: any time the app is installed, the user must log in):
+
+- **A fresh install starts signed out.** iOS keeps keychain items when an app is deleted, so the session saved by a previous install would otherwise open the new one already signed in. `SyncEngine.init` now looks for `silo.sync.installed` in the preferences, which the system does remove with the app; when it is missing it deletes the keychain session item and the preferences copy before the saved session is read, then writes the marker. A relaunch finds the marker and keeps the session, so only a reinstall asks for the password.
+- **No view changed:** `RootView` already shows `LoginView(required: true)` while `sync.isSignedIn` is false (#111).
+- **An update signs in once too**, because an install of #111 or earlier has no marker; from this build on, only a reinstall signs the app out.
+- Nothing on disk moves — the shelf, the notes and the settings stay where they are, and signing in finds them.
+
+## Previous build
+
+**Version 12.5.** Build `#111` from commit `94d6a6f` ("Open a Cellu only with an active account"), GitHub Actions `iOS IPA` run 47498470690 — success. IPA 1,941,767 bytes, md5 `20af98cb292c6f6420b42b687eb928d7`. The same bytes are at `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 12.5` and is 1,609 bytes. **The next build was 13.0.**
 
 What changed in #111 (the request: a Cellu may only be used while an account is active):
 
@@ -313,7 +324,7 @@ What changed in #111 (the request: a Cellu may only be used while an account is 
 - **`RootView` takes the engine as a parameter.** `store.sync` is a lazily created property the store does not publish, so a view reading it through the environment object would never have been redrawn when `isSignedIn` changed; `SiloApp` passes `store.sync` and the view observes it.
 - Nothing on disk moved: the shelf, the notes and the settings files stay where they are while signed out, and signing back in finds them.
 
-## Previous build
+## Earlier build: #110
 
 **Version 12.0.** Build `#110` from commit `3851e5f` ("Keep the built-in proxies when the account's saved list arrives"), GitHub Actions `iOS IPA` run 47486505500 — success. IPA 1,936,640 bytes, md5 `cb93a9028081af8ec10433541dee1014`. The same bytes are at `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 12.0` and is 1,609 bytes. **The next build is 12.5.**
 
