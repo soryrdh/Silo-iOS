@@ -2,8 +2,15 @@ import SwiftUI
 
 /// The account page: sign in, create an account, or say where the account
 /// server lives.
+///
+/// When `required` is set the app is standing on this page rather than showing
+/// it over something else: it cannot be closed, and there is no way past it
+/// without a session, because a Cellu is only usable with an account.
 struct LoginView: View {
     @ObservedObject var sync: SyncEngine
+    /// True while this page stands in front of the app.
+    var required: Bool = false
+
     @Environment(\.dismiss) private var dismiss
 
     @State private var email = ""
@@ -13,22 +20,29 @@ struct LoginView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if required {
+                    welcome
+                }
                 if sync.isConfigured {
                     account
                 } else {
                     setup
                 }
-                Section {
-                    Button("Continue without an account") { dismiss() }
-                } footer: {
-                    Text("Cellu works without an account. The shelf, the notes and the settings then stay on this iPhone.")
+                if !required {
+                    Section {
+                        Button("Continue without an account") { dismiss() }
+                    } footer: {
+                        Text("Cellu works without an account. The shelf, the notes and the settings then stay on this iPhone.")
+                    }
                 }
             }
-            .navigationTitle("Account")
+            .navigationTitle(required ? "Cellu" : "Account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                ToolbarItemGroup(placement: .cancellationAction) {
+                    if !required {
+                        Button("Close") { dismiss() }
+                    }
                 }
             }
             .onAppear {
@@ -37,9 +51,28 @@ struct LoginView: View {
                 }
             }
             .onChange(of: sync.isSignedIn) { _, signedIn in
-                if signedIn { dismiss() }
+                // Signed in from a sheet: the page has done its job. As the
+                // gate it is replaced by the app itself, so nothing to close.
+                if signedIn, !required { dismiss() }
             }
         }
+    }
+
+    // MARK: - Standing in front of the app
+
+    @ViewBuilder
+    private var welcome: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Cellu")
+                    .font(.system(size: 34, weight: .bold))
+                Text("A Cellu belongs to an account. Sign in, or create one, to open yours.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 6)
+        }
+        .listRowBackground(Color.clear)
     }
 
     // MARK: - Before a server is saved
@@ -103,7 +136,11 @@ struct LoginView: View {
         } header: {
             Text("Cellu account")
         } footer: {
-            Text("The same email and password on every device. When two devices change the same thing, the newest change wins.")
+            if required {
+                Text("The same email and password on every device. Until the account is signed in, no Cellu on this iPhone opens and nothing is browsed.")
+            } else {
+                Text("The same email and password on every device. When two devices change the same thing, the newest change wins.")
+            }
         }
 
         Section {

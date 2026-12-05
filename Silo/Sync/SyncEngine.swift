@@ -148,9 +148,17 @@ final class SyncEngine: ObservableObject {
         if let token = session?.accessToken {
             _ = try? await send("v1/logout", method: "POST", token: token)
         }
+        endSession(note: nil)
+    }
+
+    /// Ends the session on this iPhone. The app reads `isSignedIn` to decide
+    /// whether a Cellu can open at all, so this is also how a session the
+    /// account server refuses hands the person back the sign-in page.
+    private func endSession(note: String?) {
+        pushWork?.cancel()
         session = nil
         email = nil
-        summary = nil
+        summary = note
         lastSynced = nil
         syncedAt = nil
         syncedHash = nil
@@ -415,6 +423,13 @@ final class SyncEngine: ObservableObject {
             throw SyncFailure("The account server did not answer.")
         }
         guard (200..<300).contains(http.statusCode) else {
+            // A refused token is not a passing failure: the account is no
+            // longer active, so nothing on this iPhone may keep using it. A
+            // refused refresh token ends the session in the same way.
+            if http.statusCode == 401 || http.statusCode == 403,
+               token != nil || path == "v1/refresh" {
+                endSession(note: "This account is no longer active. Sign in again.")
+            }
             throw SyncFailure(Self.reason(from: data) ?? "The account server answered \(http.statusCode).")
         }
         return data
