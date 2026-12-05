@@ -247,12 +247,23 @@ returning silently off the main thread, and the probe sets its proxy before its 
     deleted from Settings must not come back on the next launch. Nothing on this machine can dial a relay,
     and none of them will answer until a Mullvad account number is typed in as the username with `mullvad`
     as the password.
+    Build #110 fixed the way they could disappear: an account snapshot saved before the list existed used
+    to replace it wholesale.
 21. **The new Reports-as order has never been seen.** The picker should open on the iPhone X's own builds
     and end on the iPhone 18 Pro Max, with each phone's releases together and the 2016 iPhone SE nowhere in
     the list. Every Cellu saved before this build must still report the same phone it did — only the display
     order changed, not the pool.
 
 ## Current build
+
+**Version 12.0.** Build `#110` from commit `3851e5f` ("Keep the built-in proxies when the account's saved list arrives"), GitHub Actions `iOS IPA` run 47486505500 — success. IPA 1,936,640 bytes, md5 `cb93a9028081af8ec10433541dee1014`. The same bytes are at `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 12.0` and is 1,609 bytes. **The next build is 12.5.**
+
+What changed in #110 (the report: after #109 the MULLVAD proxies were not in Settings → Privacy → Proxies):
+
+- **The account pull was taking them away.** `SiloStore.apply(_ snapshot:)` replaced the whole saved proxy list with the account's copy. A snapshot saved on a build from before the built-ins existed therefore arrived without them, and once `silo.builtInProxiesSeeded` was set nothing ever put them back — a signed-in install could keep an empty MULLVAD section forever.
+- **The built-in list belongs to the app, not the account.** `apply` now re-adds any built-in host the incoming list lacks, and a launch whose flag is set but whose list holds no built-in proxy at all seeds them again. Nothing else moved: a list where the user deleted some of them keeps exactly what it has, and every other proxy, password merge and book in the snapshot applies as before.
+
+## Previous build
 
 **Version 11.5.** Build `#109` from commit `8b94ed0` ("Ship Mullvad's relays as default proxies under a MULLVAD head, and pick user agents in shipping order from the iPhone X to the 18 Pro Max"), GitHub Actions `iOS IPA` run 47484735185 — success. IPA 1,936,775 bytes, md5 `e049c8a74e1937aad1694bc79c281f97`. The same bytes are at `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 11.5` and is 1,609 bytes. **The next build is 12.0.**
 
@@ -265,7 +276,7 @@ What changed in #109 (the requests: add Mullvad's SOCKS5 relays as default proxi
 - **The picker runs in release order.** `UserAgentPool.pickerModels` / `pickerPositions` give Reports as the iPhone X → iPhone 18 Pro Max order, one phone's own builds together, oldest first. The 2016 iPhone SE is hidden from the picker but stays in the pool, because a Cellu already wearing it keeps it. The store's own order (`allPositions`) is untouched: a Cellu stores its phone as a **position**, so re-sorting the pool would have moved every saved Cellu onto another phone.
 - **The relays need a Mullvad account.** They are Mullvad's servers and answer only a subscriber, so the defaults carry no username; both section footers say to enter the account number as the username with `mullvad` as the password.
 
-## Previous build
+## Earlier build: #108
 
 **Version 10.5.** Build `#108` from commit `001f62b` ("Keep the Cellu boundary explicit and recover a dead
 content process"), GitHub Actions `iOS IPA` run 47477583602 — success. IPA 1,914,986 bytes, md5
