@@ -70,6 +70,8 @@ The GitHub token is obtained without printing it:
   iPhone SE and X onwards), plus `profile(at:device:)`, which seeds a Cellu's canvas/audio noise from its
   own device identity.
 - `Silo/Models/FingerprintSettings.swift`, `ProxySettings.swift` (incl. `RegionMap`), `SearchEngine.swift`.
+- `Silo/Models/ProxyDefaults.swift` — the built-in Mullvad relay list, its stable identifiers and its
+  country/zone, seeded into `proxies.json` once by `SiloStore.seedBuiltInProxies()`.
 - `Silo/Web/WebContainer.swift` — WKWebView wrapper, opaque background, full-bleed layout.
 - `Silo/Web/Fingerprint.swift` — user script: always locale/time zone/language/UA; optional canvas, WebGL,
   audio, screen, hardware, device hardening.
@@ -238,7 +240,32 @@ returning silently off the main thread, and the probe sets its proxy before its 
     every other Cellu keeps its page and its scroll position. A Cellu that is merely backgrounded should show
     no change at all.
 
+20. **The MULLVAD defaults have never been seen on a device.** After this build, Settings → Privacy →
+    Proxies and each Cellu's Proxies screen should carry a `MULLVAD` section of 489 relays in 48 collapsed
+    country heads, above/below the user's own proxies depending on the screen; opening a head should list
+    the relays for that city; ticking one should leave "In use now" reading that relay; a seeded proxy
+    deleted from Settings must not come back on the next launch. Nothing on this machine can dial a relay,
+    and none of them will answer until a Mullvad account number is typed in as the username with `mullvad`
+    as the password.
+21. **The new Reports-as order has never been seen.** The picker should open on the iPhone X's own builds
+    and end on the iPhone 18 Pro Max, with each phone's releases together and the 2016 iPhone SE nowhere in
+    the list. Every Cellu saved before this build must still report the same phone it did — only the display
+    order changed, not the pool.
+
 ## Current build
+
+**Version 11.5.** Build `#109` from commit `8b94ed0` ("Ship Mullvad's relays as default proxies under a MULLVAD head, and pick user agents in shipping order from the iPhone X to the 18 Pro Max"), GitHub Actions `iOS IPA` run 47484735185 — success. IPA 1,936,775 bytes, md5 `e049c8a74e1937aad1694bc79c281f97`. The same bytes are at `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 11.5` and is 1,609 bytes. **The next build is 12.0.**
+
+What changed in #109 (the requests: add Mullvad's SOCKS5 relays as default proxies under a MULLVAD head; list the user agents from the iPhone X up):
+
+- **489 Mullvad relays ship as defaults.** `Silo/Models/ProxyDefaults.swift` holds the host list and `SiloStore.seedBuiltInProxies()` writes it into `proxies.json` once (`silo.builtInProxiesSeeded` in UserDefaults). From then on they are ordinary saved proxies: a Cellu ticks the ones it wants, the exit region can be detected again, one deleted here stays deleted, and a host already in the list is never added twice.
+- **One head above them.** `ProxySettings.provider` tags each seeded proxy `MULLVAD`; `ProxyListView` and `SiloProxiesView` split their entries by provider, so the relays sit in their own **MULLVAD** section grouped by the country each exits from, instead of flooding the list the user built. A region head is keyed by provider + country, so the same country opening under one head does not open under the other.
+- **The country is known before dialling.** Each relay's country is read from its own name (`us-nyc-wg-socks5-101`) and its zone from the new `RegionMap.timeZone(for:)`, so the country heads exist on the first launch; Detect exit region still refines them.
+- **Stable identifiers.** A relay's UUID is a SHA-256 of its host, so two installs that seed the list — and an account they share — hold the same proxies instead of two copies of each.
+- **The picker runs in release order.** `UserAgentPool.pickerModels` / `pickerPositions` give Reports as the iPhone X → iPhone 18 Pro Max order, one phone's own builds together, oldest first. The 2016 iPhone SE is hidden from the picker but stays in the pool, because a Cellu already wearing it keeps it. The store's own order (`allPositions`) is untouched: a Cellu stores its phone as a **position**, so re-sorting the pool would have moved every saved Cellu onto another phone.
+- **The relays need a Mullvad account.** They are Mullvad's servers and answer only a subscriber, so the defaults carry no username; both section footers say to enter the account number as the username with `mullvad` as the password.
+
+## Previous build
 
 **Version 10.5.** Build `#108` from commit `001f62b` ("Keep the Cellu boundary explicit and recover a dead
 content process"), GitHub Actions `iOS IPA` run 47477583602 — success. IPA 1,914,986 bytes, md5
@@ -257,7 +284,7 @@ What changed in #108 (the request: give each Cellu its own process boundary):
   renderer killed by memory pressure left that Cellu blank. It now reloads the page in place; the
   configuration's scripts and rule lists come back with the new process, and no other Cellu is touched.
 
-## Previous build
+## Earlier build: #107
 
 **Version 10.0.** Build `#107` from commit `7fa8484` ("Delete a deleted Cellu's files now, not at the next
 launch"), GitHub Actions `iOS IPA` run 47476206763 — success. IPA 1,914,225 bytes, md5 `c7dd3530853ee045a9c992db627cdeeb`. The same
