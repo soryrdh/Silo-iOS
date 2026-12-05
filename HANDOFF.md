@@ -233,7 +233,31 @@ returning silently off the main thread, and the probe sets its proxy before its 
     UserDefaults should no longer name that identifier. Only a force quit in the middle of the delete should
     leave an identifier behind for the next launch's sweep.
 
+19. **A dead content process has never been seen recovering (#108).** Kill the web content process of a
+    running Cellu: its page should reload itself where it was, with the same agent, patches and rules, while
+    every other Cellu keeps its page and its scroll position. A Cellu that is merely backgrounded should show
+    no change at all.
+
 ## Current build
+
+**Version 10.5.** Build `#108` from commit `001f62b` ("Keep the Cellu boundary explicit and recover a dead
+content process"), GitHub Actions `iOS IPA` run 47477583602 — success. IPA 1,914,986 bytes, md5
+`8e5190eb204bd606f547060d94e8189c`. The same bytes are at `artifacts/Silo-unsigned.ipa`,
+`artifacts/Silo.ipa` and `G:My DriveCellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads
+`CFBundleShortVersionString = 10.5` and is 1,609 bytes. **The next build is 11.0.**
+
+What changed in #108 (the request: give each Cellu its own process boundary):
+
+- **The boundary already exists.** `WKProcessPool` is deprecated since iOS 15 and creating instances has no
+  effect; WebKit shares network and content processes **by data store**, and every Cellu already has its own
+  `WKWebsiteDataStore(forIdentifier: storageID)`. A pool per Cellu would have been dead code.
+- `dataStore(for:)` now documents that it is the boundary, and why the object is cached: a second store
+  object for one identifier is a different store to WebKit and would split the processes over the same files.
+- **A terminated content process is now handled.** `webViewWebContentProcessDidTerminate` was missing, so a
+  renderer killed by memory pressure left that Cellu blank. It now reloads the page in place; the
+  configuration's scripts and rule lists come back with the new process, and no other Cellu is touched.
+
+## Previous build
 
 **Version 10.0.** Build `#107` from commit `7fa8484` ("Delete a deleted Cellu's files now, not at the next
 launch"), GitHub Actions `iOS IPA` run 47476206763 — success. IPA 1,914,225 bytes, md5 `c7dd3530853ee045a9c992db627cdeeb`. The same
@@ -257,7 +281,7 @@ launch):
   invalidates a store a live web view may hold, which crashes the app), the identifier is still recycled, and
   the cache-only and clear-data paths still use the single-pass `purgeStoreFiles`.
 
-## Previous build
+## Earlier build: #106
 
 **Version 9.5.** Build `#106` from commit `8c17e6d` ("Stop the compatibility presentation naming the app"),
 GitHub Actions `iOS IPA` run 47475249902 — success. IPA 1,912,404 bytes, md5 `ca6dbd05c490b9304403ff2cee7456fa`. The same bytes are at
