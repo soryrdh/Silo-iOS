@@ -1256,8 +1256,23 @@ final class SiloStore: ObservableObject {
     /// are ordinary saved proxies: a Cellu ticks the ones it wants, the exit
     /// region can be detected again, and one deleted here stays deleted.
     private func seedBuiltInProxies() {
-        guard !UserDefaults.standard.bool(forKey: SiloStore.builtInProxiesKey) else { return }
+        guard !UserDefaults.standard.bool(forKey: SiloStore.builtInProxiesKey) else {
+            // They ship with the app, so a list that holds none of them at all
+            // has lost them — an account saved on an earlier build replaced the
+            // whole list — and gets them back. A list where the user deleted
+            // some keeps exactly what it has.
+            if !proxies.contains(where: { $0.provider == ProxyDefaults.mullvad }) {
+                appendBuiltInProxies()
+            }
+            return
+        }
         UserDefaults.standard.set(true, forKey: SiloStore.builtInProxiesKey)
+        appendBuiltInProxies()
+    }
+
+    /// Adds the built-in proxies that are not saved yet, by host, and writes the
+    /// list. Nothing already saved is touched.
+    private func appendBuiltInProxies() {
         let known = Set(proxies.map { $0.trimmedHost.lowercased() })
         let missing = ProxyDefaults.all().filter { !known.contains($0.trimmedHost.lowercased()) }
         guard !missing.isEmpty else { return }
@@ -1349,6 +1364,11 @@ final class SiloStore: ObservableObject {
             var proxy = saved
             if proxy.password == nil { proxy.password = knownPasswords[proxy.id] }
             return proxy
+        }
+        // The built-in list travels with the app, not the account: a snapshot
+        // saved on a build from before it existed must not take it away.
+        if !proxies.contains(where: { $0.provider == ProxyDefaults.mullvad }) {
+            appendBuiltInProxies()
         }
 
         notes = snapshot.notes
