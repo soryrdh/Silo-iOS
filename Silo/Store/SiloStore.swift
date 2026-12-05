@@ -972,10 +972,10 @@ final class SiloStore: ObservableObject {
         if let store = dataStores.removeValue(forKey: identifier) {
             store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
                              modifiedSince: .distantPast) {
-                SiloStore.purgeStoreFiles(identifier, roots: ["WebKit", "Caches"]) {}
+                SiloStore.purgeDeletedStore(identifier)
             }
         } else {
-            SiloStore.purgeStoreFiles(identifier, roots: ["WebKit", "Caches"]) {}
+            SiloStore.purgeDeletedStore(identifier)
         }
         recycle(identifier)
     }
@@ -1071,6 +1071,51 @@ final class SiloStore: ObservableObject {
 
     private static func persistPurges(_ identifiers: [UUID]) {
         UserDefaults.standard.set(identifiers.map(\.uuidString), forKey: SiloStore.purgeKey)
+    }
+
+    /// Deletes a deleted book's folders now and keeps trying until they are
+    /// gone.
+    ///
+    /// WebKit lets go of a store asynchronously: the web view that was using it
+    /// can still hold a file open when the delete runs, and a single pass is
+    /// how a deleted book's cookies used to sit on disk until the next launch.
+    /// Each pass is repeated, and the identifier comes off the purge list as
+    /// soon as its folders are gone, so the next launch has nothing left to
+    /// finish. If the retries run out, it stays on that list and
+    /// `sweepClearedStores` closes the job then.
+    static func purgeDeletedStore(_ identifier: UUID) {
+        DispatchQueue.global(qos: .utility).async {
+            let manager = FileManager.default
+            let roots = ["WebKit", "Caches"]
+            for attempt in 0..<6 {
+                var remaining = 0
+                for root in roots {
+                    for url in entries(named: identifier, inSubdirectory: root) {
+                        do {
+                            try manager.removeItem(at: url)
+                        } catch {
+                            remaining += 1
+                        }
+                    }
+                }
+                guard remaining > 0 else {
+                    forgetPurge(identifier)
+                    return
+                }
+                // A third of a second, then longer: long enough for the web
+                // view being torn down to close what it still holds.
+                Thread.sleep(forTimeInterval: attempt == 0 ? 0.3 : 0.7)
+            }
+        }
+    }
+
+    /// Drops a book off the purge list once its folders are really gone, so the
+    /// next launch does not look for them again.
+    private static func forgetPurge(_ identifier: UUID) {
+        var identifiers = loadPurges()
+        guard let index = identifiers.firstIndex(of: identifier) else { return }
+        identifiers.remove(at: index)
+        persistPurges(identifiers)
     }
 
     // MARK: - After the first frame
