@@ -203,6 +203,7 @@ changed, so the shipped IPA is still #111 / 12.5.
 
 ## Open items
 
+1. **#115: run "Back up to the account" once after installing.** Settings → Sync shows how many Cellu and notes went up. Then force-quit and reopen: the shelf must still be there, and a second device signing in should get the same books. Never run on hardware here.
 1. **Confirm #114 on a device.** Sign in; the shelf should show whatever the account holds. Then make a Cellu, wait a second, force-quit, relaunch: it must still be there. The regression is the race between the first pull and the first push, which cannot be reproduced here.
 1. **Device check for #113 (cookies).** Sign in to a site in Cellu A, long-press A → Export Cookies, save the file, make a new Cellu B and Import Cookies with it: B should open that site already signed in. Also check that a Cellu with no cookies gives the alert rather than an empty file, that a file from anywhere else is refused with the "not a cookie file Cellu wrote" message, and that importing into a Cellu that already had that site's cookies replaces them (View Cookies shows one set). Expected, not verified: cookies are restored for the domains in the file and their subdomains only, so a site that signs in across two unrelated domains needs a file that holds both.
 1. Device feedback on: the compact bottom bar layout, clear-data/delete stability, UA rotation, Default Silo.
@@ -305,6 +306,18 @@ returning silently off the main thread, and the probe sets its proxy before its 
     order changed, not the pool.
 
 ## Current build
+
+**Version 14.5.** Build `#115` from commit `46e774c` ("Back the iPhone's Cellu and notes up to the account on demand"), GitHub Actions `iOS IPA` run 47614113889 — success. IPA 2,034,640 bytes, md5 `dda93626ffb754209ade5fefe252281b`. The same bytes are at `silo-ios/artifacts/Silo-unsigned.ipa`, `silo-ios/artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 14.5`, and the app binary contains `Back up to the account`. **The next build is 15.0.**
+
+What changed in #115 (the request: backup this iPhone's Cellu and notes to the account on the server):
+
+- **`SyncEngine.backUpToAccount()`** reads the account once (so the save carries a later time than what it replaces) and then pushes this iPhone's snapshot — books, proxies, notes — stamped `max(now, pulled.savedAt + 1)`, through a new `push(..., stampedAt:)` parameter. Nothing is pulled back into the phone, so it works even when the account holds the empty shelf #113 left behind.
+- **Where it is:** Settings → Sync → "Back up to the account", and the Account screen (`SyncSettingsView`) has the same button plus a "Backed up" row. Both show a spinner while it runs and `lastBackup` (books, notes, time) afterwards; failures show the engine's own sentence. It is a deliberate action and never a merge: this iPhone's shelf is what survives.
+- **The file backup from #114 stays:** "Save a copy of this iPhone's Cellu and notes" writes the `cellu-backup-1` JSON to Files.
+
+Not verified on a device (no Mac/simulator/iPhone): the button's round trip to the server has not been run.
+
+## Earlier build: #114
 
 **Version 14.0.** Build `#114` from commit `ac18f77` ("Never let a fresh install's empty shelf replace the account"), GitHub Actions `iOS IPA` run 47613559082 — success. IPA 2,022,364 bytes, md5 `b59866e811e264e42717bda8fbd6a724`. The same bytes are at `silo-ios/artifacts/Silo-unsigned.ipa`, `silo-ios/artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 14.0`, and the app binary contains `Back up this iPhone`. **The next build is 14.5.**
 
