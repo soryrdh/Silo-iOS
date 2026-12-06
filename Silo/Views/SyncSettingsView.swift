@@ -24,6 +24,16 @@ struct SyncSettingsView: View {
                     }
                 }
                 .disabled(sync.phase == .working)
+                Button {
+                    Task { await sync.backUpToAccount() }
+                } label: {
+                    Text("Back up to the account")
+                }
+                .disabled(sync.phase == .working)
+                if let backup = sync.lastBackup {
+                    LabeledContent("Backed up",
+                                   value: "\(backup.books) Cellu · \(backup.at.formatted(date: .abbreviated, time: .shortened))")
+                }
                 Button("Sign out", role: .destructive) {
                     Task { await sync.signOut() }
                 }

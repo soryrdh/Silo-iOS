@@ -104,6 +104,23 @@ struct SettingsView: View {
                 Section {
                     AccountRow(sync: store.sync)
 
+                    // The account already takes the shelf shortly after it
+                    // changes; this puts this iPhone's copy there now, on
+                    // purpose, so what the person is looking at is on the
+                    // server even if the next change never gets a chance.
+                    if store.sync.isSignedIn {
+                        Button {
+                            Task { await store.sync.backUpToAccount() }
+                        } label: {
+                            HStack {
+                                Text("Back up to the account")
+                                Spacer()
+                                if store.sync.phase == .working { ProgressView() }
+                            }
+                        }
+                        .disabled(store.sync.phase == .working)
+                    }
+
                     // The account holds the shelf too, but a copy on this phone
                     // is what is left if the account's copy is ever replaced by
                     // mistake. One tap, one file, kept wherever the person wants.
@@ -112,10 +129,19 @@ struct SettingsView: View {
                             backup = BackupFile(url: url)
                         }
                     } label: {
-                        Text("Back up this iPhone's Cellu and notes")
+                        Text("Save a copy of this iPhone's Cellu and notes")
                     }
                 } header: {
                     Text("Sync")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if case .failed(let text) = store.sync.phase {
+                            Text(text).foregroundStyle(.red)
+                        } else if let backup = store.sync.lastBackup {
+                            Text("Last backup to the account: \(backup.books) Cellu and \(backup.notes) notes, \(backup.at.formatted(date: .abbreviated, time: .shortened)).")
+                        }
+                        Text("Back up to the account replaces the account's copy with this iPhone's, so what is here is what every other device gets next.")
+                    }
                 }
 
                 // Which build this is, read from the bundle rather than typed

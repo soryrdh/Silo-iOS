@@ -51,6 +51,16 @@ final class SyncEngine: ObservableObject {
         var siloIDs: Set<UUID>
     }
 
+    /// What the last backup to the account put there: the time it was given and
+    /// how many books it carried, so Settings can say it plainly.
+    @Published private(set) var lastBackup: BackupResult?
+
+    struct BackupResult: Equatable {
+        var at: Date
+        var books: Int
+        var notes: Int
+    }
+
 
     private static let configKey = "silo.sync.config"
     /// Also the account name of the keychain item holding the session.
@@ -235,6 +245,44 @@ final class SyncEngine: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
     }
 
+    /// Writes this iPhone's books, proxies and notes over the account's copy, on
+    /// purpose and at once. The account is read first so the save knows what it
+    /// is replacing and can carry a later time — nothing is taken from it, so a
+    /// phone holding the books that matter can put them there whatever the
+    /// account holds. Not a merge: this iPhone's shelf is the one that survives.
+    func backUpToAccount() async {
+        guard isSignedIn, isConfigured else {
+            phase = .failed("Sign in first: the account is where the backup goes.")
+            return
+        }
+        guard !busy else {
+            needsSync = true
+            return
+        }
+        busy = true
+        phase = .working
+        summary = nil
+        defer {
+            busy = false
+            runPendingWork()
+        }
+        do {
+            if pulled == nil, let remote = try await fetch() {
+                pulled = Pulled(savedAt: remote.savedAt, siloIDs: Set(remote.state.silos.map(\.id)))
+            }
+            let snapshot = store.snapshot()
+            // Stamped now, on top of whatever the account held, so this copy is
+            // the newest one the account has by the time it answers.
+            try await push(snapshot, hash: hash(snapshot), stampedAt: Date())
+            pulled = Pulled(savedAt: Date(), siloIDs: Set(snapshot.silos.map(\.id)))
+            lastBackup = BackupResult(at: Date(), books: snapshot.silos.count, notes: snapshot.notes.count)
+            summary = "Backed up \(snapshot.silos.count) Cellu and \(snapshot.notes.count) notes to the account."
+            phase = .idle
+        } catch {
+            phase = .failed(message(for: error))
+        }
+    }
+
     func syncNow() async {
         guard isSignedIn, isConfigured else { return }
         lastAsked = Date()
@@ -352,12 +400,12 @@ final class SyncEngine: ObservableObject {
         }
     }
 
-    private func push(_ snapshot: SyncSnapshot, hash localHash: String) async throws {
+    private func push(_ snapshot: SyncSnapshot, hash localHash: String, stampedAt forced: Date? = nil) async throws {
         guard let token = try await validToken() else { return }
         // A copied shelf keeps the time it was last changed by the device that
         // changed it, but never moves backwards: a phone whose clock runs behind
         // must still count as the most recent change.
-        let stamp = max(Date(), (pulled?.savedAt ?? .distantPast).addingTimeInterval(1))
+        let stamp = max(forced ?? Date(), (pulled?.savedAt ?? .distantPast).addingTimeInterval(1))
         let envelope = SyncEnvelope(device: deviceID, savedAt: stamp, state: snapshot)
         let encoded = try JSONEncoder().encode(envelope)
         guard let payload = try JSONSerialization.jsonObject(with: encoded) as? [String: Any] else { return }
