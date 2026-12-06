@@ -11,7 +11,7 @@ enum CelluCookies {
     /// Every field a cookie needs to be restored the way it was, as a cookie
     /// dictionary rather than a JSON blob, so a file a person edits by hand is
     /// still understood.
-    struct Stored: Codable {
+    struct Stored: Codable, Equatable, Hashable {
         var name: String
         var value: String
         var domain: String
@@ -144,8 +144,12 @@ private extension String {
     /// Safe inside a Files app name on every iPhone.
     var sanitizedForFileName: String {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: " -_"))
-        let scalars = unicodeScalars.map { allowed.contains($0) ? Character($0) : "-" }
-        let cleaned = String(scalars).trimmingCharacters(in: .whitespaces)
+        var cleaned = String.UnicodeScalarView()
+        for scalar in unicodeScalars {
+            cleaned.append(allowed.contains(scalar) ? scalar : "-")
+        }
+        let name = String(cleaned).trimmingCharacters(in: .whitespaces)
+
         return cleaned.isEmpty ? "Cellu" : cleaned
     }
 }

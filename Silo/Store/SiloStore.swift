@@ -287,7 +287,7 @@ final class SiloStore: ObservableObject {
         persist()
         if !imported.isEmpty {
             whenStoreReady(for: silo) { [weak self] in
-                self?.writeCookies(imported, for: silo, replacingDomainCookies: false) {}
+                self?.writeCookies(imported, for: silo, replacingDomainCookies: false) { _ in }
             }
         }
     }

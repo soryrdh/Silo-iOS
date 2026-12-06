@@ -20,7 +20,7 @@ struct SiloEditorView: View {
     private let onSave: (Silo) -> Void
 
     @State private var showCookieReader = false
-    @State private var cookieFile: URL?
+    @State private var showCookieList = false
     @State private var cookieMessage: CookieMessage?
 
     struct CookieMessage: Identifiable {
@@ -272,7 +272,7 @@ struct SiloEditorView: View {
 
             if !silo.pendingCookies.isEmpty {
                 Button {
-                    cookieFile = nil
+                    showCookieList = true
                 } label: {
                     Text("View Cookies")
                 }
@@ -314,7 +314,7 @@ struct SiloEditorView: View {
                 }
             }
         }
-        .sheet(item: $cookieFile) { url in
+        .sheet(isPresented: $showCookieList) {
             CookieListView(cookies: silo.pendingCookies)
         }
     }
