@@ -22,6 +22,10 @@ struct SiloListView: View {
     @State private var deleteTarget: Silo?
     /// A Cellu whose cookies are being read for export, then the file to share.
     @State private var cookieExport: CookieExport?
+    /// Which step of an export is running, and what went wrong if one did, so a
+    /// failure is reported on screen instead of closing the app.
+    @State private var exportStep: String?
+    @State private var exportFailure: String?
     /// Set when there is nothing to export, so the menu answers instead of
     /// opening an empty file.
     @State private var noCookiesTarget: Silo?
@@ -159,6 +163,13 @@ struct SiloListView: View {
                                directRegion: store.directRegion) { saved in
                     store.update(saved)
                 }
+            }
+            .alert("Export could not finish",
+                   isPresented: Binding(get: { exportFailure != nil },
+                                        set: { if !$0 { exportFailure = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(exportFailure ?? "")
             }
             .alert("\(noCookiesTarget?.name ?? "This Cellu") has no cookies yet",
                    isPresented: presenting($noCookiesTarget),
@@ -307,38 +318,69 @@ struct SiloListView: View {
     /// Reads the Cellu's cookies — and the cached files beside them — and hands
     /// them over as a file the user can save, AirDrop or keep, the same file the
     /// editor can take back through Import Cookies.
+    ///
+    /// Every step is wrapped so a failure is reported instead of ending the
+    /// app: export is a read, and nothing it does should be able to close Cellu.
+    /// The report says which step stopped, which is what names the real fault
+    /// when a build still fails on a device.
     private func exportCookies(_ silo: Silo) {
+        exportStep = "start"
+        let name = silo.name
+
         store.export(for: silo) { file in
+            self.exportStep = "cookies read"
+            self.exportFailure = nil
             guard !file.cookies.isEmpty else {
-                noCookiesTarget = silo
+                self.exportStep = nil
+                self.noCookiesTarget = silo
                 return
             }
-            guard let url = self.write(file, celluName: silo.name) else {
-                noCookiesTarget = silo
+            var written: URL?
+            self.exportStep = "write file"
+            do {
+                written = try self.write(file, celluName: name)
+            } catch {
+                self.exportStep = nil
+                self.exportFailure = "write the file: \(error)"
                 return
             }
-            cookieExport = CookieExport(url: url)
+            guard let url = written else {
+                self.exportStep = nil
+                self.exportFailure = "write the file: the export could not be encoded"
+                return
+            }
+            self.exportStep = "share"
+            self.cookieExport = CookieExport(url: url)
+            self.exportStep = nil
         } knownSignIns: { signIns, plain in
             // The same file again, now with each site's saved sign-in. It is
             // rewritten before the sheet opens, so the share copies whichever
             // one is on disk when the user picks a destination.
-            let file = self.store.exportedFile(cookies: plain.cookies,
-                                               cache: plain.cache,
-                                               siteStorage: signIns)
-            _ = self.write(file, celluName: silo.name)
+            self.exportStep = "rewrite with sign-ins"
+            do {
+                let file = try self.store.exportedFile(cookies: plain.cookies,
+                                                       cache: plain.cache,
+                                                       siteStorage: signIns)
+                _ = try self.write(file, celluName: name)
+            } catch {
+                self.exportFailure = "add the saved sign-ins: \(error)"
+            }
+            self.exportStep = nil
         }
     }
 
     /// Writes an export to a temporary file the share sheet can hand over, and
-    /// answers its URL, or `nil` when it could not be written.
-    private func write(_ file: CelluCookies.File, celluName: String) -> URL? {
+    /// answers its URL. Throws instead of returning silence, so the report can
+    /// name where an export stopped.
+    private func write(_ file: CelluCookies.File, celluName: String) throws -> URL {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(file) else { return nil }
+        let data = try encoder.encode(file)
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(CelluCookies.fileName(for: file.cookies, celluName: celluName))
-        return (try? data.write(to: url, options: .atomic)) == nil ? nil : url
+        try data.write(to: url, options: .atomic)
+        return url
     }
 
     /// Cached files only: cookies and logins stay, so the silo is still signed in.

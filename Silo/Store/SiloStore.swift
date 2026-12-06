@@ -398,7 +398,9 @@ final class SiloStore: ObservableObject {
         }
     }
 
-    /// The file an export writes, with or without the saved sign-ins.
+    /// The file an export writes, with or without the saved sign-ins. Read as a
+    /// copy: an export is a read of a Cellu, and a view must not have to write to
+    /// the store's published state to hand the file over.
     func exportedFile(cookies: [CelluCookies.Stored],
                       cache: CelluCacheArchive?,
                       siteStorage: CelluSiteStorage.Archive?) -> CelluCookies.File {
