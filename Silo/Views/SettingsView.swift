@@ -1,10 +1,18 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: SiloStore
     @State private var showProxies = false
     @State private var showDefaultBook = false
+    @State private var backup: BackupFile?
+
+    /// The backup written for the share sheet, held while it is up.
+    struct BackupFile: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
 
     var body: some View {
         NavigationStack {
@@ -95,6 +103,17 @@ struct SettingsView: View {
 
                 Section {
                     AccountRow(sync: store.sync)
+
+                    // The account holds the shelf too, but a copy on this phone
+                    // is what is left if the account's copy is ever replaced by
+                    // mistake. One tap, one file, kept wherever the person wants.
+                    Button {
+                        if let url = try? store.backupFile() {
+                            backup = BackupFile(url: url)
+                        }
+                    } label: {
+                        Text("Back up this iPhone's Cellu and notes")
+                    }
                 } header: {
                     Text("Sync")
                 }
@@ -119,6 +138,10 @@ struct SettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .sheet(item: $backup) { file in
+                ActivityView(items: [file.url])
+                    .presentationDetents([.medium, .large])
+            }
             .sheet(isPresented: $showProxies) {
                 ProxyListView()
                     .environmentObject(store)
@@ -138,6 +161,17 @@ struct SettingsView: View {
         }
     }
 
+}
+
+/// The share sheet for one file, offered with the name it was written under.
+private struct ActivityView: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 /// The Across devices row. A view of its own because it watches the account

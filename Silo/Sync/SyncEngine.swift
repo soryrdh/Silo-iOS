@@ -39,6 +39,18 @@ final class SyncEngine: ObservableObject {
     /// When the account was last asked for news, so coming back to the app
     /// does not turn every edit into a wait for a round trip.
     private var lastAsked: Date?
+    /// The account's saved copy this install has read, and the time that copy
+    /// carries. Until the first successful pull there is nothing here, and
+    /// nothing may be pushed: a fresh install whose local shelf was emptied with
+    /// the app would otherwise offer its own empty copy as newer than the
+    /// account's and replace it, which is how a reinstall lost every book.
+    private var pulled: Pulled?
+
+    private struct Pulled {
+        var savedAt: Date
+        var siloIDs: Set<UUID>
+    }
+
 
     private static let configKey = "silo.sync.config"
     /// Also the account name of the keychain item holding the session.
@@ -197,6 +209,19 @@ final class SyncEngine: ObservableObject {
         Task { await syncNow() }
     }
 
+    /// Reads the account once, before anything can be written to it. Sign-in
+    /// runs this on its own, but a session restored from a relaunch may reach
+    /// the shelf before any pull has run; this makes that first read happen
+    /// before an edit is offered as a save. A failed read leaves nothing
+    /// behind, so the next attempt tries again rather than assuming the
+    // account is empty.
+    private func pullIfNeeded() async {
+        guard pulled == nil else { return }
+        if let remote = try? await fetch() {
+            pulled = Pulled(savedAt: remote.savedAt, siloIDs: Set(remote.state.silos.map(\.id)))
+        }
+    }
+
     /// A change happened: write it shortly after the last change, not on every
     /// keystroke.
     func schedulePush() {
@@ -227,15 +252,38 @@ final class SyncEngine: ObservableObject {
             let localHash = hash(local)
             let stamp = Date()
 
+            // The account's copy is newer when it was written after this
+            // device's last save, or when it holds a book this device has never
+            // seen. A shelf that lost its books — a reinstall, a wiped app — has
+            // nothing to say about books it no longer has, and offering its own
+            // empty copy as a save is exactly how those books would vanish.
+            let seen = pulled?.siloIDs ?? []
+            let unseenBook = remote.map { copy in
+                copy.state.silos.contains { !seen.contains($0.id) }
+            } ?? false
+            let accountIsNewer = remote.map {
+                $0.savedAt > (syncedAt ?? .distantPast) || unseenBook
+            } ?? false
+
             if let remote, hash(remote.state) == localHash {
                 markSynced(at: remote.savedAt, hash: localHash)
+                pulled = Pulled(savedAt: remote.savedAt, siloIDs: Set(remote.state.silos.map(\.id)))
                 summary = "Already up to date."
-            } else if let remote, remote.savedAt > (syncedAt ?? .distantPast) {
+            } else if let remote, accountIsNewer {
                 store.apply(remote.state)
                 markSynced(at: remote.savedAt, hash: hash(remote.state))
+                pulled = Pulled(savedAt: remote.savedAt, siloIDs: Set(remote.state.silos.map(\.id)))
                 summary = "Updated from your account."
             } else {
+                // Only a shelf that is known to be the account's can replace it.
+                guard pulled != nil else {
+                    phase = .idle
+                    busy = false
+                    runPendingWork()
+                    return
+                }
                 try await push(local, hash: localHash)
+                pulled = Pulled(savedAt: Date(), siloIDs: Set(local.silos.map(\.id)))
                 summary = "Saved to your account."
             }
             lastSynced = stamp
@@ -249,7 +297,10 @@ final class SyncEngine: ObservableObject {
 
     private func pushIfChanged() async {
         guard isSignedIn, isConfigured else { return }
+        await pullIfNeeded()
         let snapshot = store.snapshot()
+        // Nothing may reach an account this install has never read.
+        guard pulled != nil else { return }
         let localHash = hash(snapshot)
         guard localHash != syncedHash else { return }
         guard !busy else {
@@ -285,6 +336,10 @@ final class SyncEngine: ObservableObject {
     // MARK: - The wire
 
     private func pull() async throws -> SyncEnvelope? {
+        try await fetch()
+    }
+
+    private func fetch() async throws -> SyncEnvelope? {
         guard let token = try await validToken() else { return nil }
         let data = try await send("v1/state", token: token)
         struct Answer: Decodable { let payload: SyncEnvelope? }
@@ -299,7 +354,11 @@ final class SyncEngine: ObservableObject {
 
     private func push(_ snapshot: SyncSnapshot, hash localHash: String) async throws {
         guard let token = try await validToken() else { return }
-        let envelope = SyncEnvelope(device: deviceID, savedAt: Date(), state: snapshot)
+        // A copied shelf keeps the time it was last changed by the device that
+        // changed it, but never moves backwards: a phone whose clock runs behind
+        // must still count as the most recent change.
+        let stamp = max(Date(), (pulled?.savedAt ?? .distantPast).addingTimeInterval(1))
+        let envelope = SyncEnvelope(device: deviceID, savedAt: stamp, state: snapshot)
         let encoded = try JSONEncoder().encode(envelope)
         guard let payload = try JSONSerialization.jsonObject(with: encoded) as? [String: Any] else { return }
         _ = try await send("v1/state", method: "PUT", body: [
