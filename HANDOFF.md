@@ -203,6 +203,7 @@ changed, so the shipped IPA is still #111 / 12.5.
 
 ## Open items
 
+1. **Confirm #114 on a device.** Sign in; the shelf should show whatever the account holds. Then make a Cellu, wait a second, force-quit, relaunch: it must still be there. The regression is the race between the first pull and the first push, which cannot be reproduced here.
 1. **Device check for #113 (cookies).** Sign in to a site in Cellu A, long-press A → Export Cookies, save the file, make a new Cellu B and Import Cookies with it: B should open that site already signed in. Also check that a Cellu with no cookies gives the alert rather than an empty file, that a file from anywhere else is refused with the "not a cookie file Cellu wrote" message, and that importing into a Cellu that already had that site's cookies replaces them (View Cookies shows one set). Expected, not verified: cookies are restored for the domains in the file and their subdomains only, so a site that signs in across two unrelated domains needs a file that holds both.
 1. Device feedback on: the compact bottom bar layout, clear-data/delete stability, UA rotation, Default Silo.
    For #96 specifically: on a book claiming a smaller phone than the hardware, `innerWidth` must come out
@@ -304,6 +305,22 @@ returning silently off the main thread, and the probe sets its proxy before its 
     order changed, not the pool.
 
 ## Current build
+
+**Version 14.0.** Build `#114` from commit `ac18f77` ("Never let a fresh install's empty shelf replace the account"), GitHub Actions `iOS IPA` run 47613559082 — success. IPA 2,022,364 bytes, md5 `b59866e811e264e42717bda8fbd6a724`. The same bytes are at `silo-ios/artifacts/Silo-unsigned.ipa`, `silo-ios/artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 14.0`, and the app binary contains `Back up this iPhone`. **The next build is 14.5.**
+
+What changed in #114 (the report: "i installed the new build, but all my details from my account are gone"):
+
+- **The account's copy is safe — the loss was local, and the empty shelf won the race.** A reinstall starts with no books. `authenticate` pulls the account and `store.apply` restores the books, but `SiloStore.add`/`apply`/`persist` call `notifySync()` → `schedulePush()` from inside `apply` itself, and a push fired before the pull landed offered **the empty shelf with `savedAt: Date()`** — newer than the account's copy. The server trusts whatever timestamp a device sends (`Backend/src/worker.js` `writeState`: `Number.isFinite(Number(body.savedAt)) ? … : now()`), so it overwrote the account with the empty shelf. Matches the symptom exactly: sign in, see nothing.
+- **Nothing may be pushed before this install has read the account.** `SyncEngine.pulled` records the account copy and its time once a pull succeeds; `syncNow` and `pushIfChanged` refuse to push while it is nil, and `pushIfChanged` performs `pullIfNeeded()` first (a failed read leaves nil, so it retries rather than assuming an empty account).
+- **An account copy holding a book this install has never seen wins.** `syncNow` treats the remote as newer when `remote.savedAt > syncedAt` **or** when any remote book id is absent from what this install pulled, so a shelf that lost its books can never overwrite one that has them.
+- **A save never goes backwards in time:** the envelope stamp is `max(Date(), pulled.savedAt + 1s)`, so a phone whose clock lags still counts as the later change.
+- **Settings → Sync → "Back up this iPhone's Cellu and notes"** writes one JSON file (`cellu-backup-1`: books, proxies, notes) through the share sheet (`SiloStore.backupFile()`), with a private `ActivityView` in `SettingsView.swift`.
+
+**What the owner must do:** install #114 **and sign in**. The account's row was overwritten by the empty shelf, so unless the same email was signed in on another iPhone that still had the books and pushed after that, the account holds the empty shelf now. The two starter books this phone created (#113 lost the real ones). Books lost this way cannot be recovered here — no copy exists on this host.
+
+Not verified on a device: no Mac/simulator/iPhone. The race is inferred from the code paths (`apply` → `persist` → `notifySync`) and the server's trust of the client timestamp, not observed on hardware.
+
+## Earlier build: #113
 
 **Version 13.5.** Build `#113` from commit `93998f8` ("Delete same-domain cookies through their own setter"; the feature landed as `3132bcf`, after two compile-fix commits `971fb8b` and `6d4acc0`), GitHub Actions `iOS IPA` run 47612048606 — success. IPA 2,009,052 bytes, md5 `ce6f81ef1c4563b5e0a657e414d00cf5`. The same bytes are at `silo-ios/artifacts/Silo-unsigned.ipa`, `silo-ios/artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The app binary contains `Export Cookies`, `ImportCookies`, `fileImporter`, `Imported Cookies` and the `cellu-cookies` format string. **The next build is 14.0.**
 
