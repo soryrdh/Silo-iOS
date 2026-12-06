@@ -203,6 +203,7 @@ changed, so the shipped IPA is still #111 / 12.5.
 
 ## Open items
 
+1. **Device check for #113 (cookies).** Sign in to a site in Cellu A, long-press A → Export Cookies, save the file, make a new Cellu B and Import Cookies with it: B should open that site already signed in. Also check that a Cellu with no cookies gives the alert rather than an empty file, that a file from anywhere else is refused with the "not a cookie file Cellu wrote" message, and that importing into a Cellu that already had that site's cookies replaces them (View Cookies shows one set). Expected, not verified: cookies are restored for the domains in the file and their subdomains only, so a site that signs in across two unrelated domains needs a file that holds both.
 1. Device feedback on: the compact bottom bar layout, clear-data/delete stability, UA rotation, Default Silo.
    For #96 specifically: on a book claiming a smaller phone than the hardware, `innerWidth` must come out
    at or under the claimed width, the page must fill the window with no side gap and no sideways scroll,
@@ -304,7 +305,21 @@ returning silently off the main thread, and the probe sets its proxy before its 
 
 ## Current build
 
-**Version 13.0.** Build `#112` from commit `1a86228` ("Sign in again after the app is installed"), GitHub Actions `iOS IPA` run 47524361599 — success. IPA 1,941,726 bytes, md5 `298ee2f30762fe5a3dabe6845942e438`. The same bytes are at `G:\My Drive\Cellu.ipa` (md5 checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 13.0` and is 1,609 bytes, and the app binary contains `silo.sync.installed`. **The next build is 13.5.**
+**Version 13.5.** Build `#113` from commit `93998f8` ("Delete same-domain cookies through their own setter"; the feature landed as `3132bcf`, after two compile-fix commits `971fb8b` and `6d4acc0`), GitHub Actions `iOS IPA` run 47612048606 — success. IPA 2,009,052 bytes, md5 `ce6f81ef1c4563b5e0a657e414d00cf5`. The same bytes are at `silo-ios/artifacts/Silo-unsigned.ipa`, `silo-ios/artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The app binary contains `Export Cookies`, `ImportCookies`, `fileImporter`, `Imported Cookies` and the `cellu-cookies` format string. **The next build is 14.0.**
+
+What changed in #113 (the request: "when i hold down a cellu, add an option to export the cookie of that cellu. when i am creating a cellu, there should be an option to import cookie"):
+
+- **Export Cookies** is a new long-press action on a Cellu card, next to Copy URL. It reads the Cellu's own store through `WKWebsiteDataStore.httpCookieStore.getAllCookies` — the store its pages actually use — and writes a pretty-printed JSON file the share sheet offers (Files, AirDrop, Mail). A Cellu with no cookies gets an alert instead of an empty file.
+- **Import Cookies** is a row in the **New Cellu** editor only (not Edit), with View Cookies and Remove Imported Cookies once a file is read. It opens the Files picker through `.fileImporter`, reads the file as data, and shows how many cookies it took and how many it skipped (no name or no site). Nothing from the file is executed.
+- **The file format** is `Silo/Models/CelluCookies.swift`: `{format: "cellu-cookies-1", exportedAt, cookies: [{name, value, domain, path, expires, secure, httpOnly, sameSite}]}`, named like `google.com — Work.cellu-cookies.json`. `expires` is RFC 1123, absent for a session cookie. It is deliberately a plain, readable list so a person can edit it.
+- **When the cookies reach the store.** A new Cellu has no store until it is saved, so the import lives in `Silo.pendingCookies` (a non-encoded field) and `SiloStore.add` writes them through `writeCookies`, which waits on `whenStoreReady`. That matters: a new Cellu can wear a deleted Cellu's recycled store, which is wiped on its way to its first page, and writing before that wipe would silently lose them.
+- **Timing and order.** Cookies are written one at a time through `WKHTTPCookieStore.setCookie` so each is on disk before the Cellu opens, and never fire-and-forget. Same-domain cookies are removed first (`SiloStore.delete`), so an import replaces that site's sign-in rather than sitting beside a stale one.
+- **Memory-only Cellus** have nothing on disk to read back, so their cookies are kept in `SiloStore.ephemeralCookies`, which is what lets them be exported at all; the copy is dropped when the Cellu is deleted or its data cleared.
+- **`Silo` lost nothing:** the compiler check bounced because `pendingCookies` broke the generated `Equatable`/`Hashable`; `CelluCookies.Stored` conforms to both, so every other field compares exactly as before.
+
+Not verified on a device: no Mac, simulator or iPhone here. Whether a site accepts the restored cookies (it should — they go in the same store a `Set-Cookie` would), whether Safari-saved `.txt` cookie exports import (they do not; only Cellu files do), and how the share sheet names the file.
+
+Also noticed, not changed: **Edit Cellu has no Import Cookies row**, by design — an existing Cellu already has cookies and clearing them is a different action; and the Export file holds live sign-ins in cleartext, which the editor footer warns about.
 
 What changed in #112 (the request: any time the app is installed, the user must log in):
 
@@ -313,9 +328,11 @@ What changed in #112 (the request: any time the app is installed, the user must 
 - **An update signs in once too**, because an install of #111 or earlier has no marker; from this build on, only a reinstall signs the app out.
 - Nothing on disk moves — the shelf, the notes and the settings stay where they are, and signing in finds them.
 
-## Previous build
+## Earlier build: #112
 
-**Version 12.5.** Build `#111` from commit `94d6a6f` ("Open a Cellu only with an active account"), GitHub Actions `iOS IPA` run 47498470690 — success. IPA 1,941,767 bytes, md5 `20af98cb292c6f6420b42b687eb928d7`. The same bytes are at `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 12.5` and is 1,609 bytes. **The next build was 13.0.**
+**Version 13.0.** Build `#112` from commit `1a86228` ("Sign in again after the app is installed"), GitHub Actions `iOS IPA` run 47524361599 — success. IPA 1,941,726 bytes, md5 `298ee2f30762fe5a3dabe6845942e438`. The unpacked `Info.plist` read `CFBundleShortVersionString = 13.0` and is 1,609 bytes, and the app binary contains `silo.sync.installed`. **The next build was 13.5.**
+
+What changed in #112 Build `#111` from commit `94d6a6f` ("Open a Cellu only with an active account"), GitHub Actions `iOS IPA` run 47498470690 — success. IPA 1,941,767 bytes, md5 `20af98cb292c6f6420b42b687eb928d7`. The same bytes are at `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 12.5` and is 1,609 bytes. **The next build was 13.0.**
 
 What changed in #111 (the request: a Cellu may only be used while an account is active):
 
