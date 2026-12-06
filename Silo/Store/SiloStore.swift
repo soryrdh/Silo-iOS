@@ -344,18 +344,26 @@ final class SiloStore: ObservableObject {
                 let stale = replacingDomainCookies
                     ? existing.filter { domains.contains(CelluCookies.bareHost($0.domain).lowercased()) }
                     : []
-                var remaining = stale
-                let dropNext = {
-                    if let cookie = remaining.popLast() {
-                        httpCookies.delete(cookie, completionHandler: dropNext)
-                    } else {
-                        SiloStore.set(cookies, in: httpCookies, written: 0) { written in
-                            DispatchQueue.main.async { completion(written) }
-                        }
+                SiloStore.delete(stale, from: httpCookies) {
+                    SiloStore.set(cookies, in: httpCookies, written: 0) { written in
+                        DispatchQueue.main.async { completion(written) }
                     }
                 }
-                dropNext()
             }
+        }
+    }
+
+    /// Removes the same-domain cookies one at a time, so a cookie is gone
+    /// before the replacement for it is written.
+    private static func delete(_ cookies: [HTTPCookie],
+                               from store: WKHTTPCookieStore,
+                               completion: @escaping () -> Void) {
+        guard let cookie = cookies.first else {
+            completion()
+            return
+        }
+        store.delete(cookie) {
+            delete(Array(cookies.dropFirst()), from: store, completion: completion)
         }
     }
 
