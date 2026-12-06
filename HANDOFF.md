@@ -203,7 +203,8 @@ changed, so the shipped IPA is still #111 / 12.5.
 
 ## Open items
 
-1. **#115: run "Back up to the account" once after installing.** Settings → Sync shows how many Cellu and notes went up. Then force-quit and reopen: the shelf must still be there, and a second device signing in should get the same books. Never run on hardware here.
+1. **#116: automatic backup.** Install, sign in, sign out and back in after a change: the account should take the shelf on its own, with no button anywhere in Settings. Cannot be observed here.
+1. **Obsolete after #116 (kept for the record): #115's button.** Settings → Sync shows how many Cellu and notes went up. Then force-quit and reopen: the shelf must still be there, and a second device signing in should get the same books. Never run on hardware here.
 1. **Confirm #114 on a device.** Sign in; the shelf should show whatever the account holds. Then make a Cellu, wait a second, force-quit, relaunch: it must still be there. The regression is the race between the first pull and the first push, which cannot be reproduced here.
 1. **Device check for #113 (cookies).** Sign in to a site in Cellu A, long-press A → Export Cookies, save the file, make a new Cellu B and Import Cookies with it: B should open that site already signed in. Also check that a Cellu with no cookies gives the alert rather than an empty file, that a file from anywhere else is refused with the "not a cookie file Cellu wrote" message, and that importing into a Cellu that already had that site's cookies replaces them (View Cookies shows one set). Expected, not verified: cookies are restored for the domains in the file and their subdomains only, so a site that signs in across two unrelated domains needs a file that holds both.
 1. Device feedback on: the compact bottom bar layout, clear-data/delete stability, UA rotation, Default Silo.
@@ -306,6 +307,18 @@ returning silently off the main thread, and the probe sets its proxy before its 
     order changed, not the pool.
 
 ## Current build
+
+**Version 15.0.** Build `#116` from commit `3779d3b` ("Back up to the account automatically and drop both Settings options"), GitHub Actions `iOS IPA` run 47614579352 — success. IPA 2,017,084 bytes, md5 `5aeed630a5b620e9512372c1e4637178`. The same bytes are at `silo-ios/artifacts/Silo-unsigned.ipa`, `silo-ios/artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 15.0`. **The next build is 15.5.**
+
+What changed in #116 (the request: let the backup be automatic, remove the option from Settings, and remove the other save-a-copy option too):
+
+- **Automatic backup.** `SyncEngine.start` — called on every launch (`RootView.onAppear`) and every return to the app (`SiloApp` `scenePhase == .active`) — now runs `backUpToAccount()` before `syncNow()`, so this iPhone's Cellu, notes and settings reach the account without anyone pressing anything. An unchanged shelf (`hash == syncedHash` and the account already read) is not re-sent, so a launch that changed nothing costs one read.
+- **Both Settings rows are gone:** "Back up to the account" (Settings → Sync and the Account screen) and "Save a copy of this iPhone's Cellu and notes". The `SiloStore.backupFile()` helper, `SettingsView.BackupFile`/`ActivityView` and the Sync footer's "Last backup" line went with them; the Sync footer now says the backup happens when the app opens and shortly after changes.
+- `backUpToAccount()` and `lastBackup` stay on the engine (no UI reads them now) — the automatic path is the same code the button used.
+
+Not verified on a device (no Mac/simulator/iPhone): that a launch really writes the shelf to the server has not been observed.
+
+## Earlier build: #115
 
 **Version 14.5.** Build `#115` from commit `46e774c` ("Back the iPhone's Cellu and notes up to the account on demand"), GitHub Actions `iOS IPA` run 47614113889 — success. IPA 2,034,640 bytes, md5 `dda93626ffb754209ade5fefe252281b`. The same bytes are at `silo-ios/artifacts/Silo-unsigned.ipa`, `silo-ios/artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 14.5`, and the app binary contains `Back up to the account`. **The next build is 15.0.**
 
