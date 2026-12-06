@@ -203,6 +203,7 @@ changed, so the shipped IPA is still #111 / 12.5.
 
 ## Open items
 
+1. **#117: does the cache really come back?** Sign in to a site in Cellu A, browse it so it caches, long-press A → Export Cookies and Cache, import into a new Cellu B, then open that site in B: it should render from the cache, and the file on disk should show a `cache` object with entries. Also check the editor counts the cached files, that a Cellu with no cache still exports (cookies only, no `cache` key), and that a file without a `cache` key imports as before. Cannot be observed here.
 1. **#116: automatic backup.** Install, sign in, sign out and back in after a change: the account should take the shelf on its own, with no button anywhere in Settings. Cannot be observed here.
 1. **Obsolete after #116 (kept for the record): #115's button.** Settings → Sync shows how many Cellu and notes went up. Then force-quit and reopen: the shelf must still be there, and a second device signing in should get the same books. Never run on hardware here.
 1. **Confirm #114 on a device.** Sign in; the shelf should show whatever the account holds. Then make a Cellu, wait a second, force-quit, relaunch: it must still be there. The regression is the race between the first pull and the first push, which cannot be reproduced here.
@@ -307,6 +308,19 @@ returning silently off the main thread, and the probe sets its proxy before its 
     order changed, not the pool.
 
 ## Current build
+
+**Version 15.5.** Build `#117` from commit `e7ffab0` ("Make the cache archive hashable so Silo still conforms"; the feature landed as `e73aada`, after two compile-fix commits `20a1aee` and `e7ffab0`), GitHub Actions `iOS IPA` run 47678495222, artifact `16000430092` — success. IPA 2,037,377 bytes, md5 `152b489d7637ac81d62a9fd9fe840c40`. The same bytes are at `silo-ios/artifacts/Silo-unsigned.ipa`, `silo-ios/artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The app binary contains `Export Cookies and Cache`, `Import Cookies and Cache`, `cached files` and `silo.store.cache`. **The next build is 16.0.**
+
+What changed in #117 (the request: when a cookie is exported, the cache should go with it, and an import should bring the cache back too):
+
+- **The file carries a cache.** `CelluCookies.File` gained `cache: CelluCacheArchive?`; new file `Silo/Models/CelluCacheArchive.swift` holds the entries. A file written before this has no `cache` key and still imports.
+- **Export reads the store's cache folder.** `SiloStore.export(for:completion:)` (`cookies(for:)` plus `CelluCacheArchive.read(cacheFolder:)` on the new serial `cacheQueue`) reads `Library/Caches/<storageID>` — the folder the Storage screen already measures — with paths relative to that folder. Over 64 MB total, or any file over 4 MB, is left out while the cookies still travel. The menu row is now **Export Cookies and Cache**.
+- **Import writes it before the cookies.** `Silo` gained `pendingCache` (not encoded, like `pendingCookies`); `SiloStore.add` hands it to `writeCache(_:for:completion:)`, which replaces the importing Cellu's own cache folder and then writes the cookies. The editor row is **Import Cookies and Cache** and counts the cached files.
+- **Safety:** entries with an absolute path or any `..` / empty component are dropped, and each write is refused unless it lands inside the store's own folder, so a hand-edited file cannot place a file elsewhere.
+
+Compile and artifact checks only: the round trip has never been run, so whether a page really comes back from an imported cache is unverified.
+
+The previous build, kept for the record:
 
 **Version 15.0.** Build `#116` from commit `3779d3b` ("Back up to the account automatically and drop both Settings options"), GitHub Actions `iOS IPA` run 47614579352 — success. IPA 2,017,084 bytes, md5 `5aeed630a5b620e9512372c1e4637178`. The same bytes are at `silo-ios/artifacts/Silo-unsigned.ipa`, `silo-ios/artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The unpacked `Info.plist` reads `CFBundleShortVersionString = 15.0`. **The next build is 15.5.**
 
