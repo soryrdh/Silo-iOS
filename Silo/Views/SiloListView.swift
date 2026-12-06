@@ -26,6 +26,9 @@ struct SiloListView: View {
     /// failure is reported on screen instead of closing the app.
     @State private var exportStep: String?
     @State private var exportFailure: String?
+    /// The cookie file this export wrote first, so the sign-ins pass can rewrite
+    /// it with the same cookies rather than read them again.
+    @State private var lastExport: CelluCookies.File?
     /// Set when there is nothing to export, so the menu answers instead of
     /// opening an empty file.
     @State private var noCookiesTarget: Silo?
@@ -88,7 +91,7 @@ struct SiloListView: View {
                                         Button {
                                             exportCookies(silo)
                                         } label: {
-                                            Label("Export Cookies", systemImage: "arrow.up.doc")
+                                            Label("Export Cookies and Sign-ins", systemImage: "arrow.up.doc")
                                         }
                                         Button {
                                             duplicate(silo)
@@ -336,14 +339,15 @@ struct SiloListView: View {
                 self.noCookiesTarget = silo
                 return
             }
-            // Encoding a cache means building a second copy of it in memory, so
-            // it runs off the main thread, where a phone that runs short is
-            // ended instead of the app.
+            // Encoding runs off the main thread, for the same reason the cache
+            // was removed from this path entirely: a phone that runs short must
+            // not take Cellu with it.
             self.exportStep = "write file"
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     let url = try SiloStore.writeExportFile(file, celluName: name)
                     DispatchQueue.main.async {
+                        self.lastExport = file
                         self.exportStep = "share"
                         self.cookieExport = CookieExport(url: url)
                         self.exportStep = nil
@@ -355,8 +359,33 @@ struct SiloListView: View {
                     }
                 }
             }
+        } knownSignIns: { signIns in
+            // The same file again, now carrying each site's saved sign-in, so a
+            // site that keeps its token in the page is still signed in after an
+            // import. The cache is never read for an export.
+            self.exportStep = "read saved sign-ins"
+            DispatchQueue.main.async {
+                guard let base = self.lastExport else {
+                    self.exportStep = nil
+                    return
+                }
+                let file = self.store.exportedFile(cookies: base.cookies,
+                                                   cache: nil,
+                                                   siteStorage: signIns)
+                DispatchQueue.global(qos: .utility).async {
+                    do {
+                        _ = try SiloStore.writeExportFile(file, celluName: name)
+                    } catch {
+                        DispatchQueue.main.async {
+                            self.exportFailure = "add the saved sign-ins: \(error)"
+                        }
+                    }
+                    DispatchQueue.main.async { self.exportStep = nil }
+                }
+            }
         }
     }
+
 
     /// Cached files only: cookies and logins stay, so the silo is still signed in.
     private func clearCache(_ silo: Silo) {

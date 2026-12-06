@@ -378,14 +378,28 @@ final class SiloStore: ObservableObject {
     /// with it: a page that refuses to load, or a web view that will not open,
     /// leaves an export without saved sign-ins rather than no export at all.
     /// Both closures run on the main thread.
-    /// Cookies only. Nothing is read from the cache folder, and no page storage
-    /// is looked up: the whole file is the cookie values already in memory, so
-    /// an export holds no part of a live WebKit cache in memory and nothing can
-    /// be encoded twice.
-    func export(for silo: Silo, completion: @escaping (CelluCookies.File) -> Void) {
+    /// Cookies, and then each site's saved sign-in.
+    ///
+    /// **No cache.** Reading a live WebKit cache and encoding it is what ended
+    /// the app on Export (#117–#120), so the cache folder is never opened here.
+    /// What travels instead is the sign-in a page keeps for itself —
+    /// `localStorage`, session storage and IndexedDB — which is small (tokens
+    /// and ids, not media) and is what makes a site stay signed in.
+    ///
+    /// The cookie file is handed over first and shared at once; the page storage
+    /// is read after that through a hidden page and the same file rewritten with
+    /// it. A page that will not load leaves a cookie-only export rather than none.
+    func export(for silo: Silo,
+                completion: @escaping (CelluCookies.File) -> Void,
+                knownSignIns: @escaping (CelluSiteStorage.Archive) -> Void = { _ in }) {
         cookies(for: silo) { cookies in
             DispatchQueue.main.async {
-                completion(self.exportedFile(cookies: cookies, cache: nil, siteStorage: nil))
+                let plain = self.exportedFile(cookies: cookies, cache: nil, siteStorage: nil)
+                completion(plain)
+                self.readSiteStorage(for: silo, cookies: cookies) { archive in
+                    guard let archive else { return }
+                    knownSignIns(archive)
+                }
             }
         }
     }
@@ -400,9 +414,10 @@ final class SiloStore: ObservableObject {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(CelluCookies.fileName(for: file.cookies, celluName: celluName))
+        // The cache is stripped before encoding either way; saved sign-ins are
+        // kept, since they are small and they are the point of the file.
         var bare = file
         bare.cache = nil
-        bare.siteStorage = nil
         let data = try encoder.encode(bare)
         try data.write(to: url, options: .atomic)
         return url
