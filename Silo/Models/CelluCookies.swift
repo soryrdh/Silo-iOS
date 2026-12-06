@@ -148,8 +148,7 @@ private extension String {
         for scalar in unicodeScalars {
             cleaned.append(allowed.contains(scalar) ? scalar : "-")
         }
-        let name = String(cleaned).trimmingCharacters(in: .whitespaces)
-
-        return cleaned.isEmpty ? "Cellu" : cleaned
+                let name = String(cleaned).trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? "Cellu" : name
     }
 }
