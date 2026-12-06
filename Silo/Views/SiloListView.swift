@@ -20,6 +20,17 @@ struct SiloListView: View {
     @State private var query = ""
     @State private var clearAllTarget: Silo?
     @State private var deleteTarget: Silo?
+    /// A Cellu whose cookies are being read for export, then the file to share.
+    @State private var cookieExport: CookieExport?
+    /// Set when there is nothing to export, so the menu answers instead of
+    /// opening an empty file.
+    @State private var noCookiesTarget: Silo?
+
+    /// The exported file, held while the share sheet is up.
+    struct CookieExport: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -69,6 +80,11 @@ struct SiloListView: View {
                                             copyURL(silo)
                                         } label: {
                                             Label("Copy URL", systemImage: "link")
+                                        }
+                                        Button {
+                                            exportCookies(silo)
+                                        } label: {
+                                            Label("Export Cookies", systemImage: "arrow.up.doc")
                                         }
                                         Button {
                                             duplicate(silo)
@@ -133,7 +149,8 @@ struct SiloListView: View {
             }
             .sheet(item: $newSilo) { draft in
                 SiloEditorView(title: "New Cellu", silo: draft, proxies: store.proxies,
-                               directRegion: store.directRegion) { saved in
+                               directRegion: store.directRegion,
+                               canImportCookies: true) { saved in
                     store.add(saved)
                 }
             }
@@ -142,6 +159,17 @@ struct SiloListView: View {
                                directRegion: store.directRegion) { saved in
                     store.update(saved)
                 }
+            }
+            .alert("\(noCookiesTarget?.name ?? "This Cellu") has no cookies yet",
+                   isPresented: presenting($noCookiesTarget),
+                   presenting: noCookiesTarget) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { _ in
+                Text("Open the sites this Cellu signs in to, then export again.")
+            }
+            .sheet(item: $cookieExport) { export in
+                ActivityView(items: [export.url])
+                    .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
@@ -276,6 +304,36 @@ struct SiloListView: View {
         }
     }
 
+    /// Reads the Cellu's cookies and hands them over as a file the user can
+    /// save, AirDrop or keep — the same file the editor can take back through
+    /// Import Cookies.
+    private func exportCookies(_ silo: Silo) {
+        store.cookies(for: silo) { cookies in
+            guard !cookies.isEmpty else {
+                noCookiesTarget = silo
+                return
+            }
+            let file = CelluCookies.File(format: CelluCookies.format,
+                                         exportedAt: Date(),
+                                         cookies: cookies)
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            guard let data = try? encoder.encode(file) else {
+                noCookiesTarget = silo
+                return
+            }
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent(CelluCookies.fileName(for: cookies, celluName: silo.name))
+            do {
+                try data.write(to: url, options: .atomic)
+                cookieExport = CookieExport(url: url)
+            } catch {
+                noCookiesTarget = silo
+            }
+        }
+    }
+
     /// Cached files only: cookies and logins stay, so the silo is still signed in.
     private func clearCache(_ silo: Silo) {
         DispatchQueue.main.async {
@@ -299,6 +357,19 @@ struct SiloListView: View {
 }
 
 // MARK: - Pieces
+
+/// The share sheet for one file. ShareLink is SwiftUI's own sheet but names the
+/// item by its file name; the plain activity controller is used here so the
+/// file is offered with the name it was written under.
+private struct ActivityView: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
 
 private struct CircleButton: View {
     let systemName: String

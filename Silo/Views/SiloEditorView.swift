@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct SiloEditorView: View {
     @Environment(\.dismiss) private var dismiss
@@ -13,15 +14,29 @@ struct SiloEditorView: View {
     /// Shown only by the Links screen, where the book being edited is the one a
     /// tapped link builds: it decides whether that book is kept afterwards.
     private let linksDelete: Binding<Bool>?
+    /// Only a new Cellu imports cookies: an existing one already has its own,
+    /// and reading them from a file is what a new one needs to start signed in.
+    private let canImportCookies: Bool
     private let onSave: (Silo) -> Void
+
+    @State private var showCookieReader = false
+    @State private var cookieFile: URL?
+    @State private var cookieMessage: CookieMessage?
+
+    struct CookieMessage: Identifiable {
+        let id = UUID()
+        let text: String
+    }
 
     init(title: String, silo: Silo, proxies: [ProxySettings], directRegion: ProxyRegion? = nil,
          linksDelete: Binding<Bool>? = nil,
+         canImportCookies: Bool = false,
          onSave: @escaping (Silo) -> Void) {
         self.title = title
         self.proxies = proxies
         self.directRegion = directRegion
         self.linksDelete = linksDelete
+        self.canImportCookies = canImportCookies
         self.onSave = onSave
         _silo = State(initialValue: silo)
     }
@@ -49,6 +64,10 @@ struct SiloEditorView: View {
                         }
                     }
                     Toggle("Ephemeral (memory only)", isOn: $silo.isEphemeral)
+                }
+
+                if canImportCookies {
+                    cookieSection
                 }
 
                 Section("Colour") {
@@ -232,6 +251,97 @@ struct SiloEditorView: View {
         })
         guard codes.count == 1, let code = codes.first else { return nil }
         return proxies.first { $0.region?.countryCode.uppercased() == code }?.region?.countryName ?? code
+    }
+
+    // MARK: - Cookies
+
+    /// The file is only read here; the cookies reach the Cellu's store when the
+    /// Cellu is saved, because a Cellu has no store until it does.
+    private var cookieSection: some View {
+        Section {
+            Button {
+                showCookieReader = true
+            } label: {
+                LabeledContent("Import Cookies") {
+                    Text(silo.pendingCookies.isEmpty
+                         ? "Choose a .cellu-cookies.json file"
+                         : "\(silo.pendingCookies.count) cookies")
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if !silo.pendingCookies.isEmpty {
+                Button {
+                    cookieFile = nil
+                } label: {
+                    Text("View Cookies")
+                }
+                Button(role: .destructive) {
+                    silo.pendingCookies = []
+                } label: {
+                    Text("Remove Imported Cookies")
+                }
+            }
+        } header: {
+            Text("Cookies")
+        } footer: {
+            Text("Long-press a Cellu and choose Export Cookies to get a file from one you are already signed in to. Importing it here starts this Cellu signed in to the same sites, and the sites it covers are signed out of whatever this Cellu already had. The file holds live sign-ins: keep it as securely as a password.")
+        }
+        .fileImporter(isPresented: $showCookieReader,
+                      allowedContentTypes: [.json, .item],
+                      allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                readCookieFile(url)
+            case .failure(let error):
+                cookieMessage = CookieMessage(text: "The file could not be opened: \(error.localizedDescription)")
+            }
+        }
+        .sheet(item: $cookieMessage) { message in
+            NavigationStack {
+                List {
+                    Text(message.text)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .navigationTitle("Cookies")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("OK") { cookieMessage = nil }
+                    }
+                }
+            }
+        }
+        .sheet(item: $cookieFile) { url in
+            CookieListView(cookies: silo.pendingCookies)
+        }
+    }
+
+    /// Reads the picked file as a Cellu cookie export. A file from anywhere is
+    /// read only as data, so nothing it contains can run in the Cellu.
+    private func readCookieFile(_ url: URL) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try Data(contentsOf: url)
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            let file = try decoder.decode(CelluCookies.File.self, from: data)
+            let usable = file.cookies.filter { CelluCookies.makeCookie(from: $0) != nil }
+            guard !usable.isEmpty else {
+                cookieMessage = CookieMessage(text: "The file has no cookies in it that this build can use.")
+                return
+            }
+            silo.pendingCookies = usable
+            let skipped = file.cookies.count - usable.count
+            if skipped > 0 {
+                cookieMessage = CookieMessage(text: "Imported \(usable.count) cookies. \(skipped) could not be used because they have no name or no site.")
+            }
+        } catch {
+            cookieMessage = CookieMessage(text: "This is not a cookie file Cellu wrote. Pick a .cellu-cookies.json file exported from a Cellu.")
+        }
     }
 
     private var compatibilitySection: some View {

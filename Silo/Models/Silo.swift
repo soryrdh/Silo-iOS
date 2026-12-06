@@ -20,6 +20,13 @@ struct Silo: Identifiable, Codable, Hashable {
     /// Ephemeral silos live in memory only and lose everything on relaunch.
     var isEphemeral: Bool = false
 
+    /// Cookies imported while a new Cellu is being made. They are written into
+    /// the Cellu's WebKit store by the store as it saves the book, never to the
+    /// book's own file: cookies belong to the WebKit store, and a copy here
+    /// would be a second, stale set. Not encoded, so an imported cookie is
+    /// never written into any Cellu that was not given it.
+    var pendingCookies: [CelluCookies.Stored] = []
+
     /// Stored as an optional so files written before a book could be temporary
     /// still decode.
     private(set) var temporaryFlag: Bool? = nil

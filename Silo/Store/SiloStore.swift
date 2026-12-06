@@ -92,6 +92,11 @@ final class SiloStore: ObservableObject {
     /// One data store per silo, so clearing acts on the same store browsing uses.
     private var dataStores: [UUID: WKWebsiteDataStore] = [:]
 
+    /// Cookies of memory-only Cellus, kept here because their web process is
+    /// gone the moment their page closes and there is no store on disk to read
+    /// them from afterwards.
+    private var ephemeralCookies: [UUID: [HTTPCookie]] = [:]
+
     /// Ephemeral books get one in-memory store each for the same reason, and it
     /// has to be the same one every time or the book's cookies are split in two.
     private var ephemeralStores: [UUID: WKWebsiteDataStore] = [:]
@@ -272,8 +277,99 @@ final class SiloStore: ObservableObject {
             SiloStore.persistPendingWipes(pendingWipes)
             silo.storageID = recycled
         }
+        // Cookies imported in the editor are written only once the store is
+        // safe. A store taken over from a deleted book is emptied on its way to
+        // its first page, so writing before that wipe would have thrown them
+        // away.
+        let imported = silo.pendingCookies
+        silo.pendingCookies = []
         silos.append(silo)
         persist()
+        if !imported.isEmpty {
+            whenStoreReady(for: silo) { [weak self] in
+                self?.writeCookies(imported, for: silo, replacingDomainCookies: false) {}
+            }
+        }
+    }
+
+    // MARK: - Cookies
+
+    /// Every cookie the Cellu's web process holds right now, read from the store
+    /// the pages actually use, so an export is the site's sign-in as the pages
+    /// see it and not a copy of some file.
+    func cookies(for silo: Silo, completion: @escaping ([CelluCookies.Stored]) -> Void) {
+        guard !silo.isEphemeral else {
+            // The in-memory store belongs to pages that have already closed, so
+            // the copy kept beside it is the one that still exists.
+            let cookies = ephemeralCookies[silo.id] ?? []
+            DispatchQueue.main.async {
+                completion(CelluCookies.sorted(cookies.map { CelluCookies.stored(from: $0) }))
+            }
+            return
+        }
+        dataStore(for: silo).httpCookieStore.getAllCookies { cookies in
+            DispatchQueue.main.async {
+                completion(CelluCookies.sorted(cookies.map { CelluCookies.stored(from: $0) }))
+            }
+        }
+    }
+
+    /// Writes cookies into the Cellu's store the way a page's own `Set-Cookie`
+    /// would: one at a time, so each is on disk before the completion runs.
+    /// `replacingDomainCookies` clears the same domains first, which is what an
+    /// import means — the file is that site's sign-in, not an addition to
+    /// whatever the Cellu already had.
+    func writeCookies(_ stored: [CelluCookies.Stored],
+                      for silo: Silo,
+                      replacingDomainCookies: Bool,
+                      completion: @escaping (Int) -> Void) {
+        whenStoreReady(for: silo) { [weak self] in
+            guard let self else { return }
+            let store = self.dataStore(for: silo)
+            let cookies = stored.compactMap(CelluCookies.makeCookie(from:))
+            let domains = Set(cookies.map { CelluCookies.bareHost($0.domain).lowercased() })
+            if silo.isEphemeral {
+                // A memory-only Cellu has no disk to wait for, so its cookies
+                // are kept here alongside its store, which is what lets them be
+                // exported before the app closes.
+                self.ephemeralCookies[silo.id, default: []].removeAll {
+                    replacingDomainCookies && domains.contains(CelluCookies.bareHost($0.domain).lowercased())
+                }
+                self.ephemeralCookies[silo.id, default: []].append(contentsOf: cookies)
+                completion(cookies.count)
+                return
+            }
+            let httpCookies = store.httpCookieStore
+            httpCookies.getAllCookies { existing in
+                let stale = replacingDomainCookies
+                    ? existing.filter { domains.contains(CelluCookies.bareHost($0.domain).lowercased()) }
+                    : []
+                var remaining = stale
+                let dropNext = {
+                    if let cookie = remaining.popLast() {
+                        httpCookies.delete(cookie, completionHandler: dropNext)
+                    } else {
+                        SiloStore.set(cookies, in: httpCookies, written: 0) { written in
+                            DispatchQueue.main.async { completion(written) }
+                        }
+                    }
+                }
+                dropNext()
+            }
+        }
+    }
+
+    private static func set(_ cookies: [HTTPCookie],
+                           in store: WKHTTPCookieStore,
+                           written: Int,
+                           completion: @escaping (Int) -> Void) {
+        guard let cookie = cookies.first else {
+            completion(written)
+            return
+        }
+        store.setCookie(cookie) {
+            set(Array(cookies.dropFirst()), in: store, written: written + 1, completion: completion)
+        }
     }
 
     /// The whole pool is available to every book. This picks a phone no other
@@ -952,6 +1048,7 @@ final class SiloStore: ObservableObject {
         sessions.discard(silo.id)
         guard !silo.isEphemeral else {
             ephemeralStores.removeValue(forKey: silo.id)
+            ephemeralCookies.removeValue(forKey: silo.id)
             DispatchQueue.main.async {
                 self.rotateUserAgent(for: silo)
                 completion()
@@ -981,6 +1078,7 @@ final class SiloStore: ObservableObject {
     private func discardStore(of silo: Silo) {
         sessions.discard(silo.id)
         ephemeralStores.removeValue(forKey: silo.id)
+        ephemeralCookies.removeValue(forKey: silo.id)
         guard !silo.isEphemeral else { return }
         let identifier = silo.storageID
         SiloStore.rememberPurge(identifier)
