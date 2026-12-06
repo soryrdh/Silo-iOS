@@ -82,7 +82,9 @@ The GitHub token is obtained without printing it:
   `ProxyListView`, `KeyboardLanguageField` (`SiloTextField` overriding `textInputMode`).
 - `Silo/Models/CelluCookies.swift` — the exported cookie file (`cookies`, optional `cache`, optional
   `siteStorage`; format `cellu-cookies-1`, or `-2` once it carries either extra).
-- `Silo/Models/CelluCacheArchive.swift` — the cached files that travel with that file.
+- `Silo/Models/CelluCacheArchive.swift` — cached files, read and written only by an **import** now.
+  Export does not touch it: reading a live WebKit cache and encoding it is what ended the app on Export
+  (builds #117–#120), so nothing in the export path may load cache bytes.
 - `Silo/Models/CelluSiteStorage.swift` — the page-side sign-in state (localStorage, sessionStorage,
   IndexedDB per origin) and the scripts that read and write it.
 - `Silo/Store/CelluSiteStorageRunner.swift` — the hidden `WKWebView` that runs those scripts in the Cellu's
@@ -221,6 +223,12 @@ changed, so the shipped IPA is still #111 / 12.5.
 ## Pitfalls already hit
 
 - A stored property without a default breaks the memberwise `init`.
+- **Never read the cache folder into an export.** A phone's WebKit cache is hundreds of megabytes, and the
+  file would hold it twice (entries plus the JSON encoded from them). That is the close in #117–#120.
+  Import may still write a cache from an older file; export may not produce one.
+- Pushing several files through the GitHub API: each file's blob must be built from a copy freshly read at
+  push time. A local file fetched before an edit and uploaded after it once replaced a whole `HANDOFF.md`
+  with an older one (the #120 record was lost that way and re-written in #121).
 - A `WKWebView` helper held only in a local variable is deallocated as soon as its call returns; a
   `deinit` that calls `stopLoading()` then cancels a live navigation. Hold the object for as long as its
   work lasts, and stop from an explicit method — this is exactly what closed the app on Export (#118).
@@ -229,6 +237,29 @@ changed, so the shipped IPA is still #111 / 12.5.
 - XcodeGen picks up new files automatically; `project.yml` needs no edit per file.
 - Removing a pool entry moves every later position. Check `shippedOrder`, `position(ofShippedSlot:)` and
   `silo.userAgentOrder` before cutting one, and say in the change note which Cellus land on a new phone.
+## Build #121 / version 18.0 (2026-12-06) — Export is cookies only; the cache no longer travels
+
+**Shipped:** commit `1bc2b0e`, Actions run 47696347637 (run 129), artifact `16006708854`, success on the
+first try. IPA **2,069,921 bytes**, md5 `0835ff7aa840d5fd438d7198610d5ac0`, also at `silo-ios/artifacts/`
+(both names) and `G:\My Drive\Cellu.ipa` — all four matched. `Info.plist` says `18.0`. Nook and TradeDesk
+verified untouched. **Next version: 18.5.**
+
+- **The cause, from the owner:** it "started crashing when i add the cache to the cookie on export" — i.e.
+  from build #117, before any web view or saved-sign-in pass existed. Reading a live WebKit cache and
+  encoding it into the file is what ends the app. #119 (runner ownership) and #120 (caught write errors)
+  were both real fixes to their own faults, but neither touched this one.
+- **The fix is a descope, at the owner's request:** export carries cookies and nothing else.
+  `SiloStore.export(for:completion:)` has no second pass; it asks for cookies and builds the file from the
+  values already in memory. Nothing in the cache folder is opened. `writeExportFile` strips `cache` and
+  `siteStorage` *before* encoding, so no caller can put cached bytes into an export.
+- **The menu reads "Export Cookies"**; the editor's import help says so too, and still accepts a file made
+  by an older build that carries a cache or saved sign-ins (the import side is unchanged).
+- **Unverified on a device.** It compiles and the artifact is checked; whether the close is gone is the
+  owner's to confirm. If it still closes, the crash report is the only route left.
+- **Build #120 / 17.0 was shipped** (run 125, artifact `16007000865`, 2,084,468 / `e491c83e…`) and added a
+  "Export could not finish" report naming the step; runs 126 and 127 shipped nothing (126 was a compile
+  failure, 127 a successful build of the cache-capping attempt that #121 supersedes).
+
 ## Build #119 / version 16.5 (2026-12-06) — Export closing the app, fixed
 
 **Shipped:** commit `12e2e8e`, Actions run 47693728921 (run 124), artifact `16006067858`, success on the
