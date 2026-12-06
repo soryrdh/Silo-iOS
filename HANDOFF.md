@@ -82,7 +82,7 @@ The GitHub token is obtained without printing it:
   `ProxyListView`, `KeyboardLanguageField` (`SiloTextField` overriding `textInputMode`).
 - `Silo/Models/CelluCookies.swift` — the exported cookie file (`cookies`, optional `cache`, optional
   `siteStorage`; format `cellu-cookies-1`, or `-2` once it carries either extra).
-- `Silo/Models/CelluCacheArchive.swift` — cached files, read and written only by an **import** now.
+- `Silo/Models/CelluCacheArchive.swift` — cached files, read and written by an **import** only; export never opens the cache folder (see #122).
   Export does not touch it: reading a live WebKit cache and encoding it is what ended the app on Export
   (builds #117–#120), so nothing in the export path may load cache bytes.
 - `Silo/Models/CelluSiteStorage.swift` — the page-side sign-in state (localStorage, sessionStorage,
@@ -237,6 +237,25 @@ changed, so the shipped IPA is still #111 / 12.5.
 - XcodeGen picks up new files automatically; `project.yml` needs no edit per file.
 - Removing a pool entry moves every later position. Check `shippedOrder`, `position(ofShippedSlot:)` and
   `silo.userAgentOrder` before cutting one, and say in the change note which Cellus land on a new phone.
+## Build #122 / version 18.5 (2026-12-06) — Cookies plus each site's saved sign-in, still no cache
+
+**Shipped:** commit `9725960`, Actions run 47697019073 (run 130), artifact `16007107651`, success on the
+first try. IPA **2,087,439 bytes**, md5 `38835e80b98c495b148307f8e2178685`, also at `silo-ios/artifacts/`
+(both names) and `G:\My Drive\Cellu.ipa` — all four matched. `Info.plist` says `18.5`; the binary carries
+`Export Cookies and Sign-ins`. Nook and TradeDesk verified untouched. **Next version: 19.0.**
+
+- **The owner, after #121:** "the cookie should include the sign in details." A site that keeps its token
+  in `localStorage` was still signed out after an import, so cookies alone were not enough.
+- **What was brought back:** the per-site page-storage pass only — `localStorage`, session storage and
+  IndexedDB, small token-sized values, through the existing `CelluSiteStorageRunner` in the Cellu's own
+  store. The cookie file is handed over and shared first; the sign-ins rewrite the same file
+  (`SiloListView.lastExport` holds it). `export(for:completion:knownSignIns:)` again.
+- **What stays out: the cache.** Nothing in the cache folder is opened for an export, and
+  `writeExportFile` still strips it before encoding whatever it is handed. Only a side effect of the cache
+  has ever ended this app on Export — never the page storage (that fault was the runner, fixed in #119).
+- **Unverified on a device.** Compile and artifact checks only. Two things to confirm: the share sheet
+  opens, and the file contains `siteStorage` with `local` entries after a few seconds.
+
 ## Build #121 / version 18.0 (2026-12-06) — Export is cookies only; the cache no longer travels
 
 **Shipped:** commit `1bc2b0e`, Actions run 47696347637 (run 129), artifact `16006708854`, success on the
