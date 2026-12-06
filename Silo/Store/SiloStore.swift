@@ -292,39 +292,6 @@ final class SiloStore: ObservableObject {
         }
     }
 
-    // MARK: - Backup
-
-    /// Everything this phone holds, in one file: the books, the proxies and the
-    /// notes. The account already keeps a copy of them, but a copy on an iPhone
-    /// is the only thing left if the account's copy is ever replaced by mistake,
-    /// so Settings offers one the person can keep. Written from the same files
-    /// the app reads at launch, so a backup is never a half-updated shelf.
-    func backupFile() throws -> URL {
-        struct Backup: Encodable {
-            let format: String
-            let exportedAt: Date
-            let silos: [Silo]
-            let proxies: [ProxySettings]
-            let notes: [Note]
-        }
-        let backup = Backup(format: "cellu-backup-1",
-                            exportedAt: Date(),
-                            silos: silos.filter { !$0.isTemporary },
-                            proxies: proxies,
-                            notes: notes)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(backup)
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH.mm"
-        let name = "Cellu backup \(formatter.string(from: Date())).json"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-        try data.write(to: url, options: .atomic)
-        return url
-    }
-
     // MARK: - Cookies
 
     /// Every cookie the Cellu's web process holds right now, read from the store

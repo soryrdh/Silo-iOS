@@ -216,7 +216,14 @@ final class SyncEngine: ObservableObject {
     func start() {
         guard isSignedIn, isConfigured else { return }
         if let asked = lastAsked, Date().timeIntervalSince(asked) < 20 { return }
-        Task { await syncNow() }
+        // Every launch, and every return to the app, puts this iPhone's Cellu and
+        // notes on the account before the ordinary sync runs. There is no button
+        // for it: a backup the person has to remember is one that is missing the
+        // day it matters.
+        Task {
+            await backUpToAccount()
+            await syncNow()
+        }
     }
 
     /// Reads the account once, before anything can be written to it. Sign-in
@@ -245,8 +252,9 @@ final class SyncEngine: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
     }
 
-    /// Writes this iPhone's books, proxies and notes over the account's copy, on
-    /// purpose and at once. The account is read first so the save knows what it
+    /// Writes this iPhone's books, proxies and notes over the account's copy, at
+    /// once. `start` runs it on every launch and every return to the app, so the
+    /// backup is automatic; this is never offered as a button. The account is read first so the save knows what it
     /// is replacing and can carry a later time — nothing is taken from it, so a
     /// phone holding the books that matter can put them there whatever the
     /// account holds. Not a merge: this iPhone's shelf is the one that survives.
@@ -271,12 +279,17 @@ final class SyncEngine: ObservableObject {
                 pulled = Pulled(savedAt: remote.savedAt, siloIDs: Set(remote.state.silos.map(\.id)))
             }
             let snapshot = store.snapshot()
-            // Stamped now, on top of whatever the account held, so this copy is
-            // the newest one the account has by the time it answers.
-            try await push(snapshot, hash: hash(snapshot), stampedAt: Date())
-            pulled = Pulled(savedAt: Date(), siloIDs: Set(snapshot.silos.map(\.id)))
-            lastBackup = BackupResult(at: Date(), books: snapshot.silos.count, notes: snapshot.notes.count)
-            summary = "Backed up \(snapshot.silos.count) Cellu and \(snapshot.notes.count) notes to the account."
+            let localHash = hash(snapshot)
+            // A shelf that has not changed since it was last saved is already on
+            // the account, so a launch that changed nothing costs one read.
+            if localHash != syncedHash || pulled == nil {
+                // Stamped now, on top of whatever the account held, so this copy
+                // is the newest one the account has by the time it answers.
+                try await push(snapshot, hash: localHash, stampedAt: Date())
+                pulled = Pulled(savedAt: Date(), siloIDs: Set(snapshot.silos.map(\.id)))
+                lastBackup = BackupResult(at: Date(), books: snapshot.silos.count, notes: snapshot.notes.count)
+                summary = "Backed up \(snapshot.silos.count) Cellu and \(snapshot.notes.count) notes to the account."
+            }
             phase = .idle
         } catch {
             phase = .failed(message(for: error))

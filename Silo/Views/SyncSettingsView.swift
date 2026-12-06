@@ -24,16 +24,6 @@ struct SyncSettingsView: View {
                     }
                 }
                 .disabled(sync.phase == .working)
-                Button {
-                    Task { await sync.backUpToAccount() }
-                } label: {
-                    Text("Back up to the account")
-                }
-                .disabled(sync.phase == .working)
-                if let backup = sync.lastBackup {
-                    LabeledContent("Backed up",
-                                   value: "\(backup.books) Cellu · \(backup.at.formatted(date: .abbreviated, time: .shortened))")
-                }
                 Button("Sign out", role: .destructive) {
                     Task { await sync.signOut() }
                 }
@@ -46,7 +36,7 @@ struct SyncSettingsView: View {
                     } else if let summary = sync.summary {
                         Text(summary)
                     }
-                    Text("The Cellu, the notes and the settings are saved to the account shortly after they change, and read back when Cellu opens. When two devices change the same thing, the newest change wins.")
+                    Text("This iPhone's Cellu, notes and settings are backed up to the account when the app opens and shortly after they change, and read back when Cellu opens. When two devices change the same thing, the newest change wins.")
                 }
             }
 
