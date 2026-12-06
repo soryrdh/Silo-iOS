@@ -203,6 +203,7 @@ changed, so the shipped IPA is still #111 / 12.5.
 
 ## Open items
 
+1. **#118: does a site stay signed in after an import?** Sign in to a site in Cellu A, Export Cookies and Cache, import into a new Cellu B, open the site in B: it should show the signed-in page, not the login form. Check the file has a `siteStorage` object with `hosts` entries and `local` values. Expect the first page in B to be fetched once (the cache decides whether it renders instantly). A site with a cookie but no page storage should still work — those hosts are in `openOnImport` and opened once by the import. Not run here.
 1. **#117: does the cache really come back?** Sign in to a site in Cellu A, browse it so it caches, long-press A → Export Cookies and Cache, import into a new Cellu B, then open that site in B: it should render from the cache, and the file on disk should show a `cache` object with entries. Also check the editor counts the cached files, that a Cellu with no cache still exports (cookies only, no `cache` key), and that a file without a `cache` key imports as before. Cannot be observed here.
 1. **#116: automatic backup.** Install, sign in, sign out and back in after a change: the account should take the shelf on its own, with no button anywhere in Settings. Cannot be observed here.
 1. **Obsolete after #116 (kept for the record): #115's button.** Settings → Sync shows how many Cellu and notes went up. Then force-quit and reopen: the shelf must still be there, and a second device signing in should get the same books. Never run on hardware here.
@@ -308,6 +309,20 @@ returning silently off the main thread, and the probe sets its proxy before its 
     order changed, not the pool.
 
 ## Current build
+
+**Version 16.0.** Build `#118` from commit `7436c64` ("Carry each site's saved sign-in in an exported cookie file"), GitHub Actions `iOS IPA` run 47679568747, artifact `15999229156` — success on the first try. IPA 2,078,947 bytes, md5 `2f9a42f82e306887464e1d433f6a7122`. The same bytes are at `silo-ios/artifacts/Silo-unsigned.ipa`, `silo-ios/artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The app binary contains `saved sign-ins`, `localStorage`, `sessionStorage` and `indexedDB`. **The next build is 16.5.**
+
+What changed in #118 (the request: the sign-in should travel in the cookie file so an imported Cellu does not ask for a login again):
+
+- **Cookies were already in the file** — the token is copied verbatim, `HttpOnly` or not. What was missing was page-side state: a site that keeps its token in `localStorage` showed its login form after an import.
+- **New `Silo/Models/CelluSiteStorage.swift`** — the `Archive` (`hosts`, `openOnImport`) and the reader/writer scripts. WebKit cannot read local storage for a host, so an export opens each host's own `https://` origin in a hidden web view **in the Cellu's own data store** and runs the reader there (`CelluSiteStorageRunner`, new, in `Silo/Store/`). Only hosts already in the cookie file are opened.
+- **IndexedDB** is read by walking `indexedDB.databases()`, writing back with `put(JSON.parse(value), key)`; the writer creates a missing database/object store.
+- **Import order** is cache → each site's storage → cookies, so a page that trusts a stored token finds it first. Hosts that had a cookie but nothing readable are added to `openOnImport` and opened once after the writes, so the site signs in from its cookie.
+- `CelluCookies.File.siteStorage` is optional; files without it (including #117's) import as before. The editor counts "N sites' saved sign-ins".
+
+Compile and artifact checks only: no export/import round trip has been run, so whether a real site accepts the restored token is unverified.
+
+The previous build, kept for the record:
 
 **Version 15.5.** Build `#117` from commit `e7ffab0` ("Make the cache archive hashable so Silo still conforms"; the feature landed as `e73aada`, after two compile-fix commits `20a1aee` and `e7ffab0`), GitHub Actions `iOS IPA` run 47678495222, artifact `16000430092` — success. IPA 2,037,377 bytes, md5 `152b489d7637ac81d62a9fd9fe840c40`. The same bytes are at `silo-ios/artifacts/Silo-unsigned.ipa`, `silo-ios/artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa` (all four md5s checked). The app binary contains `Export Cookies and Cache`, `Import Cookies and Cache`, `cached files` and `silo.store.cache`. **The next build is 16.0.**
 
