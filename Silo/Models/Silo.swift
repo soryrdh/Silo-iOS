@@ -33,6 +33,11 @@ struct Silo: Identifiable, Codable, Hashable {
     /// second, stale set. Not encoded, for the same reason as the cookies.
     var pendingCache: CelluCacheArchive? = nil
 
+    /// The page-side sign-in state that came with those cookies and cache.
+    /// Written into the Cellu's own store by the app once it exists, never to
+    /// the book's own file, for the same reason as the cookies.
+    var pendingSiteStorage: CelluSiteStorage.Archive? = nil
+
     /// Stored as an optional so files written before a book could be temporary
     /// still decode.
     private(set) var temporaryFlag: Bool? = nil

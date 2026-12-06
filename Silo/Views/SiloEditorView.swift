@@ -266,7 +266,8 @@ struct SiloEditorView: View {
                     Text(silo.pendingCookies.isEmpty
                          ? "Choose a .cellu-cookies.json file"
                          : "\(silo.pendingCookies.count) cookies"
-                            + (silo.pendingCache.map { ", \($0.files.count) cached files" } ?? ""))
+                            + (silo.pendingCache.map { ", \($0.files.count) cached files" } ?? "")
+                            + (silo.pendingSiteStorage.map { ", \($0.hosts.count) sites' saved sign-ins" } ?? ""))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -280,6 +281,7 @@ struct SiloEditorView: View {
                 Button(role: .destructive) {
                     silo.pendingCookies = []
                     silo.pendingCache = nil
+                    silo.pendingSiteStorage = nil
                 } label: {
                     Text("Remove Imported Cookies and Cache")
                 }
@@ -287,7 +289,7 @@ struct SiloEditorView: View {
         } header: {
             Text("Cookies")
         } footer: {
-            Text("Long-press a Cellu and choose Export Cookies and Cache to get a file from one you are already signed in to. It carries the Cellu's cached files as well, so the pages it signs in to open from the import instead of being fetched again. Importing it here starts this Cellu signed in to the same sites, and the sites it covers are signed out of whatever this Cellu already had. The file holds live sign-ins: keep it as securely as a password.")
+            Text("Long-press a Cellu and choose Export Cookies and Cache to get a file from one you are already signed in to. It carries the Cellu's cached files and the sites' saved sign-ins (localStorage, session storage and IndexedDB) as well, so a site that signs in from a stored token does not ask you to log in again. Importing it here starts this Cellu signed in to the same sites, and the sites it covers are signed out of whatever this Cellu already had. The file holds live sign-ins: keep it as securely as a password.")
         }
         .fileImporter(isPresented: $showCookieReader,
                       allowedContentTypes: [.json, .item],
@@ -340,10 +342,14 @@ struct SiloEditorView: View {
             // The cache travels with the cookies and is written by the store
             // once the Cellu it belongs to exists.
             silo.pendingCache = file.cache
+            // Sites that keep their sign-in in the page rather than in a
+            // cookie: localStorage, session storage and IndexedDB.
+            silo.pendingSiteStorage = file.siteStorage
             let skipped = file.cookies.count - usable.count
             let cached = file.cache.map { " and \($0.usableFiles.count) cached files" } ?? ""
+            let stored = file.siteStorage.map { " and \($0.hosts.count) sites' saved sign-ins" } ?? ""
             if skipped > 0 {
-                cookieMessage = CookieMessage(text: "Imported \(usable.count) cookies\(cached). \(skipped) could not be used because they have no name or no site.")
+                cookieMessage = CookieMessage(text: "Imported \(usable.count) cookies\(cached)\(stored). \(skipped) could not be used because they have no name or no site.")
             }
         } catch {
             cookieMessage = CookieMessage(text: "This is not a cookie file Cellu wrote. Pick a .cellu-cookies.json file exported from a Cellu.")

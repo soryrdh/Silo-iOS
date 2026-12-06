@@ -32,6 +32,11 @@ enum CelluCookies {
         /// them. Absent in files written before a cache travelled with the
         /// cookies, which still import.
         var cache: CelluCacheArchive?
+        /// The page-side sign-in state — localStorage, session storage and
+        /// IndexedDB — for sites that keep their sign-in there instead of in a
+        /// cookie. Absent in files written before it travelled, and in a Cellu
+        /// whose sites keep everything in cookies.
+        var siteStorage: CelluSiteStorage.Archive?
     }
 
     static let format = "cellu-cookies-1"

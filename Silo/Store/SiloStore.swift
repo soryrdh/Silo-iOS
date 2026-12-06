@@ -283,21 +283,57 @@ final class SiloStore: ObservableObject {
         // away.
         let imported = silo.pendingCookies
         let importedCache = silo.pendingCache
+        let importedSiteStorage = silo.pendingSiteStorage
         silo.pendingCookies = []
         silo.pendingCache = nil
+        silo.pendingSiteStorage = nil
         silos.append(silo)
         persist()
-        if !imported.isEmpty || importedCache != nil {
+        if !imported.isEmpty || importedCache != nil || importedSiteStorage != nil {
             whenStoreReady(for: silo) { [weak self] in
                 guard let self else { return }
-                // The cache goes in before the cookies are written, so a page
-                // the cookies sign in to is not loaded against the old one.
+                // Order matters: the cache and then each site's own storage, so
+                // a page that trusts a stored token finds it before the cookies
+                // send it to that page at all.
                 self.writeCache(importedCache, for: silo) { _ in
-                    guard !imported.isEmpty else { return }
-                    self.writeCookies(imported, for: silo, replacingDomainCookies: false) { _ in }
+                    self.writeSiteStorage(importedSiteStorage, for: silo) { _ in
+                        guard !imported.isEmpty else { return }
+                        self.writeCookies(imported, for: silo, replacingDomainCookies: false) { _ in }
+                    }
                 }
             }
         }
+    }
+
+    /// The origins a Cellu may keep page storage for: the hosts its cookies
+    /// belong to. A page outside them is never opened, so an export can never
+    /// make the app visit a site the Cellu does not already use.
+    ///
+    /// A host serving both http and https would keep two copies of the same
+    /// page's storage; only the secure one is read, because the trip through the
+    /// network during an export must not be over plain http.
+    private static func hosts(in cookies: [CelluCookies.Stored]) -> [String] {
+        var hosts = Set<String>()
+        for cookie in cookies {
+            let host = CelluCookies.bareHost(cookie.domain).lowercased()
+            guard !host.isEmpty, host.contains(".") else { continue }
+            hosts.insert("https://" + host)
+        }
+        return hosts.sorted()
+    }
+
+    /// Writes each host's page storage into the Cellu that imported it, before
+    /// the cookies are written, so a site that signs in with a stored token
+    /// finds it in place.
+    private func writeSiteStorage(_ archive: CelluSiteStorage.Archive?,
+                                  for silo: Silo,
+                                  completion: @escaping (Int) -> Void) {
+        guard let archive, !archive.isEmpty, !silo.isEphemeral else {
+            completion(0)
+            return
+        }
+        let runner = CelluSiteStorageRunner(dataStore: dataStore(for: silo))
+        runner.write(archive, completion: completion)
     }
 
     // MARK: - Cache
@@ -329,12 +365,34 @@ final class SiloStore: ObservableObject {
             let folder = self.cacheFolder(for: silo)
             self.cacheQueue.async {
                 let cache = CelluCacheArchive.read(cacheFolder: folder)
-                let file = CelluCookies.File(format: cache == nil ? CelluCookies.format : CelluCookies.cacheFormat,
-                                             exportedAt: Date(),
-                                             cookies: cookies,
-                                             cache: cache)
-                DispatchQueue.main.async { completion(file) }
+                DispatchQueue.main.async {
+                    self.readSiteStorage(for: silo, cookies: cookies) { siteStorage in
+                        let file = CelluCookies.File(format: cache == nil ? CelluCookies.format : CelluCookies.cacheFormat,
+                                                     exportedAt: Date(),
+                                                     cookies: cookies,
+                                                     cache: cache,
+                                                     siteStorage: siteStorage)
+                        completion(file)
+                    }
+                }
             }
+        }
+    }
+
+    /// Reads the page storage behind the given cookies. Answers `nil` when none
+    /// of the hosts keeps any, so the file stays as it was for the common case
+    /// of a site that signs in with cookies only.
+    private func readSiteStorage(for silo: Silo,
+                                 cookies: [CelluCookies.Stored],
+                                 completion: @escaping (CelluSiteStorage.Archive?) -> Void) {
+        let hosts = SiloStore.hosts(in: cookies)
+        guard !hosts.isEmpty, !silo.isEphemeral else {
+            completion(nil)
+            return
+        }
+        let runner = CelluSiteStorageRunner(dataStore: dataStore(for: silo))
+        runner.read(hosts: hosts) { archive in
+            completion(archive.isEmpty ? nil : archive)
         }
     }
 
