@@ -378,11 +378,10 @@ final class SiloStore: ObservableObject {
     /// with it: a page that refuses to load, or a web view that will not open,
     /// leaves an export without saved sign-ins rather than no export at all.
     /// Both closures run on the main thread.
-    /// Cookies only. The cached files and each site's saved sign-ins used to
-    /// travel too, and exporting them is what ended the app: reading a live
-    /// WebKit cache and encoding it takes more memory than a phone had spare, so
-    /// the export is now just the sign-in a cookie carries. Everything it needs
-    /// is a dictionary of small values already in memory.
+    /// Cookies only. Nothing is read from the cache folder, and no page storage
+    /// is looked up: the whole file is the cookie values already in memory, so
+    /// an export holds no part of a live WebKit cache in memory and nothing can
+    /// be encoded twice.
     func export(for silo: Silo, completion: @escaping (CelluCookies.File) -> Void) {
         cookies(for: silo) { cookies in
             DispatchQueue.main.async {
@@ -393,41 +392,18 @@ final class SiloStore: ObservableObject {
 
     /// Writes an export to a temporary file the share sheet can hand over, and
     /// answers its URL. Runs off the main thread and throws instead of returning
-    /// silence, so the view can report which step failed.
-    ///
-    /// The cache is held to what the file can be encoded with. The read cap is
-    /// generous on purpose; encoding builds a second copy of every cached byte
-    /// at once, and a phone with a full cache had too little memory left for
-    /// that, which is what ended the app on Export once the cache started
-    /// travelling. So the file part drops cached files from the largest down
-    /// until the encoder succeeds, and an older file written while the cache was
-    /// still in pieces is replaced by the cookies and what fit.
+    /// silence, so the view can report which step failed. The file is cookies
+    /// and nothing else, so the encode is a few kilobytes, never a cache.
     nonisolated static func writeExportFile(_ file: CelluCookies.File, celluName: String) throws -> URL {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(CelluCookies.fileName(for: file.cookies, celluName: celluName))
-        var data: Data
-        do {
-            data = try encoder.encode(file)
-        } catch {
-            // Still too big or not encodable: try without the cache at all, so
-            // the sign-in still travels.
-            var bare = file
-            bare.cache = nil
-            bare.siteStorage = nil
-            data = try encoder.encode(bare)
-        }
-        // A single encode that needed more memory than the phone had would
-        // already have ended the app above, so a file is never written larger
-        // than the cap that keeps that from happening.
-        if data.count > CelluCacheArchive.exportByteCap {
-            var bare = file
-            bare.cache = nil
-            bare.siteStorage = nil
-            data = try encoder.encode(bare)
-        }
+        var bare = file
+        bare.cache = nil
+        bare.siteStorage = nil
+        let data = try encoder.encode(bare)
         try data.write(to: url, options: .atomic)
         return url
     }
