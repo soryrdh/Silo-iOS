@@ -10,8 +10,8 @@ import Foundation
 /// importing store's own cache folder — a path that climbs out (`..`) or an
 /// entry that is not a regular file is dropped when the archive is read, so a
 /// file a person edits by hand cannot place anything anywhere else.
-struct CelluCacheArchive: Codable, Equatable {
-    struct Entry: Codable, Equatable {
+struct CelluCacheArchive: Codable, Equatable, Hashable {
+    struct Entry: Codable, Equatable, Hashable {
         /// Path inside the store's cache folder, `/`-separated.
         var path: String
         var size: Int
