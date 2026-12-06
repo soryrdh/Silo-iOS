@@ -88,7 +88,7 @@ struct SiloListView: View {
                                         Button {
                                             exportCookies(silo)
                                         } label: {
-                                            Label("Export Cookies and Cache", systemImage: "arrow.up.doc")
+                                            Label("Export Cookies", systemImage: "arrow.up.doc")
                                         }
                                         Button {
                                             duplicate(silo)
@@ -315,9 +315,10 @@ struct SiloListView: View {
         }
     }
 
-    /// Reads the Cellu's cookies — and the cached files beside them — and hands
-    /// them over as a file the user can save, AirDrop or keep, the same file the
-    /// editor can take back through Import Cookies.
+    /// Reads the Cellu's cookies and hands them over as a file the user can
+    /// save, AirDrop or keep, the same file the editor can take back through
+    /// Import Cookies. Cached files no longer travel: reading and encoding a
+    /// live WebKit cache is what was ending the app on this item.
     ///
     /// Every step is wrapped so a failure is reported instead of ending the
     /// app: export is a read, and nothing it does should be able to close Cellu.
@@ -353,24 +354,6 @@ struct SiloListView: View {
                         self.exportFailure = "write the file: \(error)"
                     }
                 }
-            }
-        } knownSignIns: { signIns, plain in
-            // The same file again, now with each site's saved sign-in. It is
-            // rewritten before the sheet opens, so the share copies whichever
-            // one is on disk when the user picks a destination.
-            self.exportStep = "rewrite with sign-ins"
-            let file = self.store.exportedFile(cookies: plain.cookies,
-                                               cache: plain.cache,
-                                               siteStorage: signIns)
-            DispatchQueue.global(qos: .utility).async {
-                do {
-                    _ = try SiloStore.writeExportFile(file, celluName: name)
-                } catch {
-                    DispatchQueue.main.async {
-                        self.exportFailure = "add the saved sign-ins: \(error)"
-                    }
-                }
-                DispatchQueue.main.async { self.exportStep = nil }
             }
         }
     }

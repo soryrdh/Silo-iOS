@@ -378,33 +378,15 @@ final class SiloStore: ObservableObject {
     /// with it: a page that refuses to load, or a web view that will not open,
     /// leaves an export without saved sign-ins rather than no export at all.
     /// Both closures run on the main thread.
-    func export(for silo: Silo,
-                completion: @escaping (CelluCookies.File) -> Void,
-                knownSignIns: @escaping (CelluSiteStorage.Archive, CelluCookies.File) -> Void = { _, _ in }) {
+    /// Cookies only. The cached files and each site's saved sign-ins used to
+    /// travel too, and exporting them is what ended the app: reading a live
+    /// WebKit cache and encoding it takes more memory than a phone had spare, so
+    /// the export is now just the sign-in a cookie carries. Everything it needs
+    /// is a dictionary of small values already in memory.
+    func export(for silo: Silo, completion: @escaping (CelluCookies.File) -> Void) {
         cookies(for: silo) { cookies in
-            let folder = self.cacheFolder(for: silo)
-            self.cacheQueue.async {
-                let cache = CelluCacheArchive.read(cacheFolder: folder)
-                DispatchQueue.main.async {
-                    var plain = self.exportedFile(cookies: cookies, cache: cache, siteStorage: nil)
-                    // The file is held to the size that can be encoded with
-                    // room to spare; the largest cached files go first, so the
-                    // small ones a page needs to open from the import stay.
-                    if let cache, plain.cache != nil {
-                        var kept = cache
-                        while kept.byteCount > CelluCacheArchive.exportCacheBytes, !kept.files.isEmpty {
-                            let largest = kept.files.indices.max { kept.files[$0].size < kept.files[$1].size } ?? 0
-                            kept.files.remove(at: largest)
-                        }
-                        plain = self.exportedFile(cookies: cookies, cache: kept, siteStorage: nil)
-                    }
-                    completion(plain)
-                    self.readSiteStorage(for: silo, cookies: cookies) { archive in
-                        guard let archive else { return }
-                        // The same file again, carrying the saved sign-ins.
-                        knownSignIns(archive, plain)
-                    }
-                }
+            DispatchQueue.main.async {
+                completion(self.exportedFile(cookies: cookies, cache: nil, siteStorage: nil))
             }
         }
     }
