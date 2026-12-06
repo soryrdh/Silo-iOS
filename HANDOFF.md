@@ -80,6 +80,13 @@ The GitHub token is obtained without printing it:
 - `Silo/Views/` — `SiloListView` (home grid), `BrowserScreen` (full-screen page + single compact bottom
   bar), `SettingsView`, `FingerprintSettingsView`, `DefaultSiloView`, `SiloEditorView`, `StorageView`,
   `ProxyListView`, `KeyboardLanguageField` (`SiloTextField` overriding `textInputMode`).
+- `Silo/Models/CelluCookies.swift` — the exported cookie file (`cookies`, optional `cache`, optional
+  `siteStorage`; format `cellu-cookies-1`, or `-2` once it carries either extra).
+- `Silo/Models/CelluCacheArchive.swift` — the cached files that travel with that file.
+- `Silo/Models/CelluSiteStorage.swift` — the page-side sign-in state (localStorage, sessionStorage,
+  IndexedDB per origin) and the scripts that read and write it.
+- `Silo/Store/CelluSiteStorageRunner.swift` — the hidden `WKWebView` that runs those scripts in the Cellu's
+  own data store. Owned by `SiloStore.siteStorageRunner` while it works; `finish()` stops it.
 
 ## Locked-in decisions (do not silently reverse)
 
@@ -131,6 +138,27 @@ The GitHub token is obtained without printing it:
 - The Default Silo is a normal silo flagged by `defaultSiloID`, so it inherits storage/UA/clear behaviour.
 - Storage sizes are measured from `Library/WebKit` and `Library/Caches` entries named after `storageID`
   (iOS exposes no WebKit size API).
+
+## Export carries each site's saved sign-in (2026-12-06, shipped as build #118 / version 16.0, fixed in #119 / 16.5)
+
+A cookie is not every site's sign-in: many keep a token in `localStorage`, and an imported Cellu had the
+cookie but still showed the login form.
+
+- **Export** reads local/session storage and IndexedDB for every host that appears in the Cellu's cookies,
+  by opening that host at `https://` in a hidden web view **in the Cellu's own data store**, and writes the
+  result into the file's `siteStorage`. Only hosts already in the cookie file are ever opened. Only the
+  secure origin is read — an export must not make the trip over plain http.
+- **Import** writes it back before the cookies (cache → storage → cookies), then opens any host that had a
+  cookie but nothing readable (`openOnImport`), so that site signs in from its cookie.
+- Files without `siteStorage` import exactly as before, and the `format` string stays `cellu-cookies-1`
+  when the file carries neither cache nor storage.
+- **Build #118 closed the app on Export.** The runner was held in a local variable only, so it was
+  deallocated as the read started and its `deinit` called `stopLoading()` on a live navigation. #119 keeps
+  the runner on the store, replaces `deinit` with `finish()`, and hands the cookie-and-cache file over
+  *before* the page-storage read; the saved sign-ins rewrite the same file when they arrive. Never gate an
+  export on a web view again.
+- Not run on a device: whether a real site accepts the restored token, and whether the share sheet takes
+  the rewritten file, are both unverified.
 
 ## Known constraints
 
@@ -193,9 +221,36 @@ changed, so the shipped IPA is still #111 / 12.5.
 ## Pitfalls already hit
 
 - A stored property without a default breaks the memberwise `init`.
+- A `WKWebView` helper held only in a local variable is deallocated as soon as its call returns; a
+  `deinit` that calls `stopLoading()` then cancels a live navigation. Hold the object for as long as its
+  work lasts, and stop from an explicit method — this is exactly what closed the app on Export (#118).
 - `UserAgentPool` entries must stay unique strings, or the "no repeat" promise weakens; check with:
   `node -e "…matchAll(/agent\(os: …"` (see repo history).
 - XcodeGen picks up new files automatically; `project.yml` needs no edit per file.
 - Removing a pool entry moves every later position. Check `shippedOrder`, `position(ofShippedSlot:)` and
   `silo.userAgentOrder` before cutting one, and say in the change note which Cellus land on a new phone.
+## Build #119 / version 16.5 (2026-12-06) — Export closing the app, fixed
+
+**Shipped:** commit `12e2e8e`, Actions run 47693728921 (run 124), artifact `16006067858`, success on the
+first try. IPA **2,079,732 bytes**, md5 `ff008750c4f16dac6ee1967581b0e1fb`, also at
+`silo-ios/artifacts/` (both names) and `G:\My Drive\Cellu.ipa` — all four md5s matched. `Info.plist` shows
+`16.5`; Nook and TradeDesk IPAs were verified untouched. Build number is run − 5 from run 124 on.
+**Next version: 17.0.**
+
+- **The report:** "when i click on export cookies, the app closes." Caused by #118.
+- **The cause:** `SiloStore.readSiteStorage` / `writeSiteStorage` kept their `CelluSiteStorageRunner` in a
+  local variable. It was released as the work began, and its `deinit` called `stopLoading()` on a web view
+  mid-navigation. The export file was only built after that read finished, so the app died with no file.
+- **The fix:** the runner is held by `SiloStore.siteStorageRunner` for the whole read/write; `runner.owner`
+  is the store and an abandoned runner stops at its next host; `deinit` is gone, replaced by `finish()`.
+  The export hands over and shares the cookie-and-cache file first, and `knownSignIns` rewrites that same
+  file once the saved sign-ins are read. A page that will not load now costs the sign-ins, not the export.
+- **Open:** the share sheet behaviour and the rewritten file are unverified on a device; the round trip
+  (#118's question, whether a site stays signed in after an import) is still untested.
+- **Uncorrected, for the record:** this file ended mid-word at `- Git on Windows rewrites LF→CRLF on
+  checkout (ha` before this build too (blob `e56ddd4`, 14,702 bytes), so everything after it — including
+  whatever followed that bullet — was already lost. Not restored here.
+
+## Pitfalls already hit
+
 - Git on Windows rewrites LF→CRLF on checkout (ha
