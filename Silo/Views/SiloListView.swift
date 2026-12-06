@@ -335,52 +335,44 @@ struct SiloListView: View {
                 self.noCookiesTarget = silo
                 return
             }
-            var written: URL?
+            // Encoding a cache means building a second copy of it in memory, so
+            // it runs off the main thread, where a phone that runs short is
+            // ended instead of the app.
             self.exportStep = "write file"
-            do {
-                written = try self.write(file, celluName: name)
-            } catch {
-                self.exportStep = nil
-                self.exportFailure = "write the file: \(error)"
-                return
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let url = try SiloStore.writeExportFile(file, celluName: name)
+                    DispatchQueue.main.async {
+                        self.exportStep = "share"
+                        self.cookieExport = CookieExport(url: url)
+                        self.exportStep = nil
+                    }
+                } catch {
+                    DispatchQueue.main.async {
+                        self.exportStep = nil
+                        self.exportFailure = "write the file: \(error)"
+                    }
+                }
             }
-            guard let url = written else {
-                self.exportStep = nil
-                self.exportFailure = "write the file: the export could not be encoded"
-                return
-            }
-            self.exportStep = "share"
-            self.cookieExport = CookieExport(url: url)
-            self.exportStep = nil
         } knownSignIns: { signIns, plain in
             // The same file again, now with each site's saved sign-in. It is
             // rewritten before the sheet opens, so the share copies whichever
             // one is on disk when the user picks a destination.
             self.exportStep = "rewrite with sign-ins"
-            do {
-                let file = try self.store.exportedFile(cookies: plain.cookies,
-                                                       cache: plain.cache,
-                                                       siteStorage: signIns)
-                _ = try self.write(file, celluName: name)
-            } catch {
-                self.exportFailure = "add the saved sign-ins: \(error)"
+            let file = self.store.exportedFile(cookies: plain.cookies,
+                                               cache: plain.cache,
+                                               siteStorage: signIns)
+            DispatchQueue.global(qos: .utility).async {
+                do {
+                    _ = try SiloStore.writeExportFile(file, celluName: name)
+                } catch {
+                    DispatchQueue.main.async {
+                        self.exportFailure = "add the saved sign-ins: \(error)"
+                    }
+                }
+                DispatchQueue.main.async { self.exportStep = nil }
             }
-            self.exportStep = nil
         }
-    }
-
-    /// Writes an export to a temporary file the share sheet can hand over, and
-    /// answers its URL. Throws instead of returning silence, so the report can
-    /// name where an export stopped.
-    private func write(_ file: CelluCookies.File, celluName: String) throws -> URL {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(file)
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent(CelluCookies.fileName(for: file.cookies, celluName: celluName))
-        try data.write(to: url, options: .atomic)
-        return url
     }
 
     /// Cached files only: cookies and logins stay, so the silo is still signed in.

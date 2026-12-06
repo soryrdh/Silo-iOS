@@ -24,11 +24,29 @@ struct CelluCacheArchive: Codable, Equatable, Hashable {
     /// What an export may carry. Larger caches are left out of the file rather
     /// than written into a share sheet the user has to wait on; the cookies
     /// still travel.
+    /// A cap on the whole archive, not a promise that a big cache is carried:
+    /// a phone's WebKit cache runs to hundreds of megabytes of media blobs, and
+    /// holding that in memory as one `Data` — then encoding it again for the
+    /// file — is what was ending the app on Export. The archive is assembled
+    /// file by file and stops at this much, so memory stays bounded whether the
+    /// cache is 4 MB or 4 GB.
     static let maximumBytes = 64 * 1024 * 1024
+    /// What an exported file may carry of the cache. Half the read cap: encoding
+    /// holds the file's data twice over — the entries and the JSON built from
+    /// them — and the app had to fit that in what a full phone left free.
+    /// Cached files the import needs are small; the rest is a re-fetch.
+    static let exportCacheBytes = 32 * 1024 * 1024
+    /// A ceiling on the finished file, so the encoder never has to hold both
+    /// halves of a very large one.
+    static let exportByteCap = 48 * 1024 * 1024
     /// A single file above this size is a media blob, not a cache entry worth
     /// carrying: sign-ins come from the small files, and one of these would use
     /// the whole allowance.
     static let maximumFileBytes = 4 * 1024 * 1024
+    /// No single file is read whole into memory before it is known to count:
+    /// the size is checked from the folder entry first, so a huge blob is skipped
+    /// instead of loaded and then dropped.
+    static let maximumFiles = 6000
 
     var isEmpty: Bool { files.isEmpty }
 
@@ -48,12 +66,17 @@ struct CelluCacheArchive: Codable, Equatable, Hashable {
         var files: [Entry] = []
         var total = 0
         for case let url as URL in walker {
+            if files.count >= maximumFiles { break }
+            // A file whose size cannot be read is skipped, never guessed at.
             let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
             guard values?.isRegularFile == true,
                   let size = values?.fileSize,
                   size > 0, size <= maximumFileBytes else { continue }
             guard total + size <= maximumBytes else { break }
-            guard let data = try? Data(contentsOf: url) else { continue }
+            // Read only once its listed size is within both limits, and dropped
+            // again if it grew between the listing and the read.
+            guard let data = try? Data(contentsOf: url),
+                  data.count <= maximumFileBytes else { continue }
             files.append(Entry(path: relativePath(of: url, in: folder), size: data.count, data: data))
             total += data.count
         }
