@@ -27,6 +27,12 @@ struct Silo: Identifiable, Codable, Hashable {
     /// never written into any Cellu that was not given it.
     var pendingCookies: [CelluCookies.Stored] = []
 
+    /// The cached files that came with those cookies. They reach the Cellu's own
+    /// cache folder when the store is ready for its first page, never to the
+    /// book's own file: a cache belongs to the store, and a copy here would be a
+    /// second, stale set. Not encoded, for the same reason as the cookies.
+    var pendingCache: CelluCacheArchive? = nil
+
     /// Stored as an optional so files written before a book could be temporary
     /// still decode.
     private(set) var temporaryFlag: Bool? = nil

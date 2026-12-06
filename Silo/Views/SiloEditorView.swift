@@ -262,10 +262,11 @@ struct SiloEditorView: View {
             Button {
                 showCookieReader = true
             } label: {
-                LabeledContent("Import Cookies") {
+                LabeledContent("Import Cookies and Cache") {
                     Text(silo.pendingCookies.isEmpty
                          ? "Choose a .cellu-cookies.json file"
-                         : "\(silo.pendingCookies.count) cookies")
+                         : "\(silo.pendingCookies.count) cookies"
+                            + (silo.pendingCache.map { ", \($0.files.count) cached files" } ?? ""))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -278,14 +279,15 @@ struct SiloEditorView: View {
                 }
                 Button(role: .destructive) {
                     silo.pendingCookies = []
+                    silo.pendingCache = nil
                 } label: {
-                    Text("Remove Imported Cookies")
+                    Text("Remove Imported Cookies and Cache")
                 }
             }
         } header: {
             Text("Cookies")
         } footer: {
-            Text("Long-press a Cellu and choose Export Cookies to get a file from one you are already signed in to. Importing it here starts this Cellu signed in to the same sites, and the sites it covers are signed out of whatever this Cellu already had. The file holds live sign-ins: keep it as securely as a password.")
+            Text("Long-press a Cellu and choose Export Cookies and Cache to get a file from one you are already signed in to. It carries the Cellu's cached files as well, so the pages it signs in to open from the import instead of being fetched again. Importing it here starts this Cellu signed in to the same sites, and the sites it covers are signed out of whatever this Cellu already had. The file holds live sign-ins: keep it as securely as a password.")
         }
         .fileImporter(isPresented: $showCookieReader,
                       allowedContentTypes: [.json, .item],
@@ -335,9 +337,13 @@ struct SiloEditorView: View {
                 return
             }
             silo.pendingCookies = usable
+            // The cache travels with the cookies and is written by the store
+            // once the Cellu it belongs to exists.
+            silo.pendingCache = file.cache
             let skipped = file.cookies.count - usable.count
+            let cached = file.cache.map { " and \($0.usableFiles.count) cached files" } ?? ""
             if skipped > 0 {
-                cookieMessage = CookieMessage(text: "Imported \(usable.count) cookies. \(skipped) could not be used because they have no name or no site.")
+                cookieMessage = CookieMessage(text: "Imported \(usable.count) cookies\(cached). \(skipped) could not be used because they have no name or no site.")
             }
         } catch {
             cookieMessage = CookieMessage(text: "This is not a cookie file Cellu wrote. Pick a .cellu-cookies.json file exported from a Cellu.")

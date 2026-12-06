@@ -282,13 +282,83 @@ final class SiloStore: ObservableObject {
         // its first page, so writing before that wipe would have thrown them
         // away.
         let imported = silo.pendingCookies
+        let importedCache = silo.pendingCache
         silo.pendingCookies = []
+        silo.pendingCache = nil
         silos.append(silo)
         persist()
-        if !imported.isEmpty {
+        if !imported.isEmpty || importedCache != nil {
             whenStoreReady(for: silo) { [weak self] in
-                self?.writeCookies(imported, for: silo, replacingDomainCookies: false) { _ in }
+                guard let self else { return }
+                // The cache goes in before the cookies are written, so a page
+                // the cookies sign in to is not loaded against the old one.
+                self.writeCache(importedCache, for: silo) { _ in
+                    guard !imported.isEmpty else { return }
+                    self.writeCookies(imported, for: silo, replacingDomainCookies: false) { _ in }
+                }
             }
+        }
+    }
+
+    // MARK: - Cache
+
+    /// The folder WebKit keeps a store's cached files in, the one the Storage
+    /// screen measures under `Library/Caches`. Ephemeral Cellus keep nothing on
+    /// disk, so they have none.
+    private func cacheFolder(for silo: Silo) -> URL? {
+        guard let folder = cacheFolderToCreate(for: silo),
+              FileManager.default.fileExists(atPath: folder.path) else { return nil }
+        return folder
+    }
+
+    /// The cache folder a store's files will be written into when it has never
+    /// been used, so an import has somewhere to land.
+    private func cacheFolderToCreate(for silo: Silo) -> URL? {
+        guard !silo.isEphemeral,
+              let library = SiloStore.libraryDirectory() else { return nil }
+        if let existing = cacheFolder(for: silo) { return existing }
+        let root = library.appendingPathComponent("Caches", isDirectory: true)
+        return root.appendingPathComponent(silo.storageID.uuidString.lowercased(), isDirectory: true)
+    }
+
+    /// Reads the Cellu's cached files so they can travel with an export. The
+    /// cookies are what a page signs in to; the cache is what lets it open the
+    /// page signed in without fetching it again.
+    func export(for silo: Silo, completion: @escaping (CelluCookies.File) -> Void) {
+        cookies(for: silo) { cookies in
+            let folder = self.cacheFolder(for: silo)
+            self.cacheQueue.async {
+                let cache = CelluCacheArchive.read(cacheFolder: folder)
+                let file = CelluCookies.File(format: cache == nil ? CelluCookies.format : CelluCookies.cacheFormat,
+                                             exportedAt: Date(),
+                                             cookies: cookies,
+                                             cache: cache)
+                DispatchQueue.main.async { completion(file) }
+            }
+        }
+    }
+
+    /// Cache files are read and written here, off the main thread, one job at a
+    /// time: a page still writing its cache would otherwise be read halfway
+    /// through a file, and two imports would write into the same folder at once.
+    private let cacheQueue = DispatchQueue(label: "silo.store.cache", qos: .userInitiated)
+
+    /// Writes an imported cache into the Cellu's own cache folder, replacing
+    /// what is there so the file's cache is the one the pages start from.
+    /// `nil` writes nothing and still calls back, so the cookie step always
+    /// runs.
+    func writeCache(_ cache: CelluCacheArchive?, for silo: Silo, completion: @escaping (Int) -> Void) {
+        guard let cache, !cache.isEmpty,
+              let folder = cacheFolderToCreate(for: silo) else {
+            completion(0)
+            return
+        }
+        cacheQueue.async {
+            // Replaced, not merged: the file is one Cellu's cache, and a merge
+            // would leave another Cellu's entries beside it.
+            try? FileManager.default.removeItem(at: folder)
+            let written = cache.write(into: folder)
+            DispatchQueue.main.async { completion(written) }
         }
     }
 

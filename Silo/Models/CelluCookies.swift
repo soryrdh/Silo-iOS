@@ -28,9 +28,17 @@ enum CelluCookies {
         var format: String
         var exportedAt: Date
         var cookies: [Stored]
+        /// The Cellu's cached files, in the shape `CelluCacheArchive` writes
+        /// them. Absent in files written before a cache travelled with the
+        /// cookies, which still import.
+        var cache: CelluCacheArchive?
     }
 
     static let format = "cellu-cookies-1"
+    /// The format that carries a cache. `format` still says `cellu-cookies-1`
+    /// in files that do, so an older Cellu reading one ignores the cache and
+    /// still takes the cookies.
+    static let cacheFormat = "cellu-cookies-2"
     static let contentType = "application/json"
     static let extensionName = "cellu-cookies"
 

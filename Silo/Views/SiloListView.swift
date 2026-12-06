@@ -84,7 +84,7 @@ struct SiloListView: View {
                                         Button {
                                             exportCookies(silo)
                                         } label: {
-                                            Label("Export Cookies", systemImage: "arrow.up.doc")
+                                            Label("Export Cookies and Cache", systemImage: "arrow.up.doc")
                                         }
                                         Button {
                                             duplicate(silo)
@@ -304,18 +304,16 @@ struct SiloListView: View {
         }
     }
 
-    /// Reads the Cellu's cookies and hands them over as a file the user can
-    /// save, AirDrop or keep — the same file the editor can take back through
-    /// Import Cookies.
+    /// Reads the Cellu's cookies — and the cached files beside them — and hands
+    /// them over as a file the user can save, AirDrop or keep, the same file the
+    /// editor can take back through Import Cookies.
     private func exportCookies(_ silo: Silo) {
-        store.cookies(for: silo) { cookies in
+        store.export(for: silo) { file in
+            let cookies = file.cookies
             guard !cookies.isEmpty else {
                 noCookiesTarget = silo
                 return
             }
-            let file = CelluCookies.File(format: CelluCookies.format,
-                                         exportedAt: Date(),
-                                         cookies: cookies)
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
