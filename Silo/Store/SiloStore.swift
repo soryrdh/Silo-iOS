@@ -440,7 +440,7 @@ final class SiloStore: ObservableObject {
         // A single encode that needed more memory than the phone had would
         // already have ended the app above, so a file is never written larger
         // than the cap that keeps that from happening.
-        guard data.count <= CelluCacheArchive.exportByteCap else {
+        if data.count > CelluCacheArchive.exportByteCap {
             var bare = file
             bare.cache = nil
             bare.siteStorage = nil
