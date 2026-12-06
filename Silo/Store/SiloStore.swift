@@ -332,9 +332,21 @@ final class SiloStore: ObservableObject {
             completion(0)
             return
         }
+        // Held by the store for as long as the write lasts: a runner owned only
+        // by this call is deallocated the moment the write starts, taking its
+        // web view down mid-load.
         let runner = CelluSiteStorageRunner(dataStore: dataStore(for: silo))
-        runner.write(archive, completion: completion)
+        siteStorageRunner = runner
+        runner.owner = self
+        runner.write(archive) { written in
+            if self.siteStorageRunner === runner { self.siteStorageRunner = nil }
+            completion(written)
+        }
     }
+
+    /// The runner a page-storage read or write is using. One at a time: two
+    /// hidden pages in one Cellu's store would read each other's visit.
+    private var siteStorageRunner: CelluSiteStorageRunner?
 
     // MARK: - Cache
 
@@ -360,23 +372,43 @@ final class SiloStore: ObservableObject {
     /// Reads the Cellu's cached files so they can travel with an export. The
     /// cookies are what a page signs in to; the cache is what lets it open the
     /// page signed in without fetching it again.
-    func export(for silo: Silo, completion: @escaping (CelluCookies.File) -> Void) {
+    ///
+    /// The file is handed over as soon as the cookies and the cache are in it.
+    /// Each site's own storage is read after that and the file written again
+    /// with it: a page that refuses to load, or a web view that will not open,
+    /// leaves an export without saved sign-ins rather than no export at all.
+    /// Both closures run on the main thread.
+    func export(for silo: Silo,
+                completion: @escaping (CelluCookies.File) -> Void,
+                knownSignIns: @escaping (CelluSiteStorage.Archive, CelluCookies.File) -> Void = { _, _ in }) {
         cookies(for: silo) { cookies in
             let folder = self.cacheFolder(for: silo)
             self.cacheQueue.async {
                 let cache = CelluCacheArchive.read(cacheFolder: folder)
                 DispatchQueue.main.async {
-                    self.readSiteStorage(for: silo, cookies: cookies) { siteStorage in
-                        let file = CelluCookies.File(format: cache == nil ? CelluCookies.format : CelluCookies.cacheFormat,
-                                                     exportedAt: Date(),
-                                                     cookies: cookies,
-                                                     cache: cache,
-                                                     siteStorage: siteStorage)
-                        completion(file)
+                    let plain = self.exportedFile(cookies: cookies, cache: cache, siteStorage: nil)
+                    completion(plain)
+                    self.readSiteStorage(for: silo, cookies: cookies) { archive in
+                        guard let archive else { return }
+                        // The same file again, carrying the saved sign-ins.
+                        knownSignIns(archive, plain)
                     }
                 }
             }
         }
+    }
+
+    /// The file an export writes, with or without the saved sign-ins.
+    func exportedFile(cookies: [CelluCookies.Stored],
+                      cache: CelluCacheArchive?,
+                      siteStorage: CelluSiteStorage.Archive?) -> CelluCookies.File {
+        let carriesCache = cache != nil
+        let carriesSignIns = !(siteStorage?.isEmpty ?? true)
+        return CelluCookies.File(format: carriesCache || carriesSignIns ? CelluCookies.cacheFormat : CelluCookies.format,
+                                 exportedAt: Date(),
+                                 cookies: cookies,
+                                 cache: cache,
+                                 siteStorage: carriesSignIns ? siteStorage : nil)
     }
 
     /// Reads the page storage behind the given cookies. Answers `nil` when none
@@ -390,9 +422,14 @@ final class SiloStore: ObservableObject {
             completion(nil)
             return
         }
+        // Held by the store for as long as the read lasts, for the same reason
+        // as the write above.
         let runner = CelluSiteStorageRunner(dataStore: dataStore(for: silo))
+        siteStorageRunner = runner
+        runner.owner = self
         runner.read(hosts: hosts) { archive in
-            completion(archive.isEmpty ? nil : archive)
+            if self.siteStorageRunner === runner { self.siteStorageRunner = nil }
+            completion(archive.hosts.isEmpty ? nil : archive)
         }
     }
 

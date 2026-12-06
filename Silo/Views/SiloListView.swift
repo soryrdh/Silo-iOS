@@ -309,27 +309,36 @@ struct SiloListView: View {
     /// editor can take back through Import Cookies.
     private func exportCookies(_ silo: Silo) {
         store.export(for: silo) { file in
-            let cookies = file.cookies
-            guard !cookies.isEmpty else {
+            guard !file.cookies.isEmpty else {
                 noCookiesTarget = silo
                 return
             }
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            guard let data = try? encoder.encode(file) else {
+            guard let url = self.write(file, celluName: silo.name) else {
                 noCookiesTarget = silo
                 return
             }
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent(CelluCookies.fileName(for: cookies, celluName: silo.name))
-            do {
-                try data.write(to: url, options: .atomic)
-                cookieExport = CookieExport(url: url)
-            } catch {
-                noCookiesTarget = silo
-            }
+            cookieExport = CookieExport(url: url)
+        } knownSignIns: { signIns, plain in
+            // The same file again, now with each site's saved sign-in. It is
+            // rewritten before the sheet opens, so the share copies whichever
+            // one is on disk when the user picks a destination.
+            let file = self.store.exportedFile(cookies: plain.cookies,
+                                               cache: plain.cache,
+                                               siteStorage: signIns)
+            _ = self.write(file, celluName: silo.name)
         }
+    }
+
+    /// Writes an export to a temporary file the share sheet can hand over, and
+    /// answers its URL, or `nil` when it could not be written.
+    private func write(_ file: CelluCookies.File, celluName: String) -> URL? {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(file) else { return nil }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(CelluCookies.fileName(for: file.cookies, celluName: celluName))
+        return (try? data.write(to: url, options: .atomic)) == nil ? nil : url
     }
 
     /// Cached files only: cookies and logins stay, so the silo is still signed in.

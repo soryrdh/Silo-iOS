@@ -39,14 +39,23 @@ final class CelluSiteStorageRunner: NSObject, WKNavigationDelegate {
 
     /// Each host's page is opened, its storage read, and the next host opened
     /// only after that, so one page's script cannot read another's.
+    /// The store that is driving the runner, while it is still driving it.
+    /// it mid-work, the next stop moves on instead of carrying on with a page
+    /// nobody is waiting for.
+    weak var owner: AnyObject?
+
+    private var isAbandoned: Bool { owner == nil }
+
     func read(hosts: [String], completion: @escaping (CelluSiteStorage.Archive) -> Void) {
         var remaining = hosts
         var storage: [CelluSiteStorage.HostStorage] = []
         var openOnImport: [String] = []
         func next() {
-            guard !remaining.isEmpty else {
-                completion(CelluSiteStorage.Archive(hosts: storage.sorted { $0.origin < $1.origin },
-                                                    openOnImport: openOnImport))
+            guard !remaining.isEmpty, !isAbandoned else {
+                let archive = CelluSiteStorage.Archive(hosts: storage.sorted { $0.origin < $1.origin },
+                                                       openOnImport: openOnImport)
+                finish()
+                completion(archive)
                 return
             }
             let origin = remaining.removeFirst()
@@ -92,7 +101,7 @@ final class CelluSiteStorageRunner: NSObject, WKNavigationDelegate {
         var hosts = archive.hosts
         var written = 0
         func next() {
-            guard !hosts.isEmpty else {
+            guard !hosts.isEmpty, !isAbandoned else {
                 open(archive.openOnImport) { completion(written) }
                 return
             }
@@ -127,7 +136,8 @@ final class CelluSiteStorageRunner: NSObject, WKNavigationDelegate {
     private func open(_ origins: [String], completion: @escaping () -> Void) {
         var remaining = origins
         func next() {
-            guard !remaining.isEmpty else {
+            guard !remaining.isEmpty, !isAbandoned else {
+                finish()
                 completion()
                 return
             }
@@ -192,8 +202,13 @@ final class CelluSiteStorageRunner: NSObject, WKNavigationDelegate {
         return String(array.dropFirst().dropLast())
     }
 
-    /// The runner is thrown away with the work, which ends the page's process.
-    deinit {
+    /// Stops the hidden page, once the work it was opened for has answered.
+    /// Never from `deinit`: a runner dropped mid-load would stop a live
+    /// navigation, which is what closed the app before.
+    func finish() {
         webView?.stopLoading()
+        webView?.navigationDelegate = nil
+        webView = nil
+        loadWaiter = nil
     }
 }

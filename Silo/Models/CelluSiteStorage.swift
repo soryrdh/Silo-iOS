@@ -42,7 +42,7 @@ enum CelluSiteStorage {
 
         static let format = "cellu-site-storage-1"
 
-        var isEmpty: Bool { hosts.isEmpty && openOnImport.isEmpty }
+        var isEmpty: Bool { hosts.allSatisfy({ $0.local.isEmpty && $0.session.isEmpty && $0.indexedDB.isEmpty }) && openOnImport.isEmpty }
     }
 
     /// The readers and the writer run in the page's own context.
