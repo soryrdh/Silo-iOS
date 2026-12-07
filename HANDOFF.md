@@ -28,7 +28,7 @@ git credential manager — the local clone/push already works, no token in any f
 
 ## Build and ship loop (no Mac available)
 
-**Current build: #125 / 20.0** (md5 `0dd7f711365d87a6e157398e458ca9e8`). **Rule: every source change ships in the same turn.** Any edit under `silo-ios/Silo/` (or `project.yml`) is
+**Current build: #127 / 20.5** (md5 `60ad1c31069313154191887a241106de`). **Rule: every source change ships in the same turn.** Any edit under `silo-ios/Silo/` (or `project.yml`) is
 mirrored to `github.com/aloayeigueh-stack/Silo-iOS` `main`, the Actions run is polled to `success`, and the
 new unsigned IPA is downloaded over the old one at `silo-ios/artifacts/Silo-unsigned.ipa` and copied to
 `G:\My Drive\Cellu.ipa` — that one file, overwritten in place, its md5 checked against the downloaded
@@ -237,6 +237,52 @@ changed, so the shipped IPA is still #111 / 12.5.
 - XcodeGen picks up new files automatically; `project.yml` needs no edit per file.
 - Removing a pool entry moves every later position. Check `shippedOrder`, `position(ofShippedSlot:)` and
   `silo.userAgentOrder` before cutting one, and say in the change note which Cellus land on a new phone.
+## Build #127 / version 20.5 (2026-12-07) — The leaks-and-flaws audit closed
+
+The 2026-12-07 pass found twenty things; this build fixes them all in `0c977fa`, plus `d2c9673`, which moved
+`CelluSiteStorage.isAllowedOrigin` out of `Archive` after run 135 failed to compile and shipped nothing.
+
+**Leaks**
+- Imported cookies, cache and page storage never reach a saved file or the account: `Silo.clearedImports` is
+  what `persist()`, `snapshot()` and `setDefaultBook()` write, so the Links blueprint can no longer put live
+  sign-ins into UserDefaults or the D1 payload.
+- A Cellu's remembered page keeps no query or fragment (`SiloStore.pageWithoutSecrets`).
+- `silos.json` and `notes.json` are written with `.completeFileProtection`, like `proxies.json`.
+- The session lives in the keychain or nowhere: a refused keychain no longer falls back to the preferences.
+- A cookie import is refused unless `format` is `cellu-cookies-1`/`2`, is capped at `exportByteCap` before it
+  is read, and a cache import obeys the archive's own file and size ceilings.
+- Imported page-storage origins must be https and are refused for `localhost`, `.local`, `.internal` and
+  private or link-local addresses.
+- `/v1/state` no longer answers with the last writer's device id.
+
+**Sync**
+- One refresh at a time (`refreshTask`), and the Worker rotates only when its `UPDATE` matched one row.
+- `clearSyncedState` resets the pull, so signing in to another account cannot push the old shelf into it.
+- An account with no copy counts as a read empty shelf, so the first sign-in backs the shelf up without a
+  relaunch.
+- A book the account has never seen stops a pull that would delete it, once this install has synced before.
+- Only the account server's own JSON refusal ends a session; a WAF or rate-limit 401/403 no longer signs out.
+
+**Browsing**
+- The bot-wall ladder runs only on `cf-mitigated` / `x-amzn-waf-action`; a bare 403/429/503 is no longer
+  treated as a check. The URL test is a real `/verify`, `/challenge/` or `cdn-cgi/challenge-platform`.
+- `file:` is gone from the navigation allowlist.
+- A content process that dies is reloaded at most twice.
+- The export file is swept at launch and deleted if the share sheet closed mid-write.
+- Clear cache's footer now says what it really keeps; dead `Fingerprint.removeGlobals` removed.
+
+**Worker**
+- Sign-up with an existing email and the right password signs in; a wrong one reads like any bad sign-in, and
+  login does the PBKDF2 work even for an unknown address, so the routes no longer reveal which emails exist.
+- Throttling refuses the 13th attempt (`>= 12`).
+- `ADMIN_PASSWORD` must be at least 8 characters. **The owner's current short secret now makes
+  `/v1/admin/login` answer 503; replace it before deploying the Worker.**
+
+Version 20.0 → 20.5, run `47770436059` (136), artifact `16038172470`; IPA **2,101,383 bytes**, md5
+`60ad1c31069313154191887a241106de`, `CFBundleShortVersionString` read back as 20.5. The Drive `Cellu.ipa` and
+both `silo-ios/artifacts/` copies are the same bytes. The Worker changes are **not deployed**: the live
+`silo-api` still runs the previous build. Compile + md5 only; nothing was run on a device.
+
 ## Build #125 / version 20.0 (2026-12-07) — Links can import cookies
 
 **Shipped:** app commit `7c59632`, Actions run 47753686663, artifact `16031755333`, success. IPA **2,091,780 bytes**, md5 `0dd7f711365d87a6e157398e458ca9e8`, also at
