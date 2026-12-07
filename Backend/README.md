@@ -49,9 +49,24 @@ The password is a Worker secret, never a value in this repository:
 npx.cmd wrangler secret put ADMIN_PASSWORD --config wrangler.toml
 ```
 
-Attempts are limited to 12 per IP per ten minutes, and a request carrying a foreign `Origin` is refused.
+Attempts are limited to 12 per address per ten minutes, counted in the `attempts` table rather than in one
+Worker's memory, so the limit survives a restart and an attack from many addresses is counted from each one
+— but a password of a few characters is still guessable at HTTP speed, so make `ADMIN_PASSWORD` long and
+random (a generated 32-character string, not a word). A request carrying a foreign `Origin` is refused.
 Until the secret is set the page loads but sign-in answers that admin sign-in is not set up, so deploying
 before setting it is safe.
+
+## Cross-origin access
+
+`ALLOWED_ORIGIN` in `wrangler.toml` is a comma-separated list of the page origins allowed to read this
+server, and it is empty: the app sends no `Origin` and needs no CORS. An entry means a page of your own can
+call the API from a browser. Never set it to `*` — that lets any site spend an anonymous visitor's
+sign-ups and probe `/v1/health` for free.
+
+## Errors
+
+A 500 answers "The account server had a problem. Try again." and nothing more; the stack trace goes to
+`wrangler tail`, not to the caller.
 
 The `blocks` and `admin_sessions` tables are created by the Worker on its first request if they are missing,
 so a database made before this page needs no manual migration; `schema.sql` has them for a fresh one.

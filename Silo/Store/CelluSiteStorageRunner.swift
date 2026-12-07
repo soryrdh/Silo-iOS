@@ -51,11 +51,14 @@ final class CelluSiteStorageRunner: NSObject, WKNavigationDelegate {
         var storage: [CelluSiteStorage.HostStorage] = []
         var openOnImport: [String] = []
         func next() {
-            guard !remaining.isEmpty, !isAbandoned else {
+            guard !remaining.isEmpty, !isAbandoned,
+                  storage.count < CelluSiteStorage.Archive.maximumHosts else {
                 let archive = CelluSiteStorage.Archive(hosts: storage.sorted { $0.origin < $1.origin },
                                                        openOnImport: openOnImport)
                 finish()
-                completion(archive)
+                // Trimmed here, so the file a user shares is the trimmed one and
+                // never a full sweep of everything a site keeps.
+                completion(archive.trimmed())
                 return
             }
             let origin = remaining.removeFirst()

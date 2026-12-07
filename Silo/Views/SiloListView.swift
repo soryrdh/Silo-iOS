@@ -181,9 +181,8 @@ struct SiloListView: View {
             } message: { _ in
                 Text("Open the sites this Cellu signs in to, then export again.")
             }
-            .sheet(item: $cookieExport) { export in
-                ActivityView(items: [export.url])
-                    .presentationDetents([.medium, .large])
+            .sheet(item: $cookieExport, onDismiss: { Self.removeExportFiles() }) { export in
+                ActivityView(items: [export.url], onFinish: {})
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
@@ -401,6 +400,18 @@ struct SiloListView: View {
                 set: { if !$0 { target.wrappedValue = nil } })
     }
 
+    /// Deletes the cookie file an export wrote, once the share sheet has gone.
+    /// It is in the temporary folder, which the system empties when it chooses;
+    /// a file holding live sign-ins must not wait for that. Only Cellu's own
+    /// export files are touched.
+    static func removeExportFiles() {
+        let folder = FileManager.default.temporaryDirectory
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+        for name in names where name.hasSuffix(".\(CelluCookies.extensionName).json") {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+
     private func search() {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -414,11 +425,20 @@ struct SiloListView: View {
 /// The share sheet for one file. ShareLink is SwiftUI's own sheet but names the
 /// item by its file name; the plain activity controller is used here so the
 /// file is offered with the name it was written under.
+/// The share sheet for one file, and the place the file is deleted again.
+///
+/// The export file holds live sign-ins, so it must not outlive the share: the
+/// system clears the temporary folder when it likes, which is not soon enough.
+/// The completion is asked about the share's own dismissal; the sheet is
+/// gone by then, so the sheet's `onDisappear` is what actually deletes it.
 private struct ActivityView: UIViewControllerRepresentable {
     let items: [Any]
+    let onFinish: () -> Void
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in onFinish() }
+        return controller
     }
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}

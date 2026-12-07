@@ -4,3 +4,8 @@ DerivedData/
 *.ipa
 *.xcuserstate
 .DS_Store
+Backend/node_modules/
+.env
+.env.*
+!.env.example
+.dev.vars

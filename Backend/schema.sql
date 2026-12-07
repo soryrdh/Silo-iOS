@@ -44,3 +44,12 @@ create table if not exists admin_sessions (
   created_at integer not null,
   expires_at integer not null
 );
+
+-- Sign-in attempts, one row each, so the limit holds across isolates and
+-- restarts. The Worker creates this too, for a database made before it.
+create table if not exists attempts (
+  key text not null,
+  at integer not null
+);
+
+create index if not exists attempts_key on attempts (key, at);

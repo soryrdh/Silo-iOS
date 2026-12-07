@@ -22,4 +22,8 @@ pattern = "api.gralb.de"
 custom_domain = true
 
 [vars]
-ALLOWED_ORIGIN = "*"
+# Which web origins may read this server from a page. A comma-separated list
+# of exact origins, empty by default: the app uses no CORS, and an open origin
+# lets any site spend a visitor a sign-up. Example:
+#   ALLOWED_ORIGIN = "https://your-own-page.example"
+ALLOWED_ORIGIN = ""

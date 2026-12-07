@@ -42,6 +42,45 @@ enum CelluSiteStorage {
 
         static let format = "cellu-site-storage-1"
 
+        /// What one export may carry, so the file stays sign-in sized instead
+        /// of sweeping up whatever a site keeps in its page: a few hundred
+        /// kilobytes per site, four megabytes in all. An IndexedDB record over
+        /// `recordLimit` is a blob (a file, a picture, a message body) rather
+        /// than a sign-in, and is left out.
+        static let archiveLimit = 4 * 1024 * 1024
+        static let hostLimit = 256 * 1024
+        static let recordLimit = 64 * 1024
+
+        /// The same archive with every value over the limits left behind. A
+        /// site too large to fit is dropped whole, and the file stops at the
+        /// first one that would not fit, so a Cellu with hundreds of sites
+        /// yields a file of the first few rather than of every site a little.
+        func trimmed() -> Archive {
+            var kept: [HostStorage] = []
+            var total = 0
+            for host in hosts {
+                var one = host
+                one.indexedDB = one.indexedDB.mapValues { records in
+                    records.filter { $0.value.utf8.count <= Archive.recordLimit }
+                }.filter { !$0.value.isEmpty }
+                let size = one.size
+                guard size <= Archive.hostLimit, total + size <= Archive.archiveLimit else { continue }
+                total += size
+                kept.append(one)
+            }
+            return Archive(hosts: kept, openOnImport: Array(openOnImport.prefix(Archive.maximumHosts)))
+        }
+
+        /// How many hosts one export visits. A Cellu with hundreds of cookies
+        /// would otherwise load a page per host on every export.
+        static let maximumHosts = 200
+
+        /// The bytes this host's values come to once written as JSON.
+        var size: Int {
+            let text = [local, session].flatMap { $0.map { $1.utf8.count + $0.utf8.count + 6 } }
+            return text.reduce(0, +) + indexedDB.values.joined().reduce(0) { $0 + $1.value.utf8.count + 40 }
+        }
+
         var isEmpty: Bool { hosts.allSatisfy({ $0.local.isEmpty && $0.session.isEmpty && $0.indexedDB.isEmpty }) && openOnImport.isEmpty }
     }
 
