@@ -67,11 +67,14 @@ enum CelluSiteStorage {
         guard digitsOnly else {
             // A host with a hex or single-number label is a numeric address
             // in disguise; a real name always has a letter in it.
-            return !parts.allSatisfy { part in
+            let hexish = parts.allSatisfy { part in
                 !part.isEmpty && part.allSatisfy { $0.isNumber || $0 == "x" || ("a"..."f").contains($0) }
             }
+            return !hexish
         }
-        guard parts.count == 4, let octets = parts.map({ UInt8($0) }) else { return false }
+        guard parts.count == 4 else { return false }
+        let octets = parts.compactMap { UInt8($0) }
+        guard octets.count == 4 else { return false }
         if octets[0] == 10 || octets[0] == 127 || octets[0] == 0 { return false }
         if octets[0] == 192, octets[1] == 168 { return false }
         if octets[0] == 169, octets[1] == 254 { return false }

@@ -1518,12 +1518,6 @@ final class SiloStore: ObservableObject {
         // in use, the folders a deleted book left behind can be removed.
         sweepClearedStores()
         reconcileStoresOnDisk()
-        // Everything below is the automatic probe, so the window it belongs
-        // to starts here and closes once the probe has had its moment.
-        inLaunchWindow = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
-            self?.inLaunchWindow = false
-        }
         // Two launches that died before this ran mean this sensor is suspect,
         // so this launch leaves it alone (see `markLaunchHealthy`). The probe
         // costs a third-party request that no Cellu without a proxy needs, so

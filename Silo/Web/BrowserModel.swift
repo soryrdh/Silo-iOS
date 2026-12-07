@@ -667,13 +667,12 @@ extension BrowserModel: WKUIDelegate {
         // is answered as "no": the page asked a question the reader did not
         // answer, and a yes given on their behalf is the wrong guess. The
         // alert is dismissed when it is answered, so nothing is left on screen.
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         let resign = NotificationCenter.default.addObserver(
             forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak alert] _ in
                 answer(false)
                 alert?.dismiss(animated: false)
             }
-        
-        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in answer(true) })
         // Only a confirm() offers a way out; an alert() has the one button the
         // page's alert() has. The cancel action was added before OK, so a
