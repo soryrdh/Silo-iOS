@@ -204,6 +204,18 @@ final class SiloStore: ObservableObject {
             directRegion = try? JSONDecoder().decode(ProxyRegion.self, from: data)
         }
         normalizeUserAgents()
+        // A book that arrived on a recycled store — restored from a backup,
+        // synced from another phone, or saved by a build before handouts were
+        // recorded — still has to be wiped before its first page, or it opens
+        // carrying the cookies of the book the store came from.
+        var owed = pendingWipes
+        for silo in silos where !silo.isEphemeral && recycledStores.contains(silo.storageID) {
+            owed.insert(silo.storageID)
+        }
+        if owed != pendingWipes {
+            pendingWipes = owed
+            SiloStore.persistPendingWipes(pendingWipes)
+        }
         // Nothing here may build a web view or ask WebKit about its stores: a
         // launch that starts WebKit from the app's own initialiser can fail
         // before the first frame, which is an app that will not open. That work
@@ -277,11 +289,8 @@ final class SiloStore: ObservableObject {
         // store count stays flat without ever deleting a store.
         // A temporary book keeps nothing on disk, so it has no use for a
         // recycled store; taking one would only burn it.
-        if !silo.isEphemeral, let recycled = recycledStores.popLast() {
-            SiloStore.persistRecycledStores(recycledStores)
-            pendingWipes.insert(recycled)
-            SiloStore.persistPendingWipes(pendingWipes)
-            silo.storageID = recycled
+        if !silo.isEphemeral {
+            silo.storageID = takeRecycledStore()
         }
         // Cookies imported in the editor are written only once the store is
         // safe. A store taken over from a deleted book is emptied on its way to
@@ -1370,6 +1379,22 @@ final class SiloStore: ObservableObject {
             SiloStore.purgeDeletedStore(identifier)
         }
         recycle(identifier)
+    }
+
+    /// An empty store for a new book, or a fresh identifier when none is
+    /// waiting. The emptiest is handed out first: a store this book has never
+    /// worn, so a new Cellu starts on the one nothing has been near since it
+    /// was wiped, not on whichever happened to be at the end of the list.
+    ///
+    /// Every handout is written down as a pending wipe before it is returned,
+    /// so no path — an add, a link book, a hydrated shelf — can reach the store
+    /// without the wipe that runs before its first page.
+    private func takeRecycledStore() -> UUID {
+        guard let recycled = recycledStores.popLast() else { return UUID() }
+        SiloStore.persistRecycledStores(recycledStores)
+        pendingWipes.insert(recycled)
+        SiloStore.persistPendingWipes(pendingWipes)
+        return recycled
     }
 
     /// How many empty stores are kept for new books. The list is capped: an
