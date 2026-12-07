@@ -63,7 +63,7 @@ final class BrowserSessions {
         }
         models[id] = model
         order.append(id)
-        store?.openBookIDs.insert(id)
+        store?.openBook(id)
         trim()
         return model
     }
@@ -71,7 +71,7 @@ final class BrowserSessions {
     /// Ends a book’s session. The caller either clears the book’s data or has
     /// already remembered where the page was.
     func discard(_ id: UUID) {
-        store?.openBookIDs.remove(id)
+        store?.closeBook(id)
         guard let model = models.removeValue(forKey: id) else { return }
         order.removeAll { $0 == id }
         // Stop the network work before the view is released; the view itself

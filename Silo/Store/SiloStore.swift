@@ -1194,6 +1194,16 @@ final class SiloStore: ObservableObject {
     /// open and close so nothing here needs to reach for it.
     private(set) var openBookIDs: Set<UUID> = []
 
+    /// Marks a book as having a live web view, called by `BrowserSessions`.
+    func openBook(_ id: UUID) {
+        openBookIDs.insert(id)
+    }
+
+    /// Marks a book's web view as finished, called by `BrowserSessions`.
+    func closeBook(_ id: UUID) {
+        openBookIDs.remove(id)
+    }
+
     /// The stores whose objects are cached right now, for the one launch pass
     /// that reconciles them with what WebKit has on disk.
     var cachedStoreIDs: Set<UUID> { Set(dataStores.keys) }
