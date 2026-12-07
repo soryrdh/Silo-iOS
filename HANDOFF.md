@@ -28,7 +28,7 @@ git credential manager — the local clone/push already works, no token in any f
 
 ## Build and ship loop (no Mac available)
 
-**Current build: #128 / 21.0** (md5 `9b98aa31cd18c7aaebef70756ae42f5e`). **Rule: every source change ships in the same turn.** Any edit under `silo-ios/Silo/` (or `project.yml`) is
+**Current build: #132 / 21.5** (md5 `a2189cc29ae21f0f16e828257359f6ca`). **Rule: every source change ships in the same turn.** Any edit under `silo-ios/Silo/` (or `project.yml`) is
 mirrored to `github.com/aloayeigueh-stack/Silo-iOS` `main`, the Actions run is polled to `success`, and the
 new unsigned IPA is downloaded over the old one at `silo-ios/artifacts/Silo-unsigned.ipa` and copied to
 `G:\My Drive\Cellu.ipa` — that one file, overwritten in place, its md5 checked against the downloaded
@@ -237,6 +237,27 @@ changed, so the shipped IPA is still #111 / 12.5.
 - XcodeGen picks up new files automatically; `project.yml` needs no edit per file.
 - Removing a pool entry moves every later position. Check `shippedOrder`, `position(ofShippedSlot:)` and
   `silo.userAgentOrder` before cutting one, and say in the change note which Cellus land on a new phone.
+## Build #132 / version 21.5 (2026-12-07) — The launch crash, and every Cellu's own store
+
+The app crashed on launch: `SiloStore.init` read the lazy `sessions` property (learning which books were
+open), which built the whole browsing side during init. Fixed in `5472b8e` — `init` no longer touches
+`sessions`; `BrowserSessions` records opens/closes through `SiloStore.openBook(_:)` / `closeBook(_:)` onto
+`openBookIDs`, and `9d60dee` added those setters (run 139 failed to compile: `'openBookIDs' setter is
+inaccessible`).
+
+The owner's ask — "each Cellu completely new, isolated and unique" — added `02a6cff`: a recycled data store
+is handed out only through `takeRecycledStore()`, which records the pending wipe *before* returning it, and
+shelf hydration puts any book that arrives on a recycled store into `pendingWipes`. One file, +30/−5.
+
+Version 21.0 → 21.5. Run `47877110762` (142, a rerun; 140/141 were cancelled in the runner queue) succeeded
+with `9d60dee` — release `build-142`, asset `847167276`, IPA **2,117,540 bytes**, md5
+`a2189cc29ae21f0f16e828257359f6ca`, `CFBundleShortVersionString` 21.5, Drive and both `silo-ios/artifacts/`
+copies identical. The IPA comes from the release **asset API** with the token — the public
+`releases/latest/download/` URL 404s because the repo is private. Run 143 (`02a6cff`) was cancelled in the
+queue too; its rerun's result goes in the next entry. **Next version 22.0.** Nothing ran on a device.
+
+The Worker half from #127 is still **not deployed** (8-character `ADMIN_PASSWORD` first).
+
 ## Build #128 / version 21.0 (2026-12-07) — A second read of the shipped code
 
 The owner asked for another leaks-and-flaws pass over #127's tree, then "fix all". Twelve findings, all
