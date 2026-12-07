@@ -24,8 +24,6 @@ const ADMIN_PASSWORD_MIN = 1;
 const ADMIN_SECONDS = 60 * 60 * 12;
 const ADMIN_COOKIE = "silo_admin";
 
-const attempts = new Map();
-
 /// The two tables that were added after the first three, created on the first
 /// request rather than by hand. `schema.sql` has them too; this is what keeps a
 /// database made before them working without a migration step.
@@ -40,6 +38,13 @@ function ensureSchema(env) {
       await env.DB.prepare("create table if not exists admin_sessions (" +
         "token_hash text primary key, created_at integer not null, " +
         "expires_at integer not null)").run();
+      // Attempts live in the database, not in one isolate's memory: a Worker is
+      // started again all the time, and an attack from many addresses must still
+      // be counted the same way it was from one.
+      await env.DB.prepare("create table if not exists attempts (" +
+        "key text not null, at integer not null)").run();
+      await env.DB.prepare("create index if not exists attempts_key " +
+        "on attempts (key, at)").run();
     })().catch(function (error) {
       schemaReady = null;
       throw error;
@@ -77,7 +82,10 @@ export default {
       }
       return fail("Not found.", 404, env, request);
     } catch (error) {
-      return fail("The account server had a problem: " + (error && error.message ? error.message : "unknown"), 500, env, request);
+      // The detail goes to the log only: a message that echoes it back would
+      // hand out the database's shape.
+      console.error("silo-api", path, error && error.stack ? error.stack : error);
+      return fail("The account server had a problem. Try again.", 500, env, request);
     }
   }
 };
@@ -108,7 +116,7 @@ function landing(env, request) {
 // MARK: - Accounts
 
 async function signUp(request, env) {
-  if (throttled(request, "signup")) return fail("Too many attempts. Wait a few minutes and try again.", 429, env, request);
+  if (await throttled(request, env, "signup")) return fail("Too many attempts. Wait a few minutes and try again.", 429, env, request);
   const body = await readBody(request);
   const email = normalizeEmail(body && body.email);
   const password = typeof (body && body.password) === "string" ? body.password : "";
@@ -129,7 +137,7 @@ async function signUp(request, env) {
 }
 
 async function logIn(request, env) {
-  if (throttled(request, "login")) return fail("Too many attempts. Wait a few minutes and try again.", 429, env, request);
+  if (await throttled(request, env, "login")) return fail("Too many attempts. Wait a few minutes and try again.", 429, env, request);
   const body = await readBody(request);
   const email = normalizeEmail(body && body.email);
   const password = typeof (body && body.password) === "string" ? body.password : "";
@@ -216,6 +224,9 @@ async function rotate(env, previous, user) {
 async function readState(request, env) {
   const session = await currentSession(request, env);
   if (!session) return fail("Sign in again.", 401, env, request);
+  // Checked on every shelf request too, not only where a session is made: a
+  // request already in flight when a block is placed must not get through.
+  if (await isBlocked(env, session.user_id)) return fail(blockedMessage(), 403, env, request);
   const row = await env.DB.prepare("select payload, saved_at, device_id from state where user_id = ?")
     .bind(session.user_id).first();
   if (!row) return json({}, 200, env, request);
@@ -227,6 +238,7 @@ async function readState(request, env) {
 async function writeState(request, env) {
   const session = await currentSession(request, env);
   if (!session) return fail("Sign in again.", 401, env, request);
+  if (await isBlocked(env, session.user_id)) return fail(blockedMessage(), 403, env, request);
   const body = await readBody(request);
   const payload = body && body.payload;
   if (!payload || typeof payload !== "object") return fail("Nothing to save.", 400, env, request);
@@ -294,7 +306,7 @@ async function handleAdmin(request, env, url, path) {
     if (!env.ADMIN_PASSWORD || String(env.ADMIN_PASSWORD).length < ADMIN_PASSWORD_MIN) {
       return fail("Admin sign-in is not set up on this server.", 503, env, request);
     }
-    if (throttled(request, "admin")) return fail("Too many attempts. Wait a few minutes and try again.", 429, env, request);
+    if (await throttled(request, env, "admin")) return fail("Too many attempts. Wait a few minutes and try again.", 429, env, request);
     const body = await readBody(request);
     const password = typeof (body && body.password) === "string" ? body.password : "";
     if (!password) return fail("Enter the admin password.", 400, env, request);
@@ -702,14 +714,22 @@ function now() {
   return Math.floor(Date.now() / 1000);
 }
 
-function throttled(request, name) {
+/// One key per address and route, counted in D1 over a ten-minute window, so
+/// the count survives a restart and every isolate sees the same one. A row is
+/// written per attempt and the old ones are cleared as they are read, so the
+/// table cannot grow for an address that stops trying.
+async function throttled(request, env, name) {
   const address = request.headers.get("cf-connecting-ip") || "unknown";
   const key = address + ":" + name;
-  const stamp = Date.now();
-  const recent = (attempts.get(key) || []).filter(function (time) { return stamp - time < 600000; });
-  recent.push(stamp);
-  attempts.set(key, recent);
-  return recent.length > 12;
+  const stamp = now();
+  const since = stamp - 600;
+  await env.DB.prepare("delete from attempts where at < ?").bind(since).run();
+  const row = await env.DB.prepare("select count(*) as count from attempts where key = ? and at >= ?")
+    .bind(key, since).first();
+  const count = row && row.count ? Number(row.count) : 0;
+  if (count > 12) return true;
+  await env.DB.prepare("insert into attempts (key, at) values (?, ?)").bind(key, stamp).run();
+  return false;
 }
 
 function readCookie(request, name) {
@@ -741,15 +761,34 @@ function sameOrigin(request) {
   }
 }
 
+/// A list of the origins that may read these answers from a web page.
+///
+/// A list, not `*`: nothing on this server needs to be read by an arbitrary
+/// site, and an open origin lets any page spend an anonymous visitor's
+/// sign-ups. The app does not use CORS at all; the list is here for a page of
+/// the owner's own that might.
+function allowedOrigin(env, origin) {
+  const list = String((env && env.ALLOWED_ORIGIN) || "")
+    .split(",")
+    .map(function (one) { return one.trim(); })
+    .filter(Boolean);
+  if (!origin) return null;
+  return list.indexOf(origin) === -1 ? null : origin;
+}
+
 function cors(env, request) {
-  const allowed = (env && env.ALLOWED_ORIGIN) || "*";
-  return {
-    "access-control-allow-origin": allowed,
+  const allowed = allowedOrigin(env, request && request.headers ? request.headers.get("origin") : null);
+  const headers = {
     "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
     "access-control-allow-headers": "authorization, content-type",
     "access-control-max-age": "86400",
+    "vary": "origin",
     "cache-control": "no-store"
   };
+  // No origin allowed means no header at all, which a browser reads as "not
+  // for you".
+  if (allowed) headers["access-control-allow-origin"] = allowed;
+  return headers;
 }
 
 function json(value, status, env, request) {
