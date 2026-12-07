@@ -124,6 +124,9 @@ struct SiloListView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
+            // A file left by an export that was interrupted (the app was killed
+            // while the sheet was up) is swept as soon as the shelf appears.
+            .onAppear { Self.removeExportFiles() }
             .safeAreaInset(edge: .bottom) { bottomBar }
             .confirmationDialog("Clear all data from \(clearAllTarget?.name ?? "this Cellu")?",
                                 isPresented: presenting($clearAllTarget),
@@ -181,7 +184,10 @@ struct SiloListView: View {
             } message: { _ in
                 Text("Open the sites this Cellu signs in to, then export again.")
             }
-            .sheet(item: $cookieExport, onDismiss: { Self.removeExportFiles() }) { export in
+            .sheet(item: $cookieExport, onDismiss: {
+                Self.removeExportFiles()
+                lastExport = nil
+            }) { export in
                 ActivityView(items: [export.url], onFinish: {})
             }
             .sheet(isPresented: $showSettings) {
@@ -364,7 +370,7 @@ struct SiloListView: View {
             // import. The cache is never read for an export.
             self.exportStep = "read saved sign-ins"
             DispatchQueue.main.async {
-                guard let base = self.lastExport else {
+                guard let base = self.lastExport, self.cookieExport != nil else {
                     self.exportStep = nil
                     return
                 }
@@ -373,7 +379,14 @@ struct SiloListView: View {
                                                    siteStorage: signIns)
                 DispatchQueue.global(qos: .utility).async {
                     do {
-                        _ = try SiloStore.writeExportFile(file, celluName: name)
+                        let url = try SiloStore.writeExportFile(file, celluName: name)
+                        DispatchQueue.main.async {
+                            // The sheet may have gone while this pass ran: a file
+                            // holding live sign-ins must not outlive it.
+                            if self.cookieExport == nil {
+                                try? FileManager.default.removeItem(at: url)
+                            }
+                        }
                     } catch {
                         DispatchQueue.main.async {
                             self.exportFailure = "add the saved sign-ins: \(error)"

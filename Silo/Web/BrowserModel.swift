@@ -35,6 +35,9 @@ final class BrowserModel: NSObject, ObservableObject {
     private var viewportSize: CGSize = .zero
     private var startURL: String?
     private var prepared = false
+    /// Reloads after the content process died, so a page that kills its own
+    /// renderer cannot loop for ever.
+    private var recoveryReloads = 0
     private var started = false
 
     /// What the page is told about the browser, and everything that has to
@@ -367,7 +370,12 @@ final class BrowserModel: NSObject, ObservableObject {
         let title = (webView.title ?? "").lowercased()
         let url = (webView.url?.absoluteString ?? "").lowercased()
         let titleHit = Self.challengeTitles.contains { title.contains($0) }
-        let urlHit = url.contains("/verify") || url.contains("challenge")
+        // A path that really is a check, not any address with the word in it:
+        // a page called "challenges" is a page, not a wall.
+        let path = URL(string: webView.url?.absoluteString ?? "")?.path.lowercased() ?? ""
+        let urlHit = path == "/verify" || path.hasPrefix("/verify/")
+            || path.contains("/challenge/")
+            || url.contains("cdn-cgi/challenge-platform")
         let suspected = titleHit || urlHit
         challengeSuspected = suspected
         if suspected {
@@ -449,6 +457,7 @@ extension BrowserModel: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         syncState()
         isLoading = false
+        recoveryReloads = 0
         updateChallengeState()
         onPageSettled?(webView.url?.absoluteString)
     }
@@ -470,6 +479,13 @@ extension BrowserModel: WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         isLoading = false
         guard prepared else { return }
+        guard recoveryReloads < 2 else {
+            // The same page has now taken the process down twice; asking for it
+            // a third time only repeats the crash.
+            errorMessage = "This page stopped its browser process. Open it again to retry."
+            return
+        }
+        recoveryReloads += 1
         // The new process starts blank, but not unpatched: this view's user
         // scripts and content rule lists live in its configuration and come
         // back with it, so only the page has to be asked for again.
@@ -507,15 +523,17 @@ extension BrowserModel: WKNavigationDelegate {
             return
         }
         // Cloudflare and AWS WAF both mark their challenge pages in a header,
-        // which is a firmer signal than the status alone.
+        // and that header is the signal the ladder acts on.
         let header = { (name: String) in
             response.value(forHTTPHeaderField: name)?.lowercased() ?? ""
         }
-        let status = response.statusCode
-        let statusWall = status == 403 || status == 429 || status == 503
+        // Only a header that names the check counts. A bare 403, 429 or 503 is
+        // an ordinary refusal (a rate limit, a page the account may not open),
+        // and treating it as a bot wall used to downgrade the Cellu's
+        // presentation and reload the page for a site that never challenged it.
         let wafWall = header("x-amzn-waf-action").contains("challenge") || header("x-amzn-waf-action").contains("captcha")
         let cloudflareWall = header("cf-mitigated").contains("challenge")
-        guard statusWall || wafWall || cloudflareWall else {
+        guard wafWall || cloudflareWall else {
             decisionHandler(.allow)
             return
         }
@@ -570,7 +588,8 @@ extension BrowserModel: WKNavigationDelegate {
             return
         }
         let scheme = url.scheme?.lowercased() ?? ""
-        if scheme == "http" || scheme == "https" || scheme == "about" || scheme == "data" || scheme == "blob" || scheme == "file" {
+        // No file: a page has no reason to reach into the phone's own storage.
+        if scheme == "http" || scheme == "https" || scheme == "about" || scheme == "data" || scheme == "blob" {
             if (scheme == "http" || scheme == "https"), navigationAction.targetFrame?.isMainFrame == true {
                 let host = url.host?.lowercased()
                 presentationFits(host: host)

@@ -52,7 +52,8 @@ npx.cmd wrangler secret put ADMIN_PASSWORD --config wrangler.toml
 Attempts are limited to 12 per address per ten minutes, counted in the `attempts` table rather than in one
 Worker's memory, so the limit survives a restart and an attack from many addresses is counted from each one
 — but a password of a few characters is still guessable at HTTP speed, so make `ADMIN_PASSWORD` long and
-random (a generated 32-character string, not a word). A request carrying a foreign `Origin` is refused.
+random (a generated 32-character string, not a word). It must be at least eight characters, or the page
+answers that admin sign-in is not set up. A request carrying a foreign `Origin` is refused.
 Until the secret is set the page loads but sign-in answers that admin sign-in is not set up, so deploying
 before setting it is safe.
 

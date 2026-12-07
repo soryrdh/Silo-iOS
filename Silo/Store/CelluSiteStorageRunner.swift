@@ -62,7 +62,7 @@ final class CelluSiteStorageRunner: NSObject, WKNavigationDelegate {
                 return
             }
             let origin = remaining.removeFirst()
-            guard let url = URL(string: origin) else {
+            guard CelluSiteStorage.isAllowedOrigin(origin), let url = URL(string: origin) else {
                 openOnImport.append(origin)
                 next()
                 return
@@ -109,7 +109,8 @@ final class CelluSiteStorageRunner: NSObject, WKNavigationDelegate {
                 return
             }
             let host = hosts.removeFirst()
-            guard let url = URL(string: host.origin) else { next(); return }
+            guard CelluSiteStorage.isAllowedOrigin(host.origin),
+                  let url = URL(string: host.origin) else { next(); return }
             load(url) { loaded in
                 guard loaded else { next(); return }
                 Task { @MainActor in
@@ -145,7 +146,8 @@ final class CelluSiteStorageRunner: NSObject, WKNavigationDelegate {
                 return
             }
             let origin = remaining.removeFirst()
-            guard let url = URL(string: origin) else { next(); return }
+            guard CelluSiteStorage.isAllowedOrigin(origin),
+                  let url = URL(string: origin) else { next(); return }
             load(url) { _ in next() }
         }
         next()

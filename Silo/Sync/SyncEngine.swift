@@ -201,6 +201,13 @@ final class SyncEngine: ObservableObject {
     }
 
     private func clearSyncedState() {
+        // A different account starts from nothing known: keeping the last pull
+        // would let this phone push its shelf into an account it never read.
+        pulled = nil
+        lastAsked = nil
+        lastBackup = nil
+        pendingPush = false
+        needsSync = false
         let defaults = UserDefaults.standard
         Keychain.delete(account: Self.sessionKey)
         defaults.removeObject(forKey: Self.sessionKey)
@@ -234,9 +241,17 @@ final class SyncEngine: ObservableObject {
     // account is empty.
     private func pullIfNeeded() async {
         guard pulled == nil else { return }
-        if let remote = try? await fetch() {
-            pulled = Pulled(savedAt: remote.savedAt, siloIDs: Set(remote.state.silos.map(\.id)))
-        }
+        pulled = try? await fetchPulled()
+    }
+
+    /// The account's copy as this install knows it. An account that has never
+    /// been written answers with nothing, which is a successful read of the empty
+    /// shelf, not an unknown one: without that a new account would never be
+    /// offered this phone's books.
+    private func fetchPulled() async throws -> Pulled {
+        let remote = try await fetch()
+        return Pulled(savedAt: remote?.savedAt ?? .distantPast,
+                      siloIDs: Set(remote?.state.silos.map(\.id) ?? []))
     }
 
     /// A change happened: write it shortly after the last change, not on every
@@ -275,8 +290,10 @@ final class SyncEngine: ObservableObject {
             runPendingWork()
         }
         do {
-            if pulled == nil, let remote = try await fetch() {
-                pulled = Pulled(savedAt: remote.savedAt, siloIDs: Set(remote.state.silos.map(\.id)))
+            if pulled == nil {
+                // Read first, and count an empty answer as the empty shelf: a
+                // new account still has to receive this phone's books.
+                pulled = try await fetchPulled()
             }
             let snapshot = store.snapshot()
             let localHash = hash(snapshot)
@@ -310,6 +327,13 @@ final class SyncEngine: ObservableObject {
         do {
             let local = store.snapshot()
             let remote = try await pull()
+            if pulled == nil {
+                // The read worked and the account has no copy yet: that is the
+                // empty shelf, not an unknown one, so this phone's books may be
+                // offered as the first save.
+                pulled = Pulled(savedAt: remote?.savedAt ?? .distantPast,
+                                siloIDs: Set(remote?.state.silos.map(\.id) ?? []))
+            }
             let localHash = hash(local)
             let stamp = Date()
 
@@ -319,6 +343,11 @@ final class SyncEngine: ObservableObject {
             // nothing to say about books it no longer has, and offering its own
             // empty copy as a save is exactly how those books would vanish.
             let seen = pulled?.siloIDs ?? []
+            // A book this install made since its last completed sync, and has
+            // never let the account see, is not something a pull may delete: no
+            // other device has it, so this phone's copy is the one to keep.
+            let localWins = syncedAt != nil && localHash != syncedHash
+                && local.silos.contains { !$0.isEphemeral && !seen.contains($0.id) }
             let unseenBook = remote.map { copy in
                 copy.state.silos.contains { !seen.contains($0.id) }
             } ?? false
@@ -330,7 +359,7 @@ final class SyncEngine: ObservableObject {
                 markSynced(at: remote.savedAt, hash: localHash)
                 pulled = Pulled(savedAt: remote.savedAt, siloIDs: Set(remote.state.silos.map(\.id)))
                 summary = "Already up to date."
-            } else if let remote, accountIsNewer {
+            } else if let remote, accountIsNewer, !localWins {
                 store.apply(remote.state)
                 markSynced(at: remote.savedAt, hash: hash(remote.state))
                 pulled = Pulled(savedAt: remote.savedAt, siloIDs: Set(remote.state.silos.map(\.id)))
@@ -440,11 +469,12 @@ final class SyncEngine: ObservableObject {
     /// build that cannot use the keychain still has to stay signed in, so the
     /// preferences copy is the fallback rather than a failure.
     private static func storeSession(_ data: Data) {
-        if Keychain.save(data, account: sessionKey) {
-            UserDefaults.standard.removeObject(forKey: sessionKey)
-        } else {
-            UserDefaults.standard.set(data, forKey: sessionKey)
-        }
+        // The keychain or nothing: a plaintext preferences copy is readable by
+        // anything that gets the app container and travels in every backup. A
+        // build whose keychain refuses keeps the session in memory only, and
+        // asks for the password again on the next launch.
+        Keychain.save(data, account: sessionKey)
+        UserDefaults.standard.removeObject(forKey: sessionKey)
     }
 
     private func markSynced(at date: Date, hash value: String) {
@@ -464,11 +494,26 @@ final class SyncEngine: ObservableObject {
     }
 
     /// The session, refreshed when its hour is nearly up.
+    /// One refresh at a time. Two requests that refresh together rotate the same
+    /// token twice; the second rotation stores nothing, and the pair it hands
+    /// back would sign this iPhone out on the request after it.
+    private var refreshTask: Task<Data, Error>?
+
+    private func refreshSession(_ current: SyncSession) async throws -> Data {
+        if let task = refreshTask { return try await task.value }
+        let task = Task { [self] in
+            try await send("v1/refresh", method: "POST",
+                           body: ["refreshToken": current.refreshToken])
+        }
+        refreshTask = task
+        defer { refreshTask = nil }
+        return try await task.value
+    }
+
     private func validToken() async throws -> String? {
         guard let current = session else { return nil }
         if current.expiresAt > Date().addingTimeInterval(60) { return current.accessToken }
-        let data = try await send("v1/refresh", method: "POST",
-                                  body: ["refreshToken": current.refreshToken])
+        let data = try await refreshSession(current)
         try adopt(data, fallbackEmail: current.email)
         return session?.accessToken
     }
@@ -558,11 +603,16 @@ final class SyncEngine: ObservableObject {
             // A refused token is not a passing failure: the account is no
             // longer active, so nothing on this iPhone may keep using it. A
             // refused refresh token ends the session in the same way.
-            if http.statusCode == 401 || http.statusCode == 403,
+            //
+            // Only the account server's own answer counts: a 401/403 page from
+            // an intermediary (a WAF, a rate limit) did not refuse the account
+            // and must not clear the keychain.
+            let reason = Self.reason(from: data)
+            if (http.statusCode == 401 || http.statusCode == 403), reason != nil,
                token != nil || path == "v1/refresh" {
                 endSession(note: "This account is no longer active. Sign in again.")
             }
-            throw SyncFailure(Self.reason(from: data) ?? "The account server answered \(http.statusCode).")
+            throw SyncFailure(reason ?? "The account server answered \(http.statusCode).")
         }
         return data
     }

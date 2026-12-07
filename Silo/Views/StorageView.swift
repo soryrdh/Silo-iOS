@@ -174,7 +174,7 @@ struct StorageView: View {
 
     private var actionsFooter: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Clear cache keeps cookies but removes cached files and site data. Clear all data removes everything including cookies. Delete all Cellu also takes the Cellu off the shelf.")
+            Text("Clear cache removes cached files but keeps cookies and saved site data, so every site stays signed in. Clear all data removes everything including cookies. Delete all Cellu also takes the Cellu off the shelf.")
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.5))
                 .fixedSize(horizontal: false, vertical: true)

@@ -116,7 +116,14 @@ struct CelluCacheArchive: Codable, Equatable, Hashable {
         } catch {
             return 0
         }
+        // A file a person edits by hand is read under the same ceiling as one
+        // this app wrote, so an import cannot fill the disk or memory.
+        var total = 0
         for entry in usableFiles {
+            if written >= Self.maximumFiles { break }
+            guard entry.data.count <= Self.maximumFileBytes,
+                  total + entry.data.count <= Self.maximumBytes else { continue }
+            total += entry.data.count
             let target = cacheFolder.appendingPathComponent(entry.path, isDirectory: false)
             // Belt and braces: the sanitised path cannot climb out, and this
             // refuses it anyway if one ever could.

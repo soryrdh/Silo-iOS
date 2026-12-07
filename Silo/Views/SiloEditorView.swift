@@ -329,10 +329,22 @@ struct SiloEditorView: View {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         do {
+            // A cookie file is a few kilobytes; one carrying a cache is capped
+            // by CelluCacheArchive. Anything larger is not an export, and is
+            // refused before it is read into memory.
+            let values = try url.resourceValues(forKeys: [.fileSizeKey])
+            if let size = values.fileSize, size > CelluCacheArchive.exportByteCap {
+                cookieMessage = CookieMessage(text: "This file is too large to be a Cellu cookie export.")
+                return
+            }
             let data = try Data(contentsOf: url)
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             let file = try decoder.decode(CelluCookies.File.self, from: data)
+            guard file.format == CelluCookies.format || file.format == CelluCookies.cacheFormat else {
+                cookieMessage = CookieMessage(text: "This is not a cookie file Cellu wrote. Pick a .cellu-cookies.json file exported from a Cellu.")
+                return
+            }
             let usable = file.cookies.filter { CelluCookies.makeCookie(from: $0) != nil }
             guard !usable.isEmpty else {
                 cookieMessage = CookieMessage(text: "The file has no cookies in it that this build can use.")

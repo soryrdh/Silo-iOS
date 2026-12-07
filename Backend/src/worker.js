@@ -20,7 +20,7 @@ const MAX_BODY = 900 * 1024;
 const MIN_PASSWORD = 6;
 
 // The owner's page: one session per browser, twelve hours long.
-const ADMIN_PASSWORD_MIN = 1;
+const ADMIN_PASSWORD_MIN = 8;
 const ADMIN_SECONDS = 60 * 60 * 12;
 const ADMIN_COOKIE = "silo_admin";
 
@@ -124,8 +124,18 @@ async function signUp(request, env) {
   if (password.length < MIN_PASSWORD) return fail("Use a password of at least six characters.", 400, env, request);
   if (password.length > 200) return fail("That password is too long.", 400, env, request);
 
-  const existing = await env.DB.prepare("select id from users where email = ?").bind(email).first();
-  if (existing) return fail("An account with this email already exists. Sign in instead.", 409, env, request);
+  const existing = await env.DB.prepare("select id, password_hash from users where email = ?").bind(email).first();
+  if (existing) {
+    // The same email and the same password signs in instead of saying the
+    // address is taken, and a wrong password gets the sign-in sentence: this
+    // route cannot be used to learn which addresses have an account.
+    if (!(await verifyPassword(existing.password_hash, password))) {
+      return fail("That email and password do not match an account.", 401, env, request);
+    }
+    if (await isBlocked(env, existing.id)) return fail(blockedMessage(), 403, env, request);
+    const session = await openSession(env, existing.id, email);
+    return json(session, 200, env, request);
+  }
 
   const id = crypto.randomUUID();
   const hash = await hashPassword(password);
@@ -144,9 +154,13 @@ async function logIn(request, env) {
   if (!email || !password) return fail("Enter an email address and a password.", 400, env, request);
 
   const user = await env.DB.prepare("select id, email, password_hash from users where email = ?").bind(email).first();
-  // The same answer either way, so this endpoint cannot be used to discover
-  // which addresses have an account.
-  if (!user || !(await verifyPassword(user.password_hash, password))) {
+  // The same answer, and the same work, either way: this endpoint cannot be
+  // used to discover which addresses have an account, by message or by time.
+  if (!user) {
+    await derive(password, new Uint8Array(16), ITERATIONS);
+    return fail("That email and password do not match an account.", 401, env, request);
+  }
+  if (!(await verifyPassword(user.password_hash, password))) {
     return fail("That email and password do not match an account.", 401, env, request);
   }
   // Checked after the password, so only the account knows it is blocked.
@@ -179,6 +193,7 @@ async function refresh(request, env) {
   }
 
   const renewed = await rotate(env, row.token_hash, user);
+  if (!renewed) return fail("Sign in again.", 401, env, request);
   return json(renewed, 200, env, request);
 }
 
@@ -209,8 +224,11 @@ async function rotate(env, previous, user) {
   const access = randomToken();
   const renew = randomToken();
   const stamp = now();
-  await env.DB.prepare("update sessions set token_hash = ?, refresh_hash = ?, expires_at = ?, refresh_expires_at = ? where token_hash = ?")
+  const moved = await env.DB.prepare("update sessions set token_hash = ?, refresh_hash = ?, expires_at = ?, refresh_expires_at = ? where token_hash = ?")
     .bind(await sha256Hex(access), await sha256Hex(renew), stamp + ACCESS_SECONDS, stamp + REFRESH_SECONDS, previous).run();
+  // Another request used this refresh token first: the pair invented here was
+  // never stored, so it must not be handed out.
+  if (!moved || !moved.meta || moved.meta.changes !== 1) return null;
   return {
     token: access,
     refreshToken: renew,
@@ -232,7 +250,9 @@ async function readState(request, env) {
   if (!row) return json({}, 200, env, request);
   let payload = null;
   try { payload = JSON.parse(row.payload); } catch (error) { payload = null; }
-  return json({ payload: payload, savedAt: row.saved_at, device: row.device_id }, 200, env, request);
+  // No device id in the answer: which phone wrote the copy is this account's
+  // business, and every other device would only learn it here.
+  return json({ payload: payload, savedAt: row.saved_at }, 200, env, request);
 }
 
 async function writeState(request, env) {
@@ -727,7 +747,7 @@ async function throttled(request, env, name) {
   const row = await env.DB.prepare("select count(*) as count from attempts where key = ? and at >= ?")
     .bind(key, since).first();
   const count = row && row.count ? Number(row.count) : 0;
-  if (count > 12) return true;
+  if (count >= 12) return true;
   await env.DB.prepare("insert into attempts (key, at) values (?, ?)").bind(key, stamp).run();
   return false;
 }

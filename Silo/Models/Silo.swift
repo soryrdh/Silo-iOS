@@ -23,20 +23,33 @@ struct Silo: Identifiable, Codable, Hashable {
     /// Cookies imported while a new Cellu is being made. They are written into
     /// the Cellu's WebKit store by the store as it saves the book, never to the
     /// book's own file: cookies belong to the WebKit store, and a copy here
-    /// would be a second, stale set. Not encoded, so an imported cookie is
-    /// never written into any Cellu that was not given it.
+    /// would be a second, stale set. Every writer drops it (see
+    /// `clearedImports`), so an imported cookie is never written into any Cellu
+    /// that was not given it — not to a file, and not to the account.
     var pendingCookies: [CelluCookies.Stored] = []
 
     /// The cached files that came with those cookies. They reach the Cellu's own
     /// cache folder when the store is ready for its first page, never to the
     /// book's own file: a cache belongs to the store, and a copy here would be a
-    /// second, stale set. Not encoded, for the same reason as the cookies.
+    /// second, stale set. Dropped on every save, for the same reason as the
+    /// cookies.
     var pendingCache: CelluCacheArchive? = nil
 
     /// The page-side sign-in state that came with those cookies and cache.
     /// Written into the Cellu's own store by the app once it exists, never to
     /// the book's own file, for the same reason as the cookies.
     var pendingSiteStorage: CelluSiteStorage.Archive? = nil
+
+    /// The same Cellu with its transient imports dropped. Every file write and
+    /// every account save carries this copy: an imported cookie lives in
+    /// WebKit's store, never in the book's own record.
+    var clearedImports: Silo {
+        var copy = self
+        copy.pendingCookies = []
+        copy.pendingCache = nil
+        copy.pendingSiteStorage = nil
+        return copy
+    }
 
     /// Stored as an optional so files written before a book could be temporary
     /// still decode.

@@ -77,7 +77,10 @@ check("signup returns both tokens", Boolean(first.body.token && first.body.refre
 const token = first.body.token;
 
 const again = await call("/v1/signup", { method: "POST", body: { email: "reader@example.com", password: "correct horse" } });
-check("the same email cannot sign up twice", again.status === 409, again.body);
+check("the same email and password signs in instead of saying it is taken", again.status === 200 && Boolean(again.body.token), again.body);
+
+const taken = await call("/v1/signup", { method: "POST", body: { email: "reader@example.com", password: "not the password" } });
+check("a taken email reads like any wrong password", taken.status === 401 && /do not match/.test(taken.body.error || ""), taken.body);
 
 const bad = await call("/v1/login", { method: "POST", body: { email: "reader@example.com", password: "nope" } });
 check("a wrong password is refused", bad.status === 401, bad.body);
@@ -102,6 +105,7 @@ check("a shelf saves", saved.status === 204, saved.body);
 const read = await call("/v1/state", bearer(token));
 check("the shelf reads back unchanged", read.status === 200 && JSON.stringify(read.body.payload) === JSON.stringify(envelope), read.body);
 check("the shelf keeps its time", read.body.savedAt === 760000000, read.body.savedAt);
+check("the shelf does not name the device that wrote it", read.body.device === undefined, read.body);
 
 const other = await call("/v1/signup", { method: "POST", body: { email: "other@example.com", password: "another pass" } });
 const otherRead = await call("/v1/state", bearer(other.body.token));
@@ -112,6 +116,9 @@ check("no token is refused", noToken.status === 401, noToken.body);
 
 const renewed = await call("/v1/refresh", { method: "POST", body: { refreshToken: login.body.refreshToken } });
 check("a refresh issues new tokens", renewed.status === 200 && renewed.body.token !== login.body.token, renewed.body);
+
+const replay = await call("/v1/refresh", { method: "POST", body: { refreshToken: login.body.refreshToken } });
+check("a refresh token works only once", replay.status === 401, replay.body);
 
 const stale = await call("/v1/state", bearer(login.body.token));
 check("the replaced token stops working", stale.status === 401, stale.body);

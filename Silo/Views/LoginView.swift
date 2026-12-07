@@ -32,7 +32,7 @@ struct LoginView: View {
                     Section {
                         Button("Continue without an account") { dismiss() }
                     } footer: {
-                        Text("Cellu works without an account. The shelf, the notes and the settings then stay on this iPhone.")
+                        Text("Cellu needs an account. The shelf, the notes and the settings stay on this iPhone and on that account.")
                     }
                 }
             }

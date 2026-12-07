@@ -983,21 +983,4 @@ enum Fingerprint {
         """
     }
 
-    private static func removeGlobals(_ names: [String]) -> String {
-        let list = names.map { "\"\($0)\"" }.joined(separator: ", ")
-        return """
-        (function () {
-          try {
-            [\(list)].forEach(function (name) {
-              // A browser without the API has no property at all, so delete
-              // first and only fall back to an undefined value if it sticks.
-              try { delete window[name]; } catch (e) {}
-              if (name in window) {
-                try { window[name] = undefined; } catch (inner) {}
-              }
-            });
-          } catch (e) {}
-        })();
-        """
-    }
 }

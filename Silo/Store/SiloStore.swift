@@ -688,6 +688,16 @@ final class SiloStore: ObservableObject {
 
     // MARK: - Where each book was left
 
+    /// The page itself, without the query or the fragment: a search term or a
+    /// token in a URL has no place in the preferences file or a backup.
+    static func pageWithoutSecrets(_ url: String?) -> String? {
+        guard let url, let page = URL(string: url),
+              var parts = URLComponents(url: page, resolvingAgainstBaseURL: false) else { return url }
+        parts.query = nil
+        parts.fragment = nil
+        return parts.url?.absoluteString ?? url
+    }
+
     private func storedLastPages() -> [String: String] {
         UserDefaults.standard.dictionary(forKey: SiloStore.lastPagesKey) as? [String: String] ?? [:]
     }
@@ -708,11 +718,11 @@ final class SiloStore: ObservableObject {
 
     func rememberPage(_ url: String?, for id: UUID) {
         guard let silo = silos.first(where: { $0.id == id }), !silo.isEphemeral,
-              let url, let page = URL(string: url),
+              let url, let page = URL(string: SiloStore.pageWithoutSecrets(url) ?? url),
               page.scheme == "http" || page.scheme == "https" else { return }
         var pages = storedLastPages()
-        guard pages[id.uuidString] != url else { return }
-        pages[id.uuidString] = url
+        guard pages[id.uuidString] != page.absoluteString else { return }
+        pages[id.uuidString] = page.absoluteString
         UserDefaults.standard.set(pages, forKey: SiloStore.lastPagesKey)
     }
 
@@ -967,6 +977,9 @@ final class SiloStore: ObservableObject {
     /// Saves the blueprint. Every link tapped in a note afterwards builds its
     /// book out of these options.
     func setDefaultBook(_ book: Silo) {
+        // A blueprint is a set of options, not a history: a cookie file imported
+        // in its editor stays out of the preferences and out of the account.
+        let book = book.clearedImports
         defaultBookTemplate = book
         if let data = try? JSONEncoder().encode(book) {
             UserDefaults.standard.set(data, forKey: SiloStore.defaultBookKey)
@@ -1470,12 +1483,22 @@ final class SiloStore: ObservableObject {
         guard !identifiers.isEmpty else { return }
         let owned = Set(silos.map(\.storageID))
         identifiers.removeAll { owned.contains($0) }
-        SiloStore.persistPurges([])
-        guard !identifiers.isEmpty else { return }
+        guard !identifiers.isEmpty else {
+            SiloStore.persistPurges([])
+            return
+        }
         DispatchQueue.global(qos: .utility).async {
+            var remaining: [UUID] = []
             for identifier in identifiers {
                 SiloStore.deleteStoreFiles(identifier: identifier, roots: ["WebKit", "Caches"])
+                // A folder that survived the pass stays on the list, so the next
+                // launch closes the job instead of forgetting about it.
+                if !SiloStore.entries(named: identifier, inSubdirectory: "WebKit").isEmpty ||
+                   !SiloStore.entries(named: identifier, inSubdirectory: "Caches").isEmpty {
+                    remaining.append(identifier)
+                }
             }
+            DispatchQueue.main.async { SiloStore.persistPurges(remaining) }
         }
     }
 
@@ -1537,10 +1560,11 @@ final class SiloStore: ObservableObject {
         // for the length of its visit, and a copy left on disk is exactly the
         // trace that book promises not to leave.
         let silos = self.silos.filter { !$0.isTemporary && !$0.isEphemeral }
+            .map { $0.clearedImports }
         let url = fileURL
         SiloStore.writeQueue.async {
             guard let data = try? JSONEncoder().encode(silos) else { return }
-            try? data.write(to: url, options: .atomic)
+            try? data.write(to: url, options: [.atomic, .completeFileProtection])
         }
         notifySync()
     }
@@ -1601,7 +1625,7 @@ final class SiloStore: ObservableObject {
         let url = notesURL
         let write = {
             guard let data = try? JSONEncoder().encode(notes) else { return }
-            try? data.write(to: url, options: .atomic)
+            try? data.write(to: url, options: [.atomic, .completeFileProtection])
         }
         // Leaving the app waits for the write: after that the system may stop
         // the app, and anything still queued would be lost.
@@ -1624,6 +1648,7 @@ final class SiloStore: ObservableObject {
         // trace must not reach the server, and a sign-in belongs to the phone it
         // was typed on.
         let shared = silos.filter { !$0.isEphemeral && !$0.isTemporary }
+            .map { $0.clearedImports }
         let sharedProxies = proxies.map { proxy -> ProxySettings in
             var copy = proxy
             copy.password = nil
@@ -1633,7 +1658,7 @@ final class SiloStore: ObservableObject {
                      proxies: sharedProxies,
                      notes: notes,
                      fingerprintDefaults: fingerprintDefaults,
-                     defaultBook: defaultBookTemplate,
+                     defaultBook: defaultBookTemplate.clearedImports,
                      linksDeleteWhenClosed: linksDeleteWhenClosed,
                      defaultSearchEngine: defaultSearchEngine.rawValue)
     }
