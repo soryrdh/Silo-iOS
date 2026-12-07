@@ -140,7 +140,8 @@ struct SettingsView: View {
                                proxies: store.proxies,
                                directRegion: store.directRegion,
                                linksDelete: Binding(get: { store.linksDeleteWhenClosed },
-                                                    set: { store.setLinksDeleteWhenClosed($0) })) { book in
+                                                    set: { store.setLinksDeleteWhenClosed($0) }),
+                               canImportCookies: true) { book in
                     store.setDefaultBook(book)
                 }
             }
