@@ -63,16 +63,15 @@ final class BrowserSessions {
         }
         models[id] = model
         order.append(id)
+        store?.openBookIDs.insert(id)
         trim()
         return model
     }
 
-    /// Whether a book has a live web view, so a store behind one is never let go.
-    func isOpen(_ id: UUID) -> Bool { models[id] != nil }
-
     /// Ends a book’s session. The caller either clears the book’s data or has
     /// already remembered where the page was.
     func discard(_ id: UUID) {
+        store?.openBookIDs.remove(id)
         guard let model = models.removeValue(forKey: id) else { return }
         order.removeAll { $0 == id }
         // Stop the network work before the view is released; the view itself

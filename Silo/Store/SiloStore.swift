@@ -1180,10 +1180,19 @@ final class SiloStore: ObservableObject {
     }
 
     /// Store identifiers with a live web view, so releasing a store never
-    /// strands a page that is on screen.
+    /// strands a page that is on screen. The open sessions are read from the
+    /// set of open books rather than the books themselves: `sessions` is a lazy
+    /// property that hands itself this store, and a release that asked it
+    /// during the store's own initialisation would build it before `init` was
+    /// done.
     private var liveStoreIDs: Set<UUID> {
-        Set(silos.filter { sessions.isOpen($0.id) }.map(\.storageID))
+        let open = openBookIDs
+        return Set(silos.filter { open.contains($0.id) }.map(\.storageID))
     }
+
+    /// The books with a live web view, published by `BrowserSessions` as they
+    /// open and close so nothing here needs to reach for it.
+    private(set) var openBookIDs: Set<UUID> = []
 
     /// The stores whose objects are cached right now, for the one launch pass
     /// that reconciles them with what WebKit has on disk.

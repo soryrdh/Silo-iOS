@@ -685,9 +685,11 @@ extension BrowserModel: WKUIDelegate {
         // The observer outlives the dialog by at most this long: once the
         // dialog is gone there is nothing left to answer, and a stale observer
         // would only be a leak. Nothing waits on the page that long at once.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 600) {
+        // The alert is captured weakly: the timer itself lives for ten minutes,
+        // and one the reader already answered must not keep its dialog alive.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 600) { [weak alert] in
             NotificationCenter.default.removeObserver(resign)
-            alert.dismiss(animated: false)
+            alert?.dismiss(animated: false)
             answer(false)
         }
     }
