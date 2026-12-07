@@ -237,6 +237,38 @@ changed, so the shipped IPA is still #111 / 12.5.
 - XcodeGen picks up new files automatically; `project.yml` needs no edit per file.
 - Removing a pool entry moves every later position. Check `shippedOrder`, `position(ofShippedSlot:)` and
   `silo.userAgentOrder` before cutting one, and say in the change note which Cellus land on a new phone.
+## Build #123 / version 19.0 (2026-12-07) — The audit's twelve findings closed
+
+**Shipped:** app commit `f3796fa` (after `5c841e7`, `ad8530d`), Actions run 47735289030 (run 132),
+artifact `16023780199`, success. IPA **2,091,738 bytes**, md5 `9bbf78599e0afbf771faf36ba0b6a58d`, also at
+`silo-ios/artifacts/` and `G:\My Drive\Cellu.ipa` — all matched. `Info.plist` says `19.0`; the binary
+carries `Export Cookies and Sign-ins`. Nook and TradeDesk untouched. Run 131 failed to compile (see below)
+and shipped nothing. **Next version: 19.5.**
+
+An audit of the export path and the account server found twelve issues; the owner said "fix all".
+
+| # | Was | Now |
+|---|---|---|
+| 1 | `ALLOWED_ORIGIN = "*"` | An exact list, empty by default (`Backend/wrangler.toml`); no header = no browser access |
+| 2 | Attempts counted in one isolate's memory; admin minimum effectively 1 char | `attempts` table in D1, 12 per address per 10 min, surviving restarts; README says to use a long random admin password |
+| 3 | Block bypass on the shelf | `readState`/`writeState` call `isBlocked` |
+| 4 | The throttle Map never shrank | Rows are deleted as they are read |
+| 5 | 500 echoed the D1 error | Generic message; stack to `console.error` |
+| 6 | Export carried whatever a site kept, unbounded | `trimmed()`: 64 KB per IndexedDB record, 256 KB per site, 4 MB per file |
+| 7 | Every cookie host gets a page load | At most 200 hosts per export |
+| 8 | The export file stayed in `temporaryDirectory` | `SiloListView.removeExportFiles()` on the sheet's dismissal |
+| 9 | The PAT sat in temp scripts | Temp folder deleted; **rotate `ghp_h41…`** (still open) |
+| 10–11 | 11,852 `node_modules` files committed; `.gitignore` had no `.env` | Removed from the tree (0 left); `.gitignore` covers `Backend/node_modules/`, `.env*`, `.dev.vars` |
+| 12 | Publicly readable admin pattern | Noted only; a design choice, unchanged |
+
+- **Run 131 failed:** `size` was declared on `Archive` instead of `HostStorage`, so `trimmed()` had nothing
+  to measure. Fixed by moving it; run 132 compiled.
+- **The server half is in the repository, not deployed.** It needs `wrangler deploy --config
+  Backend/wrangler.toml` plus one `schema.sql` run (or one request, which creates `attempts` itself);
+  until then the live Worker still runs the old code.
+- **Unverified on a device:** the share sheet, the sign-ins round trip, and that the file is gone after the
+  sheet closes. Compile and artifact checks only.
+
 ## Build #122 / version 18.5 (2026-12-06) — Cookies plus each site's saved sign-in, still no cache
 
 **Shipped:** commit `9725960`, Actions run 47697019073 (run 130), artifact `16007107651`, success on the
