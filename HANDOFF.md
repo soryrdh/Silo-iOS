@@ -276,7 +276,7 @@ An audit of the export path and the account server found twelve issues; the owne
 - ~~The server half is in the repository, not deployed.~~ **Deployed 2026-12-07** as Worker version
   `aba92bb0-7c0c-4bd9-99e1-23030c4a3d6b` — health 200, no allow-origin header for a foreign origin,
   throttling 429 on the 13th attempt. `schema.sql` needed no run: the Worker creates `attempts` on its first
-  request. No Swift changed, so no IPA was built and `G:My DriveCellu.ipa` is still #123 / 19.0
+  request. No Swift changed, so no IPA was built and `G:/My Drive/Cellu.ipa` is still #123 / 19.0
   (2,091,738 / `9bbf78599e0afbf771faf36ba0b6a58d`).
 - **Unverified on a device:** the share sheet, the sign-ins round trip, and that the file is gone after the
   sheet closes. Compile and artifact checks only.
