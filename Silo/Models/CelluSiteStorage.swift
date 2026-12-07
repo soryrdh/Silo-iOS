@@ -40,6 +40,26 @@ enum CelluSiteStorage {
         }
     }
 
+    /// A host an imported file may open: https only, and never a name or an
+    /// address that resolves only on this phone's own network.
+    static func isAllowedOrigin(_ origin: String) -> Bool {
+        guard let url = URL(string: origin),
+              url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased(), !host.isEmpty else { return false }
+        if host == "localhost" || host.hasSuffix(".local") || host.hasSuffix(".internal") {
+            return false
+        }
+        if host == "::1" || host.hasSuffix(".localhost") { return false }
+        let parts = host.split(separator: ".")
+        guard parts.count == 4, parts.allSatisfy({ Int($0) != nil }) else { return true }
+        let octets = parts.compactMap { Int($0) }
+        if octets[0] == 10 || octets[0] == 127 || octets[0] == 0 { return false }
+        if octets[0] == 192, octets[1] == 168 { return false }
+        if octets[0] == 169, octets[1] == 254 { return false }
+        if octets[0] == 172, (16...31).contains(octets[1]) { return false }
+        return true
+    }
+
     /// One value in one IndexedDB object store.
     struct Record: Codable, Equatable, Hashable {
         var database: String
@@ -89,26 +109,6 @@ enum CelluSiteStorage {
         /// How many hosts one export visits. A Cellu with hundreds of cookies
         /// would otherwise load a page per host on every export.
         static let maximumHosts = 200
-
-        /// A host an imported file may open: https only, and never a name or an
-        /// address that resolves only on this phone's own network.
-        static func isAllowedOrigin(_ origin: String) -> Bool {
-            guard let url = URL(string: origin),
-                  url.scheme?.lowercased() == "https",
-                  let host = url.host?.lowercased(), !host.isEmpty else { return false }
-            if host == "localhost" || host.hasSuffix(".local") || host.hasSuffix(".internal") {
-                return false
-            }
-            if host == "::1" || host.hasSuffix(".localhost") { return false }
-            let parts = host.split(separator: ".")
-            guard parts.count == 4, parts.allSatisfy({ Int($0) != nil }) else { return true }
-            let octets = parts.compactMap { Int($0) }
-            if octets[0] == 10 || octets[0] == 127 || octets[0] == 0 { return false }
-            if octets[0] == 192, octets[1] == 168 { return false }
-            if octets[0] == 169, octets[1] == 254 { return false }
-            if octets[0] == 172, (16...31).contains(octets[1]) { return false }
-            return true
-        }
 
         var isEmpty: Bool { hosts.allSatisfy({ $0.local.isEmpty && $0.session.isEmpty && $0.indexedDB.isEmpty }) && openOnImport.isEmpty }
     }
