@@ -23,6 +23,21 @@ enum CelluSiteStorage {
         var local: [String: String]
         var session: [String: String]
         var indexedDB: [String: [Record]]
+
+        /// The bytes this host's values come to once written as JSON, near
+        /// enough to decide whether the host fits: the key and the value, plus
+        /// a few for the quoting.
+        var size: Int {
+            var total = 0
+            for (key, value) in local { total += key.utf8.count + value.utf8.count + 6 }
+            for (key, value) in session { total += key.utf8.count + value.utf8.count + 6 }
+            for records in indexedDB.values {
+                for record in records {
+                    total += record.key.utf8.count + record.value.utf8.count + 40
+                }
+            }
+            return total
+        }
     }
 
     /// One value in one IndexedDB object store.
@@ -74,12 +89,6 @@ enum CelluSiteStorage {
         /// How many hosts one export visits. A Cellu with hundreds of cookies
         /// would otherwise load a page per host on every export.
         static let maximumHosts = 200
-
-        /// The bytes this host's values come to once written as JSON.
-        var size: Int {
-            let text = [local, session].flatMap { $0.map { $1.utf8.count + $0.utf8.count + 6 } }
-            return text.reduce(0, +) + indexedDB.values.joined().reduce(0) { $0 + $1.value.utf8.count + 40 }
-        }
 
         var isEmpty: Bool { hosts.allSatisfy({ $0.local.isEmpty && $0.session.isEmpty && $0.indexedDB.isEmpty }) && openOnImport.isEmpty }
     }
