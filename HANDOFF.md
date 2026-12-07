@@ -28,7 +28,7 @@ git credential manager — the local clone/push already works, no token in any f
 
 ## Build and ship loop (no Mac available)
 
-**Current build: #128 / 21.0** (md5 pending — run in flight). **Rule: every source change ships in the same turn.** Any edit under `silo-ios/Silo/` (or `project.yml`) is
+**Current build: #128 / 21.0** (md5 `9b98aa31cd18c7aaebef70756ae42f5e`). **Rule: every source change ships in the same turn.** Any edit under `silo-ios/Silo/` (or `project.yml`) is
 mirrored to `github.com/aloayeigueh-stack/Silo-iOS` `main`, the Actions run is polled to `success`, and the
 new unsigned IPA is downloaded over the old one at `silo-ios/artifacts/Silo-unsigned.ipa` and copied to
 `G:\My Drive\Cellu.ipa` — that one file, overwritten in place, its md5 checked against the downloaded
@@ -262,7 +262,12 @@ closed in `cd1c4a0`.
 - `panel()` presents from the window's root, refuses while another dialog is up or the app is backgrounded
   (answering "no"), answers and dismisses on backgrounding, and times out at ten minutes.
 
-Version 20.5 → 21.0. Compile is CI's; the Worker harness still passes. Nothing ran on a device.
+Version 20.5 → 21.0. Run 137 failed to compile (an observer capturing a later `alert`, a flag whose
+
+declaration an edit dropped, and a `compactMap` binding a non-optional); `f5bce0c` fixed all three and
+run `47811487105` (138) succeeded — artifact `16056965116`, IPA **2,116,650 bytes**, md5
+`9b98aa31cd18c7aaebef70756ae42f5e`, `CFBundleShortVersionString` 21.0, Drive and both
+`silo-ios/artifacts/` copies identical. Nothing ran on a device.
 
 ## Build #127 / version 20.5 (2026-12-07) — The leaks-and-flaws audit closed
 
