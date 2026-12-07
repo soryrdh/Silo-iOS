@@ -28,7 +28,7 @@ git credential manager — the local clone/push already works, no token in any f
 
 ## Build and ship loop (no Mac available)
 
-**Current build: #124 / 19.5** (md5 PENDING). **Rule: every source change ships in the same turn.** Any edit under `silo-ios/Silo/` (or `project.yml`) is
+**Current build: #124 / 19.5** (md5 `11165895dc440e635a9bca9e7346abc3`). **Rule: every source change ships in the same turn.** Any edit under `silo-ios/Silo/` (or `project.yml`) is
 mirrored to `github.com/aloayeigueh-stack/Silo-iOS` `main`, the Actions run is polled to `success`, and the
 new unsigned IPA is downloaded over the old one at `silo-ios/artifacts/Silo-unsigned.ipa` and copied to
 `G:\My Drive\Cellu.ipa` — that one file, overwritten in place, its md5 checked against the downloaded
@@ -239,7 +239,7 @@ changed, so the shipped IPA is still #111 / 12.5.
   `silo.userAgentOrder` before cutting one, and say in the change note which Cellus land on a new phone.
 ## Build #124 / version 19.5 (2026-12-07) — A memory-only book stays off the disk
 
-**Shipped:** app commit `PENDING`, Actions run PENDING, artifact PENDING, PENDING. IPA **PENDING bytes**, md5 `PENDING`, also at
+**Shipped:** app commit `97a0322`, Actions run 47752282864, artifact `16030473307`, success. IPA **2,091,731 bytes**, md5 `11165895dc440e635a9bca9e7346abc3`, also at
 `silo-ios/artifacts/` and `G:\My Drive\Cellu.ipa` — all matched. `Info.plist` says `19.5`. Nook and TradeDesk
 untouched. **Next version: 20.0.**
 
