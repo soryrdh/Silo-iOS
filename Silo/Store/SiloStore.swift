@@ -1536,7 +1536,7 @@ final class SiloStore: ObservableObject {
         // A book made for one tapped link is never written to a file: it exists
         // for the length of its visit, and a copy left on disk is exactly the
         // trace that book promises not to leave.
-        let silos = self.silos.filter { !$0.isTemporary }
+        let silos = self.silos.filter { !$0.isTemporary && !$0.isEphemeral }
         let url = fileURL
         SiloStore.writeQueue.async {
             guard let data = try? JSONEncoder().encode(silos) else { return }

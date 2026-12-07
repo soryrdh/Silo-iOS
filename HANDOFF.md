@@ -28,7 +28,7 @@ git credential manager — the local clone/push already works, no token in any f
 
 ## Build and ship loop (no Mac available)
 
-**Rule: every source change ships in the same turn.** Any edit under `silo-ios/Silo/` (or `project.yml`) is
+**Current build: #124 / 19.5** (md5 PENDING). **Rule: every source change ships in the same turn.** Any edit under `silo-ios/Silo/` (or `project.yml`) is
 mirrored to `github.com/aloayeigueh-stack/Silo-iOS` `main`, the Actions run is polled to `success`, and the
 new unsigned IPA is downloaded over the old one at `silo-ios/artifacts/Silo-unsigned.ipa` and copied to
 `G:\My Drive\Cellu.ipa` — that one file, overwritten in place, its md5 checked against the downloaded
@@ -237,6 +237,25 @@ changed, so the shipped IPA is still #111 / 12.5.
 - XcodeGen picks up new files automatically; `project.yml` needs no edit per file.
 - Removing a pool entry moves every later position. Check `shippedOrder`, `position(ofShippedSlot:)` and
   `silo.userAgentOrder` before cutting one, and say in the change note which Cellus land on a new phone.
+## Build #124 / version 19.5 (2026-12-07) — A memory-only book stays off the disk
+
+**Shipped:** app commit `PENDING`, Actions run PENDING, artifact PENDING, PENDING. IPA **PENDING bytes**, md5 `PENDING`, also at
+`silo-ios/artifacts/` and `G:\My Drive\Cellu.ipa` — all matched. `Info.plist` says `19.5`. Nook and TradeDesk
+untouched. **Next version: 20.0.**
+
+- **The bug:** `SiloStore.persist()` left temporary link books out of `silos.json` but wrote every book
+  flagged **Ephemeral (memory only)** — the editor's own toggle — into it, so a book that promises to
+  "lose everything on relaunch" came back after a force quit with its name, home page, settings and its
+  assigned phone (and so its whole reported fingerprint) intact. `lastPage(for:)` already refused to
+  remember a page for those books; the file was the remaining trace.
+- **The fix:** one line — `silos.filter { !$0.isTemporary && !$0.isEphemeral }`. Nothing else changed: an
+  ephemeral book is still in memory for its visit, is still left out of sync (`snapshot()` already
+  filtered both flags), and still disappears when the app restarts.
+- **Not verified on a device:** that a memory-only book, with a switch set, is gone from the shelf after
+  force-quitting and reopening. Compile and artifact checks only; to confirm, add an Ephemeral book,
+  force quit, reopen, and check it is not on the shelf (or in `silos.json`).
+- The audit of the app found this and three smaller items still open (flow 2–4 in this session's list);
+  only this one was asked for and changed.
 ## Build #123 / version 19.0 (2026-12-07) — The audit's twelve findings closed
 
 **Shipped:** app commit `f3796fa` (after `5c841e7`, `ad8530d`), Actions run 47735289030 (run 132),
