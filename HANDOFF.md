@@ -28,7 +28,8 @@ git credential manager — the local clone/push already works, no token in any f
 
 ## Build and ship loop (no Mac available)
 
-**Current build: #132 / 21.5** (md5 `a2189cc29ae21f0f16e828257359f6ca`). **Rule: every source change ships in the same turn.** Any edit under `silo-ios/Silo/` (or `project.yml`) is
+**Current build: #136 / 20.5** (md5 `60ad1c31069313154191887a241106de`) — the owner rolled back to it on
+2026-12-07; #132 / 21.5 is superseded, not withdrawn from GitHub. **Rule: every source change ships in the same turn.** Any edit under `silo-ios/Silo/` (or `project.yml`) is
 mirrored to `github.com/aloayeigueh-stack/Silo-iOS` `main`, the Actions run is polled to `success`, and the
 new unsigned IPA is downloaded over the old one at `silo-ios/artifacts/Silo-unsigned.ipa` and copied to
 `G:\My Drive\Cellu.ipa` — that one file, overwritten in place, its md5 checked against the downloaded
@@ -237,6 +238,17 @@ changed, so the shipped IPA is still #111 / 12.5.
 - XcodeGen picks up new files automatically; `project.yml` needs no edit per file.
 - Removing a pool entry moves every later position. Check `shippedOrder`, `position(ofShippedSlot:)` and
   `silo.userAgentOrder` before cutting one, and say in the change note which Cellus land on a new phone.
+## Rollback to build #136 / version 20.5 (2026-12-07) — the owner's call
+
+The owner asked to go back to **#136 / 20.5**. Run 143 (`02a6cff`) finally went green on its rerun, but `main`
+stays where it is (`453b5db`); nothing was reverted in git. The IPA was fetched again from release `build-136`
+(asset `844367199`), checked against #136's recorded digest, and copied over `G:\My Drive\Cellu.ipa` and both
+`silo-ios/artifacts/` copies: **2,101,383 bytes**, md5 `60ad1c31069313154191887a241106de`,
+`CFBundleShortVersionString` **20.5**, bundle `org.iadvocacy.silo`, all three identical. The 21.5 build
+(`a2189cc2…`) and the launch-crash plus store-isolation fixes are still on GitHub
+(https://github.com/aloayeigueh-stack/Silo-IOS/releases/tag/build-142) if they are wanted back.
+**The next build is 22.0** (versions only move forward). #132 / 21.5 record follows for history.
+
 ## Build #132 / version 21.5 (2026-12-07) — The launch crash, and every Cellu's own store
 
 The app crashed on launch: `SiloStore.init` read the lazy `sessions` property (learning which books were
