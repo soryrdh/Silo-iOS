@@ -46,13 +46,32 @@ enum CelluSiteStorage {
         guard let url = URL(string: origin),
               url.scheme?.lowercased() == "https",
               let host = url.host?.lowercased(), !host.isEmpty else { return false }
-        if host == "localhost" || host.hasSuffix(".local") || host.hasSuffix(".internal") {
+        // A name that only resolves on a local network, with or without a dot
+        // in front of it: `localhost` alone used to slip past a `.local` test.
+        if host == "localhost" || host.hasSuffix(".localhost")
+            || host.hasSuffix(".local") || host.hasSuffix(".internal") {
             return false
         }
-        if host == "::1" || host.hasSuffix(".localhost") { return false }
+        // Any IPv6 literal at all: the private ranges (`fc00::/7`, `fe80::/10`)
+        // and the loopback address are not worth telling apart from a proxied
+        // name, and a real site has a name.
+        if host.contains(":") || host.hasPrefix("[") { return false }
+        // A numeric host is written every way but plainly — `2130706433` is
+        // 127.0.0.1, `0x7f.1` is the same address — so a number is refused
+        // whole rather than parsed.
+        // A plain dotted quad only: anything with a letter in a number
+        // (`0x7f.1`) or a short form (`127.1`) is not a name a site uses, and
+        // is refused by the all-digits test below.
         let parts = host.split(separator: ".")
-        guard parts.count == 4, parts.allSatisfy({ Int($0) != nil }) else { return true }
-        let octets = parts.compactMap { Int($0) }
+        let digitsOnly = parts.allSatisfy { part in !part.isEmpty && part.allSatisfy(\.isNumber) }
+        guard digitsOnly else {
+            // A host with a hex or single-number label is a numeric address
+            // in disguise; a real name always has a letter in it.
+            return !parts.allSatisfy { part in
+                !part.isEmpty && part.allSatisfy { $0.isNumber || $0 == "x" || ("a"..."f").contains($0) }
+            }
+        }
+        guard parts.count == 4, let octets = parts.map({ UInt8($0) }) else { return false }
         if octets[0] == 10 || octets[0] == 127 || octets[0] == 0 { return false }
         if octets[0] == 192, octets[1] == 168 { return false }
         if octets[0] == 169, octets[1] == 254 { return false }

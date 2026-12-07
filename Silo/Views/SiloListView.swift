@@ -126,7 +126,7 @@ struct SiloListView: View {
             .toolbar(.hidden, for: .navigationBar)
             // A file left by an export that was interrupted (the app was killed
             // while the sheet was up) is swept as soon as the shelf appears.
-            .onAppear { Self.removeExportFiles() }
+            .onAppear { SiloStore.removeExportFiles() }
             .safeAreaInset(edge: .bottom) { bottomBar }
             .confirmationDialog("Clear all data from \(clearAllTarget?.name ?? "this Cellu")?",
                                 isPresented: presenting($clearAllTarget),
@@ -185,7 +185,7 @@ struct SiloListView: View {
                 Text("Open the sites this Cellu signs in to, then export again.")
             }
             .sheet(item: $cookieExport, onDismiss: {
-                Self.removeExportFiles()
+                SiloStore.removeExportFiles()
                 lastExport = nil
             }) { export in
                 ActivityView(items: [export.url], onFinish: {})
@@ -377,12 +377,16 @@ struct SiloListView: View {
                 let file = self.store.exportedFile(cookies: base.cookies,
                                                    cache: nil,
                                                    siteStorage: signIns)
-                DispatchQueue.global(qos: .utility).async {
+                                    DispatchQueue.global(qos: .utility).async {
                     do {
                         let url = try SiloStore.writeExportFile(file, celluName: name)
+                        // The sheet may have gone while this pass ran — before
+                        // the file was written or after it — so the check is
+                        // made once more here, where the file now exists.
+                        if self.cookieExport == nil {
+                            try? FileManager.default.removeItem(at: url)
+                        }
                         DispatchQueue.main.async {
-                            // The sheet may have gone while this pass ran: a file
-                            // holding live sign-ins must not outlive it.
                             if self.cookieExport == nil {
                                 try? FileManager.default.removeItem(at: url)
                             }
@@ -411,18 +415,6 @@ struct SiloListView: View {
     private func presenting(_ target: Binding<Silo?>) -> Binding<Bool> {
         Binding(get: { target.wrappedValue != nil },
                 set: { if !$0 { target.wrappedValue = nil } })
-    }
-
-    /// Deletes the cookie file an export wrote, once the share sheet has gone.
-    /// It is in the temporary folder, which the system empties when it chooses;
-    /// a file holding live sign-ins must not wait for that. Only Cellu's own
-    /// export files are touched.
-    static func removeExportFiles() {
-        let folder = FileManager.default.temporaryDirectory
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
-        for name in names where name.hasSuffix(".\(CelluCookies.extensionName).json") {
-            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
-        }
     }
 
     private func search() {

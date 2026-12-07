@@ -651,18 +651,46 @@ extension BrowserModel: WKUIDelegate {
             answered = true
             completion(value)
         }
-        guard let root = Self.topViewController else {
-            answer(!offerCancel)
+        // A dialog that cannot be shown — no window yet, another dialog is on
+        // screen, or the app is in the background — still has to answer. The
+        // window itself presents it: a view controller already showing a dialog
+        // cannot show a second one.
+        guard let root = Self.topViewController,
+              root.presentedViewController == nil,
+              UIApplication.shared.applicationState == .active,
+              let presenter = root.view.window?.rootViewController else {
+            answer(false)
             return
         }
+        // A dialog up when the app is backgrounded must not leave the page's
+        // script stopped for the rest of its session. Leaving the foreground
+        // is answered as "no": the page asked a question the reader did not
+        // answer, and a yes given on their behalf is the wrong guess. The
+        // alert is dismissed when it is answered, so nothing is left on screen.
+        let resign = NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak alert] _ in
+                answer(false)
+                alert?.dismiss(animated: false)
+            }
+        
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in answer(true) })
         // Only a confirm() offers a way out; an alert() has the one button the
-        // page's alert() has.
+        // page's alert() has. The cancel action was added before OK, so a
+        // double-tap on the button area could take "Cancel" where the reader
+        // aimed at "OK"; it is added last now, and still styled as the cancel.
         if offerCancel {
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer(false) })
         }
-        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in answer(true) })
-        root.present(alert, animated: true)
+        presenter.present(alert, animated: true)
+        // The observer outlives the dialog by at most this long: once the
+        // dialog is gone there is nothing left to answer, and a stale observer
+        // would only be a leak. Nothing waits on the page that long at once.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 600) {
+            NotificationCenter.default.removeObserver(resign)
+            alert.dismiss(animated: false)
+            answer(false)
+        }
     }
 
     /// Whatever is on top right now. The old code took the first scene and its

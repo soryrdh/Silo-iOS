@@ -12,8 +12,13 @@ struct SiloApp: App {
                 .preferredColorScheme(.dark)
                 .onChange(of: scenePhase) { _, phase in
                     // A note is written shortly after typing stops; leaving the
-                    // app writes whatever is still waiting.
-                    if phase != .active { store.flushNotes() }
+                    // app writes whatever is still waiting. The Cellu shelf is
+                    // written the same way: its own save is queued, and the
+                    // system may stop the app before that queue runs.
+                    if phase != .active {
+                        store.flushNotes()
+                        store.flushBooks()
+                    }
                     // Coming back to the app is the moment to catch up with the
                     // account: another device may have changed the shelf.
                     if phase == .active { store.sync.start() }

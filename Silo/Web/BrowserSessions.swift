@@ -67,6 +67,9 @@ final class BrowserSessions {
         return model
     }
 
+    /// Whether a book has a live web view, so a store behind one is never let go.
+    func isOpen(_ id: UUID) -> Bool { models[id] != nil }
+
     /// Ends a book’s session. The caller either clears the book’s data or has
     /// already remembered where the page was.
     func discard(_ id: UUID) {

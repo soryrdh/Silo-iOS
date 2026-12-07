@@ -28,7 +28,7 @@ git credential manager — the local clone/push already works, no token in any f
 
 ## Build and ship loop (no Mac available)
 
-**Current build: #127 / 20.5** (md5 `60ad1c31069313154191887a241106de`). **Rule: every source change ships in the same turn.** Any edit under `silo-ios/Silo/` (or `project.yml`) is
+**Current build: #128 / 21.0** (md5 pending — run in flight). **Rule: every source change ships in the same turn.** Any edit under `silo-ios/Silo/` (or `project.yml`) is
 mirrored to `github.com/aloayeigueh-stack/Silo-iOS` `main`, the Actions run is polled to `success`, and the
 new unsigned IPA is downloaded over the old one at `silo-ios/artifacts/Silo-unsigned.ipa` and copied to
 `G:\My Drive\Cellu.ipa` — that one file, overwritten in place, its md5 checked against the downloaded
@@ -237,6 +237,33 @@ changed, so the shipped IPA is still #111 / 12.5.
 - XcodeGen picks up new files automatically; `project.yml` needs no edit per file.
 - Removing a pool entry moves every later position. Check `shippedOrder`, `position(ofShippedSlot:)` and
   `silo.userAgentOrder` before cutting one, and say in the change note which Cellus land on a new phone.
+## Build #128 / version 21.0 (2026-12-07) — A second read of the shipped code
+
+The owner asked for another leaks-and-flaws pass over #127's tree, then "fix all". Twelve findings, all
+closed in `cd1c4a0`.
+
+- **Proxy passwords could reach the account.** `snapshot()` strips them, but `pushIfChanged` might push
+  before the `apply()` strip, and `apply()` put account passwords back into `proxies.json`. The strip is in
+  `snapshot()` now (one definition, every writer) and `apply()` never restores an incoming password.
+- `CelluSiteStorage.isAllowedOrigin`: a bare `localhost` slipped past the `.local` test; IPv6 literals and
+  numeric-address tricks (`2130706433`, `0x7f.1`) are refused too.
+- The stale export-file sweep moved to `SiloStore.removeExportFiles`, called first in `startPostLaunchWork`,
+  so Settings with no shelf never leaves one behind. The sign-in pass also re-checks the sheet in the writer.
+- `flushBooks()` writes the shelf synchronously when the app leaves the foreground, as notes already did.
+- `NSAllowsArbitraryLoads` → `NSAllowsArbitraryLoadsInWebContent`: pages keep plain http, the app's own
+  requests (account server, exit-region probe) are https-only again.
+- The launch watchdog that turned the region probe off stayed off for good; it is a per-launch skip now and
+  `markLaunchHealthy` clears it.
+- Store churn: store objects cached 6 deep with LRU release (`storeTouched`/`releaseColdStores`), recycled
+  identifiers capped at 8 (the overflow is purged), and a one-time `fetchAllDataStoreIdentifiers` reconcile
+  at launch purges identifiers no book owns. `wipeIfPending` now runs where the object is made.
+- The direct-region probe only runs when a book actually uses the device's connection, so a Cellu with no
+  proxy and "match my connection" off makes no third-party request at all.
+- `panel()` presents from the window's root, refuses while another dialog is up or the app is backgrounded
+  (answering "no"), answers and dismisses on backgrounding, and times out at ten minutes.
+
+Version 20.5 → 21.0. Compile is CI's; the Worker harness still passes. Nothing ran on a device.
+
 ## Build #127 / version 20.5 (2026-12-07) — The leaks-and-flaws audit closed
 
 The 2026-12-07 pass found twenty things; this build fixes them all in `0c977fa`, plus `d2c9673`, which moved

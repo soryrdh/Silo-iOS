@@ -12,7 +12,7 @@ settings:
     SWIFT_VERSION: "5.0"
     # The build's version, shown in Settings. Started at 1 with build #89 and
     # adds 0.5 with every shipped build.
-    MARKETING_VERSION: "20.5"
+    MARKETING_VERSION: "21.0"
     CURRENT_PROJECT_VERSION: "1"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
 
@@ -36,8 +36,12 @@ targets:
             CFBundleURLSchemes:
               - http
               - https
+        # Plain http is still browsable — a browser that refuses half the web
+        # is not a browser — but only in a web view. The app's own requests (the
+        # account server, the exit-region probe) are https-only, so the blanket
+        # exception is turned off and the web views are exempted alone.
         NSAppTransportSecurity:
-          NSAllowsArbitraryLoads: true
+          NSAllowsArbitraryLoadsInWebContent: true
         UILaunchScreen:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations:

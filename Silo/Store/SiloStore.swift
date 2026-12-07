@@ -58,6 +58,10 @@ final class SiloStore: ObservableObject {
     /// Set once a launch died just after the shelf appeared, which is when the
     /// connection probe runs: it is dropped rather than retried forever.
     private static let regionProbeOffKey = "silo.regionProbeOff"
+    /// Set once the stores WebKit has on disk have been compared with the books
+    /// on the shelf, so an old identifier is noticed once rather than every
+    /// launch.
+    private static let storeReconcileKey = "silo.storeReconcile"
     /// Written by the build that deleted store files at launch. Read once, so
     /// those identifiers are recycled instead of deleted.
     private static let legacyOrphanedStoresKey = "silo.orphanedStores"
@@ -121,7 +125,9 @@ final class SiloStore: ObservableObject {
     /// the work done just after the shelf appears is what stopped it.
     private var launchAttempts = 0
     private var postLaunchStarted = false
-
+    /// When each book's store object was last handed out. A few of them are
+    /// kept; the coldest is let go when another arrives.
+    private var storeTouched: [UUID: Date] = [:]
     /// The pending write of a note being typed in, so the file is written once
     /// the typing pauses instead of once per keystroke.
     private var notesSave: DispatchWorkItem?
@@ -1062,6 +1068,9 @@ final class SiloStore: ObservableObject {
            Date().timeIntervalSince(last) < 6 * 3600 {
             return
         }
+        // Only the automatic launch probe is filtered: a person asking from
+        // Settings gets an answer whichever books exist.
+        if !force, needsDirectRegion == false { return }
         ProxyProbe.detectDirect { [weak self] result in
             guard let self, case let .success(region) = result else { return }
             DispatchQueue.main.async {
@@ -1119,8 +1128,17 @@ final class SiloStore: ObservableObject {
         } else {
             store = WKWebsiteDataStore(forIdentifier: silo.storageID)
             dataStores[silo.storageID] = store
+            // Tracked so a store nothing has opened in a long time can be let
+            // go: WebKit keeps what is on disk without the object in memory.
+            storeTouched[silo.storageID] = Date()
+            if storeTouched.count > 6 {
+                releaseColdStores(keeping: silo.storageID)
+            }
+            // A recycled store is wiped before anything can use it. This is
+            // asked here, at the moment the object is made, so no path that
+            // reaches a pending store can skip the wipe.
+            wipeIfPending(store, identifier: silo.storageID)
         }
-        wipeIfPending(store, identifier: silo.storageID)
         ProxyConfigurator.apply(proxy(for: silo), to: store)
         return store
     }
@@ -1141,6 +1159,35 @@ final class SiloStore: ObservableObject {
     func clearData(for silo: Silo) {
         clearAllData(for: silo) {}
     }
+
+    /// Lets go of cached store objects for books that are still on the shelf,
+    /// keeping the one just asked for and the four most recently used. A
+    /// released store is made again by the next visit and opens on the same
+    /// files, so nothing is lost; holding every store alive kept a small amount
+    /// of state per book for the whole session.
+    private func releaseColdStores(keeping identifier: UUID) {
+        let open = liveStoreIDs
+        let candidates = storeTouched
+            .filter { $0.key != identifier && !open.contains($0.key) }
+            .sorted { $0.value < $1.value }
+        for (id, _) in candidates.dropLast(4) {
+            // A store being wiped, or waited on, is never dropped halfway
+            // through: the wipe itself belongs to the object.
+            guard !wiping.contains(id), readyWaits[id] == nil else { continue }
+            dataStores.removeValue(forKey: id)
+            storeTouched.removeValue(forKey: id)
+        }
+    }
+
+    /// Store identifiers with a live web view, so releasing a store never
+    /// strands a page that is on screen.
+    private var liveStoreIDs: Set<UUID> {
+        Set(silos.filter { sessions.isOpen($0.id) }.map(\.storageID))
+    }
+
+    /// The stores whose objects are cached right now, for the one launch pass
+    /// that reconciles them with what WebKit has on disk.
+    var cachedStoreIDs: Set<UUID> { Set(dataStores.keys) }
 
     // MARK: - Storage
 
@@ -1306,10 +1353,19 @@ final class SiloStore: ObservableObject {
         recycle(identifier)
     }
 
+    /// How many empty stores are kept for new books. The list is capped: an
+    /// identifier dropped from the end is purged like any other book's, so the
+    /// empty folder it names does not sit on disk for ever either.
+    private static let maxRecycledStores = 8
+
     private func recycle(_ identifier: UUID) {
         guard !recycledStores.contains(identifier),
               !silos.contains(where: { $0.storageID == identifier }) else { return }
         recycledStores.append(identifier)
+        // The oldest is the one nothing has taken, so it is the one to drop.
+        while recycledStores.count > SiloStore.maxRecycledStores {
+            SiloStore.rememberPurge(recycledStores.removeFirst())
+        }
         SiloStore.persistRecycledStores(recycledStores)
     }
 
@@ -1454,18 +1510,30 @@ final class SiloStore: ObservableObject {
     func startPostLaunchWork() {
         guard !postLaunchStarted else { return }
         postLaunchStarted = true
+        // A cookie file holding live sign-ins that outlived the share sheet —
+        // the app was killed while it was up — is swept here as well as on the
+        // shelf, because Settings can be opened without a shelf ever appearing.
+        SiloStore.removeExportFiles()
         // Before the browser has made a web view, and so before any store is
         // in use, the folders a deleted book left behind can be removed.
         sweepClearedStores()
+        reconcileStoresOnDisk()
+        // Everything below is the automatic probe, so the window it belongs
+        // to starts here and closes once the probe has had its moment.
+        inLaunchWindow = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            self?.inLaunchWindow = false
+        }
+        // Two launches that died before this ran mean this sensor is suspect,
+        // so this launch leaves it alone (see `markLaunchHealthy`). The probe
+        // costs a third-party request that no Cellu without a proxy needs, so
+        // it only runs when a book actually matches its connection to it.
         let sensorIsSuspect = launchAttempts >= 2
-            || UserDefaults.standard.bool(forKey: SiloStore.regionProbeOffKey)
         guard !sensorIsSuspect else {
-            if launchAttempts >= 2 {
-                UserDefaults.standard.set(true, forKey: SiloStore.regionProbeOffKey)
-            }
             markLaunchHealthy()
             return
         }
+        guard needsDirectRegion else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             self?.detectDirectRegion()
         }
@@ -1473,6 +1541,9 @@ final class SiloStore: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
             self?.markLaunchHealthy()
         }
+        // The automatic probe is only for the launch window, which closes
+        // after this; from then on a `detectDirectRegion` call is a person
+        // asking from Settings.
     }
 
     /// Folders still on disk for books that no longer exist. An identifier a
@@ -1502,8 +1573,53 @@ final class SiloStore: ObservableObject {
         }
     }
 
+    /// A cookie file an export wrote, once the share sheet has gone. It lives at
+    /// the top level here so the launch pass can sweep it before a shelf has
+    /// appeared — Settings opens with no shelf at all.
+    ///
+    /// It is in the temporary folder, which the system empties when it chooses;
+    /// a file holding live sign-ins must not wait for that. Only Cellu's own
+    /// export files are touched.
+    static func removeExportFiles() {
+        let folder = FileManager.default.temporaryDirectory
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+        for name in names where name.hasSuffix(".\(CelluCookies.extensionName).json") {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+
+    /// The identifiers WebKit has on disk are compared, once, with the books on
+    /// the shelf. An identifier nothing owns — a book deleted by a build before
+    /// this one kept that list — is remembered for the sweep, which removes its
+    /// folders at the next launch. Nothing is deleted here: the sweep only runs
+    /// before a store is in use.
+    private func reconcileStoresOnDisk() {
+        guard !UserDefaults.standard.bool(forKey: SiloStore.storeReconcileKey) else { return }
+        let owned = Set(silos.map(\.storageID))
+        let recycled = Set(recycledStores)
+        WKWebsiteDataStore.fetchAllDataStoreIdentifiers { identifiers in
+            let orphans = identifiers.filter { !owned.contains($0) && !recycled.contains($0) }
+            for identifier in orphans {
+                SiloStore.rememberPurge(identifier)
+            }
+            UserDefaults.standard.set(true, forKey: SiloStore.storeReconcileKey)
+            if !orphans.isEmpty {
+                DispatchQueue.main.async { self.sweepClearedStores() }
+            }
+        }
+    }
+
     private func markLaunchHealthy() {
         UserDefaults.standard.set(0, forKey: SiloStore.launchAttemptKey)
+        UserDefaults.standard.set(false, forKey: SiloStore.regionProbeOffKey)
+    }
+
+    /// Whether any book uses the device's own connection to pick its locale,
+    /// language or time zone. When none does, the exit-region probe (an
+    /// ipwho.is/ipapi.co request naming this phone's real country) has nothing
+    /// to feed and is not made at all.
+    private var needsDirectRegion: Bool {
+        silos.contains { !$0.isTemporary && proxy(for: $0) == nil && $0.matchesConnection }
     }
 
     private static let cacheTypes: Set<String> = [
@@ -1563,10 +1679,27 @@ final class SiloStore: ObservableObject {
             .map { $0.clearedImports }
         let url = fileURL
         SiloStore.writeQueue.async {
-            guard let data = try? JSONEncoder().encode(silos) else { return }
-            try? data.write(to: url, options: [.atomic, .completeFileProtection])
+            SiloStore.writeBooks(silos, to: url)
         }
         notifySync()
+    }
+
+    /// Writes the shelf before the app leaves the foreground, so a kill from
+    /// the app switcher cannot land between an edit and its save.
+    func flushBooks() {
+        let silos = self.silos.filter { !$0.isTemporary && !$0.isEphemeral }
+            .map { $0.clearedImports }
+        let url = fileURL
+        // Waiting on the queue also finishes any save already queued, in order,
+        // so the file left behind is the newest shelf.
+        SiloStore.writeQueue.sync {
+            SiloStore.writeBooks(silos, to: url)
+        }
+    }
+
+    private static func writeBooks(_ silos: [Silo], to url: URL) {
+        guard let data = try? JSONEncoder().encode(silos) else { return }
+        try? data.write(to: url, options: [.atomic, .completeFileProtection])
     }
 
     private func loadProxies() {
@@ -1649,6 +1782,10 @@ final class SiloStore: ObservableObject {
         // was typed on.
         let shared = silos.filter { !$0.isEphemeral && !$0.isTemporary }
             .map { $0.clearedImports }
+        // The password goes here, in the one place every save and every push
+        // builds its copy from. A later push (`pushIfChanged`) takes
+        // `snapshot()` too, so stripping it anywhere else left that one
+        // carrying the password to the server.
         let sharedProxies = proxies.map { proxy -> ProxySettings in
             var copy = proxy
             copy.password = nil
@@ -1678,14 +1815,16 @@ final class SiloStore: ObservableObject {
         silos = incoming + localOnly
 
         // A proxy's password is the one part of it that stays on the phone that
-        // typed it: an address already known here keeps the password it has.
+        // typed it: an incoming copy never carries one, and an address already
+        // known here keeps the password it has. A proxy only in the account is
+        // saved with no password, so a pull cannot import one either.
         var knownPasswords: [UUID: String] = [:]
         for proxy in proxies {
             if let password = proxy.password { knownPasswords[proxy.id] = password }
         }
         proxies = snapshot.proxies.map { saved in
             var proxy = saved
-            if proxy.password == nil { proxy.password = knownPasswords[proxy.id] }
+            proxy.password = knownPasswords[proxy.id]
             return proxy
         }
         // The built-in list travels with the app, not the account: a snapshot
