@@ -87,10 +87,14 @@ An iOS custom keyboard plus a small host app, with an Android IME sibling in the
 saved text and box 5 is the clipboard itself; the keyboard types one of them into the focused field, so
 text arrives as typing rather than as a paste.
 
-- **Latest shipped build: `n50` / version 15.0** (built on the new account `n2dckjj6nn-arch`), source
-  commit `830a9b5`, CI run `48014767799`, artifact `16147207872`, IPA **1,109,556 bytes**, md5
-  `33a24835bb2cb313756b18b2b81aa18a`, at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`;
-  all three copies identical, the keyboard binary contains `n50` and no `n49`, plist 15.0. n50 adds the
+- **Latest shipped build: `n52` / version 15.0** (built on the new account `n2dckjj6nn-arch`), source
+  commit `750da14` (built from `ef9b6cb`, the runner fix), CI run `48038903861`, IPA **1,110,298 bytes**,
+  md5 `55287ba019f1a9e750271e405d49f812`, at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`;
+  all three copies identical, the appex binary contains `n52`, plist 15.0, minOS 16.0. n52 is n50+n51 with
+  **every haptic removed**; n51 gives a real finger tap the same shrink/lift the run's presses get.
+  (Previous: `n50`, 1,109,556 bytes, md5 `33a24835bb2cb313756b18b2b81aa18a`, run `48014767799`, source
+  `830a9b5`.) The workflow now runs on **`macos-15-intel`**: `macos-15` is arm64 and every job was cancelled
+  while queued ("not acquired by Runner of type hosted"). n50 adds the
   **tapping recorder**: hold DEFAULT → the alphabet shows under a dimming overlay → tap anywhere (keys or
   gaps, nothing typed) → each tap is stored with its place and moment → 0.5 s hold on the label saves it.
   Pressing type then loops that track as touch marks for the run's length. The stored hold is a fixed
@@ -895,7 +899,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 #    copy it into the repo's artifacts folder and into G:\My Drive\<App>.ipa, then:
 md5sum <downloaded> <repo copy> "/g/My Drive/<App>.ipa"   # all three must match
 ```
-All three workflows run on `macos-15` with XcodeGen → `xcodebuild -sdk iphoneos CODE_SIGNING_ALLOWED=NO` →
+All three workflows run on `macos-15-intel` (the arm64 `macos-15` label is starved and cancels queued jobs) with XcodeGen → `xcodebuild -sdk iphoneos CODE_SIGNING_ALLOWED=NO` →
 zip `Payload/` → upload artifact. Builds are **unsigned** by design; signing happens on the device or with a
 sideloading tool.
 
@@ -964,13 +968,26 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
-### 2026-12-08 — Nook n52: haptics removed (pushed, unbuilt)
+### 2026-12-08 — runners fixed (macos-15-intel), Nook n52 built and shipped
+
+Every lost run on the new account had the same cause, and it was not the code: the job annotation reads
+"The job was not acquired by Runner of type hosted even after multiple attempts" plus "capacity
+constraints, jobs targeting macOS arm64 runners may experience longer queue times". `macos-15` is an
+**arm64** label; the standard x64 image is `macos-15-intel`. The workflow now uses `macos-15-intel`
+(commit `ef9b6cb`); an unsigned `-sdk iphoneos` build does not care about the host architecture. The next
+dispatch went `in_progress` within seconds and **succeeded** — the first green run since the move.
+
+That build is **n52**: run `48038903861`, IPA **1,110,298 bytes**, md5
+`55287ba019f1a9e750271e405d49f812`, appex binary contains `n52`, plist 15.0 / minOS 16.0; Drive, local
+artifact and download all identical. **`G:\My Drive\Nook.ipa` is now n52** (was n50,
+`33a24835bb2cb313756b18b2b81aa18a`). If the user still feels a haptic, check the build tag first — n50 and
+n52 both have none.
+
+### 2026-12-08 — Nook n52: haptics removed (shipped same day, see above)
 
 The owner asked to remove the buzz. Every `UISelectionFeedbackGenerator` use is gone (the generator, both
 `prepare()` and all three `selectionChanged()` calls); a press is now shown only — the key still springs down
-and lifts. Commit `750da14`, stacked on n51. Not compiled: run `48026429351` was another lost runner (zero
-steps, `cancelled`). **`G:\My Drive\Nook.ipa` is still n50**, md5 `33a24835bb2cb313756b18b2b81aa18a`; if
-the user reports still feeling a haptic, that is n50, which has none either — check the build tag first.
+and lifts. Commit `750da14`, stacked on n51. Compiled by run `48038903861` once the runner label was fixed.
 
 ### 2026-12-08 — Nook n51: a real tap gets the strike (pushed, unbuilt)
 
@@ -979,7 +996,7 @@ haptic only ran for the run's own presses. `strikeKey(_:)` now runs from `insert
 alphabet key answers a finger with a shrink, a lift and a tap. Commit `665453b` is pushed to
 `n2dckjj6nn-arch/AutoTypist`. **It has not compiled**: three dispatches (`48017371310` attempts 1–2,
 `48022391451`) were lost runners — zero steps, no log, two `cancelled` — which is now the common failure on
-this account. **`G:\My Drive\Nook.ipa` is still n50**, md5 `33a24835bb2cb313756b18b2b81aa18a`. Also recorded
+this account (Drive was n50 at that point; n51 shipped inside n52 on 2026-12-08). Also recorded
 for the owner: a keyboard extension's touches are delivered only to the keyboard, so a tap counter such as
 TapCount cannot see typing on NOOK — this is the platform, not NOOK, and nothing in NOOK can change it.
 
