@@ -20,7 +20,7 @@ struct SiloProxiesView: View {
             Section {
                 directRow
                 if store.proxies.isEmpty {
-                    Text("No proxies yet. Add one with +; it becomes available to every Cellu.")
+                    Text("No proxies yet.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
@@ -28,8 +28,6 @@ struct SiloProxiesView: View {
                         entryRow(entry)
                     }
                 }
-            } footer: {
-                Text("Direct connection sends this Cellu's traffic over the phone's own Wi-Fi or cellular network, the way Safari does; choosing it clears the ticks. Ticked proxies carry this Cellu's traffic instead, in this order. More than one rotates: long-press the Cellu and choose Rotate Proxy to move on. Proxies that exit from the same country are grouped under it — pick the country and Rotate Proxy stays inside it.")
             }
 
             if !mullvadEntries.isEmpty {
@@ -39,8 +37,6 @@ struct SiloProxiesView: View {
                     }
                 } header: {
                     Text(ProxyDefaults.mullvad)
-                } footer: {
-                    Text("Mullvad's SOCKS5 relays, grouped by the country each one exits from: ticking a country gives this Cellu its relays and keeps Rotate Proxy inside it. They answer only a Mullvad account — open one and enter your account number as the username, with mullvad as the password.")
                 }
             }
 
@@ -102,10 +98,6 @@ struct SiloProxiesView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Direct connection")
                     .font(.body.weight(.medium))
-                Text("This phone's Wi-Fi or cellular network")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
             }
 
             Spacer()
@@ -250,11 +242,7 @@ struct SiloProxiesView: View {
     }
 
     private func regionSubtitle(_ group: RegionGroup) -> String {
-        let count = group.members.count == 2 ? "2 proxies" : "\(group.members.count) proxies"
-        if let active = activeProxy, group.members.contains(where: { $0.id == active.id }) {
-            return "\(count) · using \(active.name)"
-        }
-        return "\(count) · rotate inside this region"
+        group.members.count == 2 ? "2 proxies" : "\(group.members.count) proxies"
     }
 
     /// Choosing a region is choosing its proxies: exactly those, in list order,

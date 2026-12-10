@@ -61,7 +61,7 @@ struct SiloListView: View {
                         header
 
                         if store.silos.isEmpty {
-                            Text("No Cellu yet. Tap + to make one.")
+                            Text("No Cellu yet.")
                                 .font(.subheadline)
                                 .foregroundStyle(.white.opacity(0.5))
                                 .padding(.top, 40)
@@ -144,8 +144,6 @@ struct SiloListView: View {
                         store.clearAllData(for: silo) {}
                     }
                 }
-            } message: { _ in
-                Text("Cookies, saved logins, site storage and cached files are removed, so every site signs out. The Cellu itself stays.")
             }
             .confirmationDialog("Delete \(deleteTarget?.name ?? "this Cellu")?",
                                 isPresented: presenting($deleteTarget),
@@ -157,8 +155,6 @@ struct SiloListView: View {
                         store.remove(silo)
                     }
                 }
-            } message: { silo in
-                Text("The Cellu and everything it stored are removed. This cannot be undone.")
             }
             .navigationDestination(for: HomeRoute.self) { route in
                 BrowserScreen(silo: route.silo, store: store, initialURL: route.startURL)
@@ -187,8 +183,6 @@ struct SiloListView: View {
                    isPresented: presenting($noCookiesTarget),
                    presenting: noCookiesTarget) { _ in
                 Button("OK", role: .cancel) {}
-            } message: { _ in
-                Text("Open the sites this Cellu signs in to, then export again.")
             }
             .sheet(item: $cookieExport, onDismiss: {
                 // Whatever is written now belongs to an export that is over.

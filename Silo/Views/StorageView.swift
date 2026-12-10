@@ -52,8 +52,6 @@ struct StorageView: View {
                 // Let the dialog finish dismissing before touching WebKit.
                 DispatchQueue.main.async { clearCache() }
             }
-        } message: {
-            Text("Cookies and saved site data stay, so you stay signed in.")
         }
         .confirmationDialog("Clear all data from all Cellu?",
                             isPresented: $confirmClearAll,
@@ -61,8 +59,6 @@ struct StorageView: View {
             Button("Clear all data", role: .destructive) {
                 DispatchQueue.main.async { clearAll() }
             }
-        } message: {
-            Text("Cookies, storage and caches are removed. Every Cellu is signed out.")
         }
         .confirmationDialog("Delete all Cellu?",
                             isPresented: $confirmDeleteAll,
@@ -71,8 +67,6 @@ struct StorageView: View {
                 // Let the dialog finish dismissing before the shelf changes.
                 DispatchQueue.main.async { deleteAllBooks() }
             }
-        } message: {
-            Text("Every Cellu is taken off the shelf along with its cookies and storage. This cannot be undone.")
         }
     }
 
@@ -174,11 +168,6 @@ struct StorageView: View {
 
     private var actionsFooter: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Clear cache removes cached files but keeps cookies and saved site data, so every site stays signed in. Clear all data removes everything including cookies. Delete all Cellu also takes the Cellu off the shelf.")
-                .font(.system(size: 13))
-                .foregroundStyle(.white.opacity(0.5))
-                .fixedSize(horizontal: false, vertical: true)
-
             if isClearing {
                 HStack(spacing: 8) {
                     ProgressView()

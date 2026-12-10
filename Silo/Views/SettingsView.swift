@@ -103,8 +103,6 @@ struct SettingsView: View {
                 } footer: {
                     if case .failed(let text) = store.sync.phase {
                         Text(text).foregroundStyle(.red)
-                    } else {
-                        Text("This iPhone's Cellu and notes are backed up to the account when the app opens and shortly after they change.")
                     }
                 }
 

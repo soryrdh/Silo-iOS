@@ -27,8 +27,6 @@ struct ProxyListView: View {
                     ForEach(ownEntries) { entry in
                         entryRow(entry)
                     }
-                } footer: {
-                    Text("Each Cellu can use a different proxy, so every Cellu gets its own exit address. A proxy that asks for a sign-in takes a username and password; one that authorises by IP address leaves them empty. A Cellu with no proxy ticked uses Direct connection — the phone's own Wi-Fi or cellular network. Proxies that exit from the same country are grouped under it.")
                 }
 
                 if !mullvadEntries.isEmpty {
@@ -38,8 +36,6 @@ struct ProxyListView: View {
                         }
                     } header: {
                         Text(ProxyDefaults.mullvad)
-                    } footer: {
-                        Text("Mullvad's SOCKS5 relays, grouped by the country each one exits from. They are Mullvad's own servers and answer only a Mullvad account: open one and enter your account number as the username, with mullvad as the password.")
                     }
                 }
             }
@@ -85,10 +81,6 @@ struct ProxyListView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Direct connection")
                     .font(.body.weight(.medium))
-                Text("This phone's Wi-Fi or cellular network")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
             }
 
             Spacer()
@@ -311,8 +303,6 @@ struct ProxyEditorView: View {
                     .keyboardType(.numberPad)
             } header: {
                 Text("Server")
-            } footer: {
-                Text("SOCKS5 or an HTTP CONNECT proxy.")
             }
 
             Section {
@@ -326,8 +316,6 @@ struct ProxyEditorView: View {
                     set: { proxy.password = $0.isEmpty ? nil : $0 }))
             } header: {
                 Text("Authentication")
-            } footer: {
-                Text("Only for proxies that ask for a sign-in. Leave both empty when the proxy authorises by IP address.")
             }
 
             Section {
@@ -350,8 +338,6 @@ struct ProxyEditorView: View {
                 .disabled(detecting || !proxy.isUsable)
             } header: {
                 Text("Location")
-            } footer: {
-                Text("Connects through the proxy once and reads the country it exits from. Cellu set to match their connection take this country's time zone, language and locale from it.")
             }
 
             if let message {

@@ -31,8 +31,6 @@ struct LoginView: View {
                 if !required {
                     Section {
                         Button("Continue without an account") { dismiss() }
-                    } footer: {
-                        Text("Cellu needs an account. The shelf, the notes and the settings stay on this iPhone and on that account.")
                     }
                 }
             }
@@ -66,9 +64,6 @@ struct LoginView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Cellu")
                     .font(.system(size: 34, weight: .bold))
-                Text("A Cellu belongs to an account. Sign in, or create one, to open yours.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
             }
             .padding(.vertical, 6)
         }
@@ -80,14 +75,6 @@ struct LoginView: View {
     @ViewBuilder
     private var setup: some View {
         Section {
-            Text("An account keeps the Cellu, the notes and the settings on one server, so a second device that signs in gets the same shelf. Type the address of that server once.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        } header: {
-            Text("Account server")
-        }
-
-        Section {
             TextField(SyncEngine.suggestedServer, text: $serverURL)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
@@ -96,8 +83,8 @@ struct LoginView: View {
                 sync.configure(url: serverURL)
             }
             .disabled(typedServer == nil)
-        } footer: {
-            Text("The address of the Cellu account server, which has to be an https:// one. Nothing leaves this iPhone until you sign in to it.")
+        } header: {
+            Text("Account server")
         }
     }
 
@@ -135,20 +122,12 @@ struct LoginView: View {
             }
         } header: {
             Text("Cellu account")
-        } footer: {
-            if required {
-                Text("The same email and password on every device. Until the account is signed in, no Cellu on this iPhone opens and nothing is browsed.")
-            } else {
-                Text("The same email and password on every device. When two devices change the same thing, the newest change wins.")
-            }
         }
 
         Section {
             DisclosureGroup("Account server") {
                 serverField
             }
-        } footer: {
-            Text("The same address on every device. Saving a different one signs this account out.")
         }
     }
 

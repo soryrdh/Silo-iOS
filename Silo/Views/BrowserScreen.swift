@@ -55,12 +55,6 @@ struct BrowserScreen: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verdict == .passed ? "Browser check passed" : "Browser check failed")
                             .font(.caption.weight(.semibold))
-                        Text(verdict == .passed
-                             ? "The site accepted this browser and let the page through."
-                             : (model.silo.compatibilityMode
-                                ? "The site has not let plain WebKit through."
-                                : "The site is still refusing this browser after every presentation."))
-                            .font(.caption2)
                     }
                     Spacer(minLength: 4)
                     if verdict == .failed {
@@ -90,10 +84,6 @@ struct BrowserScreen: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("This page is checking whether the browser is real")
                             .font(.caption.weight(.semibold))
-                        Text(model.silo.compatibilityMode
-                             ? "Compatibility mode is on, so nothing is being spoofed for it."
-                             : "Its check can reject spoofed canvas, screen size or user agent.")
-                            .font(.caption2)
                     }
                     Spacer(minLength: 4)
                     if !model.silo.compatibilityMode {
@@ -297,10 +287,6 @@ struct BrowserScreen: View {
             showClearConfirm = true
         } label: {
             Label("Clear this Cellu's data", systemImage: "trash")
-        }
-
-        if silo.isEphemeral {
-            Text("Ephemeral Cellu: everything disappears on relaunch.")
         }
     }
 }

@@ -36,7 +36,6 @@ struct SyncSettingsView: View {
                     } else if let summary = sync.summary {
                         Text(summary)
                     }
-                    Text("This iPhone's Cellu, notes and settings are backed up to the account when the app opens and shortly after they change, and read back when Cellu opens. When two devices change the same thing, the newest change wins.")
                 }
             }
 
@@ -51,8 +50,6 @@ struct SyncSettingsView: View {
                 .disabled(SyncConfig(url: serverURL).base == nil)
             } header: {
                 Text("Account server")
-            } footer: {
-                Text("The same address on every device. Saving a different one signs this account out.")
             }
         }
         .navigationTitle("Account")

@@ -16,7 +16,7 @@ struct NotesView: View {
             List {
                 Section {
                     if store.notes.isEmpty {
-                        Text("No notes yet. Tap the pencil to start a note or to save a set of links.")
+                        Text("No notes yet.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -35,8 +35,6 @@ struct NotesView: View {
                             }
                         }
                     }
-                } footer: {
-                    Text("A note is typed in place. A links note is read as links and saved from its editor; tapping one opens a new Cellu, so nothing leaves the app.")
                 }
             }
             .navigationTitle("Notes")
@@ -394,7 +392,7 @@ private struct LinksNoteView: View {
                 if editing {
                     NoteTextEditor(text: $draft, keyboard: .URL, takesFocus: true)
                 } else if links.isEmpty {
-                    Text("No links saved yet. Tap the pencil to paste some.")
+                    Text("No links saved yet.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
@@ -409,9 +407,6 @@ private struct LinksNoteView: View {
                 }
             } header: {
                 Text(editing ? "Edit links" : "Links")
-            } footer: {
-                Text(editing ? "One link per line. Saving turns each one into a link you can tap."
-                     : "Tap a link to open it in a new Cellu every time. Nothing leaves Cellu.")
             }
         }
         .scrollIndicators(.hidden)
