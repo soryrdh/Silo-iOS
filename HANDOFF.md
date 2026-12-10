@@ -335,6 +335,16 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-10, build #10 / 24.0: a cleared Cellu is no longer a private window** (`3592b30`, run
+  `48546737656`, artifact `16404794593`): IPA **2,081,555 bytes**, md5
+  `4dd173a3fb27655d1eada66704852a40`, plist 24.0; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
+  copies are the same bytes. `clearAllData` used to empty the store and then delete the store's own
+  folder, `Library/WebKit/<id>`, while the book went on browsing in that same store object: WebKit wrote
+  cookies and site data into files with no name, so nothing reached the disk until the next launch made a
+  store again, which is what a private window does. It now purges only `Library/Caches/<id>` — the bulk
+  the Storage screen measures — and leaves the store's folder in place, because `removeData` already
+  empties the records. `rotateUserAgent` still gives the book a new phone in the same pass, as designed.
+  Compile + md5 only; the owner confirmed the symptom, not the fix.
 - **2026-12-10, build #9 / 23.5: every screen is labels, values and buttons only** (`bbb209e`, run
   `48543600509`, artifact `16404204299`): IPA **2,081,475 bytes**, md5
   `6226d165b2a5254122b8357a6752732c`, plist 23.5; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
@@ -458,10 +468,10 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   wrong Worker.
 - The build publishes the IPA as a **GitHub Release** (`releases/latest/download/Silo-unsigned.ipa`), and
   the IPA also goes to `G:\My Drive\Cellu.ipa`.
-- Shipped IPA (from 2026-12-10): **2,081,475 bytes, md5 `6226d165b2a5254122b8357a6752732c`** — build
-  #9 / 23.5, tag `build-9` (`bbb209e`), run `48543600509`, artifact `16404204299`; Drive and both
-  `silo-ios/artifacts/` copies identical. Supersedes build #8 / 23.0 (2,093,657 / `f500b5e8…`) and build
-  #7 / 22.5 (2,093,579 / `3dbf5d1e…`). **Next build is 24.0.**
+- Shipped IPA (from 2026-12-10): **2,081,555 bytes, md5 `4dd173a3fb27655d1eada66704852a40`** — build
+  #10 / 24.0, tag `build-10` (`3592b30`), run `48546737656`, artifact `16404794593`; Drive and both
+  `silo-ios/artifacts/` copies identical. Supersedes build #9 / 23.5 (2,081,475 / `6226d165…`) and build
+  #8 / 23.0 (2,093,657 / `f500b5e8…`). **Next build is 24.5.**
 - Previous shipped IPA (2026-12-08): **2,091,731 bytes, md5 `11165895dc440e635a9bca9e7346abc3`** — build
   #133 / 19.5, tag `build-133` (`97a0322`), asset `843937953`; Drive and both `silo-ios/artifacts/` copies
   identical. #136 / 20.5 (2,101,383 bytes, md5 `60ad1c31069313154191887a241106de`) was shipped on 2026-12-07
@@ -1036,6 +1046,22 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-10 — Cellu: a cleared Cellu stops behaving like a private window
+
+The owner reported that clearing a Cellu's data turns it into a kind of incognito window. The cause was
+`SiloStore.clearAllData`: it empties the store with `removeData(allWebsiteDataTypes)` and then deleted the
+store's own folder, `Library/WebKit/<id>`, while the book went on browsing in the same cached store
+object. WebKit's writes after that land in files that have been unlinked — present for the running
+process, gone when it ends — which is exactly a private window. The purge now takes only
+`Library/Caches/<id>`, the folder that holds the bulk the Storage screen measures; the store's own folder
+stays, because the supported empty already removed its records. `rotateUserAgent` still runs, so a
+cleared book reports a new phone, which is the documented behaviour and not part of this fault.
+
+Commit `3592b30`, version 24.0, run `48546737656` green, build #10: IPA 2,081,555 bytes, md5
+`4dd173a3fb27655d1eada66704852a40`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+copies — all four md5s matched. Compile + md5 only; a sign-in that survives a relaunch after a clear is
+the owner's to confirm.
 
 ### 2026-12-10 — Cellu: the descriptive text comes out
 
