@@ -335,17 +335,24 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
-- **2026-12-10, findings 4 and 5 of the isolation audit closed: unbuilt, still 22.0.** (4) `clearCache`
+- **2026-12-10, findings 4 and 5 of the isolation audit closed and shipped as build #6 / 22.0**
+  (`9b6da43`, run `48531069514`, artifact `16399651502`): IPA **2,096,000 bytes**, md5
+  `ced6b6d71e4ca79c7d2571888a2a1e49`, bundle `org.iadvocacy.silo`, plist 22.0; the Drive `Cellu.ipa` and
+  both `silo-ios/artifacts/` copies are the same bytes. **The build loop changed:** `runs-on` is now
+  `macos-15-intel`. Two jobs in a row on `macos-latest` (arm64) ended with "The job was not acquired by
+  Runner of type hosted even after multiple attempts" and were cancelled after 15 minutes with no step
+  run, so the arm64 pool cannot be relied on; the Intel image hands out runners and builds the same arm64
+  device binary. The first green build then reported two real compile errors in the changed purge
+  (`entries` and `forgetPurge` are static members and need the type name inside an instance method);
+  `9b6da43` named them. (4) `clearCache`
   ends the book's session before it touches WebKit, exactly as `clearAllData` already did, so its cache
   folder is never removed under a page that is still writing into it; cookies and site storage stay, so
   the book is still signed in, and the folder is still deleted so the Storage screen does not keep
   counting a cache that is gone. (5) `purgeDeletedStore` is an instance method now and asks
   `storeIsOwned` before **every** pass, not only once before the first: an identifier the shelf takes
   back mid-purge — a pulled snapshot, a restored file — is never deleted under the book wearing it.
-  Findings 2, 3 and 6 were closed in `7e40614`, and 7 by the Links switch. **Nothing is compiled:** both
-  runs for `7e40614` were cancelled before the job started (the account move reset this repo's Actions),
-  and no Mac exists here, so this tree is unverified until a build finishes green. Compile + md5 only;
-  nothing was run on a device.
+  Findings 2, 3 and 6 were closed in `7e40614`, and 7 by the Links switch. Compile + md5 only; nothing
+  was run on a device, so the cache clear, the purge and the export still need a phone to confirm them.
 - **2026-12-08, the isolation pass (owner picked findings 2, 3, 6, 7): unbuilt, 22.0.** One book,
   one store is now enforced everywhere a store can be handed out. (2) Clearing a memory-only Cellu
   really clears it: its cookies and its `localStorage`/IndexedDB are removed from its non-persistent
@@ -419,7 +426,10 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   wrong Worker.
 - The build publishes the IPA as a **GitHub Release** (`releases/latest/download/Silo-unsigned.ipa`), and
   the IPA also goes to `G:\My Drive\Cellu.ipa`.
-- Shipped IPA (from 2026-12-08): **2,091,731 bytes, md5 `11165895dc440e635a9bca9e7346abc3`** — build
+- Shipped IPA (from 2026-12-10): **2,096,000 bytes, md5 `ced6b6d71e4ca79c7d2571888a2a1e49`** — build
+  #6 / 22.0, tag `build-6` (`9b6da43`), run `48531069514`, artifact `16399651502`; Drive and both
+  `silo-ios/artifacts/` copies identical. Supersedes the 2026-12-08 build below.
+- Previous shipped IPA (2026-12-08): **2,091,731 bytes, md5 `11165895dc440e635a9bca9e7346abc3`** — build
   #133 / 19.5, tag `build-133` (`97a0322`), asset `843937953`; Drive and both `silo-ios/artifacts/` copies
   identical. #136 / 20.5 (2,101,383 bytes, md5 `60ad1c31069313154191887a241106de`) was shipped on 2026-12-07
   and is superseded. The next build remains 22.0.
