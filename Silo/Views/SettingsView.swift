@@ -141,6 +141,8 @@ struct SettingsView: View {
                                directRegion: store.directRegion,
                                linksDelete: Binding(get: { store.linksDeleteWhenClosed },
                                                     set: { store.setLinksDeleteWhenClosed($0) }),
+                               matchConnection: Binding(get: { store.matchConnectionToProbe },
+                                                        set: { store.setMatchConnectionToProbe($0) }),
                                canImportCookies: true) { book in
                     store.setDefaultBook(book)
                 }

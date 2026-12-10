@@ -14,6 +14,9 @@ struct SiloEditorView: View {
     /// Shown only by the Links screen, where the book being edited is the one a
     /// tapped link builds: it decides whether that book is kept afterwards.
     private let linksDelete: Binding<Bool>?
+    /// Shown only by the Links screen as well: it decides whether a Cellu that
+    /// is not proxied may ask a third party where the connection exits.
+    private let matchConnection: Binding<Bool>?
     /// Only a new Cellu imports cookies: an existing one already has its own,
     /// and reading them from a file is what a new one needs to start signed in.
     private let canImportCookies: Bool
@@ -30,12 +33,14 @@ struct SiloEditorView: View {
 
     init(title: String, silo: Silo, proxies: [ProxySettings], directRegion: ProxyRegion? = nil,
          linksDelete: Binding<Bool>? = nil,
+         matchConnection: Binding<Bool>? = nil,
          canImportCookies: Bool = false,
          onSave: @escaping (Silo) -> Void) {
         self.title = title
         self.proxies = proxies
         self.directRegion = directRegion
         self.linksDelete = linksDelete
+        self.matchConnection = matchConnection
         self.canImportCookies = canImportCookies
         self.onSave = onSave
         _silo = State(initialValue: silo)
@@ -47,8 +52,14 @@ struct SiloEditorView: View {
                 if let linksDelete {
                     Section {
                         Toggle("Delete the Cellu when I leave it", isOn: linksDelete)
+                        if let matchConnection {
+                            Toggle("Match language and time zone to my connection",
+                                   isOn: matchConnection)
+                        }
                     } header: {
                         Text("Tapped links")
+                    } footer: {
+                        Text("Asks ipwho.is, from this phone\u{2019}s own connection, which country it exits in, so a Cellu without a proxy types and reads in that region. Turned off, it follows the phone\u{2019}s region instead and nothing is sent.")
                     }
                 }
 

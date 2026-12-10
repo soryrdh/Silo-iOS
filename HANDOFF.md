@@ -335,6 +335,21 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-08, the isolation pass (owner picked findings 2, 3, 6, 7): unbuilt, 22.0.** One book,
+  one store is now enforced everywhere a store can be handed out. (2) Clearing a memory-only Cellu
+  really clears it: its cookies and its `localStorage`/IndexedDB are removed from its non-persistent
+  store before the store is dropped. (3) The cookie export shares only finished files: the share sheet
+  opens with the cookie file, and reopens with the same file once each site's saved sign-in has been
+  read, so the sign-ins are no longer written after the sheet closed and deleted. (6) A duplicate
+  `storageID` — a restored or synced shelf, a book turned memory-only and back — is repaired at launch,
+  in `add`, in `update` and in `duplicate`; a stored book takes a recycled (already wiped) store, a
+  memory-only one a fresh identifier. A session that is already running keeps the store it opened with
+  and never adopts another book's, and a link handed to a running session whose book moved stores
+  rebuilds the view on the book's own store instead. `discardStore` will not delete an identifier a
+  book on the shelf still wears. (7) The automatic exit-region probe is behind a switch on the Links
+  screen (on by default, so nothing changes until it is turned off; off means nothing is sent and the
+  persona follows the phone's region). **Next build 22.0** — `MARKETING_VERSION` set, the IPA is not
+  built. Compile + md5 only; nothing was run on a device.
 - **2026-12-08, rolled back further to build #133 / 19.5 (owner's call).** `build-133` is tag commit
   `97a0322`, release asset `843937953`, 2,091,731 bytes, md5 `11165895dc440e635a9bca9e7346abc3`, plist
   **19.5**, bundle `org.iadvocacy.silo` (same as 20.5, so it installs over it). Downloaded with the old
@@ -967,6 +982,18 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-08 — Cellu: one book, one store (findings 2, 3, 6, 7 of the isolation audit)
+
+The isolation audit (§2.4 above lists the eleven findings) was answered on the owner's pick. A
+Cellu's store is now impossible to share: `SiloStore.claimingStore` matches every store hand-out to
+a book (a book on screen keeps the store it opened with; every other book takes what the shelf
+holds), `separateStores()` repairs a duplicate identifier at launch, `add`/`update`/`duplicate` mint
+one per book, and `discardStore` refuses to purge an identifier a book on the shelf still wears. A
+memory-only Cellu's "clear all data" empties its store before dropping it. The cookie export writes
+and shares a finished file, then shares the same file again once the saved sign-ins are in, instead
+of writing them after the sheet had closed. The automatic connection probe has a switch (Links
+screen, on by default). Source only — no IPA for this pass yet; the next build is 22.0.
 
 ### 2026-12-08 — runners fixed (macos-15-intel), Nook n52 built and shipped
 

@@ -29,6 +29,12 @@ struct SiloListView: View {
     /// The cookie file this export wrote first, so the sign-ins pass can rewrite
     /// it with the same cookies rather than read them again.
     @State private var lastExport: CelluCookies.File?
+    /// Which export the file being written belongs to, so a write that lands
+    /// after a later export started is deleted instead of shown.
+    @State private var exportGeneration = 0
+    /// False once the share sheet has gone: a file finished after that belongs
+    /// to an export nobody is looking at, and is deleted again.
+    @State private var canShareExport = false
     /// Set when there is nothing to export, so the menu answers instead of
     /// opening an empty file.
     @State private var noCookiesTarget: Silo?
@@ -185,10 +191,14 @@ struct SiloListView: View {
                 Text("Open the sites this Cellu signs in to, then export again.")
             }
             .sheet(item: $cookieExport, onDismiss: {
+                // Whatever is written now belongs to an export that is over.
+                canShareExport = false
                 SiloStore.removeExportFiles()
                 lastExport = nil
             }) { export in
-                ActivityView(items: [export.url], onFinish: {})
+                ActivityView(items: [export.url],
+                             onFinish: {},
+                             onAppear: { canShareExport = true })
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
@@ -334,74 +344,78 @@ struct SiloListView: View {
     /// when a build still fails on a device.
     private func exportCookies(_ silo: Silo) {
         exportStep = "start"
+        exportFailure = nil
+        exportGeneration += 1
+        let generation = exportGeneration
         let name = silo.name
+        // Nothing is shared while a file is still being completed: a second
+        // export replaces the first, and the first is deleted when it lands.
+        canShareExport = false
 
         store.export(for: silo) { file in
             self.exportStep = "cookies read"
-            self.exportFailure = nil
             guard !file.cookies.isEmpty else {
                 self.exportStep = nil
                 self.noCookiesTarget = silo
                 return
             }
-            // Encoding runs off the main thread, for the same reason the cache
-            // was removed from this path entirely: a phone that runs short must
-            // not take Cellu with it.
-            self.exportStep = "write file"
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    let url = try SiloStore.writeExportFile(file, celluName: name)
-                    DispatchQueue.main.async {
-                        self.lastExport = file
-                        self.exportStep = "share"
-                        self.cookieExport = CookieExport(url: url)
-                        self.exportStep = nil
-                    }
-                } catch {
-                    DispatchQueue.main.async {
-                        self.exportStep = nil
-                        self.exportFailure = "write the file: \(error)"
-                    }
-                }
-            }
+            // Only the cookies go in first, so a site whose saved sign-in never
+            // arrives is still exported.
+            self.writeAndShare(file, name: name, generation: generation)
         } knownSignIns: { signIns in
             // The same file again, now carrying each site's saved sign-in, so a
             // site that keeps its token in the page is still signed in after an
             // import. The cache is never read for an export.
             self.exportStep = "read saved sign-ins"
             DispatchQueue.main.async {
-                guard let base = self.lastExport, self.cookieExport != nil else {
+                guard self.exportGeneration == generation, let base = self.lastExport else {
                     self.exportStep = nil
                     return
                 }
                 let file = self.store.exportedFile(cookies: base.cookies,
                                                    cache: nil,
                                                    siteStorage: signIns)
-                                    DispatchQueue.global(qos: .utility).async {
-                    do {
-                        let url = try SiloStore.writeExportFile(file, celluName: name)
-                        // The sheet may have gone while this pass ran — before
-                        // the file was written or after it — so the check is
-                        // made once more here, where the file now exists.
-                        if self.cookieExport == nil {
-                            try? FileManager.default.removeItem(at: url)
-                        }
-                        DispatchQueue.main.async {
-                            if self.cookieExport == nil {
-                                try? FileManager.default.removeItem(at: url)
-                            }
-                        }
-                    } catch {
-                        DispatchQueue.main.async {
-                            self.exportFailure = "add the saved sign-ins: \(error)"
-                        }
-                    }
-                    DispatchQueue.main.async { self.exportStep = nil }
-                }
+                self.writeAndShare(file, name: name, generation: generation)
             }
         }
     }
 
+    /// Writes one step of an export and puts the share sheet up for it.
+    ///
+    /// The sheet is opened with the file that exists now, and opens again with
+    /// the fuller file when the saved sign-ins land, so the reader is never
+    /// waiting on a page that will not answer. A file that lands after the
+    /// sheet has gone is deleted: it belongs to an export nobody asked for any
+    /// more.
+    private func writeAndShare(_ file: CelluCookies.File, name: String, generation: Int) {
+        exportStep = "write file"
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let url = try SiloStore.writeExportFile(file, celluName: name)
+                DispatchQueue.main.async {
+                    guard self.exportGeneration == generation else {
+                        try? FileManager.default.removeItem(at: url)
+                        return
+                    }
+                    guard self.cookieExport != nil || self.canShareExport else {
+                        // The sheet is gone and the reader is not looking for
+                        // another: this file is a leftover.
+                        try? FileManager.default.removeItem(at: url)
+                        self.exportStep = nil
+                        return
+                    }
+                    self.lastExport = file
+                    self.exportStep = nil
+                    self.cookieExport = CookieExport(url: url)
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.exportStep = nil
+                    self.exportFailure = "write the file: \(error)"
+                }
+            }
+        }
+    }
 
     /// Cached files only: cookies and logins stay, so the silo is still signed in.
     private func clearCache(_ silo: Silo) {
@@ -439,10 +453,14 @@ struct SiloListView: View {
 private struct ActivityView: UIViewControllerRepresentable {
     let items: [Any]
     let onFinish: () -> Void
+    /// Called once the sheet is really on screen, so a file finished before
+    /// then is known to be for an export the reader has not closed.
+    let onAppear: () -> Void
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
         controller.completionWithItemsHandler = { _, _, _, _ in onFinish() }
+        DispatchQueue.main.async { onAppear() }
         return controller
     }
 

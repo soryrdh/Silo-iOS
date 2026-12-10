@@ -40,6 +40,13 @@ final class SiloStore: ObservableObject {
     /// region setting.
     @Published private(set) var directRegion: ProxyRegion? = nil
 
+    /// Whether Cellu may ask a third party where this phone's own connection
+    /// exits. Without an answer the language and time zone of a Cellu without a
+    /// proxy follow the phone's region setting instead of the connection's. The
+    /// ask is one request to ipwho.is made from the device's own connection, so
+    /// it is the reader's to allow.
+    @Published private(set) var matchConnectionToProbe: Bool
+
     private static let engineKey = "silo.defaultSearchEngine"
     private static let lastSiloKey = "silo.lastOpenedSilo"
     private static let defaultBookKey = "silo.defaultBook"
@@ -71,6 +78,9 @@ final class SiloStore: ObservableObject {
     /// Which hand-out order the saved positions were written in. 1 is the
     /// order before the pool was sorted by phone; 2 is the sorted list.
     private static let userAgentOrderKey = "silo.userAgentOrder"
+    /// Whether the automatic connection probe may run (see
+    /// `matchConnectionToProbe`).
+    private static let matchConnectionKey = "silo.matchConnectionToProbe"
     private static let userAgentOrder = 2
     /// Where this install's Cellus start in the pool. Every fresh install used
     /// to open on the same two Cellus — slot 0 and slot 1 — so three phones
@@ -151,6 +161,10 @@ final class SiloStore: ObservableObject {
         fingerprintDefaults = SiloStore.loadFingerprintDefaults()
         defaultSearchEngine = SearchEngine(rawValue: UserDefaults.standard.string(forKey: SiloStore.engineKey) ?? "") ?? .google
         lastOpenedID = UserDefaults.standard.string(forKey: SiloStore.lastSiloKey).flatMap(UUID.init(uuidString:))
+        // Unread defaults answer true: a shelf made before the switch existed
+        // kept matching its persona to the connection, and that is what it
+        // goes on doing until the reader says otherwise.
+        matchConnectionToProbe = UserDefaults.standard.object(forKey: SiloStore.matchConnectionKey) as? Bool ?? true
         defaultBookTemplate = SiloStore.loadDefaultBookTemplate()
         linksDeleteWhenClosed = UserDefaults.standard.object(forKey: SiloStore.linksDeleteKey) as? Bool ?? false
         homeSection = UserDefaults.standard.string(forKey: SiloStore.homeSectionKey)
@@ -212,10 +226,18 @@ final class SiloStore: ObservableObject {
         for silo in silos where !silo.isEphemeral && recycledStores.contains(silo.storageID) {
             owed.insert(silo.storageID)
         }
-        if owed != pendingWipes {
-            pendingWipes = owed
-            SiloStore.persistPendingWipes(pendingWipes)
+        pendingWipes = owed
+        // One book, one store. A shelf restored from a backup or pulled from the
+        // account can hold two books wearing the same identifier — they would
+        // share a cookie jar and a process, which is the one thing a Cellu must
+        // not do. Every book after the first with an identifier is given an
+        // empty store (a recycled one, which is wiped before its first page),
+        // and a memory-only book always gets a fresh identifier because it
+        // never reads or writes a store on disk.
+        if separateStores() {
+            persist()
         }
+        SiloStore.persistPendingWipes(pendingWipes)
         // Nothing here may build a web view or ask WebKit about its stores: a
         // launch that starts WebKit from the app's own initialiser can fail
         // before the first frame, which is an app that will not open. That work
@@ -223,6 +245,35 @@ final class SiloStore: ObservableObject {
         launchAttempts = UserDefaults.standard.integer(forKey: SiloStore.launchAttemptKey)
         UserDefaults.standard.set(launchAttempts + 1, forKey: SiloStore.launchAttemptKey)
         syncReady = true
+    }
+
+    /// Gives every book a store of its own. Returns true when anything changed.
+    ///
+    /// The first book to claim an identifier keeps it, so a normal shelf is
+    /// untouched; a memory-only book never claims one, because its store is in
+    /// memory and an identifier it kept could only be handed out again.
+    private func separateStores() -> Bool {
+        var claimed = Set<UUID>()
+        var changed = false
+        for index in silos.indices {
+            if silos[index].isEphemeral {
+                guard claimed.contains(silos[index].storageID) else {
+                    claimed.insert(silos[index].storageID)
+                    continue
+                }
+                silos[index].storageID = UUID()
+                changed = true
+                continue
+            }
+            guard claimed.contains(silos[index].storageID) else {
+                claimed.insert(silos[index].storageID)
+                continue
+            }
+            silos[index].storageID = takeRecycledStore()
+            claimed.insert(silos[index].storageID)
+            changed = true
+        }
+        return changed
     }
 
     /// Every book wears a phone of its own: two books reporting the same one
@@ -271,6 +322,11 @@ final class SiloStore: ObservableObject {
 
     /// New silos start with the anti-fingerprinting settings from Settings and
     /// the phone the editor was showing — a random one, unless it was changed.
+    //
+    /// A book always gets a store of its own here. A stored book takes the
+    /// empty shell of a deleted one (which is wiped before its first page); a
+    /// memory-only book gets a fresh identifier, so switching a book to memory
+    /// only and back cannot put it on the store another book is using.
     func add(_ silo: Silo) {
         var silo = silo
         if silo.customFingerprintFlag == nil {
@@ -289,8 +345,15 @@ final class SiloStore: ObservableObject {
         // store count stays flat without ever deleting a store.
         // A temporary book keeps nothing on disk, so it has no use for a
         // recycled store; taking one would only burn it.
+        let claimed = Set(silos.map(\.storageID))
         if !silo.isEphemeral {
             silo.storageID = takeRecycledStore()
+        } else {
+            // An identifier another book already wears is never shared: the
+            // identifier a memory-only book holds costs nothing to replace.
+            while claimed.contains(silo.storageID) {
+                silo.storageID = UUID()
+            }
         }
         // Cookies imported in the editor are written only once the store is
         // safe. A store taken over from a deleted book is emptied on its way to
@@ -560,8 +623,8 @@ final class SiloStore: ObservableObject {
         }
     }
 
-    /// Removes the same-domain cookies one at a time, so a cookie is gone
-    /// before the replacement for it is written.
+    /// Removes cookies one at a time, so a cookie is gone before the
+    /// replacement for it is written, and a cleared store is really cleared.
     private static func delete(_ cookies: [HTTPCookie],
                                from store: WKHTTPCookieStore,
                                completion: @escaping () -> Void) {
@@ -759,8 +822,26 @@ final class SiloStore: ObservableObject {
         // following them again.
         silo.usesFingerprintDefaults = fingerprintDefaults.matches(silo)
         silo.activeProxyIndex = min(max(silo.activeProxyIndex, 0), max(0, silo.proxyIDs.count - 1))
+        // One book, one store. Turning memory only on or off moves the book to a
+        // store of its own: the one it browsed in is not handed to another book,
+        // and an identifier another book wears is never taken.
+        let previous = silos[index]
+        if silo.isEphemeral != previous.isEphemeral || silo.storageID != previous.storageID {
+            let claimed = Set(silos.enumerated().filter { $0.offset != index }.map(\.element.storageID))
+            if silo.isEphemeral || claimed.contains(silo.storageID) {
+                silo.storageID = silo.isEphemeral ? SiloStore.freshIdentifier(avoiding: claimed)
+                                                   : takeRecycledStore()
+            }
+        }
         silos[index] = silo
         persist()
+    }
+
+    /// An identifier nothing on the shelf wears.
+    private static func freshIdentifier(avoiding claimed: Set<UUID>) -> UUID {
+        var fresh = UUID()
+        while claimed.contains(fresh) { fresh = UUID() }
+        return fresh
     }
 
     func remove(_ silo: Silo) {
@@ -858,7 +939,9 @@ final class SiloStore: ObservableObject {
     func duplicate(_ silo: Silo) -> Silo {
         var copy = silo
         copy.id = UUID()
-        copy.storageID = UUID()
+        // A stored book can take the empty shell of a deleted one; a memory-only
+        // one gets a plain new identifier, since it keeps nothing on disk.
+        copy.storageID = silo.isEphemeral ? UUID() : takeRecycledStore()
         copy.name = "\(silo.name) copy"
         copy.createdAt = Date()
         copy.userAgentIndex = nextUserAgentIndex()
@@ -930,7 +1013,9 @@ final class SiloStore: ObservableObject {
         // what keep this book from sharing a cookie or an agent with any other.
         var draft = defaultBookTemplate
         draft.id = UUID()
-        draft.storageID = UUID()
+        // A random store of its own, never one another book already wears; `add`
+        // replaces it for a book that is kept, so two books never share.
+        draft.storageID = SiloStore.freshIdentifier(avoiding: Set(silos.map(\.storageID)))
         draft.createdAt = Date()
         draft.name = name
         draft.homeURL = url.absoluteString
@@ -1069,6 +1154,15 @@ final class SiloStore: ObservableObject {
         return locale.split(separator: "_").first.map(String.init)
     }
 
+    /// Turns the automatic connection probe on or off. Turning it on detects
+    /// at once rather than waiting for the next launch.
+    func setMatchConnectionToProbe(_ on: Bool) {
+        guard on != matchConnectionToProbe else { return }
+        matchConnectionToProbe = on
+        UserDefaults.standard.set(on, forKey: SiloStore.matchConnectionKey)
+        if on { detectDirectRegion() }
+    }
+
     /// Refreshes where the device's own connection exits, at most once every six
     /// hours. A stale region is better than delaying the first page load.
     func detectDirectRegion(force: Bool = false) {
@@ -1080,6 +1174,10 @@ final class SiloStore: ObservableObject {
         // Only the automatic launch probe is filtered: a person asking from
         // Settings gets an answer whichever books exist.
         if !force, needsDirectRegion == false { return }
+        // The automatic probe is one request from the phone's own connection to
+        // a third-party IP service, so it happens only while the reader has left
+        // the switch on. Asking from Settings (a force) is the reader asking.
+        if !force, !matchConnectionToProbe { return }
         ProxyProbe.detectDirect { [weak self] result in
             guard let self, case let .success(region) = result else { return }
             DispatchQueue.main.async {
@@ -1120,6 +1218,7 @@ final class SiloStore: ObservableObject {
     /// since iOS 15 and creating instances of it no longer has any effect, so a
     /// pool per Cellu would look like isolation and give none.
     func dataStore(for silo: Silo) -> WKWebsiteDataStore {
+        let silo = claimingStore(guarded: silo)
         if silo.isEphemeral {
             let store: WKWebsiteDataStore
             if let existing = ephemeralStores[silo.id] {
@@ -1152,11 +1251,32 @@ final class SiloStore: ObservableObject {
         return store
     }
 
+    /// The one place a store is matched to a book.
+    ///
+    /// A book that is on screen browses in the store it opened with, whatever
+    /// the editor or an incoming shelf has done to it since: it is never handed
+    /// another book's store. Every other book is on the shelf's terms, and a
+    /// copy that lags behind the shelf — a route made before an edit — is
+    /// replaced by what the shelf holds, because the store the book has left
+    /// belongs to no one now and must not be picked up again.
+    private func claimingStore(guarded silo: Silo) -> Silo {
+        if openBookIDs.contains(silo.id) {
+            var claimed = silo
+            claimed.storageID = pinnedStores[silo.id] ?? silo.storageID
+            return claimed
+        }
+        if let current = silos.first(where: { $0.id == silo.id }) {
+            return current
+        }
+        return silo
+    }
+
     /// Runs `completion` when the book's store is safe for its first page: it
     /// exists, and a store recycled from a deleted book has finished being wiped.
     /// Loading before that wipe ends would let the new book arrive carrying the
     /// old one's cookies.
     func whenStoreReady(for silo: Silo, completion: @escaping () -> Void) {
+        let silo = claimingStore(guarded: silo)
         _ = dataStore(for: silo)
         guard wiping.contains(silo.storageID) else {
             completion()
@@ -1212,6 +1332,23 @@ final class SiloStore: ObservableObject {
     func closeBook(_ id: UUID) {
         openBookIDs.remove(id)
     }
+
+    /// Pins a running book to the store it opened with for the rest of its
+    /// visit, so an edit that changes its identifier (memory only, on or off)
+    /// leaves the page in the store it is already reading from. The session is
+    /// replaced on the next visit, which opens on the new identifier.
+    func pinStore(_ identifier: UUID, for id: UUID) {
+        pinnedStores[id] = identifier
+    }
+
+    /// The store a running book is in right now, or nothing when it has no
+    /// session.
+    func openStore(for id: UUID) -> UUID? {
+        pinnedStores[id]
+    }
+
+    /// The store each running book opened with.
+    private var pinnedStores: [UUID: UUID] = [:]
 
     /// The stores whose objects are cached right now, for the one launch pass
     /// that reconciles them with what WebKit has on disk.
@@ -1335,11 +1472,37 @@ final class SiloStore: ObservableObject {
         forgetPage(for: silo)
         sessions.discard(silo.id)
         guard !silo.isEphemeral else {
-            ephemeralStores.removeValue(forKey: silo.id)
+            // A memory-only book keeps nothing on disk, but its localStorage,
+            // session storage and IndexedDB live in the web content process its
+            // store is part of, and throwing the store object away does not
+            // clear them. The store is emptied here, before it is let go, so
+            // the next page in this book cannot read what the cleared one
+            // wrote.
+            let store = ephemeralStores[silo.id]
             ephemeralCookies.removeValue(forKey: silo.id)
-            DispatchQueue.main.async {
-                self.rotateUserAgent(for: silo)
-                completion()
+            guard let store else {
+                DispatchQueue.main.async {
+                    self.rotateUserAgent(for: silo)
+                    completion()
+                }
+                return
+            }
+            // Its cookies are in the store's own cookie store as well as in the
+            // mirror above, and `removeData` leaves the cookie store alone.
+            store.httpCookieStore.getAllCookies { cookies in
+                SiloStore.delete(cookies, from: store.httpCookieStore) {
+                    store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                                     modifiedSince: .distantPast) { [weak self] in
+                        DispatchQueue.main.async {
+                            guard let self else { return }
+                            if let current = self.ephemeralStores[silo.id], current === store {
+                                self.ephemeralStores.removeValue(forKey: silo.id)
+                            }
+                            self.rotateUserAgent(for: silo)
+                            completion()
+                        }
+                    }
+                }
             }
             return
         }
@@ -1369,6 +1532,10 @@ final class SiloStore: ObservableObject {
         ephemeralCookies.removeValue(forKey: silo.id)
         guard !silo.isEphemeral else { return }
         let identifier = silo.storageID
+        // One book, one store: an identifier another book wears is that book's
+        // store, and a deleted book may be the copy `apply` is diffing against
+        // while the live book is open under the same identifier.
+        guard !silos.contains(where: { $0.storageID == identifier }) else { return }
         SiloStore.rememberPurge(identifier)
         if let store = dataStores.removeValue(forKey: identifier) {
             store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
@@ -1571,7 +1738,7 @@ final class SiloStore: ObservableObject {
             markLaunchHealthy()
             return
         }
-        guard needsDirectRegion else { return }
+        guard needsDirectRegion, matchConnectionToProbe else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             self?.detectDirectRegion()
         }
@@ -1896,8 +2063,12 @@ final class SiloStore: ObservableObject {
         // A book this device had and the account no longer does is gone for
         // good: its store and the page it was left on go with it. Left behind,
         // its cookies and logins would sit on disk with no book to clear them.
+        // The store is looked up by identifier, so a book that kept its
+        // identifier under a new one from the account is not deleted.
         let kept = Set(silos.map(\.id))
-        for book in previous where !kept.contains(book.id) {
+        let storesInUse = Set(silos.map(\.storageID))
+        for book in previous
+        where !kept.contains(book.id) && !storesInUse.contains(book.storageID) {
             forgetPage(for: book)
             discardStore(of: book)
         }

@@ -38,6 +38,9 @@ final class BrowserModel: NSObject, ObservableObject {
     /// Reloads after the content process died, so a page that kills its own
     /// renderer cannot loop for ever.
     private var recoveryReloads = 0
+    /// The store this web view was built with. A running session never switches
+    /// stores: a `WKWebsiteDataStore` belongs to one web view's configuration.
+    private(set) var storageID: UUID?
     private var started = false
 
     /// What the page is told about the browser, and everything that has to
@@ -85,6 +88,9 @@ final class BrowserModel: NSObject, ObservableObject {
 
     init(silo: Silo, dataStore: WKWebsiteDataStore, startURL: String? = nil) {
         self.silo = silo
+        // Only an identifier-based store can be named here; a memory-only one
+        // has no identifier and is thrown away with this view.
+        self.storageID = silo.isEphemeral ? nil : silo.storageID
         self.startURL = startURL
         self.addressText = startURL ?? silo.homeURL
         self.presentation = silo.compatibilityMode ? .plain : .spoof
@@ -172,6 +178,29 @@ final class BrowserModel: NSObject, ObservableObject {
         } else {
             startURL = input
         }
+    }
+
+    /// Opens a link in this session only when the session is in the store the
+    /// link's book browses in; otherwise the caller is told, so the book is
+    /// opened in its own store instead of in another book's.
+    func open(_ input: String,
+              ifStoredAs identifier: UUID,
+              memoryOnly: Bool,
+              otherwise refused: @escaping () -> Void) {
+        if let storageID {
+            guard !memoryOnly, storageID == identifier else {
+                refused()
+                return
+            }
+        } else {
+            // A memory-only view has no identifier of its own, so an identifier
+            // rule does not apply to it: only the memory-only flag does.
+            guard memoryOnly else {
+                refused()
+                return
+            }
+        }
+        open(input)
     }
 
     /// Reloads the current page as a plain WebKit browser: no canvas, screen

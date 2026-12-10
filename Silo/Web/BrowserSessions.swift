@@ -40,32 +40,75 @@ final class BrowserSessions {
     /// that link in the running session rather than replacing it.
     func model(for silo: Silo, startURL: String?) -> BrowserModel {
         if let existing = models[silo.id] {
-            touch(silo.id)
-            if let startURL { existing.open(startURL) }
-            return existing
+            addOrder(silo.id)
+            if let startURL {
+                // A session never switches stores, so a link for a copy of the
+                // book that browses somewhere else is not opened here: the book
+                // is opened again below, in the store this copy names. Where
+                // the running view really is: the shelf's copy of the book may
+                // have moved on since the session opened.
+                var running = silo
+                running.storageID = store?.openStore(for: silo.id) ?? silo.storageID
+                var taken = false
+                existing.open(startURL,
+                              ifStoredAs: running.storageID,
+                              memoryOnly: silo.isEphemeral) {
+                    taken = true
+                }
+                if taken {
+                    // The view is built again on the store this copy names. The
+                    // old one is stopped so it cannot finish a page in the store
+                    // this book has left, and is let go of only once the screen
+                    // that showed it has moved on.
+                    existing.stop()
+                    setAside(existing)
+                    forget(silo.id)
+                    store?.pinStore(silo.storageID, for: silo.id)
+                } else {
+                    addOrder(silo.id)
+                    return existing
+                }
+            } else {
+                return existing
+            }
         }
         // Fail closed: a book never falls back to the app-wide default store,
         // which would be one cookie jar for every book. Without the shelf it gets
         // a store of its own that is thrown away with the web view.
         let dataStore = store?.dataStore(for: silo) ?? WKWebsiteDataStore.nonPersistent()
+        let identifier = silo.storageID
         let model = BrowserModel(silo: silo, dataStore: dataStore, startURL: startURL)
+        // The exact store this view is in: it waits for that store's wipe, and
+        // never for one the shelf names later.
+        var opened = silo
+        opened.storageID = identifier
         model.waitForStore = { [weak store] done in
             guard let store else {
                 done()
                 return
             }
-            store.whenStoreReady(for: silo, completion: done)
+            store.whenStoreReady(for: opened, completion: done)
         }
         let id = silo.id
+        // The store this view is in is the store this book browses in until the
+        // session ends, whatever the editor does to the book meanwhile.
+        store?.pinStore(identifier, for: id)
         // Remembered as pages settle, so a book survives even a force quit.
         model.onPageSettled = { [weak self] url in
             self?.store?.rememberPage(url, for: id)
         }
         models[id] = model
-        order.append(id)
+        addOrder(id)
         store?.openBook(id)
         trim()
         return model
+    }
+
+    /// Drops the session's hold on a book whose view is being replaced, without
+    /// marking it closed on the shelf: the new view opens a moment later.
+    private func forget(_ id: UUID) {
+        models.removeValue(forKey: id)
+        order.removeAll { $0 == id }
     }
 
     /// Ends a book’s session. The caller either clears the book’s data or has
@@ -79,6 +122,20 @@ final class BrowserSessions {
         model.stop()
     }
 
+    /// Books whose view is being replaced keep their web view alive until the
+    /// screen that showed it has let go, so a view is never deallocated under a
+    /// SwiftUI update.
+    private var retiring: [BrowserModel] = []
+
+    /// Puts a running view aside for the rebuild, and lets go of it on the next
+    /// turn of the run loop, once the screen has moved on.
+    private func setAside(_ model: BrowserModel) {
+        retiring.append(model)
+        DispatchQueue.main.async { [weak self] in
+            _ = self?.retiring.removeAll { $0 === model }
+        }
+    }
+
     /// Releases sessions beyond `count`, oldest first.
     func trim(keeping count: Int = BrowserSessions.capacity) {
         while order.count > count {
@@ -90,7 +147,7 @@ final class BrowserSessions {
         }
     }
 
-    private func touch(_ id: UUID) {
+    private func addOrder(_ id: UUID) {
         order.removeAll { $0 == id }
         order.append(id)
     }
