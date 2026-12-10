@@ -1429,22 +1429,25 @@ final class SiloStore: ObservableObject {
     /// Clears cached files and caches but keeps cookies, localStorage and other
     /// site data, so sessions stay signed in.
     ///
-    /// Uses WebKit's oldest clearing call: it needs no data records and no store
-    /// lifetime, so it cannot fail on a store a page is still using. That call
-    /// can leave the store's cache folder behind, which the Storage screen
-    /// counts, so the folder goes too — the cache folder only, never the site
-    /// data beside it.
+    /// The book's session ends first, exactly as clearing all its data does. A
+    /// page that is still open keeps writing its cache into
+    /// `Library/Caches/<id>` while WebKit empties the store, and the folder is
+    /// removed below once the store is empty — so nothing may still be writing
+    /// in it. Cookies and site storage stay: the book is still signed in.
     func clearCache(for silo: Silo, completion: @escaping () -> Void) {
         guard !silo.isEphemeral else {
             DispatchQueue.main.async { completion() }
             return
         }
+        sessions.discard(silo.id)
         let store = dataStore(for: silo)
         let identifier = silo.storageID
         store.removeData(ofTypes: SiloStore.cacheTypes, modifiedSince: .distantPast) {
             // WebKit's own clearing can leave the store's cache folder on
-            // disk. Only the cache is touched here: cookies and site storage
-            // stay, which is the whole point of clearing a cache.
+            // disk, which the Storage screen measures. Only the cache is
+            // touched here: cookies and site storage stay, which is the whole
+            // point of clearing a cache. No session is left in this store, so
+            // no page is mid-write.
             SiloStore.purgeStoreFiles(identifier, roots: ["Caches"]) {
                 completion()
             }
@@ -1535,15 +1538,15 @@ final class SiloStore: ObservableObject {
         // One book, one store: an identifier another book wears is that book's
         // store, and a deleted book may be the copy `apply` is diffing against
         // while the live book is open under the same identifier.
-        guard !silos.contains(where: { $0.storageID == identifier }) else { return }
+        guard !storeIsOwned(identifier) else { return }
         SiloStore.rememberPurge(identifier)
         if let store = dataStores.removeValue(forKey: identifier) {
             store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
                              modifiedSince: .distantPast) {
-                SiloStore.purgeDeletedStore(identifier)
+                self.purgeDeletedStore(identifier)
             }
         } else {
-            SiloStore.purgeDeletedStore(identifier)
+            purgeDeletedStore(identifier)
         }
         recycle(identifier)
     }
@@ -1676,11 +1679,16 @@ final class SiloStore: ObservableObject {
     /// soon as its folders are gone, so the next launch has nothing left to
     /// finish. If the retries run out, it stays on that list and
     /// `sweepClearedStores` closes the job then.
-    static func purgeDeletedStore(_ identifier: UUID) {
+    private func purgeDeletedStore(_ identifier: UUID) {
         DispatchQueue.global(qos: .utility).async {
             let manager = FileManager.default
             let roots = ["WebKit", "Caches"]
             for attempt in 0..<6 {
+                // A book can take this identifier back while the retries run —
+                // a shelf pulled from the account, or a file restored from a
+                // backup — and deleting it then takes a live book's cookies
+                // and files with it, so ownership is asked again each pass.
+                guard !self.storeIsOwned(identifier) else { return }
                 var remaining = 0
                 for root in roots {
                     for url in entries(named: identifier, inSubdirectory: root) {
@@ -1700,6 +1708,13 @@ final class SiloStore: ObservableObject {
                 Thread.sleep(forTimeInterval: attempt == 0 ? 0.3 : 0.7)
             }
         }
+    }
+
+    /// Whether a book on the shelf wears this store right now. Asked on the main
+    /// thread, because the delete that asks runs off it.
+    private func storeIsOwned(_ identifier: UUID) -> Bool {
+        let check = { self.silos.contains { $0.storageID == identifier } }
+        return Thread.isMainThread ? check() : DispatchQueue.main.sync(execute: check)
     }
 
     /// Drops a book off the purge list once its folders are really gone, so the

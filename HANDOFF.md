@@ -335,6 +335,17 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-10, findings 4 and 5 of the isolation audit closed: unbuilt, still 22.0.** (4) `clearCache`
+  ends the book's session before it touches WebKit, exactly as `clearAllData` already did, so its cache
+  folder is never removed under a page that is still writing into it; cookies and site storage stay, so
+  the book is still signed in, and the folder is still deleted so the Storage screen does not keep
+  counting a cache that is gone. (5) `purgeDeletedStore` is an instance method now and asks
+  `storeIsOwned` before **every** pass, not only once before the first: an identifier the shelf takes
+  back mid-purge — a pulled snapshot, a restored file — is never deleted under the book wearing it.
+  Findings 2, 3 and 6 were closed in `7e40614`, and 7 by the Links switch. **Nothing is compiled:** both
+  runs for `7e40614` were cancelled before the job started (the account move reset this repo's Actions),
+  and no Mac exists here, so this tree is unverified until a build finishes green. Compile + md5 only;
+  nothing was run on a device.
 - **2026-12-08, the isolation pass (owner picked findings 2, 3, 6, 7): unbuilt, 22.0.** One book,
   one store is now enforced everywhere a store can be handed out. (2) Clearing a memory-only Cellu
   really clears it: its cookies and its `localStorage`/IndexedDB are removed from its non-persistent

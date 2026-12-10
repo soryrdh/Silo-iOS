@@ -79,6 +79,9 @@ network process may still be writing into it. `clearAllData` first discards the 
 why it is safe; `clearCache` does not. A page mid-download or mid-write can lose its cache folder
 under it. **Fix:** discard the session first (as `clearAllData` does) or let WebKit's own
 `removeData` be the whole job, and stop measuring the folder by hand.
+**Closed 2026-12-10:** `clearCache` calls `sessions.discard(silo.id)` first (the same line
+`clearAllData` uses), then empties the caches; the folder is removed only once no session is left in the
+store. Cookies and site storage still stay.
 
 ## H5. Deleting a book can delete a live book's store
 `discardStore` → `purgeDeletedStore(identifier)` deletes `Library/WebKit/**/<id>` and
@@ -89,10 +92,13 @@ book the incoming snapshot lacks, including books this device never had; it does
 `storageID`s the incoming snapshot brings. A shelf saved by an older build that handed the same
 identifier to two books — or a pulled snapshot holding a different `storageID` under a book this
 device already had — therefore has the surviving book's store files deleted while it is
-browsing, and the identifier stays on the purge list (`discardStore` → `rememberPurge`), so the
-next launch deletes them again. **Fix:** in `discardStore`/`purgeDeletedStore`, re-check
+browsing, and the identifier stays on the purge list (`discardStore` → `rememberPurge`), so the next launch deletes them again. **Fix:** in `discardStore`/`purgeDeletedStore`, re-check
 `!silos.contains { $0.storageID == identifier }` before deleting, and in `apply` compute the
 discard set from `storageID`s the new shelf does not hold.
+**Closed 2026-12-10:** `discardStore` asks `storeIsOwned` before it starts, `purgeDeletedStore` asks it
+again before each of its six passes, and `apply` discards only books whose `storageID` the new shelf no
+longer holds.
+
 
 ## M1. A page can keep a proxy-bypassing DNS/connection surface alive
 `CelluSiteStorageRunner` and the export's hidden page use the Cellu's store, so they are inside the
