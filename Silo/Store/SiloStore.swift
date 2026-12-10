@@ -1691,7 +1691,7 @@ final class SiloStore: ObservableObject {
                 guard !self.storeIsOwned(identifier) else { return }
                 var remaining = 0
                 for root in roots {
-                    for url in entries(named: identifier, inSubdirectory: root) {
+                    for url in SiloStore.entries(named: identifier, inSubdirectory: root) {
                         do {
                             try manager.removeItem(at: url)
                         } catch {
@@ -1700,7 +1700,7 @@ final class SiloStore: ObservableObject {
                     }
                 }
                 guard remaining > 0 else {
-                    forgetPurge(identifier)
+                    SiloStore.forgetPurge(identifier)
                     return
                 }
                 // A third of a second, then longer: long enough for the web
