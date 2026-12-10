@@ -60,22 +60,18 @@ enum Fingerprint {
             parts.append(hardwarePatch(phone))
         }
 
-        // Hardening never deletes an API a Safari on this phone would have:
-        // an undefined constructor is itself a fingerprint, and it is the one a
-        // bot check looks for first. Each toggle leaves the surface in place and
-        // removes what it would expose.
-        // WebGPU answers what the agent in this page names: 26 and later
-        // resolve an adapter, earlier releases have no navigator.gpu. A book
-        // that reports no phone of its own is handed this device's engine and
-        // agent instead, so there the real release is the one to follow — not
-        // the pool entry the book still carries.
+        // Hardening answers as the phone this page is told about answers. A
+        // request is never made to return null, and never blocked, while that
+        // phone's Safari would have served it: the surface stays exactly as
+        // WebKit built it. Only a release that never had the API loses it, which
+        // is what a real Safari of that release looks like — no null, no refusal.
+        let claimed = claimedRelease(for: silo)
         if silo.disableWebGPU {
-            let claimedIOS = reportsPhone
-                ? UserAgentPool.iosMajor(in: silo.userAgent)
-                : ProcessInfo.processInfo.operatingSystemVersion.majorVersion
-            parts.append(webGPUPatch(claimedIOS: claimedIOS))
+            parts.append(webGPUPatch(claimedIOS: claimed.major))
         }
-        if silo.disableWebTransport { parts.append(webTransportPatch()) }
+        if silo.disableWebTransport {
+            parts.append(webTransportPatch(claimedIOS: claimed))
+        }
         if silo.disableApplePay { parts.append(applePayPatch()) }
         if silo.disableWebAuthn { parts.append(webAuthnPatch()) }
 
@@ -112,6 +108,11 @@ enum Fingerprint {
     ///
     /// Locale and time zone stay the book's own, matching the Accept-Language
     /// header, so a proxy still lines up with its country.
+    ///
+    /// The one thing added is subtraction: a surface this book restricts is taken
+    /// away here too when the claimed release never had it. A check that reads
+    /// `navigator.gpu` on a page told iOS 18 must find the hole a real iPhone 18
+    /// has, not this engine's own hardware behind the agent.
     static func agentScript(for silo: Silo) -> String? {
         var parts = [header(), clipboardLock()]
         if silo.reportsSpoofedUserAgent {
@@ -124,6 +125,9 @@ enum Fingerprint {
         // A browser check is where the address behind the proxy is most likely
         // to be read out of ICE, so the guard travels with it.
         if silo.disableWebRTC { parts.append(webRTCPatch()) }
+        let claimed = claimedRelease(for: silo)
+        if silo.disableWebGPU { parts.append(webGPUPatch(claimedIOS: claimed.major)) }
+        if silo.disableWebTransport { parts.append(webTransportPatch(claimedIOS: claimed)) }
         return parts.joined(separator: "\n")
     }
 
@@ -137,6 +141,18 @@ enum Fingerprint {
         let phone = RegionMap.devicePersona
         return silo.localeIdentifier == phone.locale
             || silo.localeIdentifier == Locale.current.identifier
+    }
+
+    /// The iOS release the page is told this browser runs: the pool entry's when
+    /// the agent is spoofed, this device's own when it is not. Capability answers
+    /// are read from it, so the page never meets an API its claimed phone would
+    /// not have, and never loses one it would.
+    private static func claimedRelease(for silo: Silo) -> (major: Int, minor: Int) {
+        if silo.reportsSpoofedUserAgent {
+            return UserAgentPool.iosRelease(in: silo.userAgent)
+        }
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        return (version.majorVersion, version.minorVersion)
     }
 
     // MARK: - Pieces
@@ -901,25 +917,24 @@ enum Fingerprint {
         """
     }
 
-    /// WebTransport stays a constructor, so typeof WebTransport matches a real
-    /// Safari, but opening a session throws the error a browser without support
-    /// gives.
-    private static func webTransportPatch() -> String {
-        """
+    /// WebTransport arrived with Safari 26.4. A page told a release before that one
+    /// loses the surface, because a real Safari then has no `WebTransport` at all —
+    /// that is the honest hole, not a rejection. From 26.4 the surface WebKit built
+    /// is left alone, so a session the page opens is served: a refusal is the one
+    /// answer no real Safari gives.
+    private static func webTransportPatch(claimedIOS: (major: Int, minor: Int)) -> String {
+        if claimedIOS.major > 26 || (claimedIOS.major == 26 && claimedIOS.minor >= 4) { return "" }
+        return """
         (function () {
           try {
-            var tool = window[Symbol.for("silo.tool")];
-            var Native = window.WebTransport;
-            if (!Native) { return; }
-            var Refused = function () {
-              throw new DOMException("WebTransport is not available.", "NotSupportedError");
-            };
-            Refused.prototype = Native.prototype;
-            try {
-              Object.defineProperty(Native.prototype, "constructor",
-                { value: Refused, writable: true, configurable: true });
-            } catch (e) {}
-            tool.assign(window, "WebTransport", tool.mask(Refused, "WebTransport"));
+            ["WebTransport", "WebTransportError", "WebTransportBidirectionalStream",
+             "WebTransportDatagramDuplexStream", "WebTransportReceiveStream",
+             "WebTransportSendStream"].forEach(function (name) {
+              // A browser without the API has no property at all, so delete first
+              // and only fall back to an undefined value if the delete sticks.
+              try { delete window[name]; } catch (e) {}
+              if (name in window) { try { window[name] = undefined; } catch (e) {} }
+            });
           } catch (e) {}
         })();
         """

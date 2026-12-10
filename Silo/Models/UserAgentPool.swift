@@ -277,6 +277,18 @@ enum UserAgentPool {
         return Int(digits) ?? 0
     }
 
+    /// The iOS release an agent string names, as major and minor, or 0/0 when it
+    /// names none. The minor matters: Safari's WebGPU arrived in 26.0 and its
+    /// WebTransport in 26.4, so a capability cannot be judged from the major alone.
+    static func iosRelease(in agent: String) -> (major: Int, minor: Int) {
+        guard let marker = agent.range(of: "OS ") else { return (0, 0) }
+        let digits = agent[marker.upperBound...].prefix { $0.isNumber || $0 == "_" }
+        let parts = digits.split(separator: "_")
+        let major = parts.first.flatMap { Int($0) } ?? 0
+        let minor = parts.count > 1 ? (Int(parts[1]) ?? 0) : 0
+        return (major, minor)
+    }
+
     /// The agent this phone's own Safari sends.
     ///
     /// A Cellu in compatibility mode claims no other phone, so the honest agent
