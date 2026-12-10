@@ -393,6 +393,17 @@ final class BrowserModel: NSObject, ObservableObject {
                                           "enable javascript and cookies to continue",
                                           "pardon our interruption", "ddos-guard"]
 
+    /// Titles only a wall uses. The banner is shown for the wider list above,
+    /// but the ladder only moves on a title that cannot be an ordinary page: a
+    /// page called "Email verification" is a page, not a wall, and reloading it
+    /// twice as a plain browser would be a fault, not a fix.
+    private static let wallTitles = ["just a moment", "verifying connection",
+                                     "verifying you are human", "checking your browser",
+                                     "checking if the site connection is secure",
+                                     "attention required", "one more step",
+                                     "pardon our interruption", "ddos-guard",
+                                     "enable javascript and cookies to continue"]
+
     private func updateChallengeState() {
         // Compatibility mode is watched too: it has no spoof to trade away, but
         // a reader who turned it on still wants to know how the check ended.
@@ -409,9 +420,56 @@ final class BrowserModel: NSObject, ObservableObject {
         challengeSuspected = suspected
         if suspected {
             if !challengeWasSeen { beginChallengeWatch(host: webView.url?.host?.lowercased()) }
+            // A check that names itself only in the page is then given plain
+            // WebKit. AWS WAF, which guards Trustpilot, sends no header at all —
+            // the 403 interstitial carries the check in its title and nothing
+            // else — so without this the check ran against the spoofed phone
+            // and never let the reader through.
+            //
+            // It goes straight to plain rather than through the chosen agent
+            // first: a wall that names itself in the page gives no second
+            // signal, so a refusal in the agent presentation would sit on
+            // screen with the ladder never knowing to move again. Plain WebKit
+            // is where the banner's "Retry plainly" already led.
+            let wallTitle = Self.wallTitles.contains { title.contains($0) }
+            if wallTitle || urlHit, presentation != .plain, !silo.compatibilityMode,
+               let url = webView.url, let host = url.host?.lowercased(), !host.isEmpty {
+                stepDown(host: host, url: url, skipAgent: true)
+            }
         } else {
             resolveChallengeIfCleared()
         }
+    }
+
+    /// Answers a host's browser check with the next presentation this book has:
+    /// the phone it chose, on WebKit's own surfaces, then plain WebKit. Returns
+    /// false when every rung has been tried and the next move is the reader's.
+    ///
+    /// `skipAgent` starts the ladder at plain WebKit, for a wall that gives no
+    /// second signal to move on from the agent presentation.
+    ///
+    /// The host keeps the presentation that got it through, because the token it
+    /// earns is tied to the browser that earned it.
+    @discardableResult
+    private func stepDown(host: String, url: URL, skipAgent: Bool = false) -> Bool {
+        let target = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        if !skipAgent, presentation == .spoof, silo.reportsSpoofedUserAgent, !agentHosts.contains(host) {
+            agentHosts.insert(host)
+            present(.agent)
+            compileRules(spoofing: false) { [weak self] in
+                self?.webView.load(target)
+            }
+            return true
+        }
+        if !plainHosts.contains(host) {
+            plainHosts.insert(host)
+            present(.plain)
+            compileRules(spoofing: false) { [weak self] in
+                self?.webView.load(target)
+            }
+            return true
+        }
+        return false
     }
 
     /// Starts the clock on one site's browser check. Called the first time the
@@ -570,37 +628,18 @@ extension BrowserModel: WKNavigationDelegate {
         // title at all, so the watch starts here as well.
         if !challengeWasSeen { beginChallengeWatch(host: host) }
 
-        // Compatibility mode — and a host already answered by plain WebKit —
-        // has no presentation left to try. The check is watched, not answered:
-        // the page is shown as the site sent it, and the verdict comes from
-        // whether the check clears or only times out.
-        if silo.compatibilityMode || presentation == .plain {
+        // Compatibility mode has no presentation left to try. The check is
+        // watched, not answered: the page is shown as the site sent it, and the
+        // verdict comes from whether the check clears or only times out.
+        if silo.compatibilityMode {
             decisionHandler(.allow)
             return
         }
-        let target = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
 
-        // Step one: give the check the phone this book chose. The agent is the
-        // same string in the request and in the page, and nothing else about
-        // the browser is invented.
-        if presentation == .spoof, silo.reportsSpoofedUserAgent, !agentHosts.contains(host) {
-            agentHosts.insert(host)
-            present(.agent)
+        // Step one is the phone this book chose; step two, when the check still
+        // refuses, is plain WebKit.
+        if stepDown(host: host, url: url) {
             decisionHandler(.cancel)
-            compileRules(spoofing: false) { [weak self] in
-                self?.webView.load(target)
-            }
-            return
-        }
-
-        // Step two: the check still refuses, so WebKit answers as itself.
-        if !plainHosts.contains(host) {
-            plainHosts.insert(host)
-            present(.plain)
-            decisionHandler(.cancel)
-            compileRules(spoofing: false) { [weak self] in
-                self?.webView.load(target)
-            }
             return
         }
 
