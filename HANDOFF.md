@@ -335,6 +335,17 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-10, build #6 / 22.0 crashed on launch; fixed in build #7 / 22.5** (`d25ebde`, run
+  `48536965886`, artifact `16401556575`): IPA **2,093,579 bytes**, md5
+  `3dbf5d1e464622594082e0350b723057`, plist 22.5; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
+  copies are the same bytes. The report (crash `A0CEBC99-EFBF-4239-8DAB-C3C4A93AD5FF`) shows the app
+  dying 0.18 s after launch on `com.apple.WebKit.WebsiteDataStoreIO`, inside the answer to
+  `WKWebsiteDataStore.fetchAllDataStoreIdentifiers`: WebKit dispatched it onto a run loop that was
+  already gone. `reconcileStoresOnDisk` was its only caller — a one-time cleanup of identifiers an older
+  build had orphaned — and the purge list plus the launch sweep already remove what a deleted book
+  leaves behind, so the call and the function are gone. **Never call `fetchAllDataStoreIdentifiers`:**
+  it is the one WebKit call that has ended this app at launch. Compile + md5 only; the launch is the
+  owner's to confirm.
 - **2026-12-10, findings 4 and 5 of the isolation audit closed and shipped as build #6 / 22.0**
   (`9b6da43`, run `48531069514`, artifact `16399651502`): IPA **2,096,000 bytes**, md5
   `ced6b6d71e4ca79c7d2571888a2a1e49`, bundle `org.iadvocacy.silo`, plist 22.0; the Drive `Cellu.ipa` and
@@ -426,9 +437,10 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   wrong Worker.
 - The build publishes the IPA as a **GitHub Release** (`releases/latest/download/Silo-unsigned.ipa`), and
   the IPA also goes to `G:\My Drive\Cellu.ipa`.
-- Shipped IPA (from 2026-12-10): **2,096,000 bytes, md5 `ced6b6d71e4ca79c7d2571888a2a1e49`** — build
-  #6 / 22.0, tag `build-6` (`9b6da43`), run `48531069514`, artifact `16399651502`; Drive and both
-  `silo-ios/artifacts/` copies identical. Supersedes the 2026-12-08 build below.
+- Shipped IPA (from 2026-12-10): **2,093,579 bytes, md5 `3dbf5d1e464622594082e0350b723057`** — build
+  #7 / 22.5, tag `build-7` (`d25ebde`), run `48536965886`, artifact `16401556575`; Drive and both
+  `silo-ios/artifacts/` copies identical. Supersedes build #6 / 22.0 (2,096,000 / `ced6b6d7…`), which
+  crashed on launch, and the 2026-12-08 build below.
 - Previous shipped IPA (2026-12-08): **2,091,731 bytes, md5 `11165895dc440e635a9bca9e7346abc3`** — build
   #133 / 19.5, tag `build-133` (`97a0322`), asset `843937953`; Drive and both `silo-ios/artifacts/` copies
   identical. #136 / 20.5 (2,101,383 bytes, md5 `60ad1c31069313154191887a241106de`) was shipped on 2026-12-07
