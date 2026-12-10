@@ -335,6 +335,16 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-10, build #9 / 23.5: every screen is labels, values and buttons only** (`bbb209e`, run
+  `48543600509`, artifact `16404204299`): IPA **2,081,475 bytes**, md5
+  `6226d165b2a5254122b8357a6752732c`, plist 23.5; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
+  copies are the same bytes. The owner asked for all the descriptive text to go. Removed: every section
+  footer, the long help paragraphs (Fingerprint, Device hardening, Cookies, Bot checks, Blocking, Tapped
+  links, Persona, Language, Connection), the browser-check banner's second line, the Storage explanation
+  and its three dialog messages, the proxy help paragraphs, the login and sync help paragraphs and the
+  confirm-dialog messages. Labels, values, toggles, buttons, errors, status lines and the short
+  empty-state lines stay. `connectionFooter` and `personaSource` are gone with the text that used them.
+  Compile + md5 only; the screens are the owner's to look at.
 - **2026-12-10, build #8 / 23.0: a browser check that names itself only in the page gets plain WebKit**
   (`83e9f6d`, run `48541862224`, artifact `16404905294`): IPA **2,093,657 bytes**, md5
   `f500b5e8edc97338b3af4983215882ff`, plist 23.0; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
@@ -448,10 +458,10 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   wrong Worker.
 - The build publishes the IPA as a **GitHub Release** (`releases/latest/download/Silo-unsigned.ipa`), and
   the IPA also goes to `G:\My Drive\Cellu.ipa`.
-- Shipped IPA (from 2026-12-10): **2,093,657 bytes, md5 `f500b5e8edc97338b3af4983215882ff`** — build
-  #8 / 23.0, tag `build-8` (`83e9f6d`), run `48541862224`, artifact `16404905294`; Drive and both
-  `silo-ios/artifacts/` copies identical. Supersedes build #7 / 22.5 (2,093,579 / `3dbf5d1e…`), which
-  superseded build #6 / 22.0 (2,096,000 / `ced6b6d7…`), which crashed on launch.
+- Shipped IPA (from 2026-12-10): **2,081,475 bytes, md5 `6226d165b2a5254122b8357a6752732c`** — build
+  #9 / 23.5, tag `build-9` (`bbb209e`), run `48543600509`, artifact `16404204299`; Drive and both
+  `silo-ios/artifacts/` copies identical. Supersedes build #8 / 23.0 (2,093,657 / `f500b5e8…`) and build
+  #7 / 22.5 (2,093,579 / `3dbf5d1e…`). **Next build is 24.0.**
 - Previous shipped IPA (2026-12-08): **2,091,731 bytes, md5 `11165895dc440e635a9bca9e7346abc3`** — build
   #133 / 19.5, tag `build-133` (`97a0322`), asset `843937953`; Drive and both `silo-ios/artifacts/` copies
   identical. #136 / 20.5 (2,101,383 bytes, md5 `60ad1c31069313154191887a241106de`) was shipped on 2026-12-07
@@ -1026,6 +1036,20 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-10 — Cellu: the descriptive text comes out
+
+The owner asked for all the descriptive text in Cellu to be removed. Every explanatory footer, help
+paragraph and banner subtitle across the 14 view files is gone — 144 lines deleted, 8 added — while
+labels, values, toggles, buttons, error messages, sync status and the short empty-state lines
+("No Cellu yet.") stay. Two computed strings existed only to feed a footer and went with it:
+`SiloEditorView.connectionFooter` and `SiloEditorView.personaSource`. The browser-check banner still says
+"Browser check passed" / "Browser check failed" / "This page is checking whether the browser is real",
+without the sentence that explained it.
+
+Commit `bbb209e`, version 23.5, run `48543600509` green, build #9: IPA 2,081,475 bytes, md5
+`6226d165b2a5254122b8357a6752732c`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+copies — all four md5s matched. Compile + md5 only; nobody has looked at a screen.
 
 ### 2026-12-10 — Cellu: a check that names itself only in the page gets plain WebKit
 
