@@ -335,6 +335,19 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-10, build #12 / 25.0: a request is answered as the claimed phone answers it** (`1cd455c`,
+  run `48563229918`, release `build-12`, asset `860663733`): IPA **2,082,329 bytes**, md5
+  `284a1fd9d0a32ac8ff42aaf0c9cc7c03`, plist 25.0; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
+  copies are the same bytes; the app binary carries the new removal list
+  (`WebTransportDatagramDuplexStream`) and no `WebTransport is not available` refusal left. WebGPU already
+  followed the claimed major (26+ native, absent before). WebTransport now follows the release: it arrived
+  with Safari 26.4, so a page told an earlier iOS loses the constructor and its interfaces — the hole a
+  real Safari of that release has — and from 26.4 the surface WebKit built is left alone instead of
+  throwing `NotSupportedError`. The browser-check presentation (`agentScript`) applies both, so a check
+  served an iOS 18 agent no longer sees this engine's WebGPU behind it. `Fingerprint.claimedRelease(for:)`
+  is the one place that reads the version: the pool entry when the agent is spoofed, `ProcessInfo` when it
+  is not. Compile + md5 only; nobody has run a page.
+
 - **2026-12-10, build #11 / 24.5: WebGPU follows the iOS the page is told** (`a49cb6b`, run
   `48556390005`, artifact `16411500404`, release `build-11`): IPA **2,081,518 bytes**, md5
   `bd258307ff7da9cec10501bedf8ce49e`, plist 24.5; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
@@ -1058,6 +1071,30 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-10 — Cellu: a request is answered as the claimed phone answers it
+
+The owner's rule: no request should answer null or be blocked when the phone named in the user agent
+would have served it; match that phone when possible, and only null or block when it is not. WebGPU
+already followed the claimed major. WebTransport was the clear exception — the patch kept a constructor
+that threw `NotSupportedError` on every release, which no Safari does: Safari has no `WebTransport`
+before 26.4 and a working one from 26.4. `webTransportPatch(claimedIOS:)` now deletes the constructor and
+its interfaces below 26.4 and returns an empty patch from 26.4, so a session a page opens is served. The
+browser-check presentation gained both capability patches, which closes the open item from build #11: a
+check served an iOS 18 agent on an iOS 26 engine no longer finds `navigator.gpu`. `UserAgentPool.iosRelease(in:)`
+reads major and minor, and `Fingerprint.claimedRelease(for:)` reads the version from the agent the page is
+actually given. Still blocked by design, and reported rather than changed: `disableApplePay` reports a
+phone with no card, and `disableWebAuthn` refuses passkey calls.
+
+Commit `1cd455c`, version 25.0, run `48563229918` green, build #12: IPA 2,082,329 bytes, md5
+`284a1fd9d0a32ac8ff42aaf0c9cc7c03`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+copies — all four md5s matched. Compile + md5 only; nobody has run a page.
+
+**Next step:** the owner opens a page in a Cellu that names an iOS 18 phone and asks for
+`navigator.gpu && navigator.gpu.requestAdapter()` — it should be absent — then the same in a Cellu naming
+iOS 26, where it should resolve an adapter. WebTransport can only be tried on a release from 26.4, which
+the pool reaches at its 27.0 entries.
+
 
 ### 2026-12-10 — Cellu: WebGPU follows the page's own agent
 
