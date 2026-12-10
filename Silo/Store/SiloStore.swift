@@ -68,7 +68,6 @@ final class SiloStore: ObservableObject {
     /// Set once the stores WebKit has on disk have been compared with the books
     /// on the shelf, so an old identifier is noticed once rather than every
     /// launch.
-    private static let storeReconcileKey = "silo.storeReconcile"
     /// Written by the build that deleted store files at launch. Read once, so
     /// those identifiers are recycled instead of deleted.
     private static let legacyOrphanedStoresKey = "silo.orphanedStores"
@@ -1742,8 +1741,15 @@ final class SiloStore: ObservableObject {
         SiloStore.removeExportFiles()
         // Before the browser has made a web view, and so before any store is
         // in use, the folders a deleted book left behind can be removed.
+        //
+        // Nothing here asks WebKit to list its stores. `fetchAllDataStoreIdentifiers`
+        // was called at this point once, to find identifiers an older build had
+        // orphaned, and it ended the app on launch: WebKit dispatched its answer
+        // onto a run loop that was already gone (build 22.0, crash
+        // A0CEBC99-EFBF-4239-8DAB-C3C4A93AD5FF, thread
+        // com.apple.WebKit.WebsiteDataStoreIO). The purge list and this sweep
+        // already remove what a deleted book leaves behind, so the call is gone.
         sweepClearedStores()
-        reconcileStoresOnDisk()
         // Two launches that died before this ran mean this sensor is suspect,
         // so this launch leaves it alone (see `markLaunchHealthy`). The probe
         // costs a third-party request that no Cellu without a proxy needs, so
@@ -1805,27 +1811,6 @@ final class SiloStore: ObservableObject {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
         for name in names where name.hasSuffix(".\(CelluCookies.extensionName).json") {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
-        }
-    }
-
-    /// The identifiers WebKit has on disk are compared, once, with the books on
-    /// the shelf. An identifier nothing owns — a book deleted by a build before
-    /// this one kept that list — is remembered for the sweep, which removes its
-    /// folders at the next launch. Nothing is deleted here: the sweep only runs
-    /// before a store is in use.
-    private func reconcileStoresOnDisk() {
-        guard !UserDefaults.standard.bool(forKey: SiloStore.storeReconcileKey) else { return }
-        let owned = Set(silos.map(\.storageID))
-        let recycled = Set(recycledStores)
-        WKWebsiteDataStore.fetchAllDataStoreIdentifiers { identifiers in
-            let orphans = identifiers.filter { !owned.contains($0) && !recycled.contains($0) }
-            for identifier in orphans {
-                SiloStore.rememberPurge(identifier)
-            }
-            UserDefaults.standard.set(true, forKey: SiloStore.storeReconcileKey)
-            if !orphans.isEmpty {
-                DispatchQueue.main.async { self.sweepClearedStores() }
-            }
         }
     }
 
