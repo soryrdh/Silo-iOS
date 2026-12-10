@@ -335,6 +335,17 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-10, build #8 / 23.0: a browser check that names itself only in the page gets plain WebKit**
+  (`83e9f6d`, run `48541862224`, artifact `16404905294`): IPA **2,093,657 bytes**, md5
+  `f500b5e8edc97338b3af4983215882ff`, plist 23.0; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
+  copies are the same bytes. AWS WAF, which guards Trustpilot, sends its 403 interstitial with **no
+  `x-amzn-waf-action` header**, so nothing in the app recognised the check: it ran against the spoofed
+  phone and the reader was stopped at "Verification failed". `BrowserModel.updateChallengeState` now
+  moves a page whose own title is a wall, or whose path is a check, straight to plain WebKit — the
+  presentation the banner's "Retry plainly" already chose — and keeps the host there for the session,
+  because the token it earns belongs to the browser that earned it. A page that merely says
+  "verification" (an email confirmation, say) is still only watched, never reloaded. Compile + md5 only;
+  Trustpilot itself is the owner's to confirm.
 - **2026-12-10, build #6 / 22.0 crashed on launch; fixed in build #7 / 22.5** (`d25ebde`, run
   `48536965886`, artifact `16401556575`): IPA **2,093,579 bytes**, md5
   `3dbf5d1e464622594082e0350b723057`, plist 22.5; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
@@ -437,10 +448,10 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   wrong Worker.
 - The build publishes the IPA as a **GitHub Release** (`releases/latest/download/Silo-unsigned.ipa`), and
   the IPA also goes to `G:\My Drive\Cellu.ipa`.
-- Shipped IPA (from 2026-12-10): **2,093,579 bytes, md5 `3dbf5d1e464622594082e0350b723057`** — build
-  #7 / 22.5, tag `build-7` (`d25ebde`), run `48536965886`, artifact `16401556575`; Drive and both
-  `silo-ios/artifacts/` copies identical. Supersedes build #6 / 22.0 (2,096,000 / `ced6b6d7…`), which
-  crashed on launch, and the 2026-12-08 build below.
+- Shipped IPA (from 2026-12-10): **2,093,657 bytes, md5 `f500b5e8edc97338b3af4983215882ff`** — build
+  #8 / 23.0, tag `build-8` (`83e9f6d`), run `48541862224`, artifact `16404905294`; Drive and both
+  `silo-ios/artifacts/` copies identical. Supersedes build #7 / 22.5 (2,093,579 / `3dbf5d1e…`), which
+  superseded build #6 / 22.0 (2,096,000 / `ced6b6d7…`), which crashed on launch.
 - Previous shipped IPA (2026-12-08): **2,091,731 bytes, md5 `11165895dc440e635a9bca9e7346abc3`** — build
   #133 / 19.5, tag `build-133` (`97a0322`), asset `843937953`; Drive and both `silo-ios/artifacts/` copies
   identical. #136 / 20.5 (2,101,383 bytes, md5 `60ad1c31069313154191887a241106de`) was shipped on 2026-12-07
@@ -1015,6 +1026,28 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-10 — Cellu: a check that names itself only in the page gets plain WebKit
+
+The owner could not log in to Trustpilot in Cellu. The site is behind AWS WAF: every path, `/users/connect`
+included, answers 403 with the "Verifying Connection" interstitial and `challenge.js` from
+`*.edge.sdk.awswaf.com`. That 403 carries **no `x-amzn-waf-action` header**, and `BrowserModel` only moved
+a presentation when that header or `cf-mitigated` named a wall, so the check ran against the spoofed phone
+and the app never answered it. `BrowserModel` now has one `stepDown(host:url:skipAgent:)` for both paths:
+the header path keeps the chosen-agent rung first, and a wall the page itself asserts — one of
+`wallTitles`, or a `/verify` path — goes straight to plain WebKit, because a page-only wall gives no
+second signal to move on from the agent presentation. The host stays in `plainHosts` for the session, so
+the token it earns keeps matching the browser that earned it. The wider `challengeTitles` list still only
+raises the banner: "Email verification" is a page, not a wall, and must not be reloaded.
+
+Commit `83e9f6d`, version 23.0, run `48541862224` green, build #8: IPA 2,093,657 bytes, md5
+`f500b5e8edc97338b3af4983215882ff`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+copies — all four md5s matched. Compile + md5 only; whether Trustpilot now loads is the owner's to confirm.
+
+**Next step:** the owner opens Trustpilot in a Cellu and logs in. Also open, from the same pass: the
+login page loads `connect.facebook.net/en_US/sdk.js`, which `RuleBuilder.trackerDomains` blocks, and its
+Google button is a popup from `accounts.google.com`, which Google refuses inside a web view — so
+Facebook and Google sign-in cannot work in Cellu, and "Continue with email" is the path that can.
 
 ### 2026-12-08 — Cellu: one book, one store (findings 2, 3, 6, 7 of the isolation audit)
 
