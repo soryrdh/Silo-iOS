@@ -64,8 +64,16 @@ enum Fingerprint {
         // an undefined constructor is itself a fingerprint, and it is the one a
         // bot check looks for first. Each toggle leaves the surface in place and
         // removes what it would expose.
+        // WebGPU answers what the agent in this page names: 26 and later
+        // resolve an adapter, earlier releases have no navigator.gpu. A book
+        // that reports no phone of its own is handed this device's engine and
+        // agent instead, so there the real release is the one to follow — not
+        // the pool entry the book still carries.
         if silo.disableWebGPU {
-            parts.append(webGPUPatch(claimedIOS: UserAgentPool.iosMajor(in: silo.userAgent)))
+            let claimedIOS = reportsPhone
+                ? UserAgentPool.iosMajor(in: silo.userAgent)
+                : ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+            parts.append(webGPUPatch(claimedIOS: claimedIOS))
         }
         if silo.disableWebTransport { parts.append(webTransportPatch()) }
         if silo.disableApplePay { parts.append(applePayPatch()) }
