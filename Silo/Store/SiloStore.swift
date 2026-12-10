@@ -1457,9 +1457,15 @@ final class SiloStore: ObservableObject {
     /// IndexedDB, databases and service workers. The silo keeps its store and
     /// simply starts empty, and it comes back on a new phone.
     ///
-    /// Emptying a store does not always empty its folder, so the folder is
-    /// removed as well: the Storage screen measures the folder, and a cleared
-    /// book that still shows megabytes was never really cleared.
+    /// Emptying a store does not always empty its cache folder, so that folder
+    /// is removed as well: the Storage screen measures it, and a cleared book
+    /// that still shows megabytes was never really cleared.
+    ///
+    /// The store's own folder is **not** removed. The book goes on browsing in
+    /// this store, and WebKit writes a cookie into files it already holds open:
+    /// deleting the folder under it leaves those writes in files with no name,
+    /// which are gone when the app ends — a Cellu that behaves like a private
+    /// window until the next launch builds a store again.
     ///
     /// This never deletes the store itself. WebKit's remove(forIdentifier:)
     /// invalidates a store that a web view may still be holding — the page on
@@ -1514,11 +1520,13 @@ final class SiloStore: ObservableObject {
         let identifier = silo.storageID
         store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
                          modifiedSince: .distantPast) {
-            // WebKit removes the records, not always the folder that holds
-            // them: the store's cache survives and the Storage screen counts
-            // it, so a cleared book never looks cleared. The book's session is
-            // already gone, so nothing is reading those files.
-            SiloStore.purgeStoreFiles(identifier, roots: ["WebKit", "Caches"]) {
+            // WebKit removes the records, not always the cache folder: the
+            // cache survives and the Storage screen counts it, so a cleared
+            // book never looks cleared. The book's session is already gone, so
+            // nothing is reading those files. Only the cache goes — the store's
+            // own folder stays, because this book keeps browsing in this store
+            // and a store whose folder is deleted writes into nothing.
+            SiloStore.purgeStoreFiles(identifier, roots: ["Caches"]) {
                 self.rotateUserAgent(for: silo)
                 completion()
             }
