@@ -4,7 +4,7 @@ Give this file to any agent (Claude Code, Codex, Cursor, Gemini CLI, a fresh Fre
 touches anything. It says what each repository is, where the work stands today, how each one builds and
 ships, and what to do next. Nothing here needs explaining in a prompt.
 
-Last updated: **2026-12-08**. Owner: `n2dckjj6nn-arch` on GitHub. Every repo below is **private**.
+Last updated: **2026-12-10**. Owner: `n2dckjj6nn-arch` on GitHub. Every repo below is **private**.
 
 **The account move finished on 2026-12-08, verified repo by repo.** All seven repos now live on
 `n2dckjj6nn-arch` (private) with their branches, tags and releases copied: `Silo-iOS` (64 tags, 64
@@ -79,7 +79,7 @@ native UI for that same product. They share an API, not code.
 
 ---
 
-## 2. Where the work stands today (2026-12-05)
+## 2. Where the work stands today (2026-12-10)
 
 ### 2.1 NOOK — `AutoTypist` (most recently touched, 2026-12-06)
 
@@ -329,11 +329,23 @@ deliberately different so both can live on one phone.
   TradeDesk yet); nothing was bumped for this build.
 - **Next step:** none open; ask the user what to pick up next.
 
-### 2.4 Cellu — `Silo-iOS` (last push 2026-12-06)
+### 2.4 Cellu — `Silo-iOS` (last push 2026-12-10)
 
 An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with notes and per-identity
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
+
+- **2026-12-10, build #11 / 24.5: WebGPU follows the iOS the page is told** (`a49cb6b`, run
+  `48556390005`, artifact `16411500404`, release `build-11`): IPA **2,081,518 bytes**, md5
+  `bd258307ff7da9cec10501bedf8ce49e`, plist 24.5; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
+  copies are the same bytes. The app binary carries the removal script (`delete Navigator.prototype.gpu`)
+  and no `Promise.resolve(null)` adapter is left. `webGPUPatch` already followed the claimed release
+  (#97), but it read `silo.userAgent` — the pool entry the book carries — even when the page is handed
+  this device's own engine and agent (this-device mode, or the spoof switch off). There a book seeded on
+  an 18 entry removed `navigator.gpu` from an iOS 26 phone. The claimed release now comes from the agent
+  the page is actually given: the pool's iOS when the agent is spoofed, the real release
+  (`ProcessInfo.processInfo.operatingSystemVersion`) when it is not. Compile + md5 only; the patch itself
+  is the owner's to try on a phone.
 
 - **2026-12-10, build #10 / 24.0: a cleared Cellu is no longer a private window** (`3592b30`, run
   `48546737656`, artifact `16404794593`): IPA **2,081,555 bytes**, md5
@@ -1046,6 +1058,28 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-10 — Cellu: WebGPU follows the page's own agent
+
+The owner asked that a Cellu's WebGPU answer match the phone named in its user agent. #97 had already
+made the patch follow the claimed release, but it read `silo.userAgent`, the pool entry the book
+carries. A book with no spoofed agent — this-device mode, or the spoof switch off — is handed WebKit's
+own engine and agent, whose version is the real one; a book seeded on an iOS 18 entry on an iOS 26
+phone therefore removed `navigator.gpu`, a surface Safari on 26 has. `Fingerprint.script` now takes the
+claimed release from the agent the page is actually given: the pool's iOS when `reportsSpoofedUserAgent`
+is true, `ProcessInfo.processInfo.operatingSystemVersion.majorVersion` when it is not. The patch body is
+unchanged: native surface from 26, `navigator.gpu` and its interfaces removed below it.
+
+Commit `a49cb6b`, version 24.5, run `48556390005` green, build #11: IPA 2,081,518 bytes, md5
+`bd258307ff7da9cec10501bedf8ce49e`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+copies — all four md5s matched. Compile + md5 only; nobody has looked at a phone, so whether a real
+iOS 26 phone now resolves an adapter under a 26 agent is the owner's to confirm.
+
+**Next step:** the owner opens trustpilot.com in a Cellu on iOS 26 and, in the page's console, asks
+`navigator.gpu && navigator.gpu.requestAdapter()` — it should resolve an adapter, and be absent on a
+Cellu whose agent names iOS 18. Still open: the browser-check and plain presentations (`agentScript`,
+`plainScript`) never patch WebGPU, so a check served a 26 surface under an 18 agent is not corrected.
+
 
 ### 2026-12-10 — Cellu: a cleared Cellu stops behaving like a private window
 
