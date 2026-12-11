@@ -484,7 +484,7 @@ final class SiloStore: ObservableObject {
     /// screen measures under `Library/Caches`. Ephemeral Cellus keep nothing on
     /// disk, so they have none.
     private func cacheFolder(for silo: Silo) -> URL? {
-        guard let folder = cacheFolderToCreate(for: silo),
+        guard let folder = cacheFolderPath(for: silo),
               FileManager.default.fileExists(atPath: folder.path) else { return nil }
         return folder
     }
@@ -492,9 +492,17 @@ final class SiloStore: ObservableObject {
     /// The cache folder a store's files will be written into when it has never
     /// been used, so an import has somewhere to land.
     private func cacheFolderToCreate(for silo: Silo) -> URL? {
+        cacheFolderPath(for: silo)
+    }
+
+    /// Where a store's cache folder is, whether or not it exists yet. Only this
+    /// function builds the path: `cacheFolder(for:)` asks it and then checks the
+    /// disk, so a version of it that asked `cacheFolder(for:)` back would call
+    /// itself with no way out until the stack guard faults. That is what ended
+    /// the app on Duplicate in build 34.5.
+    private func cacheFolderPath(for silo: Silo) -> URL? {
         guard !silo.isEphemeral,
               let library = SiloStore.libraryDirectory() else { return nil }
-        if let existing = cacheFolder(for: silo) { return existing }
         let root = library.appendingPathComponent("Caches", isDirectory: true)
         return root.appendingPathComponent(silo.storageID.uuidString.lowercased(), isDirectory: true)
     }
