@@ -19,6 +19,7 @@ enum Fingerprint {
         // name of the app the text came from, only for a read. A page never
         // needs a read it did not write itself, so that is the one read served.
         parts.append(clipboardLock())
+        parts.append(pluginPatch())
         // A book in device mode reports this phone as it is, language and clock
         // included, so there is nothing here to rewrite either - and the same
         // is true of a book with no proxy.
@@ -81,7 +82,7 @@ enum Fingerprint {
     /// this device instead of the app's web view.
     static func plainScript(for silo: Silo) -> String? {
         guard silo.antiFingerprinting else { return nil }
-        var parts = [clipboardLock()]
+        var parts = [clipboardLock(), pluginPatch()]
         if !silo.deviceMode && !reportsPhoneItself(silo) {
             parts.append(localePatch(silo.localeIdentifier))
             parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
@@ -109,7 +110,7 @@ enum Fingerprint {
     /// has, not this engine's own hardware behind the agent.
     static func agentScript(for silo: Silo) -> String? {
         guard silo.antiFingerprinting else { return nil }
-        var parts = [clipboardLock()]
+        var parts = [clipboardLock(), pluginPatch()]
         if silo.reportsSpoofedUserAgent {
             parts.append(userAgentPatch(silo.userAgent))
         }
@@ -192,13 +193,16 @@ enum Fingerprint {
           var shape = function (body) {
             return { call() { return body.apply(this, arguments); } }.call;
           };
-          var mask = function (fn, name) {
+          var mask = function (fn, name, length) {
             try {
               if (typeof fn !== "function") { return fn; }
               var shaped = shape(fn);
               fakes.set(shaped, "function " + (name || "anonymous") + "() { [native code] }");
               try { Object.defineProperty(shaped, "name", { value: name || "", configurable: true }); } catch (e) {}
-              try { Object.defineProperty(shaped, "length", { value: fn.length, configurable: true }); } catch (e) {}
+              try {
+                Object.defineProperty(shaped, "length",
+                  { value: typeof length === "number" ? length : fn.length, configurable: true });
+              } catch (e) {}
               return shaped;
             } catch (e) {}
             return fn;
@@ -221,8 +225,11 @@ enum Fingerprint {
           };
           var replace = function (target, name, method) {
             try {
-              method = mask(method, name);
               var descriptor = Object.getOwnPropertyDescriptor(target, name);
+              // The length is the native one: a page reads getImageData.length
+              // as 4, and a replacement written without parameters answers 0.
+              var length = descriptor && typeof descriptor.value === "function" ? descriptor.value.length : undefined;
+              method = mask(method, name, length);
               if (descriptor && descriptor.get) {
                 Object.defineProperty(target, name, { get: method, configurable: true, enumerable: descriptor.enumerable });
               } else {
@@ -233,7 +240,9 @@ enum Fingerprint {
           };
           var assign = function (target, name, value) {
             try {
-              if (typeof value === "function") { value = mask(value, name); }
+              var existing = Object.getOwnPropertyDescriptor(target, name);
+              var length = existing && typeof existing.value === "function" ? existing.value.length : undefined;
+              if (typeof value === "function") { value = mask(value, name, length); }
               Object.defineProperty(target, name, { value: value, writable: true, configurable: true, enumerable: true });
             } catch (e) {}
             return value;
@@ -318,10 +327,29 @@ enum Fingerprint {
               tool.replace(permissions, "query", function (descriptor) {
                 try {
                   if (descriptor && descriptor.name === "clipboard-read") {
-                    var status = { state: written === null ? "denied" : "granted", name: "clipboard-read", onchange: null };
-                    status.addEventListener = function () {};
-                    status.removeEventListener = function () {};
-                    status.dispatchEvent = function () { return true; };
+                    // A real answer is a PermissionStatus: a plain object reads
+                    // as [object Object] where Safari reads
+                    // [object PermissionStatus]. The state follows whether this
+                    // page has text of its own on the clipboard.
+                    var state = written === null ? "denied" : "granted";
+                    var status = null;
+                    try {
+                      if (window.PermissionStatus && PermissionStatus.prototype) {
+                        status = Object.create(PermissionStatus.prototype);
+                      }
+                    } catch (e) { status = null; }
+                    if (!status) { status = {}; }
+                    try { Object.defineProperty(status, "state", { value: state, enumerable: true, configurable: true }); }
+                    catch (e) { status.state = state; }
+                    try { Object.defineProperty(status, "name", { value: "clipboard-read", enumerable: true, configurable: true }); }
+                    catch (e) { status.name = "clipboard-read"; }
+                    try { Object.defineProperty(status, Symbol.toStringTag, { value: "PermissionStatus", configurable: true }); } catch (e) {}
+                    if (!status.onchange) { try { status.onchange = null; } catch (e) {} }
+                    if (!status.addEventListener) {
+                      status.addEventListener = function () {};
+                      status.removeEventListener = function () {};
+                      status.dispatchEvent = function () { return true; };
+                    }
                     return Promise.resolve(status);
                   }
                 } catch (e) {}
@@ -338,6 +366,25 @@ enum Fingerprint {
                 } catch (e) {}
                 return execCommand.apply(this, arguments);
               });
+            }
+          } catch (e) {}
+        })();
+        """
+    }
+
+    /// The plugin list and the PDF flag, made to agree. The list is a fixed
+    /// table now: five PDF entries when the page can show a PDF inline, nothing
+    /// when it cannot, and no Safari produces an empty list with the flag on. An
+    /// app's web view can, so the flag is the one that moves, and only when the
+    /// two already disagree: nothing is claimed about a browser that agrees
+    /// with itself.
+    private static func pluginPatch() -> String {
+        """
+        (function () {
+          try {
+            var plugins = navigator.plugins;
+            if (plugins && plugins.length === 0 && navigator.pdfViewerEnabled === true) {
+              tool.define(Navigator.prototype, "pdfViewerEnabled", false);
             }
           } catch (e) {}
         })();
@@ -635,7 +682,8 @@ enum Fingerprint {
                     copy.height = this.height;
                     var context = copy.getContext("2d");
                     context.drawImage(this, 0, 0);
-                    var image = context.getImageData(0, 0, copy.width, copy.height);
+                    var image = getImageData.call(context, 0, 0, copy.width, copy.height);
+                    noise(image);
                     context.putImageData(image, 0, 0);
                     return toDataURL.apply(copy, arguments);
                   } catch (e) {
@@ -652,7 +700,8 @@ enum Fingerprint {
                     copy.height = this.height;
                     var context = copy.getContext("2d");
                     context.drawImage(this, 0, 0);
-                    var image = context.getImageData(0, 0, copy.width, copy.height);
+                    var image = getImageData.call(context, 0, 0, copy.width, copy.height);
+                    noise(image);
                     context.putImageData(image, 0, 0);
                     return toBlob.apply(copy, arguments);
                   } catch (e) {
@@ -680,14 +729,14 @@ enum Fingerprint {
             };
             gl(window.WebGLRenderingContext && WebGLRenderingContext.prototype);
             gl(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);
-            if (window.OffscreenCanvas && OffscreenCanvas.prototype.convertToBlob) {
+            if (window.OffscreenCanvas && OffscreenCanvas.prototype.convertToBlob && offscreen) {
               var convertToBlob = OffscreenCanvas.prototype.convertToBlob;
               tool.replace(OffscreenCanvas.prototype, "convertToBlob", function () {
                 try {
                   var copy = new OffscreenCanvas(this.width, this.height);
                   var context = copy.getContext("2d");
                   context.drawImage(this, 0, 0);
-                  var image = context.getImageData(0, 0, copy.width, copy.height);
+                  var image = offscreen.call(context, 0, 0, copy.width, copy.height);
                   noise(image);
                   context.putImageData(image, 0, 0);
                   return convertToBlob.apply(copy, arguments);
@@ -708,7 +757,7 @@ enum Fingerprint {
                     copy.height = height;
                     var context = copy.getContext("2d");
                     context.drawImage(source, 0, 0);
-                    var image = context.getImageData(0, 0, width, height);
+                    var image = getImageData.call(context, 0, 0, width, height);
                     noise(image);
                     context.putImageData(image, 0, 0);
                     var rest = Array.prototype.slice.call(arguments, 1);
@@ -834,6 +883,16 @@ enum Fingerprint {
             tool.define(Screen.prototype, "availWidth", width);
             tool.define(Screen.prototype, "availHeight", height);
             tool.define(tool.windowProto(), "devicePixelRatio", \(phone.scale));
+            // An iPhone keeps the window's outer width on the screen it reports,
+            // and its outer height on the viewport the page is laid out in. Left
+            // alone they report this window, which can be larger than the phone
+            // the page was told about.
+            tool.define(tool.windowProto(), "outerWidth", width);
+            Object.defineProperty(tool.windowProto(), "outerHeight", {
+              get: tool.mask(function () { return window.innerHeight; }, "get outerHeight"),
+              configurable: true,
+              enumerable: true
+            });
           } catch (e) {}
         })();
         """
@@ -922,6 +981,39 @@ enum Fingerprint {
               if (name === "orientation") { return value === (isPortrait() ? "portrait" : "landscape"); }
               return null;
             };
+            // One list item: an optional media type, an optional not, and the
+            // conditions joined by and. A page that writes not, or or a comma
+            // list asked a question this used to give up on, and the real phone
+            // answered it instead.
+            var decideOne = function (compact) {
+              try {
+                if (compact.indexOf("not(") === 0 && compact.charAt(compact.length - 1) === ")") {
+                  var inner = decideOne(compact.slice(4, compact.length - 1));
+                  return inner === null ? null : !inner;
+                }
+                var first = compact.indexOf("(");
+                if (first > 0) {
+                  var head = compact.slice(0, first);
+                  if (head === "alland" || head === "screenand" || head === "onlyscreenand" || head === "printand") {
+                    compact = compact.slice(head.length);
+                  }
+                }
+                if (compact.charAt(0) === "(") { compact = compact.slice(1); }
+                if (compact.charAt(compact.length - 1) === ")") { compact = compact.slice(0, compact.length - 1); }
+                var pieces = compact.split(")and(");
+                for (var p = 0; p < pieces.length; p++) {
+                  var piece = pieces[p];
+                  var colon = piece.indexOf(":");
+                  if (colon < 0) { return null; }
+                  var answer = verdict(piece.slice(0, colon), piece.slice(colon + 1));
+                  if (answer === null) { return null; }
+                  if (!answer) { return false; }
+                }
+                return true;
+              } catch (e) {
+                return null;
+              }
+            };
             var decide = function (query) {
               try {
                 var compact = "";
@@ -931,18 +1023,15 @@ enum Fingerprint {
                   if (character !== " " && character !== "\t") { compact += character; }
                 }
                 if (compact === "") { return null; }
-                var pieces = compact.split(")and(");
-                for (var p = 0; p < pieces.length; p++) {
-                  var piece = pieces[p];
-                  if (piece.charAt(0) === "(") { piece = piece.slice(1); }
-                  if (piece.charAt(piece.length - 1) === ")") { piece = piece.slice(0, piece.length - 1); }
-                  var colon = piece.indexOf(":");
-                  if (colon < 0) { return null; }
-                  var answer = verdict(piece.slice(0, colon), piece.slice(colon + 1));
-                  if (answer === null) { return null; }
-                  if (!answer) { return false; }
+                // A comma list is an or list, so one true item settles it.
+                var lists = compact.split(",");
+                var unsure = false;
+                for (var l = 0; l < lists.length; l++) {
+                  var listed = decideOne(lists[l]);
+                  if (listed === true) { return true; }
+                  if (listed === null) { unsure = true; }
                 }
-                return true;
+                return unsure ? null : false;
               } catch (e) {
                 return null;
               }
@@ -1032,6 +1121,66 @@ enum Fingerprint {
               tool.replace(Native.prototype, "addEventListener", function (type, handler, options) {
                 if (type === "icecandidate") { return add.call(this, type, wrap(handler), options); }
                 return add.apply(this, arguments);
+              });
+            }
+            // A candidate reaches a page in the description as well as in an
+            // event, so the description is filtered too; getStats reports the
+            // same addresses, so those fields are cleared.
+            var newline = String.fromCharCode(10);
+            var scrub = function (description) {
+              try {
+                if (!description || !description.sdp) { return description; }
+                var kept = [];
+                var lines = description.sdp.split(newline);
+                for (var i = 0; i < lines.length; i++) {
+                  var line = lines[i];
+                  if (line.indexOf("a=candidate:") === 0) {
+                    var type = line.indexOf(" typ ") >= 0 ? line.split(" typ ")[1].split(" ")[0] : "";
+                    if (type !== "relay" && !(type === "host" && line.indexOf(".local") >= 0)) { continue; }
+                  }
+                  kept.push(line);
+                }
+                var sdp = kept.join(newline);
+                if (sdp === description.sdp) { return description; }
+                if (window.RTCSessionDescription) {
+                  return new RTCSessionDescription({ type: description.type, sdp: sdp });
+                }
+              } catch (e) {}
+              return description;
+            };
+            var describe = function (name) {
+              var descriptor = Object.getOwnPropertyDescriptor(Native.prototype, name);
+              if (!descriptor || !descriptor.get) { return; }
+              Object.defineProperty(Native.prototype, name, {
+                get: tool.mask(function () { return scrub(descriptor.get.call(this)); }, "get " + name),
+                configurable: true,
+                enumerable: descriptor.enumerable
+              });
+            };
+            describe("localDescription");
+            describe("currentLocalDescription");
+            var getStats = Native.prototype.getStats;
+            if (getStats) {
+              tool.replace(Native.prototype, "getStats", function () {
+                var answer = getStats.apply(this, arguments);
+                try {
+                  if (answer && answer.then) {
+                    return answer.then(function (report) {
+                      try {
+                        report.forEach(function (entry) {
+                          try {
+                            if (!entry || typeof entry !== "object") { return; }
+                            ["address", "ip", "addressUrl"].forEach(function (key) {
+                              if (entry[key]) { entry[key] = ""; }
+                            });
+                          } catch (e) {}
+                        });
+                      } catch (e) {}
+                      return report;
+                    });
+                  }
+                } catch (e) {}
+                return answer;
               });
             }
             var descriptor = Object.getOwnPropertyDescriptor(Native.prototype, "onicecandidate");
