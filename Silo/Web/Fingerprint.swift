@@ -32,8 +32,9 @@ enum Fingerprint {
         parts.append(clipboardLock())
         parts.append(pluginPatch())
         // A book in device mode reports this phone as it is, language and clock
-        // included, so there is nothing here to rewrite either - and the same
-        // is true of a book with no proxy.
+        // included, so there is nothing here to rewrite. A direct book on a
+        // detected connection gets the exit country's persona instead, so its
+        // locale and clock are rewritten like a proxied book's.
         if !silo.deviceMode && !reportsPhoneItself(silo) {
             parts.append(localePatch(silo.localeIdentifier))
             parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
@@ -158,9 +159,9 @@ enum Fingerprint {
 
     /// True when the persona a page is about to get is the phone's own, so the
     /// locale and time zone patches would only rewrite `Intl` to the values it
-    /// already returns. A direct Cellu resolves to exactly this (see
-    /// `Silo.matched(to:directRegion:)`), which is the connection Safari is on
-    /// and so the one a VPN check has no reason to score.
+    /// already returns. A direct Cellu resolves to this only while no exit
+    /// region has been detected (see `Silo.matched(to:directRegion:)`); once one
+    /// is, its persona is the exit country's and the patches do the work.
     private static func reportsPhoneItself(_ silo: Silo) -> Bool {
         guard silo.timeZoneIdentifier == TimeZone.current.identifier else { return false }
         let phone = RegionMap.devicePersona

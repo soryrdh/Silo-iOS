@@ -243,6 +243,8 @@ struct BrowserScreen: View {
         // the menu says the truth: this book leaves from the device.
         if let proxy = store.proxy(for: silo), proxy.isUsable {
             Text("Exit: \(proxy.regionLabel) · \(proxy.summary)")
+        } else if let tunnel = store.phoneTunnel.summary {
+            Text("Connection: this device · \(tunnel)")
         } else {
             Text("Connection: this device")
         }

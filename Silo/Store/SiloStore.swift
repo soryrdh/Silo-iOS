@@ -47,6 +47,13 @@ final class SiloStore: ObservableObject {
     /// it is the reader's to allow.
     @Published private(set) var matchConnectionToProbe: Bool
 
+    /// What this phone does with its own traffic: a VPN interface, or a system
+    /// proxy. Read at launch and whenever the direct region is refreshed. A
+    /// direct Cellu's persona follows the tunnel's exit, and the screens name
+    /// the tunnel, so a foreign location is never read as a fault in the
+    /// detector.
+    @Published private(set) var phoneTunnel = PhoneTunnel()
+
     /// The pages each Cellu has visited, newest first, keyed by the Cellu's id.
     /// A Cellu's list is its own: it is never shown in another Cellu, and it
     /// goes when the Cellu goes.
@@ -183,6 +190,7 @@ final class SiloStore: ObservableObject {
         // kept matching its persona to the connection, and that is what it
         // goes on doing until the reader says otherwise.
         matchConnectionToProbe = UserDefaults.standard.object(forKey: SiloStore.matchConnectionKey) as? Bool ?? true
+        phoneTunnel = PhoneTunnel.detect()
         defaultBookTemplate = SiloStore.loadDefaultBookTemplate()
         linksDeleteWhenClosed = UserDefaults.standard.object(forKey: SiloStore.linksDeleteKey) as? Bool ?? false
         homeSection = UserDefaults.standard.string(forKey: SiloStore.homeSectionKey)
@@ -1357,6 +1365,11 @@ final class SiloStore: ObservableObject {
     /// Refreshes where the device's own connection exits, at most once every six
     /// hours. A stale region is better than delaying the first page load.
     func detectDirectRegion(force: Bool = false) {
+        // The phone's own tunnel state costs nothing to read and changes when the
+        // reader turns a VPN on or off, so it is refreshed on every call, before
+        // the early returns below.
+        let tunnel = PhoneTunnel.detect()
+        if tunnel != phoneTunnel { phoneTunnel = tunnel }
         let last = UserDefaults.standard.object(forKey: SiloStore.directRegionCheckedKey) as? Date
         if !force, directRegion != nil, let last,
            Date().timeIntervalSince(last) < 6 * 3600 {

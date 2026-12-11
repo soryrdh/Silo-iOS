@@ -145,6 +145,7 @@ struct SettingsView: View {
                                silo: store.defaultBookTemplate,
                                proxies: store.proxies,
                                directRegion: store.directRegion,
+                               phoneTunnel: store.phoneTunnel,
                                linksDelete: Binding(get: { store.linksDeleteWhenClosed },
                                                     set: { store.setLinksDeleteWhenClosed($0) }),
                                matchConnection: Binding(get: { store.matchConnectionToProbe },

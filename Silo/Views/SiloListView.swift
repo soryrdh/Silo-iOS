@@ -163,13 +163,15 @@ struct SiloListView: View {
             .sheet(item: $newSilo) { draft in
                 SiloEditorView(title: "New Cellu", silo: draft, proxies: store.proxies,
                                directRegion: store.directRegion,
+                               phoneTunnel: store.phoneTunnel,
                                canImportCookies: true) { saved in
                     store.add(saved)
                 }
             }
             .sheet(item: $editingSilo) { draft in
                 SiloEditorView(title: "Edit Cellu", silo: draft, proxies: store.proxies,
-                               directRegion: store.directRegion) { saved in
+                               directRegion: store.directRegion,
+                               phoneTunnel: store.phoneTunnel) { saved in
                     store.update(saved)
                 }
             }

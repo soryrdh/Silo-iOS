@@ -11,6 +11,10 @@ struct SiloEditorView: View {
     /// Detected exit region of the device's own connection, for silos with no
     /// proxy. Persona follows it the same way it follows a proxy's region.
     private let directRegion: ProxyRegion?
+    /// What this phone does with its own traffic. A direct Cellu follows the
+    /// tunnel's exit, so the persona section says where that exit is and why it
+    /// may not be the phone's own country.
+    private let phoneTunnel: PhoneTunnel?
     /// Shown only by the Links screen, where the book being edited is the one a
     /// tapped link builds: it decides whether that book is kept afterwards.
     private let linksDelete: Binding<Bool>?
@@ -32,6 +36,7 @@ struct SiloEditorView: View {
     }
 
     init(title: String, silo: Silo, proxies: [ProxySettings], directRegion: ProxyRegion? = nil,
+         phoneTunnel: PhoneTunnel? = nil,
          linksDelete: Binding<Bool>? = nil,
          matchConnection: Binding<Bool>? = nil,
          canImportCookies: Bool = false,
@@ -39,6 +44,7 @@ struct SiloEditorView: View {
         self.title = title
         self.proxies = proxies
         self.directRegion = directRegion
+        self.phoneTunnel = phoneTunnel
         self.linksDelete = linksDelete
         self.matchConnection = matchConnection
         self.canImportCookies = canImportCookies
@@ -383,9 +389,34 @@ struct SiloEditorView: View {
         Section {
             LabeledContent("Locale", value: resolved.localeIdentifier.replacingOccurrences(of: "_", with: "-"))
             LabeledContent("Time zone", value: resolved.timeZoneIdentifier)
+            if selectedProxy == nil {
+                LabeledContent("Location", value: exitLocationValue)
+            }
         } header: {
             Text("Persona")
+        } footer: {
+            if selectedProxy == nil, let note = exitLocationNote {
+                Text(note)
+            }
         }
+    }
+
+    /// The country a direct Cellu leaves from: the one the probe named for this
+    /// phone's own connection, or nothing yet.
+    private var exitLocationValue: String {
+        guard let region = directRegion else { return "Not detected yet" }
+        return region.countryName ?? region.countryCode
+    }
+
+    /// Why that country may not be the one the reader is standing in.
+    private var exitLocationNote: String? {
+        if let tunnel = phoneTunnel, tunnel.isActive, let summary = tunnel.summary {
+            return summary + ". This is where the tunnel exits, not this phone's own country."
+        }
+        if directRegion == nil {
+            return "Cellu has not detected where this connection exits. Until it does, this Cellu uses this phone's own language and time zone."
+        }
+        return nil
     }
 
     private var languageSection: some View {

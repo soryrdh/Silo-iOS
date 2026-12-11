@@ -259,17 +259,16 @@ struct Silo: Identifiable, Codable, Hashable {
     /// uses this copy, so moving a proxy to another country changes the persona
     /// without editing the silo.
     ///
-    /// Nothing is invented when nothing is tunnelled: with no proxy the page
-    /// gets the phone's own language and real zone, which is what Safari on
-    /// this connection reports. Neither the phone's region setting nor the
-    /// region read from the direct IP may replace them (builds #100, #101).
-    /// `directRegion` is still accepted because callers keep the probe's result
-    /// for the editor and the keyboard, but it is only a fallback for a proxy
-    /// whose exit has not been detected — never the persona of a direct Cellu.
-    /// A carrier IP geolocates to a country the phone is not in often enough
-    /// (CGNAT, roaming, a geo database that disagrees with the one the site
-    /// itself uses), and a country's clock guessed from it is a
-    /// `timezone_mismatch` beside the address the site just read.
+    /// With no proxy of its own, the phone's own connection is the exit, and its
+    /// detected country supplies the persona — language, zone and keyboard — the
+    /// same way a proxy's exit does. That is the address a page's own lookup
+    /// reads, so the two agree. A VPN or system proxy running on the phone moves
+    /// that exit too, and this follows it without a setting of its own (build
+    /// #27; builds #100, #101 had left the phone's own language here).
+    ///
+    /// When nothing has been detected — the probe is off, or it has not answered
+    /// yet — the phone's own language and real zone are used, which is what
+    /// Safari on this connection reports and never a guessed country.
     func matched(to proxy: ProxySettings?, directRegion: ProxyRegion? = nil) -> Silo {
         var copy = self
 
@@ -296,13 +295,18 @@ struct Silo: Identifiable, Codable, Hashable {
             return copy
         }
 
-        // Nothing is tunnelled, so nothing is invented: the phone's own
-        // language, region and real time zone, exactly as Safari on this
-        // connection reports them. A direct Cellu used to report the country
-        // its region setting named, and then the country the direct probe's geo
-        // database named; either could disagree with the database the site uses
-        // for the same address, which is scored as a VPN even though the phone
-        // is on its own connection.
+        // No proxy of this Cellu's own: the phone's connection is the exit. Its
+        // detected country names the language and the zone, so the persona and
+        // the address a page reads agree. A VPN or proxy on the phone (see
+        // `PhoneTunnel`) moves that exit, and this follows it.
+        if let region = directRegion, let persona = RegionMap.persona(for: region.countryCode) {
+            copy.localeIdentifier = persona.locale
+            copy.timeZoneIdentifier = Silo.zone(for: persona, region: region)
+            return copy
+        }
+
+        // Nothing detected yet: the phone's own language and real zone, exactly
+        // as Safari on this connection reports them.
         let fallback = RegionMap.devicePersona
         copy.localeIdentifier = fallback.locale
         copy.timeZoneIdentifier = fallback.timeZone
