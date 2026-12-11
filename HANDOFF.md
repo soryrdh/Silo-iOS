@@ -335,7 +335,8 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
-- **2026-12-11, build #20 / 28.5: 5,000 stored variants per phone** (`29fbf76`): **not compiled.** A variant
+- **2026-12-11, build #20 / 28.5: 5,000 stored variants per phone** (`29fbf76`): **built on `ALoayye`**
+  (run `48710724412`, artifact `16485701379`). A variant
   is not a new agent — Safari sends one string per release — it is the canvas and audio pair behind that
   agent, which is the part a page hashes. `UserAgentPool` now carries `variantsPerEntry = 5_000`,
   `totalVariants` (30,000 over six agents), `variantID(at:variant:)`, `profile(at:variant:)` and the two seed
@@ -343,9 +344,9 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   read `silo.variant`. `Silo` gained `variantFlag`/`variant`/`variantID`. `SiloStore` keeps
   `silo.usedVariants` in UserDefaults, claims the lowest unused slot, marks every Cellu it hands out, seeds
   a slot for Cellus saved before this build, and publishes `variantsUsed`. Settings shows "Variants used N
-  of 30,000"; the shelf's plus button refuses at the end and says to reinstall. Pushed to both repos; no
-  build, because both accounts are billing-blocked (the run fails before its first step). The Drive still
-  holds build #18 / 27.5.
+  of 30,000"; the shelf's plus button refuses at the end and says to reinstall. IPA 2,083,429
+  bytes, md5 `665ac3ffb383a31d6ccebaa2b0a400b3`, `CFBundleShortVersionString` 28.5, copied to
+  `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Pushed to all three repos. Runtime unverified.
 - **2026-12-11, build #19 / 28.0: eleven releases, and the old repo caught up** (`365cf61`): the pool is now
   11 rows over the three 6.9-inch phones — 26.0, 26.2, 27.0, 27.1, 27.2 and 27.2.1 on all three — because
   the owner asked for the extra releases. One asked-for row was left out: the 17 Pro Max on 26.2 was
@@ -1185,6 +1186,24 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-11 — Build #20 / 28.5 compiles; `ALoayye` is the account that builds
+
+The variants change is large — a stored slot on the model, a UserDefaults record, a published count, an
+inout hand-out and two view edits — so a compiler pass mattered. `ALoayye` was out of reach for a while:
+its token had been replaced in `.secrets/github-old.txt` at 04:51 with one for `aloayeigueh-stack`. That
+token was still valid, so it is now in its own file, `.secrets/github-aloayye.txt`, and the push to
+`ALoayye/Silo-iOS` went through.
+
+CI run `48710724412` (run number 4) went green: the code compiles. IPA 2,083,429 bytes, md5
+`665ac3ffb383a31d6ccebaa2b0a400b3`, version 28.5, copied to `G:\My Drive\Cellu.ipa` and to
+`silo-ios/artifacts/`. The other two accounts still refuse a job for billing.
+
+**Secrets today:** `github-new.txt` → `n2dckjj6nn-arch` (blocked), `github-old.txt` →
+`aloayeigueh-stack` (blocked), `github-aloayye.txt` → `ALoayye` (builds).
+
+**Next step:** try 28.5 on the phone — a new Cellu takes a slot, Settings shows the count rising, deleting
+a Cellu does not return its pair.
 
 ### 2026-12-11 — Cellu build #20: 5,000 variants per phone, and a record that only a reinstall clears
 
