@@ -574,6 +574,16 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #22 / 29.5: a duplicate carries the web link and nothing else** (`cd56875`): the
+  owner asked that a copied Cellu read as a different phone. `SiloStore.duplicate` used to clone the whole
+  record, so the copy kept every fingerprint switch, the original's persona and its proxy routes — one exit
+  address, one language, one canvas mode, two profiles that a site could join. It now starts from a blank
+  `Silo`, keeps the name (with " copy"), colour, search engine, `homeURL` and memory-only, applies the
+  fingerprint defaults, takes a fresh phone from the pool and a fresh variant, keeps no proxy and gets a
+  new empty WebKit store. Compiled on `ALoayye` (run `48717229210`, artifact `16487529039`). IPA 2,084,355
+  bytes, md5 `937fab66458c51371b471812afd2e36d`, `CFBundleShortVersionString` 29.5, copied to
+  `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-22` on `aloayeigueh-stack` carries the
+  IPA. Runtime unverified.
 - **2026-12-11, build #21 / 29.0: each Cellu takes its own agent string, and a wider shift** (`2f595ea`):
   the owner asked that each Cellu be a different phone, after the 28.5 audit showed two books sharing 98%
   of one canvas picture. Three changes. A book now takes a free pool row whose agent string no other Cellu
@@ -1445,6 +1455,30 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Build #22 / 29.5: a duplicate is a different phone
+
+The owner asked that a duplicated Cellu carry only the web link, and read as a different phone everywhere
+else. The old `duplicate` did the opposite: it copied the record and only replaced the phone and the pair,
+so the copy came out with the same switches, the same persona and — worst — the same proxy routes, which
+meant one exit address for both books.
+
+- `duplicate` now builds a blank `Silo` and copies in the name, colour, `searchEngine`, `homeURL` and
+  `isEphemeral`. The web link is all that a page can be told apart by nothing else.
+- The fingerprint defaults from Settings are applied, `usesFingerprintDefaults` is set, and the book takes
+  a phone from the pool and a variant of its own, as a new Cellu does.
+- No proxy comes across. A shared exit is a shared phone, so the copy browses on this phone's own address
+  until a proxy is given to it.
+- The store is new and empty, so no cookie, login, cache or site storage is shared.
+- Language and time zone are not copied either: `matched(to:)` derives them from the connection when a
+  page opens, so a copy with a proxy of its own gets that country's clock and language.
+
+Built green on `ALoayye` (run `48717229210`). IPA 2,084,355 bytes, md5
+`937fab66458c51371b471812afd2e36d`, version 29.5, in `G:\My Drive\Cellu.ipa`, in
+`silo-ios/artifacts/`, and attached to release `build-22` on `aloayeigueh-stack` (asset `863806475`); the
+asset was downloaded again and hashed to the same md5.
+
+**Next step:** duplicate a Cellu on the phone. The copy should show another iOS release in the picker, a
+different canvas hash, no proxy of its own, and no cookie from the original.
 ### 2026-12-11 — Build #21 / 29.0: each Cellu is its own phone, as far as a page can see
 
 The owner asked that each Cellu be a different phone. The audit just before it said how little the 28.5
