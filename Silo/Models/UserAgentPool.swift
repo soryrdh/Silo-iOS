@@ -76,11 +76,16 @@ enum UserAgentPool {
         let canvasStep: Int
         /// How far this unit's audio floats drift, in millionths.
         let audioDriftMillionths: Int
-        /// How full this unit's disk is, in whole gigabytes: the share taken
-        /// off the space a page is told it may use. Two phones of one model
-        /// differ here by how much their owner has put on them, so this is the
-        /// one honest per-unit number the pool can carry.
+        /// How full this unit's disk was when its book was made, in whole
+        /// gigabytes: the share taken off the space a page is told it may use.
+        /// Two phones of one model differ here by how much their owner has put
+        /// on them, so this is the one honest per-unit number the pool can carry.
         let storageOffsetGB: Int
+        /// What this unit has taken in each day since: 10 to 50 MB of photos,
+        /// messages and apps. A phone fills up whether or not anyone uses the
+        /// browser, so a figure that never moved was the thing a patient page
+        /// could still catch.
+        let storageFillMegabytesPerDay: Int
         let gpu: GPU
     }
 
@@ -307,6 +312,7 @@ enum UserAgentPool {
                              canvasStep: step(forSlot: variantSlot),
                              audioDriftMillionths: drift(forSlot: variantSlot),
                              storageOffsetGB: storageOffset(forSlot: variantSlot),
+                             storageFillMegabytesPerDay: storageFill(forSlot: variantSlot),
                              gpu: base.gpu)
     }
 
@@ -335,6 +341,29 @@ enum UserAgentPool {
     /// these phones holds in photos, apps and messages on any ordinary day.
     private static func storageOffset(forSlot slot: Int) -> Int {
         4 + slot % 57
+    }
+
+    /// What this unit takes in each day: 10 to 50 MB, from its slot.
+    private static func storageFill(forSlot slot: Int) -> Int {
+        10 + slot % 41
+    }
+
+    /// The space this unit has used, in bytes, as of `now`: the share it held
+    /// when the book was made, plus what it has taken in since.
+    ///
+    /// The growth moves in six-hour steps, not continuously, for the same reason
+    /// the guards exist: a page can call `estimate()` twice in one visit, and a
+    /// real phone answers the same figure both times unless something wrote to
+    /// the disk. A step that is a few megabytes, three times a day, is what a
+    /// phone that fills up looks like from the outside.
+    ///
+    /// The growth is capped at 90 GB, so a book that is years old still reports a
+    /// figure a real iPhone could hold, and the quota never collapses.
+    static func storageOffsetBytes(_ phone: DeviceProfile, since date: Date, now: Date = Date()) -> Int {
+        let step = 6 * 60 * 60.0
+        let steps = max(0, now.timeIntervalSince(date)) / step
+        let filled = min(steps * Double(phone.storageFillMegabytesPerDay) / 4, 90 * 1_024)
+        return Int((Double(phone.storageOffsetGB) * 1_024 + filled) * 1_048_576)
     }
 
     /// Seeds inside the range the patches multiply exactly, and no two variants
@@ -433,7 +462,7 @@ enum UserAgentPool {
                                             canvasSeed: seed(agent, "canvas", 100_003),
                                             audioSeed: seed(agent, "audio", 100_003),
                                             canvasDensityPercent: 2, canvasStep: 1, audioDriftMillionths: 2,
-                                            storageOffsetGB: 0,
+                                            storageOffsetGB: 0, storageFillMegabytesPerDay: 0,
                                             gpu: appleGPU))
     }
 

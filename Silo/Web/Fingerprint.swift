@@ -65,7 +65,7 @@ enum Fingerprint {
                 parts.append(gpuPatch(phone))
                 parts.append(audioPatch(phone))
                 parts.append(hardwarePatch(phone))
-                parts.append(storagePatch(phone))
+                parts.append(storagePatch(phone, created: silo.createdAt))
             }
 
             // Hardening answers as the phone this page is told about answers. A
@@ -136,7 +136,7 @@ enum Fingerprint {
             parts.append(canvasPatch(phone))
             parts.append(gpuPatch(phone))
             parts.append(audioPatch(phone))
-            parts.append(storagePatch(phone))
+            parts.append(storagePatch(phone, created: silo.createdAt))
         }
         // A browser check is where the address behind the proxy is most likely
         // to be read out of ICE, so the guard travels with it.
@@ -886,12 +886,18 @@ enum Fingerprint {
     /// phones differ here, by how full each one is.
     ///
     /// The answer still follows free space — this book's own share is taken off
-    /// the real number — so it moves when the disk moves. Four rules keep it
-    /// honest: never below what the page already holds plus 512 MB, never below
-    /// 1 GB, the same answer on every read for one book, and nothing patched when
-    /// the phone is not being spoofed.
-    private static func storagePatch(_ phone: UserAgentPool.DeviceProfile) -> String {
-        let offset = phone.storageOffsetGB * 1_073_741_824
+    /// the real number — so it moves when the disk moves. That share is not a
+    /// fixed figure either: it grows by 10 to 50 MB a day from the day the book
+    /// was made, in six-hour steps, so a book that is a month old reports the
+    /// space a phone a month fuller would have. A figure that never moved was
+    /// the one thing left that a page could catch by reading it twice, weeks
+    /// apart.
+    ///
+    /// Five rules keep it honest: never below what the page already holds plus
+    /// 512 MB, never below 1 GB, the same answer within one six-hour step, growth
+    /// capped at 90 GB, and nothing patched when the phone is not being spoofed.
+    private static func storagePatch(_ phone: UserAgentPool.DeviceProfile, created: Date) -> String {
+        let offset = UserAgentPool.storageOffsetBytes(phone, since: created)
         return """
         (function () {
           try {
