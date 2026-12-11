@@ -98,26 +98,21 @@ struct PhoneTunnel: Equatable {
         }
     }
 
-    /// The system proxy settings: what a Wi-Fi network's proxy row, or a
-    /// profile, put on this phone. A VPN that works at the packet level does not
-    /// appear here — its interface does, which is why both are read.
+    /// The system proxy settings: what the Wi-Fi network's proxy row, or a
+    /// profile, put on this phone. iOS offers the HTTP pair here for the one
+    /// setting that carries every protocol, so that pair is what is read; the
+    /// HTTPS and SOCKS keys exist on macOS only. A VPN that works at the packet
+    /// level does not appear here at all — its interface does, which is why both
+    /// are read.
     private static func systemProxy() -> (host: String?, usesSetupFile: Bool) {
         guard let unmanaged = CFNetworkCopySystemProxySettings() else { return (nil, false) }
         let settings = unmanaged.takeRetainedValue() as NSDictionary
-        func isOn(_ key: CFString) -> Bool {
-            (settings[key as String] as? Int ?? 0) == 1
+        if (settings[kCFNetworkProxiesProxyAutoConfigEnable as String] as? Int ?? 0) == 1 {
+            return (nil, true)
         }
-        if isOn(kCFNetworkProxiesProxyAutoConfigEnable) { return (nil, true) }
-        let keys: [(CFString, CFString)] = [
-            (kCFNetworkProxiesHTTPEnable, kCFNetworkProxiesHTTPProxy),
-            (kCFNetworkProxiesHTTPSEnable, kCFNetworkProxiesHTTPSProxy),
-            (kCFNetworkProxiesSOCKSEnable, kCFNetworkProxiesSOCKSProxy)
-        ]
-        for (enabled, host) in keys where isOn(enabled) {
-            if let value = settings[host as String] as? String, !value.isEmpty {
-                return (value, false)
-            }
-        }
-        return (nil, false)
+        guard (settings[kCFNetworkProxiesHTTPEnable as String] as? Int ?? 0) == 1,
+              let host = settings[kCFNetworkProxiesHTTPProxy as String] as? String,
+              !host.isEmpty else { return (nil, false) }
+        return (host, false)
     }
 }
