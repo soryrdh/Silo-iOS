@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Safari user agents for iPhones from the iPhone SE and X to the iPhone 18 series, in
 /// the order the phones shipped: each generation, then its Pro and Pro Max.
@@ -204,6 +205,42 @@ enum UserAgentPool {
 
     static var count: Int { entries.count }
 
+    // MARK: - The screen this device really has
+
+    /// The screen of this phone. The page is laid out in it, a stylesheet
+    /// answers (device-width) from it, and no injected script can change that,
+    /// so these numbers are not claimable: a book may only wear a phone whose
+    /// screen is this one. Every other value in a profile is the same on all
+    /// iPhones, and the two that vary — canvas and audio — are seeded per book.
+    static var deviceScreen: (width: Int, height: Int, scale: Int) {
+        let bounds = UIScreen.main.bounds
+        return (Int(bounds.width.rounded()), Int(bounds.height.rounded()), Int(UIScreen.main.scale.rounded()))
+    }
+
+    static func matchesThisScreen(_ index: Int) -> Bool {
+        let screen = deviceScreen
+        let profile = entries[index].profile
+        return profile.width == screen.width
+            && profile.height == screen.height
+            && profile.scale == screen.scale
+    }
+
+    /// The pool positions whose phone has this screen, or every position when
+    /// the pool holds no phone with it (an iPad, or a screen newer than the
+    /// pool) — a book still browses, it just wears a phone the page can compare.
+    static var screenMatchedPositions: [Int] {
+        let matched = entries.indices.filter { matchesThisScreen($0) }
+        return matched.isEmpty ? Array(entries.indices) : matched
+    }
+
+    /// The phone a book really wears: its own when that phone has this screen,
+    /// otherwise the one in the same place among the phones that do.
+    static func screenPosition(_ index: Int) -> Int {
+        let matched = screenMatchedPositions
+        let wrapped = ((index % matched.count) + matched.count) % matched.count
+        return matched[wrapped]
+    }
+
     /// The order slots were handed out before the list was sorted by phone.
     /// A book saves its phone as a position, so the store reads this once to
     /// move every book to where its own phone sits now — a book keeps the
@@ -256,18 +293,18 @@ enum UserAgentPool {
     /// The agent at a pool position. Out-of-range values wrap, so a silo saved
     /// by an earlier build whose index was trimmed still opens on a valid phone.
     static func agent(at index: Int) -> String {
-        entries[position(index)].agent
+        entries[screenPosition(index)].agent
     }
 
     /// The phone at a pool position, for screens that show which one a silo got.
     static func device(at index: Int) -> String {
-        entries[position(index)].device
+        entries[screenPosition(index)].device
     }
 
     /// The iOS major release an entry's agent names, for the checks that have
     /// to stay inside what the engine backing this book can actually do.
     static func iosMajor(at index: Int) -> Int {
-        iosMajor(in: entries[position(index)].agent)
+        iosMajor(in: entries[screenPosition(index)].agent)
     }
 
     /// The iOS major an agent string names, or 0 when it names none.
@@ -309,7 +346,7 @@ enum UserAgentPool {
 
     /// Everything the page may read about the phone behind the agent.
     static func profile(at index: Int) -> DeviceProfile {
-        entries[position(index)].profile
+        entries[screenPosition(index)].profile
     }
 
     /// The same profile with the canvas and audio noise seeded from a Cellu's
@@ -322,7 +359,7 @@ enum UserAgentPool {
     /// The space is 8,000,003 values per surface, 6.4×10^13 for the pair — far
     /// more than the pool of agents alone, which ran out after 30 Cellus.
     static func profile(at index: Int, device: UInt64) -> DeviceProfile {
-        let base = entries[position(index)].profile
+        let base = entries[screenPosition(index)].profile
         return DeviceProfile(width: base.width, height: base.height, scale: base.scale, cores: base.cores,
                              canvasSeed: deviceSeed(device, high: false),
                              audioSeed: deviceSeed(device, high: true),
@@ -340,7 +377,7 @@ enum UserAgentPool {
 
     /// "iPhone 15 Pro · 393×852": the model and the screen it reports.
     static func label(at index: Int) -> String {
-        let entry = entries[position(index)]
+        let entry = entries[screenPosition(index)]
         return "\(entry.device) · \(entry.profile.width)×\(entry.profile.height)"
     }
 
@@ -348,7 +385,7 @@ enum UserAgentPool {
     /// a phone and only the iOS release tells them apart, so the release is
     /// what makes each row unique.
     static func agentLabel(at index: Int) -> String {
-        let entry = entries[position(index)]
+        let entry = entries[screenPosition(index)]
         let tokens = entry.agent.split(separator: " ")
         if let marker = tokens.firstIndex(where: { $0 == "OS" }) {
             let next = tokens.index(after: marker)
@@ -400,7 +437,7 @@ enum UserAgentPool {
         let rank = Dictionary(pickerModels.enumerated().map { ($0.element, $0.offset) },
                               uniquingKeysWith: { first, _ in first })
         return entries.indices
-            .filter { rank[entries[$0].device] != nil }
+            .filter { rank[entries[$0].device] != nil && matchesThisScreen($0) }
             .sorted { left, right in
                 let leftRank = rank[entries[left].device] ?? 0
                 let rightRank = rank[entries[right].device] ?? 0
@@ -414,7 +451,7 @@ enum UserAgentPool {
     /// The release an entry names, as major·10,000 + minor·100 + patch, so the
     /// rows for one phone sort in the order iOS actually shipped them.
     static func release(at index: Int) -> Int {
-        release(in: entries[position(index)].agent)
+        release(in: entries[screenPosition(index)].agent)
     }
 
     private static func release(in agent: String) -> Int {

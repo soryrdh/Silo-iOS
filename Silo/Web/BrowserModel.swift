@@ -250,34 +250,13 @@ final class BrowserModel: NSObject, ObservableObject {
             webView.customUserAgent = nil
         }
         presentation = next
-        // The viewport follows the presentation: only the spoof claims a phone.
-        applyViewportZoom()
     }
 
-    /// The size the web view was laid out at. The page's viewport comes from
-    /// it, so every layout is a chance for it to fall outside the claimed
-    /// screen — the first page, a rotation, a split view.
+    /// The size the web view was laid out at. Nothing is done with it now: the
+    /// page is laid out at the window's own size, and the screen it reports is
+    /// the phone's, so a page can compare the two and find them agreeing.
     func applyViewportSize(_ size: CGSize) {
         viewportSize = size
-        applyViewportZoom()
-    }
-
-    /// Brings the layout viewport inside the screen the book claims, with the
-    /// web view's own page zoom. The agent and plain presentations report this
-    /// browser as it is, so they keep a zoom of 1; so does a book whose spoof
-    /// is off, because it is not claiming a phone either.
-    private func applyViewportZoom() {
-        var zoom: CGFloat = 1
-        if presentation == .spoof, silo.reportsSpoofedUserAgent, !silo.compatibilityMode,
-           viewportSize.width > 0, viewportSize.height > 0 {
-            let phone = UserAgentPool.profile(at: silo.userAgentIndex, device: silo.deviceIdentity)
-            zoom = CGFloat(Fingerprint.viewportZoom(width: Double(viewportSize.width),
-                                                    height: Double(viewportSize.height),
-                                                    phone: phone))
-        }
-        if abs(webView.pageZoom - zoom) > 0.001 {
-            webView.pageZoom = zoom
-        }
     }
 
     /// The presentation a host asks for. A host that was handed the book's
