@@ -699,6 +699,13 @@ final class SiloStore: ObservableObject {
         if candidates.isEmpty {
             candidates = all
         }
+        // Two rows can carry one agent string — 27.2.1 ran on all three phones —
+        // so a free position can still send the agent another book already
+        // wears. A book takes a free position with an unused string while one
+        // exists, so two Cellus look like two phones and not one phone twice.
+        let heldAgents = Set(silos.map { UserAgentPool.agent(at: $0.userAgentIndex) })
+        let distinct = candidates.filter { !heldAgents.contains(UserAgentPool.agent(at: $0)) }
+        if !distinct.isEmpty { candidates = distinct }
         let unseen = candidates.filter { !usedUserAgentIndices.contains($0) }
         // The nearest unseen phone to this install's start, not a random one:
         // a random pick puts the same phone on two shelves by chance, which is

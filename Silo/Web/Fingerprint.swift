@@ -613,14 +613,19 @@ enum Fingerprint {
 
     /// Canvas readback is where a phone's GPU shows through, and an image that
     /// changes between two reads is itself a fingerprint. The noise comes from a
-    /// sequence seeded with this phone's own seed and restarted on every read, so
-    /// the same page always gets the same image and two books reporting different
-    /// phones get different ones. OffscreenCanvas is patched the same way: a page
-    /// that hashes one and not the other would otherwise catch the difference.
+    /// sequence seeded with this unit's own seed and restarted on every read, so
+    /// the same page always gets the same image and two books get different ones.
+    /// OffscreenCanvas is patched the same way: a page that hashes one and not
+    /// the other would otherwise catch the difference.
+    ///
+    /// How much of the picture moves, and by how many steps, comes from the
+    /// unit too: 8% to 30% of the pixels, one step or two. At the first 2% the
+    /// images were 98% identical, so two books differed by hash and not by
+    /// picture, and a page that kept the picture could match them.
     ///
     /// A GPU differs from another GPU by a shade, not by one channel, so all
     /// three colours move together on the same pixel. The step is clamped, never
-    /// wrapped: 255 + 1 is 254 here, where a wrap would paint a black dot that
+    /// wrapped: 254 + 2 is 254 here, where a wrap would paint a black dot that
     /// no hardware draws.
     private static func canvasPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         """
@@ -628,19 +633,23 @@ enum Fingerprint {
           try {
             var seed = \(phone.canvasSeed) + 1;
             var state = seed;
+            var density = \(phone.canvasDensityPercent) / 100;
+            var delta = \(phone.canvasStep);
             var next = function () {
               state = (state * 1103515245 + 12345) % 2147483648;
               return state / 2147483648;
             };
             var step = function (value) {
-              return value >= 255 ? 254 : value + 1;
+              if (value >= 255) { return 254; }
+              var moved = value + delta;
+              return moved > 254 ? 254 : moved;
             };
             var noise = function (image) {
               try {
                 state = seed;
                 var data = image.data;
                 for (var i = 0; i < data.length; i += 4) {
-                  if (next() < 0.02) {
+                  if (next() < density) {
                     data[i] = step(data[i]);
                     data[i + 1] = step(data[i + 1]);
                     data[i + 2] = step(data[i + 2]);
@@ -655,7 +664,7 @@ enum Fingerprint {
               try {
                 state = seed;
                 for (var i = 0; i + channels <= data.length; i += stride) {
-                  if (next() < 0.02) {
+                  if (next() < density) {
                     for (var c = 0; c < channels; c += 1) { data[i + c] = step(data[i + c]); }
                   }
                 }
@@ -818,15 +827,16 @@ enum Fingerprint {
     /// float noise each one's hardware adds, so the offset is a seeded sequence
     /// restarted on every read: stable for the book, different between books.
     ///
-    /// The offset is spread over the array rather than laid on every 89th
-    /// sample, and it is always a single step of the lowest bit: a flat pattern
-    /// of +1 and -1 on a fixed stride is a shape no microphone produces.
+    /// The size of that offset is the unit's own, 4 to 20 millionths. The offset
+    /// is spread over the array rather than laid on every 89th sample: a flat
+    /// pattern of +1 and -1 on a fixed stride is a shape no microphone produces.
     private static func audioPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         """
         (function () {
           try {
             var seed = \(phone.audioSeed) + 1;
             var state = seed;
+            var drift = \(phone.audioDriftMillionths) / 1000000;
             var next = function () {
               state = (state * 1103515245 + 12345) % 2147483648;
               return state / 2147483648;
@@ -838,7 +848,7 @@ enum Fingerprint {
               try {
                 state = seed;
                 for (var i = 0; i < array.length; i += 3) {
-                  array[i] = array[i] + (next() - 0.5) * 0.000002;
+                  array[i] = array[i] + (next() - 0.5) * drift;
                 }
               } catch (e) {}
             });

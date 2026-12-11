@@ -19,9 +19,9 @@ import UIKit
 /// Safari has sent since iOS 12, with the Safari version matching the iOS major.
 ///
 /// Each entry also carries everything a page can read about the phone behind the
-/// agent: screen and pixel ratio, core count, the GPU constants and the seeds the
-/// canvas and audio patches use. The agent and those numbers have to be one
-/// device — a page reads both.
+/// agent: screen and pixel ratio, core count, the GPU constants, and the seeds and
+/// the strength of the canvas and audio patches. The agent and those numbers have
+/// to be one device — a page reads both.
 ///
 /// Two entries share an agent string when two phones ran the same release, which
 /// 27.2.1 is. That is honest and unavoidable: Safari sends the release, not the
@@ -68,6 +68,14 @@ enum UserAgentPool {
         let canvasSeed: Int
         /// Starting value of this phone's audio analyser noise.
         let audioSeed: Int
+        /// How many of every hundred canvas pixels this unit shifts. Held as a
+        /// whole number, so the script divides it and no decimal separator of a
+        /// locale ever reaches a page.
+        let canvasDensityPercent: Int
+        /// How many steps of one it shifts them by.
+        let canvasStep: Int
+        /// How far this unit's audio floats drift, in millionths.
+        let audioDriftMillionths: Int
         let gpu: GPU
     }
 
@@ -100,6 +108,14 @@ enum UserAgentPool {
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_2_1", safari: "27.0"),
         entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_2_1", safari: "27.0"),
         entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_2_1", safari: "27.0"),
+
+        // A fourth release each, for the agent strings the rows above share:
+        // 26.1, 26.0.1 and 27.0.1. Nine distinct strings instead of six, so more
+        // books on one shelf can send a different agent. Appended and never
+        // inserted, because a book stores its phone as a position.
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "26_1", safari: "26.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_0_1", safari: "26.0"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0_1", safari: "27.0"),
     ]
 
     static var count: Int { entries.count }
@@ -274,19 +290,44 @@ enum UserAgentPool {
 
     /// The profile for one variant: the phone's screen, cores and GPU — the
     /// numbers a page can check against the agent — and that variant's own
-    /// canvas and audio seeds, which is the part that differs.
+    /// canvas and audio seeds and strength, which is the part that differs.
     static func profile(at index: Int, variant: Int) -> DeviceProfile {
         let base = entries[screenPosition(index)].profile
         let id = variantID(at: index, variant: variant)
+        let variantSlot = Self.slot(ofVariantID: id)
         return DeviceProfile(width: base.width, height: base.height, scale: base.scale, cores: base.cores,
                              canvasSeed: canvasSeed(forVariantID: id),
                              audioSeed: audioSeed(forVariantID: id),
+                             canvasDensityPercent: density(forSlot: variantSlot),
+                             canvasStep: step(forSlot: variantSlot),
+                             audioDriftMillionths: drift(forSlot: variantSlot),
                              gpu: base.gpu)
+    }
+
+    /// How much of a readback this unit shifts: 8% to 30% of the pixels.
+    ///
+    /// The patches started at 2%, which left 98% of the picture byte for byte
+    /// the same in every book. That separated the hashes and nothing else: a
+    /// page that keeps the image, not the hash, could match two books by
+    /// near-match. A third of a picture, moved by a step, does not.
+    private static func density(forSlot slot: Int) -> Int {
+        8 + slot % 23
+    }
+
+    /// One step, or two for every third slot. The script clamps at 254 instead
+    /// of wrapping, so two steps can never turn 254 into 256.
+    private static func step(forSlot slot: Int) -> Int {
+        (slot / 23) % 3 == 0 ? 2 : 1
+    }
+
+    /// The audio drift: 4 to 20 millionths per sample, in place of a flat 2.
+    private static func drift(forSlot slot: Int) -> Int {
+        4 + slot % 17
     }
 
     /// Seeds inside the range the patches multiply exactly, and no two variants
     /// share a pair: the canvas seed is 1,000 + the number, the audio seed
-    /// 4,000,000 + it. With 30,000 numbers the larger is 4,029,999, well under
+    /// 4,000,000 + it. With 70,000 numbers the larger is 4,069,999, well under
     /// the 8,000,003 limit, and each variant is its own pair.
     static func canvasSeed(forVariantID id: Int) -> Int { 1_000 + id }
 
@@ -379,6 +420,7 @@ enum UserAgentPool {
                      profile: DeviceProfile(width: width, height: height, scale: scale, cores: cores,
                                             canvasSeed: seed(agent, "canvas", 100_003),
                                             audioSeed: seed(agent, "audio", 100_003),
+                                            canvasDensityPercent: 2, canvasStep: 1, audioDriftMillionths: 2,
                                             gpu: appleGPU))
     }
 
