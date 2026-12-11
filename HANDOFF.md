@@ -335,6 +335,12 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, rebuild of 26.5 with the CI JavaScript check** (`99ddc5b`, run `48701968775`, artifact
+  `16481237770`): no app code changed, so the version stays 26.5. IPA **2,084,784 bytes**, md5
+  `da34405c781ea9876ae799b88ccf7bd0`, now on the Drive as `Cellu.ipa` and in both `silo-ios/artifacts/`
+  copies; the #15 build was `23ffbf337f338f5c7ddadbc3def6dc68`, the same size, built from the same code.
+  CI now parses the injected JavaScript before anything else, so a typo in a `Fingerprint` literal fails
+  the run instead of shipping as a broken patch; the rule is in the repo `AGENTS.md`.
 - **2026-12-11, build #15 / 26.5: the smaller tells go too** (`57fa4fa`, run `48699527596`, artifact
   `16481851175`): IPA **2,084,784 bytes**, md5 `23ffbf337f338f5c7ddadbc3def6dc68`, plist 26.5; the Drive
   `Cellu.ipa` and both `silo-ios/artifacts/` copies are the same bytes. Seven more findings, all fixed.
@@ -1121,6 +1127,27 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-11 — Cellu: the injected JavaScript is parsed on every build
+
+The owner asked for a check that the script Cellu injects actually parses, so a typo cannot ship
+silently. `Tools/check-injected-js.mjs` reads `Silo/Web/Fingerprint.swift`, takes every multi-line
+literal, fills the Swift interpolations with a number, closes the one literal `Fingerprint.assemble`
+closes, and parses each with `vm.Script`, naming the Swift file line and the JavaScript line when one
+fails. CI runs it right after checkout, before XcodeGen, and `Tools/**` is in the workflow's path filter.
+The repo `AGENTS.md` records the rule.
+
+Proof it works: 16 scripts parse on the current file, and a copy with `new WeakMap();` changed to
+`new WeakMap(;` fails with `:184: Unexpected token ';'` on the right line.
+
+Commit `99ddc5b`, run `48701968775` green — step 3, "Check the injected JavaScript parses", success,
+then the build. No app code changed, so the version stays 26.5 and the rebuild is 2,084,784 bytes, md5
+`da34405c781ea9876ae799b88ccf7bd0`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+copies; the #15 file was `23ffbf337f338f5c7ddadbc3def6dc68` at the same size.
+
+**Next step:** the four findings from the last reading are still open and not started: `innerWidth`
+against `screen.width`, CSS media queries walking around `matchMedia`, `navigator.storage.estimate()`,
+and the missing web-push surface.
 
 ### 2026-12-11 — Cellu: the Drive copy had two names
 
