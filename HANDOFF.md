@@ -590,6 +590,18 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #34 / 35.5: the page keeps one size while a book opens** (`6fe7509`): the owner
+  said the screen still moved around when a Cellu opened, and asked for a fix because every book claims
+  this phone's own screen. The loading bar, the error row and the browser-check banner sat **above** the
+  page in `BrowserScreen`'s stack, so each one that appeared or left changed the page's height and moved
+  it: the bar at load start and end, the "checking" banner when a wall was seen, and its "passed" line
+  for six more seconds. They are now an `.overlay(alignment: .top)` on the page, on a `.regularMaterial`
+  background so the words stay readable over the page, and they take no touches when none is shown. The
+  page box is the area between the safe-area top and the bottom bar and never changes size. Compiled on
+  `ALoayye` (run `48756280889`). IPA 2,060,447 bytes, md5 `fad625af592920a36778cef3878b5b3a`,
+  `CFBundleShortVersionString` 35.5 read from the plist inside the IPA, copied to `G:\My Drive\Cellu.ipa`
+  and both `artifacts/` folders. Release `build-36` on `aloayeigueh-stack` carries the IPA (asset
+  `864732787`, re-downloaded md5 identical). Runtime unverified.
 - **2026-12-11, build #33 / 35.0: the crash on Duplicate is fixed** (`6a4e0f2`): the owner reported that
   the app closed itself on Duplicate after #32 / 34.5, and sent the crash log. The stack showed
   `SiloStore.cacheFolder(for:)` and `SiloStore.cacheFolderToCreate(for:)` calling each other 6,000 times
@@ -1064,7 +1076,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **35.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 35.5.** (rule 11)
+- Version: **35.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 36.0.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1591,6 +1603,30 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Build #34 / 35.5: nothing moves the page any more
+
+The owner asked why the screen still moved when a Cellu opened, then said to fix it: every book claims the
+same screen, so the page must not change size.
+
+- Cause: `BrowserScreen.body` was a `VStack` of notices, the page and the bottom bar. A notice row is about
+  30 points tall, so adding or removing one took that space from the page. Three rows do that in the first
+  seconds: the loading bar, an error row, and the browser-check banner — which also returns as "passed" and
+  clears itself after 6 s (`BrowserModel.resolveChallengeIfCleared`). Each change reflowed the page; a page
+  that was scrolled could also land in a new place.
+- Fix: the notices moved into `notices`, drawn as `.overlay(alignment: .top)` over the page. The page's
+  frame is the safe area above the bottom bar, from open to close. The rows keep their own buttons
+  (`Retry`, `Retry plainly`, `Dismiss`), get a `.regularMaterial` background so caption text stays legible
+  over a page, and `.allowsHitTesting` is off while no row is up so the page under them stays tappable.
+- The tints went from `.opacity(0.18)` to solid `Color.yellow` / `.green` / `.red` / `.orange`: a
+  translucent tint over page content is not readable.
+
+Built green on `ALoayye` (run `48756280889`, artifact `16507908135`). IPA 2,060,447 bytes, md5
+`fad625af592920a36778cef3878b5b3a`, version 35.5, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`,
+in `ios-native/artifacts/`, and attached to release `build-36` on `aloayeigueh-stack` (asset `864732787`).
+
+**Next step:** open a Cellu that has to load a page and watch the first seconds: the page must stay put
+while the loading bar and any check banner come and go. Then scroll a page, leave the book, open it again
+and check it comes back where it was.
 ### 2026-12-11 — Build #33 / 35.0: Duplicate stopped crashing
 
 The owner installed #32 / 34.5, pressed Duplicate, and the app ended. The crash report (type 309,
