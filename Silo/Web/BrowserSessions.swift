@@ -94,8 +94,11 @@ final class BrowserSessions {
         // session ends, whatever the editor does to the book meanwhile.
         store?.pinStore(identifier, for: id)
         // Remembered as pages settle, so a book survives even a force quit.
-        model.onPageSettled = { [weak self] url in
+        model.onPageSettled = { [weak self, weak model] url in
             self?.store?.rememberPage(url, for: id)
+            // The page goes into this Cellu's history with the title it gave
+            // itself, so the list reads as places rather than as addresses.
+            self?.store?.recordVisit(url, title: model?.pageTitle ?? "", for: silo)
         }
         models[id] = model
         addOrder(id)

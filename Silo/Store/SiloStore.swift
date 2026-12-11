@@ -47,6 +47,11 @@ final class SiloStore: ObservableObject {
     /// it is the reader's to allow.
     @Published private(set) var matchConnectionToProbe: Bool
 
+    /// The pages each Cellu has visited, newest first, keyed by the Cellu's id.
+    /// A Cellu's list is its own: it is never shown in another Cellu, and it
+    /// goes when the Cellu goes.
+    @Published private(set) var history: [String: [HistoryEntry]] = [:]
+
     private static let engineKey = "silo.defaultSearchEngine"
     private static let lastSiloKey = "silo.lastOpenedSilo"
     private static let defaultBookKey = "silo.defaultBook"
@@ -62,6 +67,10 @@ final class SiloStore: ObservableObject {
     /// its pair back. Deleting the app does, which is the reset asked for.
     private static let usedVariantsKey = "silo.usedVariants"
     private static let lastPagesKey = "silo.lastPages"
+    private static let historyKey = "silo.history"
+    /// How many pages one Cellu keeps. A long list is still a list a person can
+    /// scroll, and the file stays small.
+    static let historyLimit = 300
     private static let recycledStoresKey = "silo.recycledStores"
     private static let pendingWipesKey = "silo.pendingWipes"
     /// Launches in a row that ended before the app finished starting.
@@ -186,6 +195,7 @@ final class SiloStore: ObservableObject {
         loadProxies()
         seedBuiltInProxies()
         loadNotes()
+        loadHistory()
         // A temporary link book that outlived its visit — the app was killed
         // while it was open — is a trace of a page the user asked to leave no
         // trace of, so it goes before anything else reads the shelf.
@@ -906,6 +916,58 @@ final class SiloStore: ObservableObject {
         UserDefaults.standard.set(pages, forKey: SiloStore.lastPagesKey)
     }
 
+    // MARK: - History
+
+    /// The pages one Cellu has visited, newest first.
+    func history(for silo: Silo) -> [HistoryEntry] {
+        history[silo.id.uuidString] ?? []
+    }
+
+    /// Writes a page into the Cellu's history. A page that is already the newest
+    /// entry is moved to now instead of being listed twice, so a reload does not
+    /// fill the list with one address.
+    ///
+    /// An ephemeral Cellu keeps its list in memory only: it exists to leave no
+    /// trace, and a history on disk would be one.
+    func recordVisit(_ url: String?, title: String, for silo: Silo) {
+        guard let url, let page = URL(string: url),
+              page.scheme == "http" || page.scheme == "https" else { return }
+        let key = silo.id.uuidString
+        var entries = history[key] ?? []
+        let address = page.absoluteString
+        if let first = entries.first, first.url == address {
+            entries[0].visitedAt = Date()
+            if !title.isEmpty { entries[0].title = title }
+        } else {
+            entries.insert(HistoryEntry(url: address, title: title, visitedAt: Date()), at: 0)
+            if entries.count > SiloStore.historyLimit {
+                entries.removeLast(entries.count - SiloStore.historyLimit)
+            }
+        }
+        history[key] = entries
+        persistHistory()
+    }
+
+    /// Empties one Cellu's history. The pages themselves are untouched.
+    func clearHistory(for silo: Silo) {
+        guard history.removeValue(forKey: silo.id.uuidString) != nil else { return }
+        persistHistory()
+    }
+
+    private func loadHistory() {
+        guard let data = UserDefaults.standard.data(forKey: SiloStore.historyKey),
+              let saved = try? JSONDecoder().decode([String: [HistoryEntry]].self, from: data) else { return }
+        history = saved
+    }
+
+    /// Saves every list except the memory-only ones, which must not reach disk.
+    private func persistHistory() {
+        let ephemeral = Set(silos.filter(\.isEphemeral).map(\.id.uuidString))
+        let saved = history.filter { !ephemeral.contains($0.key) }
+        guard let data = try? JSONEncoder().encode(saved) else { return }
+        UserDefaults.standard.set(data, forKey: SiloStore.historyKey)
+    }
+
     func update(_ silo: Silo) {
         guard let index = silos.firstIndex(where: { $0.id == silo.id }) else { return }
         // Settings are baked into a web view when it is made, so a changed book
@@ -943,6 +1005,8 @@ final class SiloStore: ObservableObject {
         silos.removeAll { $0.id == silo.id }
         persist()
         forgetPage(for: silo)
+        history.removeValue(forKey: silo.id.uuidString)
+        persistHistory()
         discardStore(of: silo)
     }
 
@@ -952,8 +1016,10 @@ final class SiloStore: ObservableObject {
         persist()
         for silo in removed {
             forgetPage(for: silo)
+            history.removeValue(forKey: silo.id.uuidString)
             discardStore(of: silo)
         }
+        persistHistory()
     }
 
     /// Deletes every book at once, from Manage Storage. The shelf is left
@@ -968,8 +1034,10 @@ final class SiloStore: ObservableObject {
         persist()
         for silo in removed {
             forgetPage(for: silo)
+            history.removeValue(forKey: silo.id.uuidString)
             discardStore(of: silo)
         }
+        persistHistory()
     }
 
     // MARK: - Proxies

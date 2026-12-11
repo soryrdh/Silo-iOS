@@ -7,7 +7,7 @@ struct BrowserScreen: View {
 
     @StateObject private var model: BrowserModel
     @State private var address: String
-    @State private var showClearConfirm = false
+    @State private var showHistory = false
     @State private var editingAddress = false
 
     init(silo: Silo, store: SiloStore, initialURL: String? = nil) {
@@ -136,14 +136,11 @@ struct BrowserScreen: View {
                 address = newValue
             }
         }
-        .confirmationDialog("Clear all cookies, storage and cached files for \(silo.name)?",
-                            isPresented: $showClearConfirm, titleVisibility: .visible) {
-            Button("Clear data", role: .destructive) {
-                DispatchQueue.main.async {
-                    store.clearData(for: silo)
-                    model.goHome()
-                }
+        .sheet(isPresented: $showHistory) {
+            HistoryView(silo: silo) { url in
+                model.load(url)
             }
+            .environmentObject(store)
         }
     }
 
@@ -251,11 +248,10 @@ struct BrowserScreen: View {
         }
 
         Button {
-            model.goForward()
+            showHistory = true
         } label: {
-            Label("Forward", systemImage: "chevron.right")
+            Label("History", systemImage: "clock.arrow.circlepath")
         }
-        .disabled(!model.canGoForward)
 
         Button {
             model.goHome()
@@ -275,18 +271,9 @@ struct BrowserScreen: View {
         }
 
         if let url = URL(string: model.addressText) {
-            ShareLink(item: url) {
-                Label("Share page", systemImage: "square.and.arrow.up")
-            }
             Link(destination: url) {
                 Label("Open in Safari", systemImage: "safari")
             }
-        }
-
-        Button(role: .destructive) {
-            showClearConfirm = true
-        } label: {
-            Label("Clear this Cellu's data", systemImage: "trash")
         }
     }
 }
