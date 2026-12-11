@@ -87,10 +87,26 @@ An iOS custom keyboard plus a small host app, with an Android IME sibling in the
 saved text and box 5 is the clipboard itself; the keyboard types one of them into the focused field, so
 text arrives as typing rather than as a paste.
 
-- **Latest shipped build: `n79` / version 27.5** (commit `51177ad`, CI run `48706118157`, artifact
-  `16484416017`, IPA **1,119,804 bytes**, md5 `2B85E2CD90B910C82F082BD75D435E28`), at
+- **Latest shipped build: `n81` / version 28.5** (commit `a092944`, CI run `48753445206`, artifact
+  `16503752704`, IPA **1,119,987 bytes**, md5 `B3699C4B0885C01BE991430FEE76846B`), at
   `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, both identical, appex binary contains
-  `n79` and not `n78`, plist 27.5. n79: **a key presses down at once instead of easing down over a spring.**
+  `n81` and not `n80`, plist 28.5; published on `aloayeigueh-stack` as release `ios-28.5`, asset downloaded
+  back and hashed to the same md5. n81: **the minutes readout and the 123 key trade places**, behaviour
+  included, not just the labels — the readout now stands where 123 stood (beside the Speed slider, above
+  Default, 42 points tall) and opens the numbers page on a tap, holds for the alphabet; 123 now stands in
+  the editing row between the left edge and the space bar (50 points tall) and taps to say the time again,
+  holds to cycle keyboards. The key variables keep their names, so `numbersKey` draws the readout and
+  `timeKey` draws 123: read the wiring comment at the top of `viewDidLoad`'s key setup before touching
+  either.
+
+- **Previous shipped build: `n80` / version 28.0** (commit `85562d2`, CI run `48750807547`, artifact
+  `16503294974`, IPA 1,120,010 bytes, md5 `93AAA0E48C85AC892CE0E794E24E776C`), appex `n80`, plist 28.0. n80: **the strip of five box keys at the top of the alphabet page is a
+  thin band instead of a full row.** The page fills its rows equally, so that strip was as tall as a letter
+  row — about 40 points — for a one-digit label. It is now `Tuning.alphabetBoxHeight = 30`, with a 6-point
+  gap under it, and its own height constraint rather than a minimum, so the letter rows take the room back.
+
+- **Previous shipped build: `n79` / version 27.5** (commit `51177ad`, CI run `48706118157`, artifact
+  `16484416017`, IPA 1,119,804 bytes, md5 `2B85E2CD90B910C82F082BD75D435E28`), appex `n79`, plist 27.5. n79: **a key presses down at once instead of easing down over a spring.**
   The press was a `CASpringAnimation` (mass 1.2, stiffness 520, damping 26) whose settling time is about
   half a second, which is why it read as slow; the shrink and the lift are now timed `CABasicAnimation`s on
   `transform.scale` — 0.045 s down, 0.11 s up, ease-out, `fillMode .forwards` so the key holds its size
@@ -109,9 +125,9 @@ text arrives as typing rather than as a paste.
 
 - **All three copies are current (2026-12-11).** `n2dckjj6nn-arch/AutoTypist` (canonical), `ALoayye/AutoTypist`
   (the build box) and `aloayeigueh-stack/AutoTypist` all sit on the same commit, and n79 is published on the
-  old account as release **`ios-27.5`** ("NOOK iOS build 79 (27.5)") with the asset `Nook-unsigned.ipa` —
-  1,119,804 bytes, md5 `2B85E2CD90B910C82F082BD75D435E28`, checked by downloading it back from GitHub:
-  `https://github.com/aloayeigueh-stack/AutoTypist/releases/download/ios-27.5/Nook-unsigned.ipa`. That needs
+  old account as release **`ios-28.5`** ("NOOK iOS build 81 (28.5)", and `ios-28.0`, `ios-27.5` before it) with
+  the asset `Nook-unsigned.ipa` — 1,119,987 bytes, md5 `B3699C4B0885C01BE991430FEE76846B`, checked by downloading it back from GitHub:
+  `https://github.com/aloayeigueh-stack/AutoTypist/releases/download/ios-28.5/Nook-unsigned.ipa`. That needs
   the token in `.secrets/github-old.txt` (login `aloayeigueh-stack`, `repo` + `workflow`); the file had been
   overwritten on the morning of 2026-12-11 with the `ALoayye` token, which 404s on that repo, so any later
   agent that finds it failing again should ask the owner for a fresh PAT rather than assume the repo is gone.
@@ -574,6 +590,18 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #33 / 35.0: the crash on Duplicate is fixed** (`6a4e0f2`): the owner reported that
+  the app closed itself on Duplicate after #32 / 34.5, and sent the crash log. The stack showed
+  `SiloStore.cacheFolder(for:)` and `SiloStore.cacheFolderToCreate(for:)` calling each other 6,000 times
+  (`EXC_BAD_ACCESS`, stack guard), thrown from `copyCache`. `cacheFolderToCreate` returned the folder it
+  found by asking `cacheFolder`, and `cacheFolder` asked `cacheFolderToCreate` first, so a folder that did
+  not exist yet made the pair loop with no way out. One new private helper, `cacheFolderPath(for:)`, now
+  builds the path and is the only place that does; `cacheFolder` checks the disk on top of it and
+  `cacheFolderToCreate` is a thin call to it. `writeCache` had the same fault and is fixed by the same
+  change. No behaviour change: same folder, same copy. Compiled on `ALoayye` (run `48754859462`). IPA
+  2,057,592 bytes, md5 `eb8309cc6660e4ad4aeb835f2040a370`, `CFBundleShortVersionString` 35.0 read from the
+  plist inside the IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release `build-35`
+  on `aloayeigueh-stack` carries the IPA (asset `864682055`, re-downloaded md5 identical). Runtime unverified.
 - **2026-12-11, build #32 / 34.5: a duplicated Cellu carries its cached files too** (`9a829fa`):
   the owner asked that a duplicate carry the cache as well as the cookies and the history. `SiloStore`
   gained `copyCache(from:to:completion:)`, which copies the original's cache folder into the copy's folder
@@ -1036,7 +1064,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **34.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 35.0.** (rule 11)
+- Version: **35.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 35.5.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1523,7 +1551,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for NOOK n79 device feedback** — the press is now timed (0.045 s down, 0.11 s up) instead of sprung; the question is whether it feels quick enough or too sharp: whether holding the space bar and sliding up or down moves the
+1. **Ask for NOOK n81 device feedback** — the alphabet box strip is now a 30-point band (was a whole letter row); the open question is whether it looks right and whether 0.045 s presses feel quick enough or too sharp: whether holding the space bar and sliding up or down moves the
    cursor by whole lines and left or right by characters at the new speed (4 points a character); whether
    the panel reads as three aligned columns — Force and
    the minutes readout the same width on the left, return, delete, Default and 123 the same width on the
@@ -1563,6 +1591,33 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Build #33 / 35.0: Duplicate stopped crashing
+
+The owner installed #32 / 34.5, pressed Duplicate, and the app ended. The crash report (type 309,
+`SIGSEGV` at the stack guard) named the fault:
+
+```
+SiloStore.cacheFolderToCreate(for:)  →  SiloStore.cacheFolder(for:)  →  cacheFolderToCreate  →  …
+recursionInfoArray: depth 3040, hottestElided 23, coldestElided 6090
+```
+
+- Cause: `cacheFolderToCreate` began `if let existing = cacheFolder(for: silo) { return existing }`, and
+  `cacheFolder` began `guard let folder = cacheFolderToCreate(for: silo)`. The second call was harmless
+  only when the folder existed; on a new duplicate the folder does not exist yet, so the two functions
+  bounced until the main thread ran out of stack. Only `copyCache` reached it in practice, which is why
+  Duplicate died and the rest of the app did not.
+- Fix: `cacheFolderPath(for:)` builds `Library/Caches/<storageID>` and nothing else builds it.
+  `cacheFolder(for:)` calls it and then checks `fileExists`; `cacheFolderToCreate(for:)` just calls it.
+  The data flow is one-way, so no crash path is left. The comment on the helper says why, so a later agent
+  does not put the old round trip back.
+- `writeCache` used the same pair and had the same fault; it is fixed without an edit of its own.
+
+Built green on `ALoayye` (run `48754859462`, artifact `16504933000`). IPA 2,057,592 bytes, md5
+`eb8309cc6660e4ad4aeb835f2040a370`, version 35.0, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`,
+in `ios-native/artifacts/`, and attached to release `build-35` on `aloayeigueh-stack` (asset `864682055`).
+
+**Next step:** on the phone, press Duplicate on a Cellu that has loaded a page. It must not close the app.
+Then open the copy and check the page loads without a fresh fetch and the book is still signed in.
 ### 2026-12-11 — Build #32 / 34.5: a duplicate keeps the cache
 
 The owner asked that a duplicate carry the cache along with the cookies and the history. Build #30 gave the
@@ -2036,6 +2091,38 @@ private, the full history was pushed (the first push failed because the working 
 **Next step:** pushes now go to both repos. `n2dckjj6nn-arch` still cannot build until its billing is
 cleared; `ALoayye` builds. Nothing here was run on a phone.
 
+### 2026-12-11 — NOOK n81: the readout and 123 trade places
+
+Asked: "move the 123 keys to the minute key and move the minute key to the 123 key", with the Drive copy
+updated. Read as the controls page's two left-column keys swapping — the one reading `-- MIN` and the one
+reading `123` — and the swap carries each key's behaviour, because a key that only changed its label would
+lie about what it does:
+
+- the readout is now the key beside the Speed slider (42 points, above Default) and does what 123 did: a tap
+  opens the numbers page, a hold opens the alphabet;
+- 123 is now in the editing row before the space bar (50 points) and does what the readout did: a tap says
+  the time again, a hold cycles to the next keyboard;
+- both keep their column width (84), so the rows still line up. The variable names were not swapped
+  (`numbersKey` draws the readout, `timeKey` draws 123) so the diff reads as behaviour moving, not as two
+  renames; the wiring comment in the key setup says so.
+
+The alphabet and symbol pages' own 123 (between NOOK and space) is unchanged, and so is the readout they do
+not have. Commit `a092944`, version 28.5, build n81, built on the `ALoayye` mirror (run `48753445206`),
+published to `G:\My Drive\Nook.ipa` and to `aloayeigueh-stack` as release `ios-28.5` — asset downloaded back
+and hashed, `B3699C4B0885C01BE991430FEE76846B`. Not seen on a phone: CI compiles it and the binary checks
+out, nothing more.
+### 2026-12-11 — NOOK n80: the alphabet box strip is a thin band
+
+Asked: "reduce the height of the type boxes on the alphabet section". On the alphabet page the five box keys
+were an `addArrangedSubview` inside `alternateRoot`, which uses `.fillEqually`, so the strip took an equal
+share of the page — as tall as a letter row, about 40 points — with only a one-digit label in it. n80 gives
+the strip its own constraint: `Tuning.alphabetBoxHeight = 30` (`equalToConstant`, not a minimum) plus
+`setCustomSpacing(6, after:)`, so the letter rows take the difference. The controls page's own box row (36)
+is unchanged — the request named the alphabet section only. Commit `85562d2`, version 28.0, build n80.
+
+Built on the `ALoayye` mirror as before (run `48750807547`), published to Drive and to `aloayeigueh-stack` as
+release `ios-28.0`; the appex says `n80`, the plist 28.0. No Mac here, so the page has not been seen on a
+phone — if 30 reads too tight, the single knob is `Tuning.alphabetBoxHeight`.
 ### 2026-12-11 — NOOK n79: the key presses down at once again
 
 Asked: "the down press animation for the key is very slow — fix it". The press was a `CASpringAnimation`
