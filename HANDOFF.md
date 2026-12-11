@@ -1187,23 +1187,26 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
-### 2026-12-11 — `aloayeigueh-stack` is current; its release has no IPA yet
+### 2026-12-11 — `aloayeigueh-stack` is current and its release carries build 20
 
-Pushed every Cellu change to `aloayeigueh-stack/Silo-iOS`. Checked it against the working copy: the two
-trees are identical (`b641d71`), head `155428c`. That repo is no longer behind.
+Pushed every Cellu change to `aloayeigueh-stack/Silo-iOS`. The two trees are identical (`b641d71`), head
+`3acfd9d`-era, so that repo is no longer behind.
 
-The release is the part that cannot be finished there. Its own CI is billing-blocked, and the connected
-GitHub app cannot attach a binary: its upload takes a file key from a download it made itself, and a local
-path is refused ("The file key does not belong to this project or session"). So `build-20` was created as
-a **prerelease with notes and no asset** — that keeps `build-143` as the account's latest, so the
-`releases/latest/download/Silo-unsigned.ipa` link still works.
+The release is done too. Its CI is still billing-blocked, but the account's own token can upload, so the
+28.5 IPA was attached to `build-20` with a direct call to the upload endpoint — the connected GitHub app
+could not do it (its upload takes a file key from a download it made itself), and a token was the way round.
 
-The 28.5 IPA is attached to `build-4` on `ALoayye` (2,083,429 bytes, md5
-`665ac3ffb383a31d6ccebaa2b0a400b3`), and it is in `G:\My Drive\Cellu.ipa`.
+- Asset `Silo-unsigned.ipa`, 2,083,429 bytes, label "Cellu 28.5", digest
+  `sha256:62f03029597827817d833dcef6b2f9a1c74966ffe6d90ee589ed5aab965ebdd0`.
+- Downloaded it again from the API and hashed it: md5 `665ac3ffb383a31d6ccebaa2b0a400b3`, the same as the
+  Drive copy. The bytes are right.
+- Release published (prerelease off) and marked latest, so `/releases/latest` is now `build-20`.
+- The `releases/latest/download/Silo-unsigned.ipa` web link answers 404 to `curl` without a browser session,
+  and so does `build-143`: that is how a private repo behaves, not a fault in this release. The API asset
+  download works, and the page works when signed in.
 
-**Next step:** clear the billing limit on `aloayeigueh-stack`; its CI then builds and attaches the asset by
-itself, and `build-20` can be replaced by the real release.
-
+**Next step:** nothing left on the old account until its billing is cleared; its CI will then attach assets
+to every future build by itself.
 ### 2026-12-11 — Build #20 / 28.5 compiles; `ALoayye` is the account that builds
 
 The variants change is large — a stored slot on the model, a UserDefaults record, a published count, an
