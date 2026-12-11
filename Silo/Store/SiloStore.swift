@@ -620,6 +620,63 @@ final class SiloStore: ObservableObject {
         }
     }
 
+    /// Copies one Cellu's cached files into another Cellu's cache folder, for a
+    /// duplicate that should open the pages the original already loaded.
+    ///
+    /// The files are copied on disk with `FileManager`, never read into memory:
+    /// a phone's WebKit cache runs to hundreds of megabytes, and holding it as
+    /// `Data` is what ended the app on the old Export item (#117–#120). Only
+    /// regular files below the source folder are copied, each under its own
+    /// path inside the destination, so nothing is placed outside it, and a file
+    /// the source is still writing is simply skipped. `completion` answers how
+    /// many files were copied, on the main thread.
+    func copyCache(from source: Silo, to destination: Silo, completion: @escaping (Int) -> Void) {
+        guard !source.isEphemeral, !destination.isEphemeral,
+              source.storageID != destination.storageID,
+              let from = cacheFolder(for: source),
+              let to = cacheFolderToCreate(for: destination) else {
+            completion(0)
+            return
+        }
+        cacheQueue.async {
+            let manager = FileManager.default
+            // Replaced, not merged: the copy starts from the original's cache,
+            // never from what a recycled folder still held.
+            try? manager.removeItem(at: to)
+            guard let walker = manager.enumerator(at: from,
+                                                   includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+                                                   options: [.skipsHiddenFiles]) else {
+                DispatchQueue.main.async { completion(0) }
+                return
+            }
+            let base = from.standardizedFileURL.path
+            let root = to.standardizedFileURL.path
+            var copied = 0
+            for case let url as URL in walker {
+                if copied >= CelluCacheArchive.maximumFiles { break }
+                // The size is checked from the folder entry first, so a media
+                // blob is skipped instead of copied.
+                let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard values?.isRegularFile == true,
+                      let size = values?.fileSize,
+                      size > 0, size <= CelluCacheArchive.maximumFileBytes else { continue }
+                let full = url.standardizedFileURL.path
+                guard full.hasPrefix(base + "/") else { continue }
+                let relative = String(full.dropFirst(base.count + 1))
+                let target = to.appendingPathComponent(relative, isDirectory: false)
+                // Belt and braces: the path comes from inside the source folder,
+                // and this refuses anything that could still climb out.
+                guard target.standardizedFileURL.path.hasPrefix(root + "/") else { continue }
+                try? manager.createDirectory(at: target.deletingLastPathComponent(),
+                                             withIntermediateDirectories: true)
+                if (try? manager.copyItem(at: url, to: target)) != nil {
+                    copied += 1
+                }
+            }
+            DispatchQueue.main.async { completion(copied) }
+        }
+    }
+
     // MARK: - Cookies
 
     /// Every cookie the Cellu's web process holds right now, read from the store
@@ -1132,11 +1189,12 @@ final class SiloStore: ObservableObject {
         return next
     }
 
-    /// A copy of a silo, carrying its cookies and its history.
+    /// A copy of a silo, carrying its cookies, its cached files and its history.
     ///
     /// The copy is the same visitor on a second place on the shelf: it keeps
-    /// the pages the original visited and the sign-ins the original holds, so
-    /// opening it shows the same session. That is what the menu item is for.
+    /// the pages the original visited, the sign-ins the original holds and the
+    /// files the original already fetched, so opening it shows the same session
+    /// without fetching those pages again. That is what the menu item is for.
     /// The two stores stay separate afterwards — signing out in one book does
     /// not sign the other out, and a page still meets a different phone: the
     /// copy wears the app's fingerprint defaults, takes its own phone from the
@@ -1177,10 +1235,19 @@ final class SiloStore: ObservableObject {
         // written into the copy's own store. This is the path an imported
         // cookie file takes, so a store recycled from a deleted book is filled
         // only after its wipe has finished.
+        //
+        // Both writes wait for that wipe, and the cache goes in first: a page
+        // that trusts a cached file finds it before the cookies send it there.
+        // A memory-only book has no cache on disk, so nothing is copied.
         cookies(for: silo) { [weak self] stored in
-            guard let self, !stored.isEmpty else { return }
+            guard let self else { return }
             DispatchQueue.main.async {
-                self.writeCookies(stored, for: copy, replacingDomainCookies: false) { _ in }
+                self.whenStoreReady(for: copy) {
+                    self.copyCache(from: silo, to: copy) { _ in
+                        guard !stored.isEmpty else { return }
+                        self.writeCookies(stored, for: copy, replacingDomainCookies: false) { _ in }
+                    }
+                }
             }
         }
         return copy
