@@ -574,6 +574,15 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #24 / 30.5: the reported free space drifts like a phone that fills up** (`1fc6a72`):
+  30.0 gave each book its own figure, but that figure never moved, so a page reading it weeks apart saw a
+  disk that never gained a byte. `UserAgentPool.storageOffsetBytes` now adds 10 to 50 MB a day from the
+  book's `createdAt` (`DeviceProfile.storageFillMegabytesPerDay`), in six-hour steps so two reads in one
+  visit agree, capped at 90 GB. The guards are unchanged: never below the page's own usage plus 512 MB,
+  never below 1 GB. Compiled on `ALoayye` (run `48720547520`, artifact `16490622702`). IPA 2,086,479 bytes,
+  md5 `8676dcee13de4a254f212713c7225f41`, `CFBundleShortVersionString` 30.5, copied to
+  `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-24` on `aloayeigueh-stack` carries the
+  IPA. Runtime unverified.
 - **2026-12-11, build #23 / 30.0: each book reports its own free space** (`f7d2eb1`): `navigator.storage.estimate()`
   was the last surface left as WebKit reported it. The reason written into the code was that the real number
   follows free disk space, so a constant would be a new tell. That decision is reversed, because the number
@@ -1466,6 +1475,30 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Build #24 / 30.5: the free space drifts, slowly
+
+The owner asked that the figure drift like a phone that keeps filling up, not stay fixed, and that the guards
+stay. The fixed figure was the one weakness of 30.0: a page that read it twice, weeks apart, saw a phone that had
+never gained a byte, which no real phone does.
+
+- `DeviceProfile.storageFillMegabytesPerDay`: 10 to 50 MB a day, from the book's slot.
+- `UserAgentPool.storageOffsetBytes(phone, since:)`: the share the book started with, plus what it has taken in
+  since its `createdAt`. Growth is capped at 90 GB.
+- The growth moves in six-hour steps. This matters: a page can call `estimate()` twice in one visit, and a real
+  phone answers the same figure both times unless something wrote to the disk. A continuous curve would have
+  changed between those two reads, which is a worse tell than a still figure.
+- `storagePatch` now takes the book's `createdAt`, so the figure is computed when the book's page loads.
+- The guards are untouched: `quota` is never below the page's own usage plus 512 MB, never below 1 GB, and a
+  value the engine gives that is not a number is passed through as it came.
+- A duplicate starts from its own `createdAt`, so a copy begins near its base share, which is what a new phone
+  on the shelf should look like.
+
+`Tools/check-injected-js.mjs` passes: 15 scripts parse. Built green on `ALoayye` (run `48720547520`). IPA
+2,086,479 bytes, md5 `8676dcee13de4a254f212713c7225f41`, version 30.5, in `G:\My Drive\Cellu.ipa`, in
+`silo-ios/artifacts/`, and attached to release `build-24` on `aloayeigueh-stack` (asset `863907066`).
+
+**Next step:** on the phone, read the storage quota in one Cellu today, and again after a day of use. The figure
+should be a little smaller, by tens of megabytes, and two reads in one visit should match.
 ### 2026-12-11 — Build #23 / 30.0: the free-space figure is the book's own
 
 The owner asked for a fix to one finding from the 29.0 audit: `navigator.storage.estimate()` answered with this
