@@ -26,6 +26,65 @@ struct BrowserScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // The notices float over the page instead of sitting above it. A row
+            // in the stack made the page box shorter while it was there, so the
+            // page moved up and down each time one came or went: the loading
+            // bar, an error row, and a browser-check banner with its six-second
+            // "passed" line. Every book claims this phone's own screen, so the
+            // page must keep one size too — it now does, from open to close.
+            //
+            // The page stays inside the safe area so its first line is never
+            // covered by the status bar, the clock or the Dynamic Island.
+            GeometryReader { proxy in
+                WebContainer(model: model)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .overlay {
+                        if model.isLoading && model.pageTitle.isEmpty && model.errorMessage == nil {
+                            ProgressView()
+                        }
+                    }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(.systemBackground))
+            .overlay(alignment: .top) { notices }
+
+            bottomBar
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear {
+            model.prepare()
+            address = model.addressText
+            store.markOpened(silo)
+        }
+        .onDisappear {
+            // Leaving the screen keeps the session alive; only the page is
+            // written down, so the book also resumes after a restart.
+            store.rememberPage(model.currentURL, for: silo)
+            // A link book that was not meant to be saved ends with the visit:
+            // book, memory-only store and remembered page all go.
+            store.endTemporaryBook(silo)
+        }
+        .onChange(of: model.addressText) { _, newValue in
+            if !editingAddress {
+                address = newValue
+            }
+        }
+        .sheet(isPresented: $showHistory) {
+            HistoryView(silo: silo) { url in
+                model.load(url)
+            }
+            .environmentObject(store)
+        }
+    }
+
+    // MARK: - Notices
+
+    /// Loading, error and browser-check notices. They are drawn on top of the
+    /// page, so showing or hiding one never changes the page's size or moves it.
+    /// The material behind them keeps the words readable over the page.
+    @ViewBuilder
+    private var notices: some View {
+        VStack(spacing: 0) {
             if model.isLoading {
                 ProgressView()
                     .progressViewStyle(.linear)
@@ -44,7 +103,7 @@ struct BrowserScreen: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(.yellow.opacity(0.18))
+                .background(Color.yellow)
             }
 
             // A site's browser check has three states, and the reader is told
@@ -77,7 +136,7 @@ struct BrowserScreen: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(verdict == .passed ? Color.green.opacity(0.18) : Color.red.opacity(0.18))
+                .background(verdict == .passed ? Color.green : Color.red)
             } else if model.challengeSuspected {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.shield.fill")
@@ -98,50 +157,14 @@ struct BrowserScreen: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(.orange.opacity(0.18))
-            }
-
-            // The page stays inside the safe area so its first line is never
-            // covered by the status bar, the clock or the Dynamic Island.
-            GeometryReader { proxy in
-                WebContainer(model: model)
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .overlay {
-                        if model.isLoading && model.pageTitle.isEmpty && model.errorMessage == nil {
-                            ProgressView()
-                        }
-                    }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(.systemBackground))
-
-            bottomBar
-        }
-        .toolbar(.hidden, for: .navigationBar)
-        .onAppear {
-            model.prepare()
-            address = model.addressText
-            store.markOpened(silo)
-        }
-        .onDisappear {
-            // Leaving the screen keeps the session alive; only the page is
-            // written down, so the book also resumes after a restart.
-            store.rememberPage(model.currentURL, for: silo)
-            // A link book that was not meant to be saved ends with the visit:
-            // book, memory-only store and remembered page all go.
-            store.endTemporaryBook(silo)
-        }
-        .onChange(of: model.addressText) { _, newValue in
-            if !editingAddress {
-                address = newValue
+                .background(Color.orange)
             }
         }
-        .sheet(isPresented: $showHistory) {
-            HistoryView(silo: silo) { url in
-                model.load(url)
-            }
-            .environmentObject(store)
-        }
+        .background(.regularMaterial)
+        // Nothing is drawn and nothing is touched while no notice is up.
+        .allowsHitTesting(!(model.errorMessage == nil
+                            && model.challengeVerdict == nil
+                            && !model.challengeSuspected))
     }
 
     // MARK: - Chrome
