@@ -574,6 +574,17 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #23 / 30.0: each book reports its own free space** (`f7d2eb1`): `navigator.storage.estimate()`
+  was the last surface left as WebKit reported it. The reason written into the code was that the real number
+  follows free disk space, so a constant would be a new tell. That decision is reversed, because the number
+  WebKit answers belongs to this app's share of the disk: every Cellu gave the same figure, and the figure
+  named the app on every visit. `storagePatch` takes the book's own share off the real quota — 4 GB to 60 GB
+  from its slot, `DeviceProfile.storageOffsetGB` — and is added wherever the canvas, GPU and audio patches are,
+  so only a spoofed book gets it. Guards: never below the page's own usage plus 512 MB, never below 1 GB, the
+  same answer on every read. Compiled on `ALoayye` (run `48719421625`, artifact `16489489408`). IPA 2,086,256
+  bytes, md5 `469a4a58c690d81b1b234a82b0893ee4`, `CFBundleShortVersionString` 30.0, copied to
+  `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-23` on `aloayeigueh-stack` carries the
+  IPA. Runtime unverified.
 - **2026-12-11, build #22 / 29.5: a duplicate carries the web link and nothing else** (`cd56875`): the
   owner asked that a copied Cellu read as a different phone. `SiloStore.duplicate` used to clone the whole
   record, so the copy kept every fingerprint switch, the original's persona and its proxy routes — one exit
@@ -1455,6 +1466,36 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Build #23 / 30.0: the free-space figure is the book's own
+
+The owner asked for a fix to one finding from the 29.0 audit: `navigator.storage.estimate()` answered with this
+app's share of the disk, so every book gave the same figure and the value marked the browser as Cellu on every
+visit, whatever the agent said.
+
+The code had a recorded reason to leave it alone (a constant would be a new tell in place of the old one), so the
+fix keeps the property that reason protects: the answer still follows free disk space. What changes is that each
+book takes its own share off that real number.
+
+- `DeviceProfile.storageOffsetGB`: 4 GB to 60 GB, from the book's slot. Two real phones differ here by how full
+  each one is, so this is the one honest per-unit number the pool can carry.
+- `Fingerprint.storagePatch`: wraps `StorageManager.prototype.estimate`, keeps the engine's real answer, and
+  returns `quota` less that share. `usage` is passed through untouched, `details` is kept when the engine
+  gives one, and a value that is not a number is returned as it came.
+- Guards: `quota` is never below the page's own usage plus 512 MB, never below 1 GB, and the same on every read
+  for one book.
+- Added in the same two places as the canvas, GPU and audio patches, so compatibility mode, device mode and a
+  book with spoofing off are untouched.
+- The doc comments that recorded the old decision were rewritten rather than left to contradict the code.
+
+`Tools/check-injected-js.mjs` passes: 15 scripts parse. Built green on `ALoayye` (run `48719421625`). IPA
+2,086,256 bytes, md5 `469a4a58c690d81b1b234a82b0893ee4`, version 30.0, in `G:\My Drive\Cellu.ipa`, in
+`silo-ios/artifacts/`, and attached to release `build-23` on `aloayeigueh-stack` (asset `863854150`).
+
+**What this does not fix:** an empty book still looks new (no cookies, no history), and several new browsers from
+one relay provider still read as one person. The address is the remaining joiner, and that is a proxy per Cellu.
+
+**Next step:** open a storage page in two Cellus on the phone and read the quota twice: the figures should differ,
+and a site that writes data should still work because the claimed quota stays above the real usage.
 ### 2026-12-11 — Build #22 / 29.5: a duplicate is a different phone
 
 The owner asked that a duplicated Cellu carry only the web link, and read as a different phone everywhere
