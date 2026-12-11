@@ -21,31 +21,6 @@ struct SiloListView: View {
     @State private var query = ""
     @State private var clearAllTarget: Silo?
     @State private var deleteTarget: Silo?
-    /// A Cellu whose cookies are being read for export, then the file to share.
-    @State private var cookieExport: CookieExport?
-    /// Which step of an export is running, and what went wrong if one did, so a
-    /// failure is reported on screen instead of closing the app.
-    @State private var exportStep: String?
-    @State private var exportFailure: String?
-    /// The cookie file this export wrote first, so the sign-ins pass can rewrite
-    /// it with the same cookies rather than read them again.
-    @State private var lastExport: CelluCookies.File?
-    /// Which export the file being written belongs to, so a write that lands
-    /// after a later export started is deleted instead of shown.
-    @State private var exportGeneration = 0
-    /// False once the share sheet has gone: a file finished after that belongs
-    /// to an export nobody is looking at, and is deleted again.
-    @State private var canShareExport = false
-    /// Set when there is nothing to export, so the menu answers instead of
-    /// opening an empty file.
-    @State private var noCookiesTarget: Silo?
-
-    /// The exported file, held while the share sheet is up.
-    struct CookieExport: Identifiable {
-        let id = UUID()
-        let url: URL
-    }
-
     private let columns = [
         GridItem(.flexible(), spacing: 12),
         GridItem(.flexible(), spacing: 12),
@@ -96,11 +71,6 @@ struct SiloListView: View {
                                             Label("Copy URL", systemImage: "link")
                                         }
                                         Button {
-                                            exportCookies(silo)
-                                        } label: {
-                                            Label("Export Cookies and Sign-ins", systemImage: "arrow.up.doc")
-                                        }
-                                        Button {
                                             duplicate(silo)
                                         } label: {
                                             Label("Duplicate Cellu", systemImage: "square.on.square")
@@ -131,9 +101,6 @@ struct SiloListView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            // A file left by an export that was interrupted (the app was killed
-            // while the sheet was up) is swept as soon as the shelf appears.
-            .onAppear { SiloStore.removeExportFiles() }
             .safeAreaInset(edge: .bottom) { bottomBar }
             .confirmationDialog("Clear all data from \(clearAllTarget?.name ?? "this Cellu")?",
                                 isPresented: presenting($clearAllTarget),
@@ -164,8 +131,7 @@ struct SiloListView: View {
                 SiloEditorView(title: "New Cellu", silo: draft, proxies: store.proxies,
                                directRegion: store.directRegion,
                                phoneTunnel: store.phoneTunnel,
-                               detectExit: { store.detectDirectRegion(force: true) },
-                               canImportCookies: true) { saved in
+                               detectExit: { store.detectDirectRegion(force: true) }) { saved in
                     store.add(saved)
                 }
             }
@@ -176,28 +142,6 @@ struct SiloListView: View {
                                detectExit: { store.detectDirectRegion(force: true) }) { saved in
                     store.update(saved)
                 }
-            }
-            .alert("Export could not finish",
-                   isPresented: Binding(get: { exportFailure != nil },
-                                        set: { if !$0 { exportFailure = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(exportFailure ?? "")
-            }
-            .alert("\(noCookiesTarget?.name ?? "This Cellu") has no cookies yet",
-                   isPresented: presenting($noCookiesTarget),
-                   presenting: noCookiesTarget) { _ in
-                Button("OK", role: .cancel) {}
-            }
-            .sheet(item: $cookieExport, onDismiss: {
-                // Whatever is written now belongs to an export that is over.
-                canShareExport = false
-                SiloStore.removeExportFiles()
-                lastExport = nil
-            }) { export in
-                ActivityView(items: [export.url],
-                             onFinish: {},
-                             onAppear: { canShareExport = true })
             }
             .alert("No variants left", isPresented: $showVariantsExhausted) {
                 Button("OK", role: .cancel) {}
@@ -343,91 +287,6 @@ struct SiloListView: View {
         }
     }
 
-    /// Reads the Cellu's cookies and hands them over as a file the user can
-    /// save, AirDrop or keep, the same file the editor can take back through
-    /// Import Cookies. Cached files no longer travel: reading and encoding a
-    /// live WebKit cache is what was ending the app on this item.
-    ///
-    /// Every step is wrapped so a failure is reported instead of ending the
-    /// app: export is a read, and nothing it does should be able to close Cellu.
-    /// The report says which step stopped, which is what names the real fault
-    /// when a build still fails on a device.
-    private func exportCookies(_ silo: Silo) {
-        exportStep = "start"
-        exportFailure = nil
-        exportGeneration += 1
-        let generation = exportGeneration
-        let name = silo.name
-        // Nothing is shared while a file is still being completed: a second
-        // export replaces the first, and the first is deleted when it lands.
-        canShareExport = false
-
-        store.export(for: silo) { file in
-            self.exportStep = "cookies read"
-            guard !file.cookies.isEmpty else {
-                self.exportStep = nil
-                self.noCookiesTarget = silo
-                return
-            }
-            // Only the cookies go in first, so a site whose saved sign-in never
-            // arrives is still exported.
-            self.writeAndShare(file, name: name, generation: generation)
-        } knownSignIns: { signIns in
-            // The same file again, now carrying each site's saved sign-in, so a
-            // site that keeps its token in the page is still signed in after an
-            // import. The cache is never read for an export.
-            self.exportStep = "read saved sign-ins"
-            DispatchQueue.main.async {
-                guard self.exportGeneration == generation, let base = self.lastExport else {
-                    self.exportStep = nil
-                    return
-                }
-                let file = self.store.exportedFile(cookies: base.cookies,
-                                                   cache: nil,
-                                                   siteStorage: signIns,
-                                                   history: base.history)
-                self.writeAndShare(file, name: name, generation: generation)
-            }
-        }
-    }
-
-    /// Writes one step of an export and puts the share sheet up for it.
-    ///
-    /// The sheet is opened with the file that exists now, and opens again with
-    /// the fuller file when the saved sign-ins land, so the reader is never
-    /// waiting on a page that will not answer. A file that lands after the
-    /// sheet has gone is deleted: it belongs to an export nobody asked for any
-    /// more.
-    private func writeAndShare(_ file: CelluCookies.File, name: String, generation: Int) {
-        exportStep = "write file"
-        DispatchQueue.global(qos: .userInitiated).async {
-            do {
-                let url = try SiloStore.writeExportFile(file, celluName: name)
-                DispatchQueue.main.async {
-                    guard self.exportGeneration == generation else {
-                        try? FileManager.default.removeItem(at: url)
-                        return
-                    }
-                    guard self.cookieExport != nil || self.canShareExport else {
-                        // The sheet is gone and the reader is not looking for
-                        // another: this file is a leftover.
-                        try? FileManager.default.removeItem(at: url)
-                        self.exportStep = nil
-                        return
-                    }
-                    self.lastExport = file
-                    self.exportStep = nil
-                    self.cookieExport = CookieExport(url: url)
-                }
-            } catch {
-                DispatchQueue.main.async {
-                    self.exportStep = nil
-                    self.exportFailure = "write the file: \(error)"
-                }
-            }
-        }
-    }
-
     /// Cached files only: cookies and logins stay, so the silo is still signed in.
     private func clearCache(_ silo: Silo) {
         DispatchQueue.main.async {
@@ -451,32 +310,6 @@ struct SiloListView: View {
 }
 
 // MARK: - Pieces
-
-/// The share sheet for one file. ShareLink is SwiftUI's own sheet but names the
-/// item by its file name; the plain activity controller is used here so the
-/// file is offered with the name it was written under.
-/// The share sheet for one file, and the place the file is deleted again.
-///
-/// The export file holds live sign-ins, so it must not outlive the share: the
-/// system clears the temporary folder when it likes, which is not soon enough.
-/// The completion is asked about the share's own dismissal; the sheet is
-/// gone by then, so the sheet's `onDisappear` is what actually deletes it.
-private struct ActivityView: UIViewControllerRepresentable {
-    let items: [Any]
-    let onFinish: () -> Void
-    /// Called once the sheet is really on screen, so a file finished before
-    /// then is known to be for an export the reader has not closed.
-    let onAppear: () -> Void
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
-        controller.completionWithItemsHandler = { _, _, _, _ in onFinish() }
-        DispatchQueue.main.async { onAppear() }
-        return controller
-    }
-
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
-}
 
 private struct CircleButton: View {
     let systemName: String

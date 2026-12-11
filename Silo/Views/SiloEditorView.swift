@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 struct SiloEditorView: View {
     @Environment(\.dismiss) private var dismiss
@@ -24,28 +23,16 @@ struct SiloEditorView: View {
     /// Asks where this phone's own connection exits right now, for the Detect
     /// now button in the Persona section. Without it the row only reports.
     private let detectExit: (() -> Void)?
-    /// Only a new Cellu imports cookies: an existing one already has its own,
-    /// and reading them from a file is what a new one needs to start signed in.
-    private let canImportCookies: Bool
     private let onSave: (Silo) -> Void
 
-    @State private var showCookieReader = false
-    @State private var showCookieList = false
-    @State private var cookieMessage: CookieMessage?
     /// Set when Detect now was tapped, so the footer says an answer is coming.
     @State private var detectRequested = false
-
-    struct CookieMessage: Identifiable {
-        let id = UUID()
-        let text: String
-    }
 
     init(title: String, silo: Silo, proxies: [ProxySettings], directRegion: ProxyRegion? = nil,
          phoneTunnel: PhoneTunnel? = nil,
          linksDelete: Binding<Bool>? = nil,
          matchConnection: Binding<Bool>? = nil,
          detectExit: (() -> Void)? = nil,
-         canImportCookies: Bool = false,
          onSave: @escaping (Silo) -> Void) {
         self.title = title
         self.proxies = proxies
@@ -54,7 +41,6 @@ struct SiloEditorView: View {
         self.linksDelete = linksDelete
         self.matchConnection = matchConnection
         self.detectExit = detectExit
-        self.canImportCookies = canImportCookies
         self.onSave = onSave
         _silo = State(initialValue: silo)
     }
@@ -86,10 +72,6 @@ struct SiloEditorView: View {
                         }
                     }
                     Toggle("Ephemeral (memory only)", isOn: $silo.isEphemeral)
-                }
-
-                if canImportCookies {
-                    cookieSection
                 }
 
                 Section("Colour") {
@@ -249,137 +231,6 @@ struct SiloEditorView: View {
         })
         guard codes.count == 1, let code = codes.first else { return nil }
         return proxies.first { $0.region?.countryCode.uppercased() == code }?.region?.countryName ?? code
-    }
-
-    // MARK: - Cookies
-
-    /// What the imported file will bring, in one line. Built piece by piece:
-    /// one long expression is more than the type checker will take.
-    private var importSummary: String {
-        guard !silo.pendingCookies.isEmpty else { return "Choose a .cellu-cookies.json file" }
-        var parts = ["\(silo.pendingCookies.count) cookies"]
-        if let cache = silo.pendingCache {
-            parts.append("\(cache.files.count) cached files")
-        }
-        if let storage = silo.pendingSiteStorage {
-            parts.append("\(storage.hosts.count) sites' saved sign-ins")
-        }
-        if let history = silo.pendingHistory {
-            parts.append("\(history.count) pages of history")
-        }
-        return parts.joined(separator: ", ")
-    }
-
-    /// The file is only read here; the cookies reach the Cellu's store when the
-    /// Cellu is saved, because a Cellu has no store until it does.
-    private var cookieSection: some View {
-        Section {
-            Button {
-                showCookieReader = true
-            } label: {
-                LabeledContent("Import Cookies and Cache") {
-                    Text(importSummary)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if !silo.pendingCookies.isEmpty {
-                Button {
-                    showCookieList = true
-                } label: {
-                    Text("View Cookies")
-                }
-                Button(role: .destructive) {
-                    silo.pendingCookies = []
-                    silo.pendingCache = nil
-                    silo.pendingSiteStorage = nil
-                    silo.pendingHistory = nil
-                } label: {
-                    Text("Remove Imported Cookies and Cache")
-                }
-            }
-        } header: {
-            Text("Cookies")
-        }
-        .fileImporter(isPresented: $showCookieReader,
-                      allowedContentTypes: [.json, .item],
-                      allowsMultipleSelection: false) { result in
-            switch result {
-            case .success(let urls):
-                guard let url = urls.first else { return }
-                readCookieFile(url)
-            case .failure(let error):
-                cookieMessage = CookieMessage(text: "The file could not be opened: \(error.localizedDescription)")
-            }
-        }
-        .sheet(item: $cookieMessage) { message in
-            NavigationStack {
-                List {
-                    Text(message.text)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .navigationTitle("Cookies")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("OK") { cookieMessage = nil }
-                    }
-                }
-            }
-        }
-        .sheet(isPresented: $showCookieList) {
-            CookieListView(cookies: silo.pendingCookies)
-        }
-    }
-
-    /// Reads the picked file as a Cellu cookie export. A file from anywhere is
-    /// read only as data, so nothing it contains can run in the Cellu.
-    private func readCookieFile(_ url: URL) {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        do {
-            // A cookie file is a few kilobytes; one carrying a cache is capped
-            // by CelluCacheArchive. Anything larger is not an export, and is
-            // refused before it is read into memory.
-            let values = try url.resourceValues(forKeys: [.fileSizeKey])
-            if let size = values.fileSize, size > CelluCacheArchive.exportByteCap {
-                cookieMessage = CookieMessage(text: "This file is too large to be a Cellu cookie export.")
-                return
-            }
-            let data = try Data(contentsOf: url)
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            let file = try decoder.decode(CelluCookies.File.self, from: data)
-            guard file.format == CelluCookies.format || file.format == CelluCookies.cacheFormat else {
-                cookieMessage = CookieMessage(text: "This is not a cookie file Cellu wrote. Pick a .cellu-cookies.json file exported from a Cellu.")
-                return
-            }
-            let usable = file.cookies.filter { CelluCookies.makeCookie(from: $0) != nil }
-            guard !usable.isEmpty else {
-                cookieMessage = CookieMessage(text: "The file has no cookies in it that this build can use.")
-                return
-            }
-            silo.pendingCookies = usable
-            // The cache travels with the cookies and is written by the store
-            // once the Cellu it belongs to exists.
-            silo.pendingCache = file.cache
-            // Sites that keep their sign-in in the page rather than in a
-            // cookie: localStorage, session storage and IndexedDB.
-            silo.pendingSiteStorage = file.siteStorage
-            // The pages the file's Cellu had visited, newest first. They reach
-            // the new Cellu's history when the Cellu is saved.
-            silo.pendingHistory = file.history
-            let skipped = file.cookies.count - usable.count
-            let cached = file.cache.map { " and \($0.usableFiles.count) cached files" } ?? ""
-            let stored = file.siteStorage.map { " and \($0.hosts.count) sites' saved sign-ins" } ?? ""
-            let pages = file.history.map { " and \($0.count) pages of history" } ?? ""
-            if skipped > 0 {
-                cookieMessage = CookieMessage(text: "Imported \(usable.count) cookies\(cached)\(stored)\(pages). \(skipped) could not be used because they have no name or no site.")
-            }
-        } catch {
-            cookieMessage = CookieMessage(text: "This is not a cookie file Cellu wrote. Pick a .cellu-cookies.json file exported from a Cellu.")
-        }
     }
 
     private var compatibilitySection: some View {
