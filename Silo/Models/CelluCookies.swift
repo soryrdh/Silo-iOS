@@ -37,6 +37,10 @@ enum CelluCookies {
         /// cookie. Absent in files written before it travelled, and in a Cellu
         /// whose sites keep everything in cookies.
         var siteStorage: CelluSiteStorage.Archive?
+        /// The pages the Cellu had visited, newest first, so the list a person
+        /// was using travels with the sign-in it belongs to. Absent in files
+        /// written before a history travelled, which still import.
+        var history: [HistoryEntry]? = nil
     }
 
     static let format = "cellu-cookies-1"

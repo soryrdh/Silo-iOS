@@ -252,7 +252,8 @@ struct SiloEditorView: View {
                          ? "Choose a .cellu-cookies.json file"
                          : "\(silo.pendingCookies.count) cookies"
                             + (silo.pendingCache.map { ", \($0.files.count) cached files" } ?? "")
-                            + (silo.pendingSiteStorage.map { ", \($0.hosts.count) sites' saved sign-ins" } ?? ""))
+                            + (silo.pendingSiteStorage.map { ", \($0.hosts.count) sites' saved sign-ins" } ?? "")
+                            + (silo.pendingHistory.map { ", \($0.count) pages of history" } ?? ""))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -267,6 +268,7 @@ struct SiloEditorView: View {
                     silo.pendingCookies = []
                     silo.pendingCache = nil
                     silo.pendingSiteStorage = nil
+                    silo.pendingHistory = nil
                 } label: {
                     Text("Remove Imported Cookies and Cache")
                 }
@@ -340,11 +342,15 @@ struct SiloEditorView: View {
             // Sites that keep their sign-in in the page rather than in a
             // cookie: localStorage, session storage and IndexedDB.
             silo.pendingSiteStorage = file.siteStorage
+            // The pages the file's Cellu had visited, newest first. They reach
+            // the new Cellu's history when the Cellu is saved.
+            silo.pendingHistory = file.history
             let skipped = file.cookies.count - usable.count
             let cached = file.cache.map { " and \($0.usableFiles.count) cached files" } ?? ""
             let stored = file.siteStorage.map { " and \($0.hosts.count) sites' saved sign-ins" } ?? ""
+            let pages = file.history.map { " and \($0.count) pages of history" } ?? ""
             if skipped > 0 {
-                cookieMessage = CookieMessage(text: "Imported \(usable.count) cookies\(cached)\(stored). \(skipped) could not be used because they have no name or no site.")
+                cookieMessage = CookieMessage(text: "Imported \(usable.count) cookies\(cached)\(stored)\(pages). \(skipped) could not be used because they have no name or no site.")
             }
         } catch {
             cookieMessage = CookieMessage(text: "This is not a cookie file Cellu wrote. Pick a .cellu-cookies.json file exported from a Cellu.")

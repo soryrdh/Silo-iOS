@@ -40,6 +40,11 @@ struct Silo: Identifiable, Codable, Hashable {
     /// the book's own file, for the same reason as the cookies.
     var pendingSiteStorage: CelluSiteStorage.Archive? = nil
 
+    /// The pages that came with those cookies, newest first. Written into the
+    /// Cellu's own history by the store once the book has an identifier, never
+    /// to the book's own file, for the same reason as the cookies.
+    var pendingHistory: [HistoryEntry]? = nil
+
     /// The same Cellu with its transient imports dropped. Every file write and
     /// every account save carries this copy: an imported cookie lives in
     /// WebKit's store, never in the book's own record.
@@ -48,6 +53,7 @@ struct Silo: Identifiable, Codable, Hashable {
         copy.pendingCookies = []
         copy.pendingCache = nil
         copy.pendingSiteStorage = nil
+        copy.pendingHistory = nil
         return copy
     }
 

@@ -380,7 +380,8 @@ struct SiloListView: View {
                 }
                 let file = self.store.exportedFile(cookies: base.cookies,
                                                    cache: nil,
-                                                   siteStorage: signIns)
+                                                   siteStorage: signIns,
+                                                   history: base.history)
                 self.writeAndShare(file, name: name, generation: generation)
             }
         }

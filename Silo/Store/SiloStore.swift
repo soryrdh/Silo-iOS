@@ -392,11 +392,20 @@ final class SiloStore: ObservableObject {
         let imported = silo.pendingCookies
         let importedCache = silo.pendingCache
         let importedSiteStorage = silo.pendingSiteStorage
+        let importedHistory = silo.pendingHistory
         silo.pendingCookies = []
         silo.pendingCache = nil
         silo.pendingSiteStorage = nil
+        silo.pendingHistory = nil
         silos.append(silo)
         persist()
+        // The history goes in under the new Cellu's identifier, newest first
+        // and cut to the same limit a visit keeps. A memory-only Cellu keeps
+        // its list in memory only, which `persistHistory` already respects.
+        if let importedHistory, !importedHistory.isEmpty {
+            history[silo.id.uuidString] = Array(importedHistory.prefix(SiloStore.historyLimit))
+            persistHistory()
+        }
         if !imported.isEmpty || importedCache != nil || importedSiteStorage != nil {
             whenStoreReady(for: silo) { [weak self] in
                 guard let self else { return }
@@ -502,7 +511,10 @@ final class SiloStore: ObservableObject {
                 knownSignIns: @escaping (CelluSiteStorage.Archive) -> Void = { _ in }) {
         cookies(for: silo) { cookies in
             DispatchQueue.main.async {
-                let plain = self.exportedFile(cookies: cookies, cache: nil, siteStorage: nil)
+                let plain = self.exportedFile(cookies: cookies,
+                                              cache: nil,
+                                              siteStorage: nil,
+                                              history: self.history(for: silo))
                 completion(plain)
                 self.readSiteStorage(for: silo, cookies: cookies) { archive in
                     guard let archive else { return }
@@ -536,14 +548,17 @@ final class SiloStore: ObservableObject {
     /// the store's published state to hand the file over.
     func exportedFile(cookies: [CelluCookies.Stored],
                       cache: CelluCacheArchive?,
-                      siteStorage: CelluSiteStorage.Archive?) -> CelluCookies.File {
+                      siteStorage: CelluSiteStorage.Archive?,
+                      history: [HistoryEntry]? = nil) -> CelluCookies.File {
         let carriesCache = cache != nil
         let carriesSignIns = !(siteStorage?.isEmpty ?? true)
+        let carriesHistory = !(history?.isEmpty ?? true)
         return CelluCookies.File(format: carriesCache || carriesSignIns ? CelluCookies.cacheFormat : CelluCookies.format,
                                  exportedAt: Date(),
                                  cookies: cookies,
                                  cache: cache,
-                                 siteStorage: carriesSignIns ? siteStorage : nil)
+                                 siteStorage: carriesSignIns ? siteStorage : nil,
+                                 history: carriesHistory ? history : nil)
     }
 
     /// Reads the page storage behind the given cookies. Answers `nil` when none
