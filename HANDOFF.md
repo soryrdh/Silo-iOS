@@ -339,9 +339,11 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   asked that every change and release also goes to the `aloayeigueh-stack` repos. That account still holds
   `aloayeigueh-stack/Silo-iOS` at build-143 (2026-12-07, IPA 2,119,536 bytes, tag `build-143`), and its
   releases are published by its own CI with the asset `Silo-unsigned.ipa`. **Blocked:** no token for that
-  account, so nothing was pushed and no release was made there. The connected GitHub app can read it and
-  can create a release, but it cannot push a branch. A token with `repo` + `workflow` is needed; then the
-  code goes there and the build becomes a release tagged `build-17`.
+  account, so nothing was pushed and no release was made there. The owner chose the connected GitHub app
+  instead of a token, and that route cannot do it: the app writes files one commit at a time with the
+  content inline (about 600 KB of Swift since 2026-12-07), and its release-asset upload needs a file that a
+  download action already stored, so the IPA cannot be attached. A token with `repo` + `workflow` is the
+  only way; then the code goes there and the build becomes a release tagged `build-17`.
 - **2026-12-11, build #17 / 27.0 built on a second account** (`3db0038`): the owner supplied a token for
   `ALoayye`, a fresh account with no repos. `ALoayye/Silo-iOS` was created private and the full history
   (227 commits) was pushed there; CI run `48704860567` went green on `macos-15-intel`, artifact
@@ -1154,6 +1156,17 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-11 — The connected app cannot carry the code to `aloayeigueh-stack`
+
+The owner chose the connected GitHub app over a token for the old account. Tried it on paper, then checked
+the tools: the app writes files through a commit call that takes the content inline, so the ~600 KB of
+Swift changed since 2026-12-07 would have to be pasted into tool calls; and its release-asset upload takes
+a file that a download action already stored, not a local path, so the IPA cannot be attached to a release
+there. Neither half of the job is possible that way.
+
+So `aloayeigueh-stack/Silo-iOS` stays at build-143 and no release was made. The rule stands in
+`AGENTS.md`; it needs a token with `repo` and `workflow` in `.secrets/`.
 
 ### 2026-12-11 — New rule: the `aloayeigueh-stack` copies get every change and release
 
