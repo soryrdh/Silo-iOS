@@ -44,7 +44,12 @@ struct NotesView: View {
                     Button {
                         section = .books
                     } label: {
+                        // Drawn fully transparent, as the owner asked: the button
+                        // still sits in the same place, still opens the shelf,
+                        // and still names itself to VoiceOver, but nothing shows
+                        // on the Notes screen.
                         Image(systemName: "books.vertical")
+                            .opacity(0)
                     }
                     .accessibilityLabel("Cellu")
                 }
