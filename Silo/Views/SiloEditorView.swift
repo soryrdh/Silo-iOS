@@ -240,6 +240,23 @@ struct SiloEditorView: View {
 
     // MARK: - Cookies
 
+    /// What the imported file will bring, in one line. Built piece by piece:
+    /// one long expression is more than the type checker will take.
+    private var importSummary: String {
+        guard !silo.pendingCookies.isEmpty else { return "Choose a .cellu-cookies.json file" }
+        var parts = ["\(silo.pendingCookies.count) cookies"]
+        if let cache = silo.pendingCache {
+            parts.append("\(cache.files.count) cached files")
+        }
+        if let storage = silo.pendingSiteStorage {
+            parts.append("\(storage.hosts.count) sites' saved sign-ins")
+        }
+        if let history = silo.pendingHistory {
+            parts.append("\(history.count) pages of history")
+        }
+        return parts.joined(separator: ", ")
+    }
+
     /// The file is only read here; the cookies reach the Cellu's store when the
     /// Cellu is saved, because a Cellu has no store until it does.
     private var cookieSection: some View {
@@ -248,12 +265,7 @@ struct SiloEditorView: View {
                 showCookieReader = true
             } label: {
                 LabeledContent("Import Cookies and Cache") {
-                    Text(silo.pendingCookies.isEmpty
-                         ? "Choose a .cellu-cookies.json file"
-                         : "\(silo.pendingCookies.count) cookies"
-                            + (silo.pendingCache.map { ", \($0.files.count) cached files" } ?? "")
-                            + (silo.pendingSiteStorage.map { ", \($0.hosts.count) sites' saved sign-ins" } ?? "")
-                            + (silo.pendingHistory.map { ", \($0.count) pages of history" } ?? ""))
+                    Text(importSummary)
                         .foregroundStyle(.secondary)
                 }
             }
