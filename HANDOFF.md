@@ -335,6 +335,19 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #17 / 27.0: the screen is the phone's own** (`41697b7`): **not built.** CI run
+  `48703464548` failed before any step with "The job was not started because recent account payments have
+  failed or your spending limit needs to be increased" — a billing block on the account, not a code
+  failure. No IPA exists for this commit, so the Drive `Cellu.ipa` is still build #15/16 at 26.5
+  (2,084,784 bytes, md5 `da34405c781ea9876ae799b88ccf7bd0`). The owner chose the rule: a stylesheet
+  answers `(device-width)` from the real phone, so a claimed screen can never agree with it. The screen
+  and media patches, the `devicePixelRatio` patch and the page zoom are gone; `screen`, `innerWidth`,
+  `devicePixelRatio` and every media query now come from this phone. `UserAgentPool` gained
+  `deviceScreen`, `matchesThisScreen`, `screenMatchedPositions` and `screenPosition`, and every accessor
+  (`agent`, `device`, `profile`, `iosMajor`, `label`, `agentLabel`, `release`) resolves through
+  `screenPosition`, so a book wears only a phone with this screen; the picker lists only those. The
+  injected JavaScript parses (14 scripts, `Tools/check-injected-js.mjs`); the Swift is **not compiled**,
+  because no runner was given.
 - **2026-12-11, rebuild of 26.5 with the CI JavaScript check** (`99ddc5b`, run `48701968775`, artifact
   `16481237770`): no app code changed, so the version stays 26.5. IPA **2,084,784 bytes**, md5
   `da34405c781ea9876ae799b88ccf7bd0`, now on the Drive as `Cellu.ipa` and in both `silo-ios/artifacts/`
@@ -1127,6 +1140,32 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-11 — Cellu build #17: the screen is the phone's own, and CI is blocked
+
+The owner asked to fix all the screen problems. A CSS rule such as `@media (device-width: 393px)` is
+answered by WebKit from the real phone and cannot be changed from JavaScript, so a claimed screen and a
+stylesheet can never agree. Asked which to keep, the owner chose the real screen.
+
+- `Fingerprint`: `screenPatch`, `mediaPatch` and `viewportZoom` are deleted, and the script no longer
+  patches `screen`, `devicePixelRatio`, `outerWidth`/`outerHeight` or media queries. `screen`,
+  `innerWidth`, `devicePixelRatio` and every media query now come from this phone, so they agree with
+  each other and with the stylesheet.
+- `BrowserModel`: the page zoom is gone; `applyViewportSize` only records the size.
+- `UserAgentPool`: `deviceScreen` reads `UIScreen.main`; `matchesThisScreen`, `screenMatchedPositions`
+  and `screenPosition` keep a book on a phone with this screen. Every accessor resolves through
+  `screenPosition`, and `pickerPositions` lists only matching phones, so the picker cannot offer a phone
+  the page would contradict. A screen the pool does not hold (an iPad) falls back to every position.
+- The injected JavaScript parses: 14 scripts. The Swift is **not compiled**: CI never started.
+
+Commit `41697b7`, version 27.0. CI run `48703464548` failed at once with no steps and no runner; the
+check-run annotation reads: "The job was not started because recent account payments have failed or your
+spending limit needs to be increased. Please check the 'Billing & plans' section in your settings". A
+rerun failed the same way. Nothing was copied to the Drive; `Cellu.ipa` stays at 26.5, md5
+`da34405c781ea9876ae799b88ccf7bd0`.
+
+**Next step:** the owner clears the billing block (Settings → Billing & plans), then the next push builds
+27.0 and the IPA goes to `G:\My Drive\Cellu.ipa`. Until then this commit is unbuilt and unverified.
 
 ### 2026-12-11 — Cellu: the injected JavaScript is parsed on every build
 
