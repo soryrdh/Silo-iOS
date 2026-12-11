@@ -335,6 +335,14 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #18 / 27.5: the pool is the three 6.9-inch phones** (`e918b2d`): `UserAgentPool.entries`
+  is now three rows — 16 Pro Max on 26.0, 17 Pro Max on 26.2, 18 Pro Max on 27.0 — down from 76. They are
+  the only entries whose screen is 440×956 at 3×, which is the screen this build reports, so no entry can
+  be contradicted by a stylesheet. `pickerModels` is cut to those three, and the docs that described the
+  76-entry list are rewritten. A saved Cellu on another phone still browses: `screenPosition` wraps it onto
+  one of the three. CI run `48706882456` on `ALoayye` went green, artifact `16482514679`. IPA 2,076,314
+  bytes, md5 `3fa02b1b5281b1d4d6f8dbe15f54accc`, `CFBundleShortVersionString` 27.5, build 6.0. Copied to
+  `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Runtime unverified.
 - **2026-12-11, new rule: `aloayeigueh-stack` must not fall behind** (`AGENTS.md`, both copies): the owner
   asked that every change and release also goes to the `aloayeigueh-stack` repos. That account still holds
   `aloayeigueh-stack/Silo-iOS` at build-143 (2026-12-07, IPA 2,119,536 bytes, tag `build-143`), and its
@@ -1156,6 +1164,28 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-11 — Cellu build #18: the pool is the three 6.9-inch phones
+
+The owner asked to keep only the three entries that share this screen: the 16 Pro Max on iOS 26.0, the 17
+Pro Max on 26.2 and the 18 Pro Max on 27.0. The pool went from 76 rows to 3.
+
+Deleted: every other phone and release, from the iPhone SE (1st generation) on iOS 12.4 up to the iPhone
+17 on 26.3. `entries` is three `entry(...)` rows; `pickerModels` names only those three; the header comment,
+the picker's doc, the `label` and `agentLabel` examples and `allPositions` no longer describe the old list.
+`shippedOrder` and `position(ofShippedSlot:)` are untouched, so a Cellu saved on a phone this build no
+longer holds still moves by its own phone where one of the three matches, and otherwise wraps by
+`screenPosition`.
+
+What a Cellu gets now: one of these three agents, times its own canvas and audio seeds (8,000,003 values
+each, from its device identity). The agent repeats after three Cellus; the fingerprint does not.
+
+CI run `48706882456` on `ALoayye` went green, artifact `16482514679`. IPA 2,076,314 bytes, md5
+`3fa02b1b5281b1d4d6f8dbe15f54accc`, version 27.5 (build 6.0), copied to `G:\My Drive\Cellu.ipa` and to
+`silo-ios/artifacts/`. The injected JavaScript parses, 14 scripts. Nothing was run on a phone.
+
+**Next step:** the owner tries 27.5 on a 17 Pro Max and confirms the picker shows three rows and that a
+page sees no mismatch. `aloayeigueh-stack` is still at build-143 and still needs a token.
 
 ### 2026-12-11 — The connected app cannot carry the code to `aloayeigueh-stack`
 
