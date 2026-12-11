@@ -1187,6 +1187,23 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — `aloayeigueh-stack` is current; its release has no IPA yet
+
+Pushed every Cellu change to `aloayeigueh-stack/Silo-iOS`. Checked it against the working copy: the two
+trees are identical (`b641d71`), head `155428c`. That repo is no longer behind.
+
+The release is the part that cannot be finished there. Its own CI is billing-blocked, and the connected
+GitHub app cannot attach a binary: its upload takes a file key from a download it made itself, and a local
+path is refused ("The file key does not belong to this project or session"). So `build-20` was created as
+a **prerelease with notes and no asset** — that keeps `build-143` as the account's latest, so the
+`releases/latest/download/Silo-unsigned.ipa` link still works.
+
+The 28.5 IPA is attached to `build-4` on `ALoayye` (2,083,429 bytes, md5
+`665ac3ffb383a31d6ccebaa2b0a400b3`), and it is in `G:\My Drive\Cellu.ipa`.
+
+**Next step:** clear the billing limit on `aloayeigueh-stack`; its CI then builds and attaches the asset by
+itself, and `build-20` can be replaced by the real release.
+
 ### 2026-12-11 — Build #20 / 28.5 compiles; `ALoayye` is the account that builds
 
 The variants change is large — a stored slot on the model, a UserDefaults record, a published count, an
