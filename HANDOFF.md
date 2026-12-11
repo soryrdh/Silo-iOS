@@ -574,6 +574,19 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #32 / 34.5: a duplicated Cellu carries its cached files too** (`9a829fa`):
+  the owner asked that a duplicate carry the cache as well as the cookies and the history. `SiloStore`
+  gained `copyCache(from:to:completion:)`, which copies the original's cache folder into the copy's folder
+  **on disk, file by file, with `FileManager.copyItem`** — the cache is never read into `Data` or encoded,
+  which is the path that ended the app on the old Export item (#117–#120). Only regular files below the
+  source folder are copied (4 MB per file, 6,000 files), each under its own sanitised path inside the
+  destination, and a file the original is still writing is skipped. `duplicate` now waits for
+  `whenStoreReady(for: copy)` — a store recycled from a deleted book is wiped before its first page — then
+  copies the cache and then writes the cookies, so a page that trusts a cached file finds it first. A
+  memory-only book keeps nothing on disk, so its copy has no cache to carry. Compiled on `ALoayye` (run
+  `48750675787`). IPA 2,057,496 bytes, md5 `8400608d1500dbf95c93aa811af78034`, `CFBundleShortVersionString`
+  34.5, copied to `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-32` on
+  `aloayeigueh-stack` carries the IPA (asset `864588193`). Runtime unverified.
 - **2026-12-11, build #31 / 34.0: the cookie export and import options are gone** (`141baf3`):
   the owner asked to remove the option to export and import cookies. A duplicate already carries the
   cookies and the history (build #30), so the cookie file had no work left. Removed: the long-press
@@ -1023,7 +1036,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **34.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 34.5.** (rule 11)
+- Version: **34.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 35.0.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1550,6 +1563,33 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Build #32 / 34.5: a duplicate keeps the cache
+
+The owner asked that a duplicate carry the cache along with the cookies and the history. Build #30 gave the
+copy the cookies and the history; the cache was the last thing a copied book had to fetch again.
+
+- `SiloStore.copyCache(from:to:completion:)`: the source cache folder is walked and each regular file is
+  copied to the same relative path inside the copy's folder. Nothing goes through `Data`, so a 400 MB
+  cache costs no memory beyond the file buffers. The limits copied from `CelluCacheArchive` keep a media
+  blob out: 4 MB per file, 6,000 files, and a destination path that must start with the copy's folder.
+  The destination folder is removed first, so the copy starts from the original's cache and not from what
+  a recycled folder still held.
+- `duplicate`: the cookie read now ends in `whenStoreReady(for: copy)` → `copyCache` → `writeCookies`. It
+  ran `writeCookies` before without waiting, and that was safe only because `writeCookies` waits itself;
+  the cache write has no such wait and must not land before the wipe of a recycled store. The cache goes
+  in first because a page that trusts a cached file should find it before the cookies send it there.
+- Not copied: a memory-only book's pages keep nothing on disk, so its copy has no cache folder and the
+  copy answers 0. Page storage (`localStorage`, IndexedDB) still does not come across; the cookies and the
+  cache do.
+
+Built green on `ALoayye` (run `48750675787`). IPA 2,057,496 bytes, md5
+`8400608d1500dbf95c93aa811af78034`, version 34.5, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`,
+and attached to release `build-32` on `aloayeigueh-stack` (asset `864588193`).
+
+**Next step:** on the phone, open a site in a Cellu, duplicate it, then open the copy and check the page
+loads without a fresh fetch and the book is still signed in. Open question this build does not answer: a
+cache file the original's web process rewrites during the copy is skipped, so a page may still fetch a
+handful of its files again.
 ### 2026-12-11 — Build #31 / 34.0: the cookie export and import options are removed
 
 The owner asked to remove the option to export and import cookies. Since build #30 a duplicate keeps the
