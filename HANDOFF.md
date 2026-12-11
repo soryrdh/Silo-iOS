@@ -574,6 +574,14 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #25 / 31.0: each Cellu keeps its own history, and the page menu opens it** (`bf38dc6`):
+  the browser menu loses Forward, Share page and Clear this Cellu's data, and gains History. A page is
+  written into the Cellu's own list as it settles, with the title it gave itself, newest first, capped at
+  300 entries; a reload of the newest page moves it to now instead of listing it twice. An ephemeral Cellu
+  keeps its list in memory only. The list lives in `silo.history` and goes when the Cellu goes. Compiled on
+  `ALoayye` (run `48733435615`). IPA 2,106,529 bytes, md5 `19973ec5642bb670e3d439253014dea1`,
+  `CFBundleShortVersionString` 31.0, copied to `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release
+  `build-25` on `aloayeigueh-stack` carries the IPA. Runtime unverified.
 - **2026-12-11, build #24 / 30.5: the reported free space drifts like a phone that fills up** (`1fc6a72`):
   30.0 gave each book its own figure, but that figure never moved, so a page reading it weeks apart saw a
   disk that never gained a byte. `UserAgentPool.storageOffsetBytes` now adds 10 to 50 MB a day from the
@@ -1474,6 +1482,28 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-11 — Build #25 / 31.0: a Cellu remembers the pages it visited
+
+The owner asked for a history per Cellu, shown from the page menu, and for three items to leave that menu.
+
+- `HistoryEntry` (`Silo/Models/SiloHistory.swift`): address, title, time. The address is kept whole, query
+  included, because a history that dropped it would not open the page it names. It is the one place the app
+  writes a full address down.
+- `SiloStore.history`: one list per Cellu id, newest first, 300 entries, saved as JSON in `silo.history`.
+  A page that is already the newest entry is moved to now, so a reload does not fill the list. An ephemeral
+  Cellu keeps its list in memory only, and a deleted Cellu takes its list with it.
+- `BrowserSessions` writes the page as it settles, with `webView.title`, so the list reads as places.
+- `HistoryView`: the list, a tap to open the page in the Cellu, and Clear for that Cellu alone.
+- The page menu now has History, Home page, Retry in compatibility mode and Open in Safari. Forward, Share
+  page and Clear this Cellu's data are gone; clearing data is still on the shelf's long-press menu.
+
+Built green on `ALoayye` (run `48733435615`). IPA 2,106,529 bytes, md5
+`19973ec5642bb670e3d439253014dea1`, version 31.0, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`, and
+attached to release `build-25` on `aloayeigueh-stack` (asset `864200806`).
+
+**Next step:** on the phone, open a few pages in one Cellu, open the menu, and check that History lists them
+newest first and opens one; then check that a second Cellu's History is empty.
 
 ### 2026-12-11 — Build #24 / 30.5: the free space drifts, slowly
 
