@@ -4,7 +4,7 @@ Give this file to any agent (Claude Code, Codex, Cursor, Gemini CLI, a fresh Fre
 touches anything. It says what each repository is, where the work stands today, how each one builds and
 ships, and what to do next. Nothing here needs explaining in a prompt.
 
-Last updated: **2026-12-10**. Owner: `n2dckjj6nn-arch` on GitHub. Every repo below is **private**.
+Last updated: **2026-12-11**. Owner: `n2dckjj6nn-arch` on GitHub. Every repo below is **private**.
 
 **The account move finished on 2026-12-08, verified repo by repo.** All seven repos now live on
 `n2dckjj6nn-arch` (private) with their branches, tags and releases copied: `Silo-iOS` (64 tags, 64
@@ -335,6 +335,26 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #13 / 25.5: the privacy layer stops giving itself away** (`85b0970`, run
+  `48696388417`, artifact `16479926207`): IPA **2,081,736 bytes**, md5
+  `9cda199d510241d29e636436c4866e7b`, plist 25.5; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
+  copies are the same bytes. The owner asked which of the layer's own choices expose it, then said to fix
+  all of them; nine did, and all nine are fixed. The helper that makes a patched function print
+  `[native code]` sat on `window` under `Symbol.for("silo.tool")` — a registered symbol, so
+  `Object.getOwnPropertySymbols` and `Symbol.keyFor` read the name back — and it was installed in every
+  mode, even with the layer off. Each script is now one outer function whose helper is a local variable,
+  closed by `Fingerprint.assemble`, and a book with `antiFingerprinting` off gets no script at all.
+  Clipboard: a read is served when the page wrote that text itself (`writeText` is wrapped to remember
+  it) and refused with `NotAllowedError` otherwise. WebRTC: the constructor and the page's own
+  `iceServers` stay, so `getConfiguration()` no longer comes back emptied, and the candidate events are
+  filtered instead — mDNS host and relay candidates pass, server-reflexive, peer-reflexive and
+  literal-IP host candidates are dropped. Apple Pay answers like a cardless phone: `canMakePayments()`
+  true, `canMakePaymentsWithActiveCard()` false, and only a session is refused. Passkeys are no longer
+  refused: `webAuthnPatch` and both "Block WebAuthn" toggles are gone, and the stored setting stays so a
+  settings file from an earlier build still decodes. Canvas noise moves red, green and blue together and
+  clamps at 255 instead of wrapping to 0; audio noise is spread over the array instead of a fixed
+  89-sample stride; `navigator.languages` no longer repeats its own language when the locale has no
+  region. Compile + md5 only; nobody has run a page.
 - **2026-12-10, build #12 / 25.0: a request is answered as the claimed phone answers it** (`1cd455c`,
   run `48563229918`, release `build-12`, asset `860663733`): IPA **2,082,329 bytes**, md5
   `284a1fd9d0a32ac8ff42aaf0c9cc7c03`, plist 25.0; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
@@ -1071,6 +1091,43 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-11 — Cellu build #13: the privacy layer stops giving itself away
+
+The owner asked whether the privacy tooling exposes itself, then said "fix all". Nine tells were found
+and all nine are fixed, in the one file that holds the layer, `Silo/Web/Fingerprint.swift`:
+
+1. The helper lived on `window` under `Symbol.for("silo.tool")`, a registered symbol a page could read
+   back with `Symbol.keyFor`, and it was installed in every mode. It is now a local variable inside one
+   outer function that `assemble` closes.
+2. `script`, `plainScript` and `agentScript` return nil when `antiFingerprinting` is off, so an
+   unpatched page gets WebKit itself and no script of ours.
+3. A clipboard read now serves the text the page wrote itself (`writeText` is wrapped and remembered);
+   every other read still fails with `NotAllowedError`.
+4. WebRTC keeps the page's constructor and its own `iceServers`, and filters candidate events: mDNS
+   host and relay candidates pass, srflx, prflx and literal-IP host candidates are dropped.
+5. Passkeys are no longer refused — a real iPhone supports them. `webAuthnPatch` and both toggles are
+   removed; the stored field stays so old settings decode.
+6. Apple Pay reports a cardless phone: `canMakePayments()` true, `canMakePaymentsWithActiveCard()` false,
+   and a session is refused.
+7. Canvas noise moves all three colours and clamps at 255 instead of wrapping to 0.
+8. Audio noise is spread over the array instead of one sample in 89, and the byte path steps the lowest
+   bit instead of adding 1 or 255.
+9. `navigator.languages` no longer repeats its own language when the locale has no region.
+
+Of the 2026-12-10 audit, #1, #7, #8 and #9 are closed by this build. Still open there: #2 (a replacement
+has a `prototype` a native getter has not), #3 (the fake source text for a getter), #4 (the readbacks
+`OffscreenCanvas.convertToBlob`, `createImageBitmap` and `WebGL.readPixels` are unpatched), #5 (screen and
+media queries can disagree), #6 (`Intl.DateTimeFormat` wrapper shape), #10 (the browser-check modes hand
+over the real GPU hash) and #11 (dead `removeGlobals`).
+
+Commit `85b0970`, version 25.5, run `48696388417` green, build #13: IPA 2,081,736 bytes, md5
+`9cda199d510241d29e636436c4866e7b`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+copies — all four md5s matched. Compile + md5 only; nobody has run a page.
+
+**Next step:** the owner opens a page in a Cellu and checks `Object.getOwnPropertySymbols(window)` (no
+helper), a WebRTC call given a STUN server (`getConfiguration().iceServers` keeps it, and no address
+appears in the candidates), and a clipboard read after the page writes its own text.
 
 ### 2026-12-10 — Cellu: a request is answered as the claimed phone answers it
 
