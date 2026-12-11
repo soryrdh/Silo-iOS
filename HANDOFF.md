@@ -335,6 +335,16 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #19 / 28.0: eleven releases, and the old repo caught up** (`365cf61`): the pool is now
+  11 rows over the three 6.9-inch phones — 26.0, 26.2, 27.0, 27.1, 27.2 and 27.2.1 on all three — because
+  the owner asked for the extra releases. One asked-for row was left out: the 17 Pro Max on 26.2 was
+  already in the pool. Six distinct agents, not eleven: 27.2.1 appears three times, which is honest, since
+  a Safari agent carries the release and not the model. Built green on `ALoayye` (run `48708124858`,
+  artifact `16484403388`, 2,068,365 bytes) but **not downloaded**: the token in
+  `.secrets/github-old.txt` was replaced at 04:51 with one for `aloayeigueh-stack`, and `ALoayye/Silo-iOS`
+  now answers 404. `G:\My Drive\Cellu.ipa` still holds build #18 / 27.5. In the same pass the new token
+  pushed the same tree to `aloayeigueh-stack/Silo-iOS` (`637afa2..365cf61`, a fast-forward — that repo was
+  20 builds behind), and its run 144 failed at once with the same billing block as the other account.
 - **2026-12-11, build #18 / 27.5: the pool is the three 6.9-inch phones** (`e918b2d`): `UserAgentPool.entries`
   is now three rows — 16 Pro Max on 26.0, 17 Pro Max on 26.2, 18 Pro Max on 27.0 — down from 76. They are
   the only entries whose screen is 440×956 at 3×, which is the screen this build reports, so no entry can
@@ -1164,6 +1174,35 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-11 — Cellu build #19: eleven releases, old repo caught up, no IPA to show
+
+The owner asked for more entries that share the 6.9-inch screen: the 16 Pro Max on 26.2, the 17 Pro Max on
+26.0 and the 18 Pro Max on 27.1; then 16 Pro Max on 27, 17 Pro Max on 26.2 and 18 Pro Max on 27.2; then
+27.2.1 on all three.
+
+`UserAgentPool.entries` went from 3 to 11 rows. **One row was left out on purpose:** the 17 Pro Max on 26.2
+was already row 2, and a second identical row would repeat the same agent and the same label. The pool
+therefore carries six distinct agent strings, not eleven — 26.0, 26.2, 27.0, 27.1, 27.2 and 27.2.1 — and
+27.2.1 appears three times. That is the honest shape: a Safari agent names the release, not the model, so
+three phones on one release send one string. The header comment and the `agentLabel` doc now say so.
+
+Version 28.0. CI on `ALoayye` run `48708124858` went green, artifact `16484403388`, 2,068,365 bytes.
+
+**The IPA could not be fetched.** At 04:51 `.secrets/github-old.txt` was replaced with a token for
+`aloayeigueh-stack`; `ALoayye/Silo-iOS` answers 404 to it, and the artifact lives there. So
+`G:\My Drive\Cellu.ipa` still holds build #18 / 27.5 (2,076,314 bytes, md5
+`3fa02b1b5281b1d4d6f8dbe15f54accc`).
+
+**The old repo is now current.** With the new token, `aloayeigueh-stack/Silo-iOS` took the whole tree as a
+fast-forward, `637afa2..365cf61`. The two repos share history — the newer ones were copied from that
+account — so no force-push was needed and no commit was lost. That repo's run 144 failed before its first
+step: "The job was not started because recent account payments have failed or your spending limit needs to
+be increased." It is blocked exactly like `n2dckjj6nn-arch`.
+
+**Next step:** either a token for `ALoayye` to fetch artifact `16484403388` into the Drive, or clear the
+billing block on `aloayeigueh-stack` and let its CI build 28.0 there, which also makes the release the
+notes point at. Nothing was run on a phone.
 
 ### 2026-12-11 — Cellu build #18: the pool is the three 6.9-inch phones
 
