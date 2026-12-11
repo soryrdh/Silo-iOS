@@ -67,6 +67,16 @@ enum Fingerprint {
                 parts.append(audioPatch(phone))
                 parts.append(hardwarePatch(phone))
                 parts.append(storagePatch(phone, created: silo.createdAt))
+            } else if silo.deviceMode {
+                // A book in device mode reports this iPhone, but it is still its
+                // own visitor: the canvas and the audio carry this book's own
+                // noise, seeded by its variant, which is the pair a page hashes
+                // to tell two visitors apart. The agent, the screen, the GPU
+                // and the core count stay the phone's own, so nothing about the
+                // phone is invented — only the noise every Cellu already gets.
+                let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+                parts.append(canvasPatch(phone))
+                parts.append(audioPatch(phone))
             }
 
             // Hardening answers as the phone this page is told about answers. A
@@ -138,6 +148,13 @@ enum Fingerprint {
             parts.append(gpuPatch(phone))
             parts.append(audioPatch(phone))
             parts.append(storagePatch(phone, created: silo.createdAt))
+        } else if silo.deviceMode {
+            // The check is handed the same canvas and audio as the page, so its
+            // visitor ID is the one the book keeps for its whole life instead of
+            // changing at the moment it was asked.
+            let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+            parts.append(canvasPatch(phone))
+            parts.append(audioPatch(phone))
         }
         // A browser check is where the address behind the proxy is most likely
         // to be read out of ICE, so the guard travels with it.

@@ -137,6 +137,10 @@ struct SiloEditorView: View {
                         }
                     } else {
                         LabeledContent("Reports as", value: silo.deviceMode ? "This iPhone, as iOS reports it" : "This iPhone")
+                        // What a fingerprinting service makes of this book. The
+                        // canvas and audio noise is the book's own, so two Cellus
+                        // are two visitors even when both report this phone.
+                        LabeledContent("Visitor ID", value: visitorIDValue)
                     }
                 } header: {
                     Text("Fingerprint")
@@ -210,6 +214,13 @@ struct SiloEditorView: View {
         } header: {
             Text("Connection")
         }
+    }
+
+    /// What a fingerprinting service makes of this book, in the words the row
+    /// has room for.
+    private var visitorIDValue: String {
+        guard silo.antiFingerprinting else { return "This iPhone's own" }
+        return silo.compatibilityMode ? "Plain WebKit" : "This Cellu's own"
     }
 
     /// What the Proxies row says without opening it.

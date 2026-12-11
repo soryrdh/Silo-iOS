@@ -127,14 +127,16 @@ struct Silo: Identifiable, Codable, Hashable {
 
     private(set) var deviceModeFlag: Bool? = nil
 
-    /// Report this iPhone exactly as Safari does, with nothing spoofed: the real
-    /// user agent, screen, canvas, GPU, audio and core count, and on the
-    /// device's own connection the phone's own language and time zone. Only the
-    /// Cellu's cookies, history and sign-ins are its own, so a page sees the
-    /// same device as Safari and as every other Cellu in this mode — one
-    /// device, therefore one visitor ID from a fingerprinting service. That is
-    /// what the mode is for: a separate browser profile on this phone, not a
-    /// separate device.
+    /// Report this iPhone as it is, with nothing about the phone invented: the
+    /// real user agent, screen, GPU and core count, and on the device's own
+    /// connection the phone's own language and time zone. The canvas and the
+    /// audio carry this Cellu's own noise, seeded by its variant, so every new
+    /// Cellu is a new visitor ID to a fingerprinting service while the privacy
+    /// layer is on. With that layer off, there is no noise and the visitor ID is
+    /// this iPhone's own, shared with Safari. (Build #36.5: this mode used to
+    /// leave the canvas and the audio as the engine built them, which made every
+    /// Cellu in the mode one visitor. The owner asked for a new visitor ID from
+    /// every new Cellu, so the noise is here now.)
     var deviceMode: Bool {
         get { deviceModeFlag ?? false }
         set {
