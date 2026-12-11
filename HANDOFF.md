@@ -335,6 +335,13 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, new rule: `aloayeigueh-stack` must not fall behind** (`AGENTS.md`, both copies): the owner
+  asked that every change and release also goes to the `aloayeigueh-stack` repos. That account still holds
+  `aloayeigueh-stack/Silo-iOS` at build-143 (2026-12-07, IPA 2,119,536 bytes, tag `build-143`), and its
+  releases are published by its own CI with the asset `Silo-unsigned.ipa`. **Blocked:** no token for that
+  account, so nothing was pushed and no release was made there. The connected GitHub app can read it and
+  can create a release, but it cannot push a branch. A token with `repo` + `workflow` is needed; then the
+  code goes there and the build becomes a release tagged `build-17`.
 - **2026-12-11, build #17 / 27.0 built on a second account** (`3db0038`): the owner supplied a token for
   `ALoayye`, a fresh account with no repos. `ALoayye/Silo-iOS` was created private and the full history
   (227 commits) was pushed there; CI run `48704860567` went green on `macos-15-intel`, artifact
@@ -1147,6 +1154,25 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-11 — New rule: the `aloayeigueh-stack` copies get every change and release
+
+The owner said: always update the `aloayeigueh-stack` repos with the changes and releases. The rule is now
+in `AGENTS.md` in this folder and in the repo: after a push to `n2dckjj6nn-arch` or `ALoayye`, push the
+same commit to `aloayeigueh-stack/Silo-iOS` `main`, and publish the build there as a release with the asset
+`Silo-unsigned.ipa`, because that is the download link the notes use.
+
+State of that account: `aloayeigueh-stack/Silo-iOS` is private, last pushed 2026-12-07, and its newest
+release is `build-143` (IPA 2,119,536 bytes). Its releases were made by its own CI, one per build, tagged
+`build-<n>`.
+
+Nothing was pushed there and no release was made, because there is no token for that account. The
+connected GitHub app can read the repo and can create a release, but it cannot push a branch, and the code
+diff since 2026-12-07 is about 500 KB of Swift — too much to write file by file. A token with `repo` and
+`workflow` scopes in `.secrets/` unblocks it.
+
+**Next step:** get that token, push the current commit to `aloayeigueh-stack/Silo-iOS`, then publish
+`build-17` there with the IPA (2,082,847 bytes, md5 `8b5ffaf962e5281871a399f81aa04d60`).
 
 ### 2026-12-11 — Cellu build #17: the screen is the phone's own, built on a second account
 

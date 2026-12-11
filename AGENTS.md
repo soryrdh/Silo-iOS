@@ -44,6 +44,17 @@ downloads from, so nothing is lost; only the Drive mirror is stale.
 
 This covers iOS only. There is no Android build in this project.
 
+## Every change and release also goes to `aloayeigueh-stack`
+
+The user's standing instruction (2026-12-11): the `aloayeigueh-stack` copies must not fall behind. After a
+push to `n2dckjj6nn-arch` or `ALoayye`, push the same commit to `aloayeigueh-stack/Silo-iOS` `main`, and
+publish the build there as a release with the IPA asset named `Silo-unsigned.ipa` — that is the download
+link the notes above use.
+
+This needs a token for `aloayeigueh-stack` in `.secrets/`. The connected GitHub app can read that account
+and can create a release, but it cannot push a branch. If the token is missing, say so in the final
+message instead of skipping the step silently.
+
 ## The injected JavaScript is parsed on every build
 
 `Silo/Web/Fingerprint.swift` builds the script a page receives out of Swift string literals, so a typo
