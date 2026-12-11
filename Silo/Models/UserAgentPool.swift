@@ -76,6 +76,11 @@ enum UserAgentPool {
         let canvasStep: Int
         /// How far this unit's audio floats drift, in millionths.
         let audioDriftMillionths: Int
+        /// How full this unit's disk is, in whole gigabytes: the share taken
+        /// off the space a page is told it may use. Two phones of one model
+        /// differ here by how much their owner has put on them, so this is the
+        /// one honest per-unit number the pool can carry.
+        let storageOffsetGB: Int
         let gpu: GPU
     }
 
@@ -301,6 +306,7 @@ enum UserAgentPool {
                              canvasDensityPercent: density(forSlot: variantSlot),
                              canvasStep: step(forSlot: variantSlot),
                              audioDriftMillionths: drift(forSlot: variantSlot),
+                             storageOffsetGB: storageOffset(forSlot: variantSlot),
                              gpu: base.gpu)
     }
 
@@ -323,6 +329,12 @@ enum UserAgentPool {
     /// The audio drift: 4 to 20 millionths per sample, in place of a flat 2.
     private static func drift(forSlot slot: Int) -> Int {
         4 + slot % 17
+    }
+
+    /// How full this unit's disk reads: 4 GB to 60 GB, which is what one of
+    /// these phones holds in photos, apps and messages on any ordinary day.
+    private static func storageOffset(forSlot slot: Int) -> Int {
+        4 + slot % 57
     }
 
     /// Seeds inside the range the patches multiply exactly, and no two variants
@@ -421,6 +433,7 @@ enum UserAgentPool {
                                             canvasSeed: seed(agent, "canvas", 100_003),
                                             audioSeed: seed(agent, "audio", 100_003),
                                             canvasDensityPercent: 2, canvasStep: 1, audioDriftMillionths: 2,
+                                            storageOffsetGB: 0,
                                             gpu: appleGPU))
     }
 

@@ -5,12 +5,16 @@ import Foundation
 /// every other silo. Everything is wrapped in try/catch so a site that breaks
 /// its own environment does not take the page down with it.
 ///
-/// Two surfaces are left as the engine reports them, on purpose.
-/// `navigator.storage.estimate()` returns this app's quota, which differs from
-/// Safari's on the same phone, but the real number follows free disk space: a
-/// constant would be a new tell in place of the old one, so it stays. The plugin
-/// list is never invented either; `pluginPatch` only makes it agree with
+/// The plugin list is never invented: `pluginPatch` only makes it agree with
 /// `pdfViewerEnabled` when the two already disagree.
+///
+/// `navigator.storage.estimate()` used to be left as the engine reports it,
+/// because that number follows free disk space and a constant would have been a
+/// new tell in place of the old one. It is patched as of build #23 for a reason
+/// that outweighs that: the number WebKit returns belongs to this app's share of
+/// the disk, not to a phone, so every book answered with the same figure and
+/// named the app on every visit. A book now reports its own share taken off, on
+/// top of the real free space the engine answered — see `storagePatch`.
 enum Fingerprint {
 
     /// Builds the script a silo's pages get. Every part is a fragment of one
@@ -61,6 +65,7 @@ enum Fingerprint {
                 parts.append(gpuPatch(phone))
                 parts.append(audioPatch(phone))
                 parts.append(hardwarePatch(phone))
+                parts.append(storagePatch(phone))
             }
 
             // Hardening answers as the phone this page is told about answers. A
@@ -131,6 +136,7 @@ enum Fingerprint {
             parts.append(canvasPatch(phone))
             parts.append(gpuPatch(phone))
             parts.append(audioPatch(phone))
+            parts.append(storagePatch(phone))
         }
         // A browser check is where the address behind the proxy is most likely
         // to be read out of ICE, so the guard travels with it.
@@ -865,6 +871,50 @@ enum Fingerprint {
                 } catch (e) {}
               });
             }
+          } catch (e) {}
+        })();
+        """
+    }
+
+    /// The space a page is told it may use.
+    ///
+    /// This was left as the engine reports it until build #23, because the real
+    /// number follows free disk space and a fixed one would be a new tell. It is
+    /// patched now for a reason that outweighs that: the number WebKit returns
+    /// belongs to this app's share of the disk, not to a phone, so every book
+    /// answered with the same figure and named the app on every visit. Two real
+    /// phones differ here, by how full each one is.
+    ///
+    /// The answer still follows free space — this book's own share is taken off
+    /// the real number — so it moves when the disk moves. Four rules keep it
+    /// honest: never below what the page already holds plus 512 MB, never below
+    /// 1 GB, the same answer on every read for one book, and nothing patched when
+    /// the phone is not being spoofed.
+    private static func storagePatch(_ phone: UserAgentPool.DeviceProfile) -> String {
+        let offset = phone.storageOffsetGB * 1_073_741_824
+        return """
+        (function () {
+          try {
+            if (!window.StorageManager || !StorageManager.prototype.estimate) { return; }
+            var offset = \(offset);
+            var reserve = 536870912;
+            var floor = 1073741824;
+            var estimate = StorageManager.prototype.estimate;
+            tool.replace(StorageManager.prototype, "estimate", function () {
+              var result = estimate.apply(this, arguments);
+              try {
+                return result.then(function (value) {
+                  try {
+                    if (!value || typeof value.quota !== "number") { return value; }
+                    var usage = typeof value.usage === "number" ? value.usage : 0;
+                    var quota = Math.max(value.quota - offset, usage + reserve, floor);
+                    var answer = { quota: quota, usage: usage };
+                    if (value.details) { answer.details = value.details; }
+                    return answer;
+                  } catch (e) { return value; }
+                });
+              } catch (e) { return result; }
+            });
           } catch (e) {}
         })();
         """
