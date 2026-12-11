@@ -574,6 +574,18 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #27 / 32.0: a direct Cellu takes its persona from the exit, and a VPN on the phone is named** (`5dbf4e0`):
+  a Cellu with no proxy of its own now reports the country the direct probe found — locale, time zone,
+  language and keyboard language included — instead of this phone's own language and zone. This reverses
+  builds #100 / #101, which had left the phone's own persona there because a carrier IP can disagree with
+  the geo database a site uses. A new `PhoneTunnel` read (tunnel interfaces that carry a real address, plus
+  the iOS HTTP proxy and PAC settings) is taken with the probe, so a VPN or proxy running on the phone is
+  known: the editor's Persona section shows the exit country and a footer that names the tunnel, and the
+  page menu says it too. With nothing detected, the phone's own persona is still the fallback. Compiled on
+  `ALoayye` (run `48739609088`; `f4939a8` did not compile — the HTTPS and SOCKS proxy keys are macOS only).
+  IPA 2,116,440 bytes, md5 `798b030591817ccda40fcb3e93c9741b`, `CFBundleShortVersionString` 32.0, copied to
+  `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-27` on `aloayeigueh-stack` carries the
+  IPA (asset `864334843`). Runtime unverified.
 - **2026-12-11, build #26 / 31.5: an exported cookie file carries the Cellu's history** (`9b4da9e`):
   the file gains an optional `history` list (address, title, time), read from the Cellu as the file is
   written. An import puts it into the new Cellu's own list, newest first, cut to the same 300 entries, so
@@ -965,7 +977,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **31.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 32.0.** (rule 11)
+- Version: **32.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 32.5.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1492,6 +1504,30 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Build #27 / 32.0: the direct persona follows the exit, and the phone's tunnel is read
+
+The owner asked that a Cellu on the direct connection use that connection's location for persona, time,
+language and keyboard, and that a VPN or proxy running on the phone be detected while on a direct
+connection.
+
+- `Silo.matched(to:directRegion:)`: with no proxy, the direct probe's country now supplies the locale and
+  the zone, so the language and the keyboard follow. The phone's own persona is the fallback only while
+  nothing has been detected. Builds #100 / #101 decided the reverse; the risk is stated where it was: a
+  carrier IP that geolocates elsewhere now wins over the phone's own country.
+- `PhoneTunnel` (`Silo/Web/PhoneTunnel.swift`): reads `utun` / `ipsec` / `ppp` interfaces that are up with
+  a real address, plus the iOS HTTP proxy and PAC settings. No network, no permission. A link-local-only
+  `utun0` does not count, which is what iOS keeps for itself on a phone with no VPN.
+- `SiloStore.phoneTunnel` is refreshed at launch and on every `detectDirectRegion`, which costs nothing.
+- The editor's Persona section gains a Location row and a footer note; the page menu prints
+  `Connection: this device · A VPN is on for this phone (utun2)`.
+- `Fingerprint` comments corrected: a direct book with a detected exit is patched like a proxied one.
+
+Built green on `ALoayye` (run `48739609088`). IPA 2,116,440 bytes, md5
+`798b030591817ccda40fcb3e93c9741b`, version 32.0, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`, and
+attached to release `build-27` on `aloayeigueh-stack` (asset `864334843`).
+
+**Next step:** on the phone, open a Cellu with no proxy and check that Persona shows the country the
+connection exits in; then turn a VPN on and check that the Persona footer and the page menu name it.
 ### 2026-12-11 — Build #26 / 31.5: the history travels with the cookies
 
 The owner asked whether the history could go along with an exported cookie file, and said yes when told it
