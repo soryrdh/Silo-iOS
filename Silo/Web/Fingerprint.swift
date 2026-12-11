@@ -4,6 +4,13 @@ import Foundation
 /// "device": the same numbers every launch for that silo, different numbers in
 /// every other silo. Everything is wrapped in try/catch so a site that breaks
 /// its own environment does not take the page down with it.
+///
+/// Two surfaces are left as the engine reports them, on purpose.
+/// `navigator.storage.estimate()` returns this app's quota, which differs from
+/// Safari's on the same phone, but the real number follows free disk space: a
+/// constant would be a new tell in place of the old one, so it stays. The plugin
+/// list is never invented either; `pluginPatch` only makes it agree with
+/// `pdfViewerEnabled` when the two already disagree.
 enum Fingerprint {
 
     /// Builds the script a silo's pages get. Every part is a fragment of one

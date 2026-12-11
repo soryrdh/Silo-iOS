@@ -1141,6 +1141,19 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Cellu: `storage.estimate()` stays as the engine reports it
+
+The owner sent back the finding with its recommendation: leave it, and know it is there. A web view's
+quota differs from Safari's on the same phone, so `navigator.storage.estimate()` is a number a page can
+read at load. It is not patched, and the reason is now written in `Fingerprint.swift` beside the layer:
+the real number follows free disk space, so a constant would replace one tell with another. The plugin
+list is named there too — it is only made to agree with `pdfViewerEnabled`, never invented.
+
+Comment only, no behaviour change, so no version bump and no new IPA. Pushed with the handoff; CI is
+still blocked by the account's billing limit, so nothing was built.
+
+**Next step:** the owner clears the billing block, then the next push builds 27.0 with the screen change.
+
 ### 2026-12-11 — Cellu build #17: the screen is the phone's own, and CI is blocked
 
 The owner asked to fix all the screen problems. A CSS rule such as `@media (device-width: 393px)` is
