@@ -9,3 +9,6 @@ Backend/node_modules/
 .env.*
 !.env.example
 .dev.vars
+
+GITHUB-HANDOFF.md
+ios.yml
