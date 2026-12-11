@@ -574,6 +574,19 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #31 / 34.0: the cookie export and import options are gone** (`141baf3`):
+  the owner asked to remove the option to export and import cookies. A duplicate already carries the
+  cookies and the history (build #30), so the cookie file had no work left. Removed: the long-press
+  **Export Cookies and Sign-ins** item, its share sheet, its progress and failure alerts, and the
+  `ActivityView` it used; the editor's **Cookies** section (**Import Cookies and Cache**, **View Cookies**,
+  **Remove Imported Cookies and Cache**) with its file importer and its messages; the orphaned
+  `Silo/Views/CookieListView.swift`; and the `canImportCookies` argument on all three editor sheets. What
+  stays is the store side: `cookies(for:)`, `writeCookies(_:for:replacingDomainCookies:)`, `export(for:)`,
+  `exportedFile(...)` and the `pendingCookies` fields, so a duplicate still copies cookies and history and the
+  compartment is unchanged. Compiled on `ALoayye` (run `48749654633`). IPA 2,053,678 bytes, md5
+  `5296fcf2725ebe056e011c24ee33df7c`, `CFBundleShortVersionString` 34.0, copied to `G:\My Drive\Cellu.ipa`
+  and `silo-ios/artifacts/`. Release `build-31` on `aloayeigueh-stack` carries the IPA (asset `864562845`).
+  Runtime unverified.
 - **2026-12-11, build #30 / 33.5: a duplicated Cellu carries its cookies and its history** (`a6d5ce8`):
   the owner asked that a duplicate keep the cookies and the history of the book it came from.
   `SiloStore.duplicate` now copies the original's history under the copy's own identifier, and reads the
@@ -1010,7 +1023,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **33.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 34.0.** (rule 11)
+- Version: **34.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 34.5.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1537,6 +1550,34 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Build #31 / 34.0: the cookie export and import options are removed
+
+The owner asked to remove the option to export and import cookies. Since build #30 a duplicate keeps the
+cookies and the history, so the cookie file was one more way to do what the shelf already does, and it
+wrote live sign-ins into a file in the app's temporary folder.
+
+- `SiloListView`: the Export Cookies and Sign-ins item, its `CookieExport` sheet, the export progress and
+  failure alerts, the no-cookies alert, the `exportCookies`/`writeAndShare` pair and the share-sheet
+  `ActivityView` are deleted. The leftover-file sweep that ran when the shelf appeared is gone too;
+  `SiloStore.removeExportFiles()` still runs first in `startPostLaunchWork`, so a file from an older build
+  is still swept.
+- `SiloEditorView`: the Cookies section is deleted with its file importer, its cookie list sheet, its
+  messages and `readCookieFile`. `canImportCookies` is no longer a parameter, so the three sheets in
+  `SiloListView` and `SettingsView` (the Default Book) stop passing it. `UniformTypeIdentifiers` is no
+  longer imported there.
+- `Silo/Views/CookieListView.swift` is deleted: the import list was its only caller.
+- Kept on purpose: `CelluCookies`, `pendingCookies`/`pendingCache`/`pendingSiteStorage`/`pendingHistory`,
+  the store's import write on `add`, and `duplicate`'s cookie copy. A book's cookies still reach its store
+  the same way; nothing a duplicate does depends on the removed screen.
+
+Built green on `ALoayye` (run `48749654633`). IPA 2,053,678 bytes, md5
+`5296fcf2725ebe056e011c24ee33df7c`, version 34.0, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`,
+and attached to release `build-31` on `aloayeigueh-stack` (asset `864562845`).
+
+**Next step:** open a Cellu's long-press menu and confirm there is no Export item, then open New Cellu and
+confirm there is no Cookies section. Open question this build does not answer: the store still holds the
+export and import helpers (`export(for:)`, `exportedFile`, `writeExportFile`, the import write on `add`);
+they are now unused by any screen and can be deleted in a later build if the file format is dropped for good.
 ### 2026-12-11 — Build #30 / 33.5: a duplicate keeps the cookies and the history
 
 The owner asked that a duplicated Cellu copy its cookies and its history.
