@@ -574,6 +574,17 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #30 / 33.5: a duplicated Cellu carries its cookies and its history** (`a6d5ce8`):
+  the owner asked that a duplicate keep the cookies and the history of the book it came from.
+  `SiloStore.duplicate` now copies the original's history under the copy's own identifier, and reads the
+  original's cookies from its store and writes them into the copy's store through the same path an imported
+  cookie file takes, so a store recycled from a deleted book is filled only after its wipe. The copy still
+  takes its own phone, its own canvas and audio pair and its own store, so a page cannot join the two
+  books, and a sign-out in one does not sign the other out. This reverses the earlier rule that a duplicate
+  shared no cookie or login. Compiled on `ALoayye` (run `48747486336`). IPA 2,121,205 bytes, md5
+  `40bd540a2535b404fbc3d318f5e86b15`, `CFBundleShortVersionString` 33.5, copied to `G:\My Drive\Cellu.ipa`
+  and `silo-ios/artifacts/`. Release `build-30` on `aloayeigueh-stack` carries the IPA (asset `864520337`).
+  Runtime unverified.
 - **2026-12-11, build #29 / 33.0: the blue books button on the Notes screen draws nothing** (`8efb6fe`):
   a screenshot showed the blue `books.vertical` icon in the corner of the Notes screen, and the owner asked
   for it to be completely transparent. The toolbar button's label now has `.opacity(0)`. The button keeps
@@ -999,7 +1010,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **33.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 33.5.** (rule 11)
+- Version: **33.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 34.0.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1526,6 +1537,26 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Build #30 / 33.5: a duplicate keeps the cookies and the history
+
+The owner asked that a duplicated Cellu copy its cookies and its history.
+
+- `SiloStore.duplicate`: the original's `history` list is written under the copy's identifier and saved, so
+  the two lists are separate afterwards. The cookies are read with `cookies(for:)`, which reads the store
+  the pages use, then written with `writeCookies(_:for:replacingDomainCookies:)` — the import path — so the
+  copy's recycled store is filled only after its wipe has finished and a memory-only copy keeps its cookies
+  in memory beside its store.
+- What still does not come across: the original's phone, canvas and audio pair, and its proxies. The copy
+  keeps the name, colour, search engine, home page and the memory-only choice.
+- The comment that said a duplicate shared no cookie and no login is rewritten; it is now the opposite.
+
+Built green on `ALoayye` (run `48747486336`). IPA 2,121,205 bytes, md5
+`40bd540a2535b404fbc3d318f5e86b15`, version 33.5, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`, and
+attached to release `build-30` on `aloayeigueh-stack` (asset `864520337`).
+
+**Next step:** duplicate a signed-in Cellu on the phone and check the copy opens signed in, with the same
+history list. Open question this build does not answer: page storage (localStorage, IndexedDB) is not
+copied, so a site that keeps its session there may ask the copy to sign in again.
 ### 2026-12-11 — Build #29 / 33.0: the Cellu button on the Notes screen is transparent
 
 The owner sent a screenshot of the Notes screen with the blue books icon in the corner and asked for it to
