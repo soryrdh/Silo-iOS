@@ -335,6 +335,20 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #15 / 26.5: the smaller tells go too** (`57fa4fa`, run `48699527596`, artifact
+  `16481851175`): IPA **2,084,784 bytes**, md5 `23ffbf337f338f5c7ddadbc3def6dc68`, plist 26.5; the Drive
+  `Cellu.ipa` and both `silo-ios/artifacts/` copies are the same bytes. Seven more findings, all fixed.
+  The two bitmap readbacks added the noise twice — they read pixels with the patched `getImageData` and
+  then noised again — so `convertToBlob` and `createImageBitmap` now read with the saved native and noise
+  once, the same step a plain read takes. `mask` now copies the arity of the native it stands in for, so
+  `getImageData.length` is 4 as Safari reports. The ICE address is out of `localDescription` and
+  `currentLocalDescription` too (a filtered `RTCSessionDescription`), and the address fields of
+  `getStats()` entries are cleared. `outerWidth` follows the claimed screen width and `outerHeight` the
+  viewport height. `matchMedia` answers `not`, `or`, comma lists and a leading `screen and`. The clipboard
+  permission answer is built on `PermissionStatus.prototype` with the right tag, so it reads
+  `[object PermissionStatus]`. The plugin list and `pdfViewerEnabled` are made to agree: when the list is
+  empty and the flag is true — a pair no Safari produces, and one an app web view can — the flag moves;
+  nothing is touched when they already agree. Compile + md5 only; nobody has run a page.
 - **2026-12-11, build #14 / 26.0: a replacement looks like a native function** (`e5d0759`, run
   `48697886912`, artifact `16478868356`): IPA **2,082,949 bytes**, md5
   `f583dd7698f846fd6d39ee91e1ad1957`, plist 26.0; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
@@ -1107,6 +1121,39 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-11 — Cellu build #15: the smaller tells go too
+
+The owner asked for the rest of the list. Seven items, all fixed.
+
+1. **Double noise.** `convertToBlob` and `createImageBitmap` read with the patched `getImageData` and
+   then called `noise()` again, so their pixels were one step brighter than a plain read. They now read
+   with the saved native and noise once.
+2. **Arity.** `mask` copied the replacement's length, so `getImageData.length` was 0 where Safari says 4.
+   `replace` and `assign` now pass the native length, and `mask` uses it.
+3. **ICE in the description.** The event filter left `pc.localDescription.sdp` and the `getStats()`
+   address fields untouched. Both are filtered now: the candidate lines that carry an address are
+   removed, and the stats fields are cleared.
+4. **Outer window.** `outerWidth` reports the claimed screen width and `outerHeight` the viewport height,
+   as an iPhone does, instead of this window's real size.
+5. **Media queries.** `decide` gave up on `not`, `or` and comma lists, and the real phone answered.
+   `decideOne` handles a negation, a leading media type and the and-chain, and a comma list is an or list.
+6. **Permission answer.** The clipboard status was a plain object, so `Object.prototype.toString` read
+   `[object Object]`. It is built on `PermissionStatus.prototype` with `Symbol.toStringTag`, so it reads
+   `[object PermissionStatus]`, and its state follows whether the page has text of its own.
+7. **Plugins and PDF.** The list is a fixed table now: five entries when a PDF can be shown inline,
+   nothing when it cannot. An app web view can report an empty list with `pdfViewerEnabled` true, a pair
+   no Safari produces, so the flag is the one made to agree — and only when the two already disagree.
+   Untested: without a device nobody has read the real pair.
+
+Commit `57fa4fa`, version 26.5, run `48699527596` green, build #15: IPA 2,084,784 bytes, md5
+`23ffbf337f338f5c7ddadbc3def6dc68`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+copies — all four md5s matched. Compile + md5 only; nobody has run a page.
+
+**Next step:** the owner installs this build and runs the same page twice — once in a Cellu, once in
+Safari — comparing `navigator.plugins.length` with `navigator.pdfViewerEnabled`,
+`CanvasRenderingContext2D.prototype.getImageData.length`, `window.outerWidth`, a `not (…)` media query,
+and a WebRTC call whose `localDescription.sdp` is printed.
 
 ### 2026-12-11 — Cellu build #14: a replacement looks like a native function
 
