@@ -574,6 +574,20 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #28 / 32.5: a direct Cellu has a switch for its exit region, and a VPN moved while Cellu is away is noticed** (`7dfb5aa`):
+  a Cellu with no proxy of its own now shows one switch in Persona, **Detect the exit region**, with a
+  **Detect now** button under it. On, the exit country names the locale, the time zone, the language and the
+  keyboard; off, the Cellu keeps this phone's own language and time zone, and the Location row says
+  `Not used`. `Silo.matched(to:directRegion:)` reads that switch, so it is no longer an option that does
+  nothing. The saved answer is trusted for six hours on a plain connection and for fifteen minutes while a
+  VPN or a system proxy is on, and the app asks again when it comes back to the front, so a VPN moved from
+  one country to another is followed instead of held until the cache runs out. That cache, and a probe that
+  only ever ran at launch, is why a VPN set to Germany left the persona as it was. An answer that fails
+  right after the tunnel changed is dropped rather than kept. Saving the switch on also grants the app-wide
+  permission the Links screen shows, so the two cannot disagree. Compiled on `ALoayye` (run
+  `48744902941`). IPA 2,119,719 bytes, md5 `8236f516dbb72fa65ce20866c88f4ae8`,
+  `CFBundleShortVersionString` 32.5, copied to `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release
+  `build-28` on `aloayeigueh-stack` carries the IPA (asset `864463044`). Runtime unverified.
 - **2026-12-11, build #27 / 32.0: a direct Cellu takes its persona from the exit, and a VPN on the phone is named** (`5dbf4e0`):
   a Cellu with no proxy of its own now reports the country the direct probe found — locale, time zone,
   language and keyboard language included — instead of this phone's own language and zone. This reverses
@@ -977,7 +991,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **32.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 32.5.** (rule 11)
+- Version: **32.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 33.0.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1504,6 +1518,31 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Build #28 / 32.5: a switch for the direct exit region, and a moved VPN is noticed
+
+The owner reported that a VPN set to Germany, with Direct connection chosen in the Cellu, did not change
+the persona to German, and asked for an option to detect the exit region for a direct connection.
+
+- The cause: the answer from the launch probe was kept for six hours and the probe only ran at launch, so
+  a VPN turned on later, or moved to another country, left the old country in place until the cache ran
+  out. The run also needed `matchesConnection`, a flag that no screen for a normal Cellu showed.
+- `SiloEditorView` Persona section: a **Detect the exit region** switch, a **Detect now** button, a
+  Location row that says `Not used` when the switch is off, and a footer that explains all three.
+- `Silo.matched(to:directRegion:)`: the direct branch now needs the switch, so turning it off keeps the
+  phone's own language and zone. This is finding (1) from build #27's report, closed.
+- `SiloStore.detectDirectRegion`: the trust window is fifteen minutes while a tunnel or system proxy is on,
+  six hours otherwise; one probe at a time; a failure right after the tunnel changed clears the answer.
+- `SiloApp` asks again when the app returns to the front. `SiloStore.update` asks when a saved Cellu keeps
+  the switch on, and grants the app-wide permission the Links screen shows if it was off.
+
+Built green on `ALoayye` (run `48744902941`). IPA 2,119,719 bytes, md5
+`8236f516dbb72fa65ce20866c88f4ae8`, version 32.5, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`, and
+attached to release `build-28` on `aloayeigueh-stack` (asset `864463044`).
+
+**Next step:** on the phone, turn the VPN to Germany on, open a direct Cellu, and check Persona shows
+Germany and `de_DE`; then move the VPN to another country and reopen Cellu to see the persona follow.
+Open questions this build does not answer: the probe still needs the Links switch on, `RegionMap` still
+has about 90 countries, and a carrier IP that geolocates elsewhere still wins over the phone's country.
 ### 2026-12-11 — Build #27 / 32.0: the direct persona follows the exit, and the phone's tunnel is read
 
 The owner asked that a Cellu on the direct connection use that connection's location for persona, time,
