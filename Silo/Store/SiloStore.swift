@@ -1026,24 +1026,36 @@ final class SiloStore: ObservableObject {
         return next
     }
 
-    /// An independent copy of a silo: same name, colour, options and proxy, but
-    /// a new identifier and a new empty WebKit store, so it never shares a
-    /// cookie or a login with the silo it came from. It also gets its own phone
-    /// from the pool, which is what makes it a separate identity.
+    /// A copy of a silo that carries the web link and nothing else.
+    ///
+    /// The copy is a different phone. It starts as a blank book wearing the
+    /// app's fingerprint defaults, takes its own phone from the pool and its own
+    /// canvas and audio pair, has none of the original's proxies, and holds a
+    /// new empty WebKit store. So it shares no cookie, no login, no exit
+    /// address and no canvas picture with the book it came from — the four
+    /// things that make two books look like one phone.
+    ///
+    /// The name, the colour, the search engine, the link and whether the book
+    /// keeps nothing on disk are the only things that come across. Not one of
+    /// them is something a page can read.
     @discardableResult
     func duplicate(_ silo: Silo) -> Silo {
-        var copy = silo
-        copy.id = UUID()
+        var copy = Silo(name: "\(silo.name) copy",
+                        colorHex: silo.colorHex,
+                        homeURL: silo.homeURL)
+        copy.searchEngine = silo.searchEngine
+        copy.createdAt = Date()
+        // A memory-only book stays memory-only: that is a privacy choice, not
+        // something a page reads.
+        copy.isEphemeral = silo.isEphemeral
+        fingerprintDefaults.apply(to: &copy)
+        copy.usesFingerprintDefaults = true
+        copy.userAgentIndex = nextUserAgentIndex()
+        copy.userAgentChosen = false
+        assignVariant(to: &copy)
         // A stored book can take the empty shell of a deleted one; a memory-only
         // one gets a plain new identifier, since it keeps nothing on disk.
         copy.storageID = silo.isEphemeral ? UUID() : takeRecycledStore()
-        copy.name = "\(silo.name) copy"
-        copy.createdAt = Date()
-        copy.userAgentIndex = nextUserAgentIndex()
-        assignVariant(to: &copy)
-        // Same routes in the same order, starting on the same one.
-        copy.proxyIDs = silo.proxyIDs
-        copy.activeProxyIndex = silo.activeProxyIndex
         silos.append(copy)
         persist()
         return copy
