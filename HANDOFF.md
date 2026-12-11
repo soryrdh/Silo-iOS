@@ -79,19 +79,258 @@ native UI for that same product. They share an API, not code.
 
 ---
 
-## 2. Where the work stands today (2026-12-10)
+## 2. Where the work stands today (2026-12-05)
 
-### 2.1 NOOK — `AutoTypist` (most recently touched, 2026-12-06)
+### 2.1 NOOK — `AutoTypist` (most recently touched, 2026-12-10)
 
 An iOS custom keyboard plus a small host app, with an Android IME sibling in the same repo. Boxes 1–4 hold
 saved text and box 5 is the clipboard itself; the keyboard types one of them into the focused field, so
 text arrives as typing rather than as a paste.
 
-- **Latest shipped build: `n52` / version 15.0** (built on the new account `n2dckjj6nn-arch`), source
-  commit `750da14` (built from `ef9b6cb`, the runner fix), CI run `48038903861`, IPA **1,110,298 bytes**,
-  md5 `55287ba019f1a9e750271e405d49f812`, at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`;
-  all three copies identical, the appex binary contains `n52`, plist 15.0, minOS 16.0. n52 is n50+n51 with
-  **every haptic removed**; n51 gives a real finger tap the same shrink/lift the run's presses get.
+- **Latest shipped build: `n79` / version 27.5** (commit `51177ad`, CI run `48706118157`, artifact
+  `16484416017`, IPA **1,119,804 bytes**, md5 `2B85E2CD90B910C82F082BD75D435E28`), at
+  `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, both identical, appex binary contains
+  `n79` and not `n78`, plist 27.5. n79: **a key presses down at once instead of easing down over a spring.**
+  The press was a `CASpringAnimation` (mass 1.2, stiffness 520, damping 26) whose settling time is about
+  half a second, which is why it read as slow; the shrink and the lift are now timed `CABasicAnimation`s on
+  `transform.scale` — 0.045 s down, 0.11 s up, ease-out, `fillMode .forwards` so the key holds its size
+  while the finger is down. The layer still carries the value, so the button's own transform is never
+  touched and a page change mid-press cannot leave a key small. Same curve for a finger's press and for the
+  run's lit keys.
+
+- **Where iOS builds run now (important).** `n2dckjj6nn-arch`'s Actions is blocked by billing: runs
+  `48703718172` (attempt 2) and `48704180959` were both refused with "recent account payments have failed or
+  your spending limit needs to be increased", so no job started at all. The owner supplied the `ALoayye`
+  account on 2026-12-11, and n79 was built on its private mirror **`ALoayye/AutoTypist`** (created that day,
+  fast-forward of the same `main`, built with `workflow_dispatch`, token in `.secrets/github-build.txt`).
+  Until the owner fixes the billing on `n2dckjj6nn-arch`, push `main` to that mirror and dispatch
+  `.github/workflows/ios.yml`; the artifact comes back identical. The mirror is a build box, not a
+  canonical copy — `n2dckjj6nn-arch/AutoTypist` is still the repo of record.
+
+- **All three copies are current (2026-12-11).** `n2dckjj6nn-arch/AutoTypist` (canonical), `ALoayye/AutoTypist`
+  (the build box) and `aloayeigueh-stack/AutoTypist` all sit on the same commit, and n79 is published on the
+  old account as release **`ios-27.5`** ("NOOK iOS build 79 (27.5)") with the asset `Nook-unsigned.ipa` —
+  1,119,804 bytes, md5 `2B85E2CD90B910C82F082BD75D435E28`, checked by downloading it back from GitHub:
+  `https://github.com/aloayeigueh-stack/AutoTypist/releases/download/ios-27.5/Nook-unsigned.ipa`. That needs
+  the token in `.secrets/github-old.txt` (login `aloayeigueh-stack`, `repo` + `workflow`); the file had been
+  overwritten on the morning of 2026-12-11 with the `ALoayye` token, which 404s on that repo, so any later
+  agent that finds it failing again should ask the owner for a fresh PAT rather than assume the repo is gone.
+
+- **Previous shipped build: `n78` / version 27.0** (`ee4f4c6`, CI run `48703091938`, artifact
+  `16481523508`, IPA **1,119,897 bytes**, md5 `ed5b75a5fcb4f7febff7edc92a7b364d`), at
+  `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, all three identical, appex binary contains
+  `n78` and not `n77`, plist 27.0, minOS 16.0. n78: **the held space bar moves the cursor up and down, and
+  three times faster across.** A slide of 4 points (was 14) moves one character, and an eighth of the
+  space bar's height up or down moves one line; a diagonal slide is measured on both axes at once, from
+  where the finger landed. Vertical moves are the host's own `moveUp:`/`moveDown:` action, the one the
+  hardware arrow keys use, sent through a conditional `UIResponder` cast because the text proxy is a
+  protocol; a host that does not answer it is moved by an estimated 32 characters a line instead. Nothing
+  is ever inserted. The first push (`04fc960`) did not compile — `as UIResponder` on the proxy — and the
+  fix is `ee4f4c6`. Compile + md5 only; nobody has held a thumb on it. Not ported to the Android IME.
+
+- **Previous shipped build: `n77` / version 26.5** (`5e3e057`, CI run `48700059123`, artifact
+  `16481046815`, IPA **1,119,326 bytes**, md5 `4c55c014b5e6682c7f467a1f34a1b2ec`), at
+  `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, all three identical, appex binary contains
+  `n77` and not `n76`, plist 26.5, minOS 16.0. n77: **the keys line up in columns.** Force (92) and the
+  minutes readout (74) are both 84 wide, and return (88) now matches delete, Default and the 123 key, which
+  were already 84 — one constant, `Tuning.columnWidth`. Each of those rows therefore fixes the same 84 on
+  the left and on the right, which leaves TYPE BOX and the space bar, the two keys that take the rest, the
+  same width as each other; they were 14 points apart. The slider row's spacer follows the same constant.
+  Only widths changed: Default and 123 are still 42 high where the others are 50. Compile + md5 only;
+  nobody has seen it on a phone. Not ported to the Android IME, because the request named NOOK.
+
+- **Earlier shipped build: `n76` / version 26.0** (`d1442ed`, CI run `48564596306`, artifact
+  `16415482025`, IPA **1,119,102 bytes**, md5 `0465e0f6891f8a9f542db4c9caa5e7ff`), at
+  `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, all three identical, appex binary contains
+  `n76` and not `n75`, plist 26.0, minOS 16.0. n76: **a run types `.` and `,` on the alphabet page.** A
+  run that met either mark used to turn the keyboard to the digits page and press the key there, so a
+  sentence typed itself on another page. The alphabet page draws the period and a hold on it types the
+  comma, so both are made there now: a period is that key's press, and a comma is the same key held for at
+  least `Tuning.commaHoldDelay` (0.4 s). The lit key, and the key record, name the period key for either,
+  as a thumb's hold would. Compile + md5 only; nobody has watched a run. Not ported to the Android IME.
+
+- **Earlier shipped build: `n75` / version 25.5** (`242e097`, CI run `48560942556`, artifact
+  `16413337128`, IPA **1,118,578 bytes**, md5 `21236ae1ddb4e4a99f4b9013d12f8fc5`), at
+  `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, all three identical, appex binary contains
+  `n75` and not `n74`, plist 25.5, minOS 16.0. n75: **holding the period key types a comma.** A tap on the
+  alphabet page's `.` key still types a full stop; a hold of 0.4 s types `,` instead, with the same strike
+  a finger press gets. The long press cancels the key's own touch, so the tap action cannot type a period
+  as well. Compile + md5 only; nobody has held the key on a phone. Not ported to the Android IME.
+
+- **Earlier shipped build: `n74` / version 25.0** (`808502d`, CI run `48559674234`, artifact
+  `16412781887`, IPA **1,118,243 bytes**, md5 `214733e6d6e48948a7e031c32ac62d91`), at
+  `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, all three identical, appex binary contains
+  `n74` and not `n73`, plist 25.0, minOS 16.0. n74: **holding ⌫ keeps deleting.** A tap deletes one
+  character as before. A hold of 0.45 s starts a timer that deletes every 0.08 s until the finger lifts or
+  the touch is cancelled; the long press cancels the key's own touch, so its tap action cannot delete a
+  second time on release. The first deletion is the key's own press, so the controls ⌫ still ends a run
+  exactly as a tap did. It is wired on the controls page, the alphabet page's ⌫ above return, and the
+  number and symbol pages' ⌫ beside the space bar. Compile + md5 only; nobody has held the key on a
+  phone. Not ported to the Android IME, because the request named NOOK.
+
+- **Earlier shipped build: `n73` / version 24.5** (`c8a47bd`, CI run `48551748727`, artifact `16409010680`, IPA
+  **1,117,640 bytes**, md5 `ade4020325caff25dcf26fc5a69fa6b3`), at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, all three identical, appex binary contains `n73` and not `n72`, plist 24.5,
+  minOS 16.0. n73: **a finished run leaves the keyboard on the alphabet.** `finishTyping` now ends with
+  `showLettersPage()` instead of `showControls()`, so when the text runs out the panel stays on the letters and
+  the next box can be started with one tap instead of a hold on NOOK. A run that is stopped by hand still
+  goes to the controls (`endRun` unchanged), and n69's hold still keeps the alphabet. Compile + md5 only;
+  nobody has looked at a phone screen.
+- **Earlier shipped build: `n72` / version 24.0** (`6a8bb98`, CI run `48549414307` attempt 2, artifact `16406993257`, IPA
+  **1,117,638 bytes**, md5 `8b75a1901bca74fb9ec875f7dd9c2a3e`), at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, all three identical, appex binary contains `n72` and not `n71`, plist 24.0,
+  minOS 16.0. n72: **a bit smaller than n71, and the key letters are no longer bold.** The panel is 252 points
+  (n71 had 280, before it 216): box row 36, slider keys 42, action and editing rows 50, sliders 20, Force 92,
+  delete/123/Default 84, time 74, return 88. Letters 27 points (was 30) and every character key on the
+  alphabet, number and symbol pages draws at `regular` weight instead of `medium`; the word keys (NOOK,
+  space, return, 123, ⇧, ⌫) keep their weight. The pop-up is 42 × 58 with a 31-point character. Compile + md5
+  only; nobody has looked at a phone screen. The first attempt of this run compiled and packaged green but
+  `upload-artifact` timed out on GitHub's side, so the failed job was rerun and attempt 2 uploaded the IPA.
+- **Earlier shipped build: `n71` / version 23.5** (`80ca38e`, CI run `48548042582`, artifact `16408230412`, IPA
+  **1,117,601 bytes**, md5 `c3502737d76fa1fbcc49a948bd203b81`), at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, all three identical, appex contains `n71` and not `n70`, plist 23.5, minOS 16.0.
+  n71: **the keyboard is bigger.** The panel is 280 points tall (was 216), so the alphabet, number and symbol
+  pages, which fill the panel equally, come out taller with larger keys and labels. The controls page keeps its
+  five rows with more room each: box row 40 (was 30), slider keys 46 (was 36), action and editing rows 56 (was
+  44), sliders 22 (was 18). Keys are wider (Force 100, delete/123/Default 90, time 80, return 95), letter labels
+  30 points (was 24), digits and symbols 23–24 (was 19–20), and the held-key pop-up is 46 × 64 (was 38 × 52)
+  with a 34-point character. Compile + md5 only; nobody has looked at a phone screen.
+
+- **Earlier shipped build: `n70` / version 23.0** (`5139ee0`, CI run `48502175351`, artifact `16381485608`, IPA
+  **1,117,572 bytes**, md5 `dcbfa6fc475c26d0f119556c0b03b18d`), at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, all three identical, appex contains `n70` and not `n69`, plist 23.0, minOS 16.0.
+  n70: **no haptic at all** — n65's tap is removed; a press is shown by the lit key and its pop-up only.
+
+- **Build before that: `n69` / version 22.5** (`36888f6`, CI run `48501431377`, artifact `16380895292`, IPA
+  **1,118,231 bytes**, md5 `4d85abaf0172cd9e79777221e3571ff1`), at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, all three identical, appex binary contains `n69` and not `n68`, plist 22.5,
+  minOS 16.0. n69: **holding NOOK during a run stops it and stays on the alphabet** (`endRun()`'s drop to the
+  controls is undone by the hold).
+
+- **Previous shipped build: `n68` / version 22.0** (`ae9db76`, CI run `48499230130`, artifact `16379227090`, IPA
+  **1,117,912 bytes**, md5 `29f0fb2f1dc6a919215df4c55b3580c0`), at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, all three identical, appex binary contains `n68` and neither `n67` nor `n66`, plist
+  22.0, minOS 16.0. n68: **the key colours follow the phone again.** n63 had pinned
+  `overrideUserInterfaceStyle = .light` on the input views, freezing `keyFill`/`keyText` in their light branch.
+  The pin is gone; `NookInputView` has no overrides. The n65 tap haptic stays.
+
+- **Previous shipped build: `n67` / version 21.5** (`cbbb232`, CI run `48498197015`, artifact `16379041372`, IPA
+  **1,118,144 bytes**, md5 `254dfb08016a80b83c282fa243a95157`), at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, all three identical, appex binary contains `n67` and neither `n66` nor `n65`, plist
+  21.5, minOS 16.0. n67: **n66 reverted on request** (`4faa444`). The panel is `.clear` again, exactly as n65;
+  the n65 tap haptic and light input panel stay. The tree is n65's apart from the tag.
+
+- **Reversed on request, do not reverse back silently: n66 (opaque `keyFill` panel).** It was asked for and then
+  reverted the same day; the clear panel is the standing decision.
+
+- **Previous shipped build (also what n67 contains): `n65` / version 20.5** (`9b389fa`, CI run `48496759514`, artifact
+  `16378275047`, IPA **1,118,144 bytes**, md5 `dce4e82d873233441ce108dbd0a7f90f`): **a press is felt.** The
+  input view is styled as a light panel through a `NookInputView: UIInputView` subclass and a tap on a key
+  fires a `.light` `UIImpactFeedbackGenerator`, so a real press answers like the phone's own keyboard. n52's
+  removal of the run's haptics stands. `n63` (`86d3082`) and `n64` (`cecb224`) never shipped — CI compile
+  failures on wrong API guesses; retired, never reused.
+
+- **Previous shipped build: `n62` / version 19.0** (`c54defb`, CI run `48493669990`, artifact
+  `16375517962`, IPA **1,116,421 bytes**, md5 `1d2ee481a3790aafb0024e24534237a0`), at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, all three identical, appex binary contains `n62` and neither `n61` nor `n60`, plist
+  19.0, minOS 16.0. n62: **a key answers the finger the moment it lands.** Until n61 only `.touchUpInside` was
+  wired, so a held key sat still and only sprang after the thumb had gone. `wireTouch(_:)` now gives every key of
+  the alphabet, number and symbol pages and their bottom row `.touchDown` → `keyTouchedDown` (accent fill, white
+  title, the run's own press spring, `playInputClick()`) and `.touchUpInside`/`.touchUpOutside`/`.touchCancel`
+  → `keyTouchEnded` (puts the fill back, so a thumb sliding off leaves no key lit). A pop-up (`keyPreview`) shows
+  the key's own character above it while held, clamped inside the panel and lifted to just over the key's top
+  edge, re-centred in `viewDidLayoutSubviews` when a page rebuild lands under a resting finger;
+  `raiseTouchedKeys()` keeps it above a rebuilt page. The character is still inserted on lift. A run's own lit
+  key is skipped (`keyIsLit`). Not viewed on a phone; the click needs the phone's keyboard sounds on.
+
+- **Previous shipped build: `n61` / version 18.5** (`4f18a9f`, CI run `48387508863`, artifact
+  `16329820542`, IPA **1,114,140 bytes**, md5 `136df25efc625b63810c9a6e3a5930ce`), at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, all three identical, appex binary contains `n61` and not `n60`, plist
+  18.5, minOS 16.0. n61: **the NOOK controls open on a hold only**. On the alphabet page a tap on
+  `NOOK` now does nothing; the controls come up only after a 0.6 s hold (`onNookKeyHeld`), so a thumb resting
+  on the key cannot leave the letters by accident. On the numbers and symbols pages a tap still returns to the
+  alphabet, because that key is the only way back from those pages. A hold during a run still stops the run
+  instead of opening the controls. Not viewed on a phone.
+
+- **Previous shipped build: `n60` / version 18.0** (`c153c72`, CI run `48385102988`, artifact
+  `16323788718`, IPA **1,114,192 bytes**, md5 `d0426356a14c8d53870a271dcc33e7e0`), at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, all three identical, appex binary contains `n60` and not `n59`, plist
+  18.0, minOS 16.0. n60: **the shift and 123 keys swapped places on the alphabet page**. `⇧` is now
+  the first key of the third letter row, where `123` was, and `123` is in the bottom row beside `NOOK`, where
+  `⇧` was, between `NOOK` and the space bar. The number and symbol pages are unchanged: their bottom row still
+  has `⌫` beside the space bar, and the `123` on the symbols page still returns to numbers. A run is unaffected
+  — it inserts each character itself and never taps a key — so the move only changes where the two keys are
+  drawn. Not viewed on a phone.
+
+- **Previous shipped build: `n59` / version 17.5** (`9c33439`, CI run `48060972332`, artifact
+  `16168350858`, IPA **1,114,182 bytes**, md5 `4f617b21eb5c1ec4546dcfec0af2c7ba`), at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, all three identical, appex binary contains `n59` and not `n58`, plist
+  17.5, minOS 16.0. n59: **the keyboard opens on the alphabet page by default**. The saved section used
+  to be restored on every open, and the controls are the section the keyboard is usually left on (they are what
+  NOOK shows, and what a finished run leaves up), so NOOK kept opening on the controls. `restoreKeyboardSection`
+  now opens the alphabet unless the saved section is numbers or symbols — a deliberate move to those is still
+  remembered, while `"controls"` is treated as a state, not a page to come back to. The controls are one NOOK
+  tap away, as before. Not viewed on a phone.
+
+- **Previous shipped build: `n58` / version 17.0** (`ec67e29`, CI run `48059166464`, artifact
+  `16167785611`, IPA **1,114,253 bytes**, md5 `46de48b0ca8a67c2490fed9ea5193e08`), at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, all three identical, appex binary contains `n58` and not `n57`, plist
+  17.0, minOS 16.0. n58 fixes the **Speed setting buying almost nothing**: every press used to hold the
+  key for `hoverMinimum + typeInterval` (0.20 s + the speed's own time), so at 10 keys/s each character still
+  cost ~0.38 s and the slider's upper half changed the pace by very little. The lit time is now half the key's
+  own slot, clamped to `minKeyGap...hoverMinimum`, and the beat before the next key makes up the rest — at
+  10 keys/s a character costs ~0.14 s, at 2.5 ~0.5 s, at 1 ~1.0 s, so the slider scales the pace across its
+  whole range. The `≈N MIN` estimate still uses the old arithmetic and reads short. Not viewed on a phone.
+
+- **Previous shipped build: `n57` / version 16.5** (`e03e740`, CI run `48057745375`, artifact
+  `16165519013`, IPA **1,114,462 bytes**, md5 `0060fd56964bb65e541cf0af9e9a672f`), at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, all three identical, appex binary contains `n57` and not `n56`, plist
+  16.5, minOS 16.0. n57 makes **holding NOOK stop a run that is under way**: the 0.6 s hold that
+  used to only open the controls now ends the run first (`endRun`) and leaves the controls showing, with
+  `Stopped · held NOOK` in the status line; with nothing running the same hold still opens the controls.
+  It builds on n56's box strip at the top of the alphabet page. Not viewed on a phone.
+
+- **Previous shipped build: `n56` / version 16.0** (`6fbbed7`, CI run `48054818822`, artifact
+  `16165790577`, IPA **1,114,188 bytes**, md5 `4dd032c642be7d04e1e0a49fa749a29e`), at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, all three identical, appex binary contains `n56` and not `n55`, plist
+  16.0, minOS 16.0. n56 puts the **five boxes at the top of the alphabet page**, in a row above the
+  letters: a tap selects that box and starts the run at once (`onAlphabetBoxKey` → `beginTyping`), box 5
+  (📋) reads the clipboard the way the type key does, and an empty box puts its reason in the status line.
+  The panel is `.fillEqually`, so five rows now share its height: letter keys are a little shorter than
+  in n55. The n55 key record is unchanged. Not viewed on a phone.
+
+- **Previous shipped build: `n55` / version 15.5** (`a086489`, CI run `48049332467`,
+  artifact `16161893217`, IPA **1,113,593 bytes**, md5 `09d4ea9fe4e8ac324b4a8c448d8b639f`), at
+  `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, all three identical, appex binary contains
+  `n55` and not `n52`, plist 15.5, minOS 16.0. n55 is built on the reverted n52 keyboard:
+  every key the typing run presses writes a record (`KeyTap`: key label, page, centre on the panel, moment,
+  hold measured press to release) and the Done line reports `· N keys · X.Xs`. It does not change how the
+  keyboard looks. Shipped at the owner's request for this feature; a build of the same source had been held
+  back earlier while the owner wanted n52.
+- **Previous shipped build: `n52` / version 15.0** (built on the new account `n2dckjj6nn-arch`), source
+  commit `750da14` (built from `ef9b6cb`, the runner fix), CI run `48038903861`, artifact `16158122234`,
+  IPA **1,110,298 bytes**, md5 `55287ba019f1a9e750271e405d49f812`, at `ios/artifacts/Nook-unsigned.ipa`
+  and `G:\My Drive\Nook.ipa`; all three copies identical, the appex binary contains `n52`, plist 15.0,
+  minOS 16.0. **The owner rolled the keyboard back to n52 on 2026-12-08** (`7d8dff0` restores
+  `KeyboardViewController.swift` to `ef9b6cb` byte for byte, so the n53/n54 Ň redesign is undone; the
+  n53 (`dd8c237`) and n54 (`321d393`) commits stay on GitHub for reference). A rebuild of the reverted tree
+  (run `48048854887`, artifact `16162980730`, md5 `ac868feb3ed09ceec5b3f26bf90b0deb`) has the same file list,
+  identical `Nook` and `NookKeyboard` executables and identical plists as the original n52 artifact, so the
+  original n52 bytes were shipped rather than the rebuild. The keyboard source is n52, so the alphabet page
+  is what n52 shipped (NOOK key beside ⇧, `.` between space and return; no Ň, no system-style redraw).
+  n52 is n50+n51 with **every haptic removed**; n51 gives a real finger tap the same shrink/lift the run's
+  presses get. (Previous shipped: `n54`, source `321d393`, run `48047146103`, IPA 1,114,944 bytes, md5
+  `40176e6c342c5238edc903cbeede29be` — withdrawn by the owner; before it `n53`, source `dd8c237`, run
+  `48045646977`, IPA 1,113,478 bytes, md5 `9723813789dcd844af26f4a3975644f0`. n53
+  redraws the **alphabet and number pages like the system keyboard**: grey caps (corner radius 8, regular
+  weight, 24/19/20 points), a deeper grey for ⇧/⌫/123/#+=/Ň, and the new punctuation order `- / : ; ( ) $ & @ "`
+  then `#+= . , ? ! '` on the number page; the **NOOK key is now `Ň`** (tap still returns to the alphabet
+  from numbers/symbols, or opens the controls from the alphabet; hold still opens the controls). The hover
+  now restores each key's own stored colours, and a spent capital lowers the letters in place instead of
+  rebuilding the page under a lit key. Not viewed on a phone.
+  (Previous: `n52`, source `750da14` (built from `ef9b6cb`, the runner fix), CI run `48038903861`, IPA
+  **1,110,298 bytes**, md5 `55287ba019f1a9e750271e405d49f812`; n52 is n50+n51 with **every haptic
+  removed**; n51 gives a real finger tap the same shrink/lift the run's presses get.)
   (Previous: `n50`, 1,109,556 bytes, md5 `33a24835bb2cb313756b18b2b81aa18a`, run `48014767799`, source
   `830a9b5`.) The workflow now runs on **`macos-15-intel`**: `macos-15` is arm64 and every job was cancelled
   while queued ("not acquired by Runner of type hosted"). n50 adds the
@@ -257,9 +496,9 @@ text arrives as typing rather than as a paste.
   Open findings: named-pasteboard delivery still needs device verification and may need a signed App Group;
   clipboard watch may miss/defer copies, malformed JSON is swallowed silently, and pasteboard IPC runs on the
   main thread during appearance. These were not changed because they need more focused review/device evidence.
-- **Latest shipped: n34 / version 15.0** (`201eda4`, run `47986600501`, artifact `16135216373`, IPA 1,080,054 bytes, md5 `90e765d0c3078e7247073b55fb7cae96`): shift capitalises one letter then reverts to small, a double tap locks capitals until shift is tapped once again. Earlier: n33 / version 15.0.** The footer reads from `CFBundleShortVersionString` via `ios/Nook/AppInfo.swift`; source commit `2df51f2`, run `47615407013`, artifact `15973461058`, IPA 1,078,720 bytes, md5 `fed2a6f49d289b99ca65a733eb0469fe`; CI artifact, local artifact and Drive copy match. n32 (14.5, `8d45fe7`, run `47615120715`, artifact `15972594116`, 1,078,939 / `6bb8b782a293bf8769d897d712101656`) took the digits to 15 — a misreading of "the number key", undone by n33. n31 (14.0, `b9d0993`, run `47614842666`, artifact `15973151641`, 1,078,666 / `9a85cbb2c8c380226a89e2776d683877`) sent a NOOK tap on the symbols page back to the alphabet; n30 (13.5, `2fc5e83`, run `47608258589`, artifact `15970765145`, 1,078,593 / `d6a3ce19943a81d57c1dfc0900029b33`) added space-bar cursor dragging; n29 (13.0, `2198117`, run `47607784923`, artifact `15970865166`, 1,077,760 / `a2b20f387d7d36fa9dba6f7190025c7f`) added the period key; n28 (12.5, `d32bdf3`, run `47607040222`, artifact `15969761159`, 1,077,643 / `4bc0c53c60a7285b1a72e00b6d515955`) drew the alphabet letters at 24; n27 (12.0, `b5fd825`, run `47595787603`, artifact `15964832240`, 1,077,645 / `2ce0a6636b549de0e5ea0f03bc684057`) enlarged the character-key labels to 19/20; n26 (version 11.5, `2026dd1`, run `47568058691`, artifact `15952393649`) put the capital key beside NOOK; n25 (11.0, `f2afa9c`, run `47566863768`, artifact `15952715849`) removed the blue outline.
-- **Next step:** ask the user to install **n34** (`Ready · build n34`) and check the shift key: one tap gives a single capital and the letters go small again after it, a double tap keeps them capital until shift is tapped once, a tap while locked unlocks, and `123`/NOOK still return to the alphabet with small letters. Also still open from n33: whether the 123 key reads at its old size and the digits on the number page are as in n31. Still outstanding: **⇧** beside **NOOK** with **⌫** above **return**, **123**/**#+=** and **NOOK** without a blue border, transparency around the filled keys, newline repair, empty-box/status delivery, slider appearance, alphabet/number navigation, section restoration, alphabet layouts, Typing defaults, custom pace and key colors. No device or simulator is available here, so runtime behavior remains untested. If status still asks to open NOOK once, investigate named-pasteboard delivery and the App Group `group.com.autotypist` signing setup.
-- Bump `Tuning.buildTag` on **every** keyboard change (latest shipped `n33`); it is the only build identifier visible
+- **Latest shipped: n61 / version 18.5** (`4f18a9f`, run `48387508863`, artifact `16329820542`, IPA 1,114,140 bytes, md5 `136df25efc625b63810c9a6e3a5930ce`): the NOOK controls open on a hold only, otherwise n60's keyboard. Earlier: n60 / version 18.0** (`c153c72`, run `48385102988`, artifact `16323788718`, IPA 1,114,192 bytes, md5 `d0426356a14c8d53870a271dcc33e7e0`): the shift and 123 keys swapped places on the alphabet page, otherwise n59's keyboard. Earlier: n59 / version 17.5** (`9c33439`, run `48060972332`, artifact `16168350858`, IPA 1,114,182 bytes, md5 `4f617b21eb5c1ec4546dcfec0af2c7ba`): NOOK opens on the alphabet page by default, controls one NOOK tap away, otherwise n58's keyboard. Earlier: n58 / version 17.0** (`ec67e29`, run `48059166464`, artifact `16167785611`, IPA 1,114,253 bytes, md5 `46de48b0ca8a67c2490fed9ea5193e08`): the Speed setting now scales the typing pace across its whole range instead of adding 0.20 s to every key, otherwise n57's keyboard. Earlier: n57 / version 16.5** (`e03e740`, run `48057745375`, artifact `16165519013`, IPA 1,114,462 bytes, md5 `0060fd56964bb65e541cf0af9e9a672f`): holding NOOK stops a run that is under way and leaves the controls up, otherwise n56's keyboard. Earlier: n56 / version 16.0** (`6fbbed7`, run `48054818822`, artifact `16165790577`, IPA 1,114,188 bytes, md5 `4dd032c642be7d04e1e0a49fa749a29e`): the five boxes sit at the top of the alphabet page and a tap on one types that box, otherwise n55's keyboard. Earlier: n55 / version 15.5** (`a086489`, run `48049332467`, artifact `16161893217`, IPA 1,113,593 bytes, md5 `09d4ea9fe4e8ac324b4a8c448d8b639f`): every key the run presses is recorded (key, page, place, moment, measured hold) and the Done line reports `· N keys · X.Xs`; the keyboard looks as n52. Earlier: n52 / version 15.0** (`ef9b6cb` tree, run `48038903861`, artifact `16158122234`, IPA 1,110,298 bytes, md5 `55287ba019f1a9e750271e405d49f812`): the owner reverted the n53/n54 Ň redesign on 2026-12-08 (`7d8dff0`). Earlier: n54 / version 15.0 (`321d393`, withdrawn), n53 / version 15.0** (`dd8c237`, withdrawn), run `48045646977`, artifact `16159729434`, IPA 1,113,478 bytes, md5 `9723813789dcd844af26f4a3975644f0`): the alphabet and number pages are redrawn like the system keyboard and the NOOK key is Ň. Earlier: n34 / version 15.0** (`201eda4`, run `47986600501`, artifact `16135216373`, IPA 1,080,054 bytes, md5 `90e765d0c3078e7247073b55fb7cae96`): shift capitalises one letter then reverts to small, a double tap locks capitals until shift is tapped once again. Earlier: n33 / version 15.0.** The footer reads from `CFBundleShortVersionString` via `ios/Nook/AppInfo.swift`; source commit `2df51f2`, run `47615407013`, artifact `15973461058`, IPA 1,078,720 bytes, md5 `fed2a6f49d289b99ca65a733eb0469fe`; CI artifact, local artifact and Drive copy match. n32 (14.5, `8d45fe7`, run `47615120715`, artifact `15972594116`, 1,078,939 / `6bb8b782a293bf8769d897d712101656`) took the digits to 15 — a misreading of "the number key", undone by n33. n31 (14.0, `b9d0993`, run `47614842666`, artifact `15973151641`, 1,078,666 / `9a85cbb2c8c380226a89e2776d683877`) sent a NOOK tap on the symbols page back to the alphabet; n30 (13.5, `2fc5e83`, run `47608258589`, artifact `15970765145`, 1,078,593 / `d6a3ce19943a81d57c1dfc0900029b33`) added space-bar cursor dragging; n29 (13.0, `2198117`, run `47607784923`, artifact `15970865166`, 1,077,760 / `a2b20f387d7d36fa9dba6f7190025c7f`) added the period key; n28 (12.5, `d32bdf3`, run `47607040222`, artifact `15969761159`, 1,077,643 / `4bc0c53c60a7285b1a72e00b6d515955`) drew the alphabet letters at 24; n27 (12.0, `b5fd825`, run `47595787603`, artifact `15964832240`, 1,077,645 / `2ce0a6636b549de0e5ea0f03bc684057`) enlarged the character-key labels to 19/20; n26 (version 11.5, `2026dd1`, run `47568058691`, artifact `15952393649`) put the capital key beside NOOK; n25 (11.0, `f2afa9c`, run `47566863768`, artifact `15952715849`) removed the blue outline.
+- **Next step:** ask the user to install **n61** (`Ready · build n61`) and check the alphabet page: a tap on `NOOK` does nothing and a hold opens the controls; `⇧` is the first key of the third letter row and `123` sits beside `NOOK`; then check the shift key: one tap gives a single capital and the letters go small again after it, a double tap keeps them capital until shift is tapped once, a tap while locked unlocks, and `123`/NOOK still return to the alphabet with small letters. Also still open from n33: whether the 123 key reads at its old size and the digits on the number page are as in n31. Still outstanding: **123**/**#+=** and **NOOK** without a blue border, transparency around the filled keys, newline repair, empty-box/status delivery, slider appearance, alphabet/number navigation, section restoration, alphabet layouts, Typing defaults, custom pace and key colors. No device or simulator is available here, so runtime behavior remains untested. If status still asks to open NOOK once, investigate named-pasteboard delivery and the App Group `group.com.autotypist` signing setup.
+- Bump `Tuning.buildTag` on **every** keyboard change (latest shipped `n52`; the keyboard source is at `ef9b6cb`); it is the only build identifier visible
  on the phone.
 - **Box 5 is the clipboard, not a saved box**: the keyboard reads `UIPasteboard.general` only when box 5 is
  picked (or Force pressed), and the app previews it on screen. Reading it while drawing the panel would
@@ -329,12 +568,25 @@ deliberately different so both can live on one phone.
   TradeDesk yet); nothing was bumped for this build.
 - **Next step:** none open; ask the user what to pick up next.
 
-### 2.4 Cellu — `Silo-iOS` (last push 2026-12-10)
+### 2.4 Cellu — `Silo-iOS` (last push 2026-12-11)
 
 An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with notes and per-identity
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #21 / 29.0: each Cellu takes its own agent string, and a wider shift** (`2f595ea`):
+  the owner asked that each Cellu be a different phone, after the 28.5 audit showed two books sharing 98%
+  of one canvas picture. Three changes. A book now takes a free pool row whose agent string no other Cellu
+  wears, while one exists (`nextUserAgentIndex` filters on `UserAgentPool.agent(at:)`). The pool gained
+  three appended rows — 16 Pro Max on 26.1, 17 Pro Max on 26.0.1, 18 Pro Max on 27.0.1 — so nine distinct
+  strings and 70,000 variants instead of six and 30,000. And the canvas and audio shift is the book's own,
+  read from its slot: 8% to 30% of the pixels moved, one step or two, audio drift 4 to 20 millionths.
+  `DeviceProfile` carries `canvasDensityPercent`, `canvasStep` and `audioDriftMillionths` as whole numbers
+  and the scripts divide them, so no locale decimal separator can reach a page. Compiled on `ALoayye` (run
+  `48715325178`, artifact `16488378737`). IPA 2,084,656 bytes, md5
+  `0429dde7933bf90ae66c27a8e28418bb`, `CFBundleShortVersionString` 29.0, copied to
+  `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-21` on `aloayeigueh-stack` carries the
+  IPA. Runtime unverified.
 - **2026-12-11, build #20 / 28.5: 5,000 stored variants per phone** (`29fbf76`): **built on `ALoayye`**
   (run `48710724412`, artifact `16485701379`). A variant
   is not a new agent — Safari sends one string per release — it is the canvas and audio pair behind that
@@ -475,81 +727,64 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   (`ProcessInfo.processInfo.operatingSystemVersion`) when it is not. Compile + md5 only; the patch itself
   is the owner's to try on a phone.
 
-- **2026-12-10, build #10 / 24.0: a cleared Cellu is no longer a private window** (`3592b30`, run
-  `48546737656`, artifact `16404794593`): IPA **2,081,555 bytes**, md5
-  `4dd173a3fb27655d1eada66704852a40`, plist 24.0; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
-  copies are the same bytes. `clearAllData` used to empty the store and then delete the store's own
-  folder, `Library/WebKit/<id>`, while the book went on browsing in that same store object: WebKit wrote
-  cookies and site data into files with no name, so nothing reached the disk until the next launch made a
-  store again, which is what a private window does. It now purges only `Library/Caches/<id>` — the bulk
-  the Storage screen measures — and leaves the store's folder in place, because `removeData` already
-  empties the records. `rotateUserAgent` still gives the book a new phone in the same pass, as designed.
+- **2026-12-10, build #10 / 24.0: a cleared Cellu is no longer a private window.** `clearAllData` used
+  to empty the store and then delete the store's own folder, `Library/WebKit/<id>`, while the book went
+  on browsing in the same cached store object; WebKit wrote cookies and site data into files with no
+  name, so nothing reached the disk until the next launch, which is a private window. It now purges
+  only `Library/Caches/<id>` and leaves the store's folder, because `removeData` already empties the
+  records. `rotateUserAgent` still gives the book a new phone, as designed. Fix `3592b30`, run
+  `48546737656`, artifact `16404794593`; IPA **2,081,555 bytes**, md5
+  `4dd173a3fb27655d1eada66704852a40`, plist 24.0; Drive and both `silo-ios/artifacts/` copies identical.
   Compile + md5 only; the owner confirmed the symptom, not the fix.
-- **2026-12-10, build #9 / 23.5: every screen is labels, values and buttons only** (`bbb209e`, run
-  `48543600509`, artifact `16404204299`): IPA **2,081,475 bytes**, md5
-  `6226d165b2a5254122b8357a6752732c`, plist 23.5; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
-  copies are the same bytes. The owner asked for all the descriptive text to go. Removed: every section
-  footer, the long help paragraphs (Fingerprint, Device hardening, Cookies, Bot checks, Blocking, Tapped
-  links, Persona, Language, Connection), the browser-check banner's second line, the Storage explanation
-  and its three dialog messages, the proxy help paragraphs, the login and sync help paragraphs and the
-  confirm-dialog messages. Labels, values, toggles, buttons, errors, status lines and the short
-  empty-state lines stay. `connectionFooter` and `personaSource` are gone with the text that used them.
-  Compile + md5 only; the screens are the owner's to look at.
-- **2026-12-10, build #8 / 23.0: a browser check that names itself only in the page gets plain WebKit**
-  (`83e9f6d`, run `48541862224`, artifact `16404905294`): IPA **2,093,657 bytes**, md5
-  `f500b5e8edc97338b3af4983215882ff`, plist 23.0; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
-  copies are the same bytes. AWS WAF, which guards Trustpilot, sends its 403 interstitial with **no
-  `x-amzn-waf-action` header**, so nothing in the app recognised the check: it ran against the spoofed
-  phone and the reader was stopped at "Verification failed". `BrowserModel.updateChallengeState` now
-  moves a page whose own title is a wall, or whose path is a check, straight to plain WebKit — the
-  presentation the banner's "Retry plainly" already chose — and keeps the host there for the session,
-  because the token it earns belongs to the browser that earned it. A page that merely says
-  "verification" (an email confirmation, say) is still only watched, never reloaded. Compile + md5 only;
-  Trustpilot itself is the owner's to confirm.
-- **2026-12-10, build #6 / 22.0 crashed on launch; fixed in build #7 / 22.5** (`d25ebde`, run
+- **2026-12-10, build #9 / 23.5: every screen is labels, values and buttons only.** The owner asked
+  for all the descriptive text to go. Every section footer, help paragraph, banner subtitle and
+  dialog message was removed (144 lines out of 14 view files); labels, values, toggles, buttons, errors,
+  sync status and short empty-state lines stay. `connectionFooter` and `personaSource` existed only to
+  feed a footer and were deleted with it. Fix `bbb209e`, run `48543600509`, artifact `16404204299`; IPA
+  **2,081,475 bytes**, md5 `6226d165b2a5254122b8357a6752732c`, plist 23.5; Drive and both
+  `silo-ios/artifacts/` copies identical. Compile + md5 only; nobody has looked at a screen.
+- **2026-12-10, build #8 / 23.0: a browser check that names itself only in the page gets plain WebKit.**
+  Trustpilot puts an AWS WAF check in front of every page: `GET /users/connect` answers **403** with the
+  "Verifying Connection" interstitial and `challenge.js`, and that 403 carries **no `x-amzn-waf-action`
+  header** — so nothing in the app recognised the check and it ran against the spoofed phone. Now
+  `BrowserModel.updateChallengeState` moves a page whose own title is a wall (or whose path is a check)
+  straight to plain WebKit, the presentation the banner's "Retry plainly" already chose, and keeps the
+  host there for the session. A page that merely says "verification" is still only watched, never
+  reloaded. Fix `83e9f6d`, run `48541862224`, artifact `16404905294`; IPA **2,093,657 bytes**, md5
+  `f500b5e8edc97338b3af4983215882ff`, plist 23.0; Drive and both `silo-ios/artifacts/` copies identical.
+  Compile + md5 only; Trustpilot itself is the owner's to confirm.
+  Still open, from the same pass: the login page loads `connect.facebook.net/en_US/sdk.js`, which
+  `RuleBuilder.trackerDomains` blocks, and its Google button is a popup from `accounts.google.com`, which
+  Google refuses inside a web view — so Facebook and Google sign-in cannot work in Cellu, and **Continue
+  with email** is the path that can.
+- **2026-12-10, build #6 / 22.0 crashed on launch; build #7 / 22.5 fixes it** (`d25ebde`, run
   `48536965886`, artifact `16401556575`): IPA **2,093,579 bytes**, md5
   `3dbf5d1e464622594082e0350b723057`, plist 22.5; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
   copies are the same bytes. The report (crash `A0CEBC99-EFBF-4239-8DAB-C3C4A93AD5FF`) shows the app
   dying 0.18 s after launch on `com.apple.WebKit.WebsiteDataStoreIO`, inside the answer to
   `WKWebsiteDataStore.fetchAllDataStoreIdentifiers`: WebKit dispatched it onto a run loop that was
-  already gone. `reconcileStoresOnDisk` was its only caller — a one-time cleanup of identifiers an older
-  build had orphaned — and the purge list plus the launch sweep already remove what a deleted book
-  leaves behind, so the call and the function are gone. **Never call `fetchAllDataStoreIdentifiers`:**
-  it is the one WebKit call that has ended this app at launch. Compile + md5 only; the launch is the
-  owner's to confirm.
-- **2026-12-10, findings 4 and 5 of the isolation audit closed and shipped as build #6 / 22.0**
+  already gone. `reconcileStoresOnDisk` was its only caller, a one-time cleanup of identifiers an older
+  build had orphaned, and the purge list plus the launch sweep already remove what a deleted book
+  leaves behind, so the call and the function are gone. **Never call `fetchAllDataStoreIdentifiers`.**
+  Compile + md5 only; the launch is the owner's to confirm.
+- **2026-12-10, the isolation audit's findings 4 and 5 closed and shipped as build #6 / 22.0**
   (`9b6da43`, run `48531069514`, artifact `16399651502`): IPA **2,096,000 bytes**, md5
   `ced6b6d71e4ca79c7d2571888a2a1e49`, bundle `org.iadvocacy.silo`, plist 22.0; the Drive `Cellu.ipa` and
   both `silo-ios/artifacts/` copies are the same bytes. **The build loop changed:** `runs-on` is now
-  `macos-15-intel`. Two jobs in a row on `macos-latest` (arm64) ended with "The job was not acquired by
-  Runner of type hosted even after multiple attempts" and were cancelled after 15 minutes with no step
-  run, so the arm64 pool cannot be relied on; the Intel image hands out runners and builds the same arm64
-  device binary. The first green build then reported two real compile errors in the changed purge
-  (`entries` and `forgetPurge` are static members and need the type name inside an instance method);
-  `9b6da43` named them. (4) `clearCache`
-  ends the book's session before it touches WebKit, exactly as `clearAllData` already did, so its cache
-  folder is never removed under a page that is still writing into it; cookies and site storage stay, so
-  the book is still signed in, and the folder is still deleted so the Storage screen does not keep
-  counting a cache that is gone. (5) `purgeDeletedStore` is an instance method now and asks
-  `storeIsOwned` before **every** pass, not only once before the first: an identifier the shelf takes
-  back mid-purge — a pulled snapshot, a restored file — is never deleted under the book wearing it.
-  Findings 2, 3 and 6 were closed in `7e40614`, and 7 by the Links switch. Compile + md5 only; nothing
-  was run on a device, so the cache clear, the purge and the export still need a phone to confirm them.
-- **2026-12-08, the isolation pass (owner picked findings 2, 3, 6, 7): unbuilt, 22.0.** One book,
-  one store is now enforced everywhere a store can be handed out. (2) Clearing a memory-only Cellu
-  really clears it: its cookies and its `localStorage`/IndexedDB are removed from its non-persistent
-  store before the store is dropped. (3) The cookie export shares only finished files: the share sheet
-  opens with the cookie file, and reopens with the same file once each site's saved sign-in has been
-  read, so the sign-ins are no longer written after the sheet closed and deleted. (6) A duplicate
-  `storageID` — a restored or synced shelf, a book turned memory-only and back — is repaired at launch,
-  in `add`, in `update` and in `duplicate`; a stored book takes a recycled (already wiped) store, a
-  memory-only one a fresh identifier. A session that is already running keeps the store it opened with
-  and never adopts another book's, and a link handed to a running session whose book moved stores
-  rebuilds the view on the book's own store instead. `discardStore` will not delete an identifier a
-  book on the shelf still wears. (7) The automatic exit-region probe is behind a switch on the Links
-  screen (on by default, so nothing changes until it is turned off; off means nothing is sent and the
-  persona follows the phone's region). **Next build 22.0** — `MARKETING_VERSION` set, the IPA is not
-  built. Compile + md5 only; nothing was run on a device.
+  `macos-15-intel` — two jobs in a row on `macos-latest` (arm64) were cancelled after 15 minutes with no
+  step run, "The job was not acquired by Runner of type hosted even after multiple attempts", and the
+  Intel image does hand out runners while building the same arm64 device binary. The first green build
+  then found two compile errors in the changed purge (`entries`, `forgetPurge` are static members and
+  need the type name inside an instance method); `9b6da43` named them.
+  (4) `clearCache` ends the book's session before it touches WebKit, as `clearAllData` already does, so
+  `Library/Caches/<id>` is never removed under a page that is still writing into it; cookies and site
+  storage stay, and the folder is still deleted so Storage stops counting a cache that is gone. (5)
+  `purgeDeletedStore` is an instance method and asks `storeIsOwned` before every one of its six passes,
+  so an identifier the shelf takes back mid-purge — a pulled snapshot, a restored file — is never
+  deleted under the book wearing it. Findings 2 (clearing a memory-only Cellu), 3 (the export's saved
+  sign-ins) and 6 (two books on one store) were closed in `7e40614`, and 7 (the region probe) by the
+  Links switch. Compile + md5 only; nothing was run on a device, so the cache clear, the purge and the export still
+  need a phone to confirm them.
 - **2026-12-08, rolled back further to build #133 / 19.5 (owner's call).** `build-133` is tag commit
   `97a0322`, release asset `843937953`, 2,091,731 bytes, md5 `11165895dc440e635a9bca9e7346abc3`, plist
   **19.5**, bundle `org.iadvocacy.silo` (same as 20.5, so it installs over it). Downloaded with the old
@@ -610,12 +845,9 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   the IPA also goes to `G:\My Drive\Cellu.ipa`.
 - Shipped IPA (from 2026-12-10): **2,081,555 bytes, md5 `4dd173a3fb27655d1eada66704852a40`** — build
   #10 / 24.0, tag `build-10` (`3592b30`), run `48546737656`, artifact `16404794593`; Drive and both
-  `silo-ios/artifacts/` copies identical. Supersedes build #9 / 23.5 (2,081,475 / `6226d165…`) and build
-  #8 / 23.0 (2,093,657 / `f500b5e8…`). **Next build is 24.5.**
-- Previous shipped IPA (2026-12-08): **2,091,731 bytes, md5 `11165895dc440e635a9bca9e7346abc3`** — build
-  #133 / 19.5, tag `build-133` (`97a0322`), asset `843937953`; Drive and both `silo-ios/artifacts/` copies
-  identical. #136 / 20.5 (2,101,383 bytes, md5 `60ad1c31069313154191887a241106de`) was shipped on 2026-12-07
-  and is superseded. The next build remains 22.0.
+  `silo-ios/artifacts/` copies identical. Supersedes build #9 / 23.5 (2,081,475 / `6226d165…`), build
+  #8 / 23.0 (2,093,657 / `f500b5e8…`) and build #7 / 22.5 (2,093,579 / `3dbf5d1e…`). **Next build is
+  24.5.**
 - Previous shipped IPA: **2,101,383 bytes, md5 `60ad1c31069313154191887a241106de`** — build #136 / 20.5 from
   `0c977fa` (the 2026-12-07 audit closed; `d2c9673` moved one helper), run `47770436059` (136), release
   `build-136`, asset `844367199`; plist 20.5. **Restored on 2026-12-07 by the owner's request after #132 /
@@ -915,10 +1147,12 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
 - ~~`Backend/node_modules/` is committed~~ — **it is out of the tree** since the audit (0 paths left, six
   deletion commits), and `.gitignore` now carries `Backend/node_modules/`, `.env`, `.env.*`, `!.env.example`
   and `.dev.vars`.
-- **Deploying from this Windows host has no `node`/`npm`/`npx`** — only Freebuff's bundled `bun`. What works:
-  clone `Silo-iOS`, `cd Backend`, `bun install`, then
-  `CLOUDFLARE_API_TOKEN=… ./node_modules/.bin/wrangler deploy --config wrangler.toml`. There is no stored
-  `~/.wrangler` login, so the token must be supplied per command (never written into the repo).
+- **Deploying from this Windows host:** nothing named `node`/`npm`/`npx`/`bun`/`wrangler` is on `PATH`, but
+  Freebuff ships node **v24.22.3** and bun bundled at
+  `%LOCALAPPDATA%\Programs\@codebufffreebuff-desktop\resources\node\node.exe` and `…\resources\bun\bun.exe`.
+  Wrangler **4.164.0** runs as `node node_modules\wrangler\bin\wrangler.js …` under that node, and the API
+  token lives in the gitignored `.secrets\cloudflare.txt`, read into `CLOUDFLARE_API_TOKEN` per command (never
+  printed, never in a repo). There is still no `~/.wrangler` login.
 - **Next step:** findings 5–7 are the open ones in the repo handoff — a proxy that cannot carry traffic
   silently leaves the book on the device's own connection (failing closed is a behaviour change the user
   has to choose), any bare 403/429/503 counted as a bot wall, and `file:`/foreign schemes handed to
@@ -946,7 +1180,7 @@ TradingView — there is no build:
 - **Next step:** ask the user which indicator and which change; behaviour fidelity to the Pine original is
   the acceptance bar for the TS port.
 
-### 2.6 JURAdvoc — `HTML` (last push 2026-12-04)
+### 2.6 JURAdvoc — `HTML` (last push 2026-12-10)
 
 The JURAdvoc site source plus a FunDrek mirror: 2,330 HTML pages, images, `scripts/`, `wrangler.claim.toml`,
 and `.security-backup/` dumps of Cloudflare firewall state. Deployed on Cloudflare (site + claim endpoint).
@@ -964,6 +1198,16 @@ UK traffic is open, and re-blocking means PATCHing the expression back to
 so search bots are not blocked. `/api/claim` is rate-limited to 3 requests per 10 s per IP. The free plan
 allows 5 custom rules per phase and the ruleset is **full** — a new rule means merging or replacing one.
 
+- **2026-12-10, the legal line names the LAW-TEAM (`7bbe2db`, Pages deployment `3869b20e`).** The
+  sentence is now "JURAdvoc Ltd is a claims management company authorised and registered with the
+  LAW-TEAM, a private limited company, Enterprise number: 0885.995.030." in place of the Information
+  Commissioner's Office and A8986071, in the footer of every page and in all four languages (EN 505, DE
+  426, FR 431, IT 431 occurrences). The same fact replaced the older registration lines (DE
+  "Eingetragen beim …", FR "Enregistrée auprès …"), the terms "General information" paragraph, the
+  privacy notice line, the "your data, protected" trust badge, and the `identifier` PropertyValue in the
+  structured data (now "Enterprise Number" / "0885.995.030"). 1,164 files changed. Verified live in a
+  browser: the footers of `/en/`, `/de/terms/terms-conditions/`, `/fr/terms/privacy-policy/` and `/it/`
+  all read the new sentence, and no page carries A8986071 except the ICO register buttons below.
 - **Languages (2026-12-04, `ece4fca`):** `/en/`, `/de/`, `/fr/`, `/it/` are 291 pages each. Every indexable
   page now carries the four `hreflang` alternates plus `x-default` in its `<head>`, the footer carries a
   language switcher of real `<a href>` links (`footer_term-link` styling, same slot as the legal links),
@@ -1130,6 +1374,15 @@ Artifact zips are ~1 MB and can blow a 180 s command timeout mid-download, then 
 Push → `android.yml` (Ubuntu, JDK 17, Gradle) → artifact `TradeDesk-debug-apk` / the NOOK APK. Install on the
 phone by sideload; **never** mirror it to the Drive.
 
+- NOOK Android APK: source `b14` (`1cf8eb0`, `BUILD_TAG` in `AutoTypeImeService.kt`), built by a
+  workflow-dispatch run `48063213046` on `b802b14`, artifact `16168038957` (`Nook-debug-apk`),
+  **6,491,103 bytes**, md5 `b775a8550bc3ad2abb39092b7445bc93`, also released as tag `android-1`. The APK in
+  the artifact zip and the release asset are the same file; the dex carries `b14` and no `b13`. `aapt`,
+  a JDK and an Android SDK are **not** on this machine, so the APK can only come from CI.
+- **The Android build has no screen-tap effect, tap recorder or key record.** It types by inserting characters
+  into the focused field (`commitText`), so there are no letter keys on screen to light; the iOS press mark,
+  the n50 tapping recorder and the n55 `KeyTap` record have no Android counterpart.
+
 ### Web (`TradeDesk-Web`)
 ```bash
 bun install
@@ -1152,15 +1405,20 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for NOOK n27 device feedback:** whether the letters, digits and symbols now read bigger in their
-   keys without clipping or crowding on the ten-key rows, and whether the status line reads
-   `Ready · build n27`; then whether the alphabet page still shows `NOOK · ⇧ · space · return` with **⌫**
-   directly above **return**, **123**/**#+=** and **NOOK** carry no blue border or title, and a **NOOK** tap
-   on the numbers page returns to the alphabet while a **NOOK** hold opens the controls; also whether the
-   host keyboard surface shows through around the filled keys, newline repair avoids duplicates, the
-   empty-box/status state works, and the outstanding slider thumb/shadow, alphabet/number navigation,
-   last-section restoration, Typing defaults, custom pace and key colors look right. Runtime cannot be
-   tested here; if delivery still fails, investigate named-pasteboard/App Group setup.
+1. **Ask for NOOK n79 device feedback** — the press is now timed (0.045 s down, 0.11 s up) instead of sprung; the question is whether it feels quick enough or too sharp: whether holding the space bar and sliding up or down moves the
+   cursor by whole lines and left or right by characters at the new speed (4 points a character); whether
+   the panel reads as three aligned columns — Force and
+   the minutes readout the same width on the left, return, delete, Default and 123 the same width on the
+   right, and TYPE BOX as wide as the space bar; whether a press still lights the key and shows its
+   character above it without buzzing (the click needs the phone's keyboard sounds on); whether holding
+   NOOK during a run stops it and keeps the alphabet up (n69), a finished run stays on the alphabet (n73),
+   holding ⌫ keeps deleting (n74), holding the period key types a comma (n75) and a run types `.` and `,`
+   on the alphabet page (n76); whether the keys follow the phone's light or dark (n68); and whether the
+   status line reads `Ready · build n78`. Also whether the host keyboard surface shows through around the
+   filled keys, newline repair avoids duplicates, the empty-box/status state works, and the outstanding
+   slider thumb/shadow, alphabet/number navigation, last-section restoration, Typing defaults, custom pace
+   and key colours look right. Runtime cannot be tested here; if delivery still fails, investigate
+   named-pasteboard/App Group setup.
 2. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
    push → poll → download → Drive → md5 → report. Nothing waits for permission.
 3. **Do not start work the user hasn't picked.** Report findings with file:line, ranked, and stop.
@@ -1187,6 +1445,37 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Build #21 / 29.0: each Cellu is its own phone, as far as a page can see
+
+The owner asked that each Cellu be a different phone. The audit just before it said how little the 28.5
+variants moved: the canvas patch shifted 2% of the pixels, so 98% of the picture was byte for byte the same
+in every book, and three of the eleven rows carried one agent string. A page that keeps the picture rather
+than the hash could match two Cellus; a page that keeps the agent saw one browser twice.
+
+- `nextUserAgentIndex` now prefers a free position whose agent string no other Cellu wears. Six strings
+  covered eleven rows, so the choice had nowhere to go; the pool gained three appended rows (26.1, 26.0.1,
+  27.0.1) and now has nine strings over fourteen positions. Appended, never inserted: a book stores its
+  phone as a position.
+- The canvas shift is per book now: 8% to 30% of the pixels, one step or two. The step is still clamped at
+  254 and never wrapped, so two steps cannot turn 254 into 256.
+- The audio drift is per book too: 4 to 20 millionths per sample, in place of a flat 2.
+- Both numbers are whole numbers in `DeviceProfile` and the scripts divide them, so a phone set to a comma
+  decimal separator cannot put `0,08` into the page.
+- `Tools/check-injected-js.mjs` passes: 14 scripts parse. It reads a bare name inside an interpolation, so
+  the values are interpolated as integers and not through a formatting call.
+
+Built green on `ALoayye` (run `48715325178`). IPA 2,084,656 bytes, md5
+`0429dde7933bf90ae66c27a8e28418bb`, version 29.0, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`,
+and attached to release `build-21` on `aloayeigueh-stack` (asset `863780349`); the asset was downloaded
+again and hashed to the same md5.
+
+**What still ties two Cellus together, and cannot be fixed in the page:** one IP address unless each Cellu
+has its own proxy, one language and time zone unless the proxy sets them, one font list, one free-space
+figure and one screen. Two real 17 Pro Max on one network with one release and one language are just as
+hard to tell apart, so the room left here is a proxy per Cellu, not more noise.
+
+**Next step:** try 29.0 on the phone — two new Cellus should show two different iOS releases in the picker
+while free rows remain, and a canvas hash from each should differ by more than a hash.
 ### 2026-12-11 — `aloayeigueh-stack` is current and its release carries build 20
 
 Pushed every Cellu change to `aloayeigueh-stack/Silo-iOS`. The two trees are identical (`b641d71`), head
@@ -1367,6 +1656,31 @@ private, the full history was pushed (the first push failed because the working 
 **Next step:** pushes now go to both repos. `n2dckjj6nn-arch` still cannot build until its billing is
 cleared; `ALoayye` builds. Nothing here was run on a phone.
 
+### 2026-12-11 — NOOK n79: the key presses down at once again
+
+Asked: "the down press animation for the key is very slow — fix it". The press was a `CASpringAnimation`
+with mass 1.2, stiffness 520 and damping 26: its settling time is about half a second, so a key eased
+down under the thumb instead of snapping. All three press paths (touch-down, touch-up, and the tap
+`strikeKey`) now use a timed `CABasicAnimation` on `transform.scale`: 0.045 s down with an ease-out curve,
+0.11 s back up, `fillMode .forwards` so the key holds its size while the finger is down. The layer still
+holds the value, so the button's own transform is never touched and a page change mid-press cannot leave
+a key small. Commit `51177ad`, version 27.5, build n79.
+
+The build was the problem. GitHub Actions refused to start the job on `n2dckjj6nn-arch` — "recent account
+payments have failed or your spending limit needs to be increased" (run `48703718172`, attempt 2) — and the
+old account's copy was blocked with the same message (run `48704180959`). The owner then supplied the
+`ALoayye` account, which has a working Actions budget: its private mirror `ALoayye/AutoTypist` was created
+from the same `main`, the workflow dispatched, and run `48706118157` built the IPA — artifact `16484416017`,
+**1,119,804 bytes**, md5 `2B85E2CD90B910C82F082BD75D435E28`, identical at `ios/artifacts/` and
+`G:\My Drive\Nook.ipa`; the appex binary contains `n79` and not `n78`, the plist 27.5.
+
+**Next step:** ask what the phone says about the press timing (0.045 s is deliberately quicker than the
+system keyboard's own key, so it can be nudged either way from `Tuning.pressDownDuration`). The billing on
+`n2dckjj6nn-arch` is still broken, so the next build goes through `ALoayye/AutoTypist` until it is fixed.
+
+Same day, later: the owner supplied a token for `aloayeigueh-stack`, so that copy is current too — `main`
+pushed, and n79 published as release `ios-27.5` with `Nook-unsigned.ipa` (downloaded back and hashed:
+`2B85E2CD90B910C82F082BD75D435E28`).
 ### 2026-12-11 — Cellu: `storage.estimate()` stays as the engine reports it
 
 The owner sent back the finding with its recommendation: leave it, and know it is there. A web view's
@@ -1380,6 +1694,27 @@ still blocked by the account's billing limit, so nothing was built.
 
 **Next step:** the owner clears the billing block, then the next push builds 27.0 with the screen change.
 
+### 2026-12-11 — NOOK n78: the held space bar moves up and down, and faster
+
+Asked: "while hold the space bar i should be able to move the cursor up and down also and it should be
+very fast". The drag had one axis and one speed: 14 points of sideways slide moved one character and
+nothing read the vertical movement at all. Now a slide of 4 points moves one character — about three
+times faster, a page of text per slide across the bar — and an eighth of the space bar's own height up or
+down moves one line, measured from where the finger landed so a two-pixel drift from a sideways drag
+cannot climb. A diagonal slide is measured on both axes in the same event. The line move is the host's
+`moveUp:`/`moveDown:` action, the one the hardware arrow keys send, through a conditional `UIResponder`
+cast: `UITextDocumentProxy` is a protocol, and the first push (`04fc960`) tried `as UIResponder` and did
+not compile. A host that is not a responder, or that ignores both selectors, is moved by an estimated 32
+characters a line instead. Nothing is inserted and lifting without moving still types one space.
+
+Commit `ee4f4c6`, version 27.0, run `48703091938` green (first attempt `48702867132` red), build n78: IPA
+1,119,897 bytes, md5 `ed5b75a5fcb4f7febff7edc92a7b364d`, copied over `G:\My Drive\Nook.ipa` and
+`ios/artifacts/` — all three md5s matched, plist 27.0, appex says `n78` and not `n77`. Compile + md5 only;
+nobody has held a thumb on it.
+
+**Next step:** the owner holds the space bar on n78 and says whether a slide up or down moves by whole
+lines, whether the fast horizontal step overshoots, and what a line's jump looks like when the host does
+not answer `moveUp:` (that host moves about 32 characters instead, which is not a real line).
 ### 2026-12-11 — Cellu: the injected JavaScript is parsed on every build
 
 The owner asked for a check that the script Cellu injects actually parses, so a typo cannot ship
@@ -1401,6 +1736,26 @@ copies; the #15 file was `23ffbf337f338f5c7ddadbc3def6dc68` at the same size.
 against `screen.width`, CSS media queries walking around `matchMedia`, `navigator.storage.estimate()`,
 and the missing web-push surface.
 
+### 2026-12-11 — NOOK n77: the keys line up in columns
+
+Asked: "let the Force key and minutes key be the same size / TYPE BOX key and space bar key be the
+same size / return key, delete key, default key, 123 key **be the same size**". The panel carried four
+widths for the six keys that sit in two columns: Force 92, the minutes readout 74, return 88, and
+delete / Default / 123 at 84. Force is the leftmost key of the controls row and the readout the leftmost
+of the row beneath it; return, delete, Default and 123 are each the rightmost key of their own row.
+There is now one constant, `Tuning.columnWidth` (84), shared by all six, and the slider row's 74-point
+spacer follows it. Every one of those rows fixes the same width on the left and on the right, so TYPE
+BOX and the space bar — the two keys that take what is left — come out exactly the same width; before,
+the space bar was 14 points wider (162 fixed against 176). Only widths changed: Default and 123 stay 42
+points high where the other keys are 50. The Android IME was not touched, because the request named NOOK.
+
+Commit `5e3e057`, version 26.5, run `48700059123` green, build n77: IPA 1,119,326 bytes, md5
+`4c55c014b5e6682c7f467a1f34a1b2ec`, copied over `G:\My Drive\Nook.ipa` and `ios/artifacts/` — all three
+md5s matched, plist 26.5, appex says `n77` and not `n76`. Compile + md5 only; nobody has looked at a
+phone screen.
+
+**Next step:** the owner installs n77 and says whether the six keys now read as three aligned columns.
+If the height should match too, Default and 123 are the two keys to grow from 42 to 50.
 ### 2026-12-11 — Cellu: the Drive copy had two names
 
 The owner asked to update the Drive. Builds #13, #14 and #15 had been copied to a second file,
@@ -1518,6 +1873,24 @@ copies — all four md5s matched. Compile + md5 only; nobody has run a page.
 helper), a WebRTC call given a STUN server (`getConfiguration().iceServers` keeps it, and no address
 appears in the candidates), and a clipboard read after the page writes its own text.
 
+### 2026-12-10 — NOOK n76: a run types . and , on the alphabet
+
+Asked: "the NOOK does not use the . and , on the alphabet section when auto typing — let it use it".
+`key(for:)` sent both marks to the page `digitsRows` draws them on, which is the digits page, so
+`go(to:)` left the alphabet in the middle of a sentence. Both are now made on the alphabet page, where the
+period key sits above return: a period is that key's press, a comma is the same key held. `StepKey.Kind`
+gained `.comma`, whose lit key and key record are the period key, and `pressKey` holds it for at least
+`Tuning.commaHoldDelay`, so the press and the character are one gesture. Every other mark (?, !, :, ;)
+still comes from the digits page. The Android IME was not ported, because the request named NOOK.
+
+Commit `d1442ed`, version 26.0, run `48564596306` green, build n76: IPA 1,119,102 bytes, md5
+`0465e0f6891f8a9f542db4c9caa5e7ff`, copied over `G:\My Drive\Nook.ipa` and `ios/artifacts/` — all three
+md5s matched, plist 26.0, appex says `n76` and not `n75`. Compile + md5 only; nobody has watched a run.
+
+**Next step:** the owner installs `G:\My Drive\Nook.ipa`, starts a run on text with full stops and
+commas, and watches the panel: it should stay on the alphabet for both marks.
+
+
 ### 2026-12-10 — Cellu: a request is answered as the claimed phone answers it
 
 The owner's rule: no request should answer null or be blocked when the phone named in the user agent
@@ -1542,6 +1915,44 @@ iOS 26, where it should resolve an adapter. WebTransport can only be tried on a 
 the pool reaches at its 27.0 entries.
 
 
+### 2026-12-10 — NOOK n75: holding the period key types a comma
+
+Asked: "holding down . should type ,". The alphabet page's `.` key typed only a full stop. `addCommaHold`
+now puts a 0.4 s long press on it (`Tuning.commaHoldDelay`, 24 points of slop): when the hold begins the
+key gets `strikeKey` and `textDocumentProxy.insertText(",")` lands. The long press cancels the key's own
+touch, so the tap action cannot type a period as well; a tap that lifts before the delay still types the
+full stop. The period key exists only on the alphabet page — `alternateActionRow` adds it to the letters
+row alone — so no other key changed. The Android IME was not ported, because the request named NOOK.
+
+Commit `242e097`, version 25.5, run `48560942556` green, build n75: IPA 1,118,578 bytes, md5
+`21236ae1ddb4e4a99f4b9013d12f8fc5`, copied over `G:\My Drive\Nook.ipa` and `ios/artifacts/` — all three
+md5s matched, plist 25.5, appex says `n75` and not `n74`. Compile + md5 only; nobody has held the key.
+
+**Next step:** the owner installs `G:\My Drive\Nook.ipa` and holds `.`: a comma should land, and a tap
+should still type a full stop.
+
+
+### 2026-12-10 — NOOK n74: holding delete keeps deleting
+
+Asked: "holding down the delete button on NOOK should continuously delete still i stop holding". The ⌫ key
+deleted one character per tap only. Every ⌫ key now carries a long-press recogniser (0.45 s, 24 points of
+slop). When it starts, it presses the key once through its own action — on the controls page that press
+also ends a run, exactly as a tap does — and then repeats `textDocumentProxy.deleteBackward()` every
+0.08 s until the gesture ends, is cancelled, or the keyboard disappears. A long press cancels the button's
+own touch, so the tap action cannot add a second deletion on release. `Tuning.deleteHoldDelay` and
+`Tuning.deleteRepeatInterval` hold the two numbers. The Android IME was not ported, because the request
+named NOOK.
+
+Commit `808502d`, version 25.0, run `48559674234` green, build n74: IPA 1,118,243 bytes, md5
+`214733e6d6e48948a7e031c32ac62d91`, copied over `G:\My Drive\Nook.ipa` and `ios/artifacts/` — all three
+md5s matched, plist 25.0, appex says `n74` and not `n73`. Compile + md5 only; nobody has held the key on a
+phone.
+
+**Next step:** the owner installs `G:\My Drive\Nook.ipa` and holds ⌫ on each page: the text should keep
+disappearing until the finger lifts, and a tap should still delete one character. Still open: the Android
+IME has no repeat on its ⌫ either.
+
+
 ### 2026-12-10 — Cellu: WebGPU follows the page's own agent
 
 The owner asked that a Cellu's WebGPU answer match the phone named in its user agent. #97 had already
@@ -1564,16 +1975,57 @@ Cellu whose agent names iOS 18. Still open: the browser-check and plain presenta
 `plainScript`) never patch WebGPU, so a check served a 26 surface under an 18 agent is not corrected.
 
 
+### 2026-12-10 — NOOK: a finished run stays on the alphabet
+
+The owner wants the keyboard to stay in the alphabet after NOOK finishes typing. `finishTyping` ended with
+`showControls()`, which undid the page the run had walked to and put the typing controls back. It now ends
+with `showLettersPage()`, so the panel stays on the letters and the next box is one tap away. The status
+line ("Done") lives in the controls page, so it is not shown at the end of a run any more. A run stopped by
+hand still goes to the controls through `endRun`, which is unchanged.
+
+Build n73, version 24.5, commit `c8a47bd`, run `48551748727` green: IPA 1,117,640 bytes, md5
+`ade4020325caff25dcf26fc5a69fa6b3`, copied over `G:\My Drive\Nook.ipa` and `ios/artifacts/Nook-unsigned.ipa`
+— all three md5s matched, appex contains `n73` and not `n72`, plist 24.5. Compile + md5 only; the owner has
+to install it and look.
+
+### 2026-12-10 — NOOK: a bit smaller, and the key letters upright
+
+The owner found n71 too big and the key letters too heavy. The panel drops from 280 to 252 points and every
+key with it: box row 36, slider keys 42, action and editing rows 50, sliders 20, Force 92, delete/123/Default
+84, time 74, return 88. The pop-up is 42 × 58. The character keys of the alphabet, number and symbol pages
+draw at `regular` weight instead of `medium`, so the letters are no longer bold; the word keys keep their
+weight because the owner asked about letters, not about NOOK, space or return.
+
+Build n72, version 24.0, commit `6a8bb98`, run `48549414307`. The first attempt compiled and packaged green,
+then `upload-artifact` failed after five timeouts from GitHub's artifact service; the failed job was rerun,
+and attempt 2 went green with artifact `16406993257`. IPA 1,117,638 bytes, md5
+`8b75a1901bca74fb9ec875f7dd9c2a3e`, copied over `G:\My Drive\Nook.ipa` and `ios/artifacts/Nook-unsigned.ipa`
+— all three md5s matched, appex contains `n72` and not `n71`, plist 24.0. Compile + md5 only; the owner has
+to install it and look.
+
+### 2026-12-10 — NOOK: the keyboard gets bigger
+
+The owner asked for a bigger NOOK keyboard. One height drives both interfaces: `Tuning.panelHeight` went from
+216 to 280, so the alphabet, number and symbol pages (which fill the panel equally) come out taller with larger
+keys and labels. The controls page keeps its five rows, each given more room: box row 40, slider keys 46, action
+and editing rows 56, sliders 22. Key widths, fonts and the held-key pop-up grow to match.
+
+Build n71, version 23.5, commit `80ca38e`, run `48548042582` green: IPA 1,117,601 bytes, md5
+`c3502737d76fa1fbcc49a948bd203b81`, copied over `G:\My Drive\Nook.ipa` and `ios/artifacts/Nook-unsigned.ipa`
+— all three md5s matched, appex contains `n71` and not `n70`, plist 23.5. Compile + md5 only; the owner has to
+install it and look.
+
 ### 2026-12-10 — Cellu: a cleared Cellu stops behaving like a private window
 
-The owner reported that clearing a Cellu's data turns it into a kind of incognito window. The cause was
-`SiloStore.clearAllData`: it empties the store with `removeData(allWebsiteDataTypes)` and then deleted the
-store's own folder, `Library/WebKit/<id>`, while the book went on browsing in the same cached store
-object. WebKit's writes after that land in files that have been unlinked — present for the running
-process, gone when it ends — which is exactly a private window. The purge now takes only
-`Library/Caches/<id>`, the folder that holds the bulk the Storage screen measures; the store's own folder
-stays, because the supported empty already removed its records. `rotateUserAgent` still runs, so a
-cleared book reports a new phone, which is the documented behaviour and not part of this fault.
+The owner asked why a Cellu behaves like incognito after he clears its data. `SiloStore.clearAllData`
+emptied the store with `removeData(allWebsiteDataTypes)` and then deleted the store's own folder,
+`Library/WebKit/<id>`, plus `Library/Caches/<id>`. The store object stays cached in `dataStores` and the
+book goes on browsing in it, so WebKit wrote its cookies and site data to files that have been unlinked:
+they exist for the running process and are gone when it ends — exactly what a private window does, until
+the next launch builds a store again. `rotateUserAgent` runs in the same pass and is by design.
+
+The fix keeps the `WebKit` folder and purges only `Caches`, because the store's own `removeData` already
+empties its records. The cache folder is the bulk the Storage screen measures, so the count still falls.
 
 Commit `3592b30`, version 24.0, run `48546737656` green, build #10: IPA 2,081,555 bytes, md5
 `4dd173a3fb27655d1eada66704852a40`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
@@ -1616,17 +2068,512 @@ login page loads `connect.facebook.net/en_US/sdk.js`, which `RuleBuilder.tracker
 Google button is a popup from `accounts.google.com`, which Google refuses inside a web view — so
 Facebook and Google sign-in cannot work in Cellu, and "Continue with email" is the path that can.
 
-### 2026-12-08 — Cellu: one book, one store (findings 2, 3, 6, 7 of the isolation audit)
+### 2026-12-10 — Cellu: build 22.0 crashed on launch, 22.5 removes the call
 
-The isolation audit (§2.4 above lists the eleven findings) was answered on the owner's pick. A
-Cellu's store is now impossible to share: `SiloStore.claimingStore` matches every store hand-out to
-a book (a book on screen keeps the store it opened with; every other book takes what the shelf
-holds), `separateStores()` repairs a duplicate identifier at launch, `add`/`update`/`duplicate` mint
-one per book, and `discardStore` refuses to purge an identifier a book on the shelf still wears. A
-memory-only Cellu's "clear all data" empties its store before dropping it. The cookie export writes
-and shares a finished file, then shares the same file again once the saved sign-ins are in, instead
-of writing them after the sheet had closed. The automatic connection probe has a switch (Links
-screen, on by default). Source only — no IPA for this pass yet; the next build is 22.0.
+The owner installed build #6 / 22.0 and sent the crash report: `EXC_BAD_ACCESS` at `0x48`, faulting
+thread `com.apple.WebKit.WebsiteDataStoreIO`, inside
+`WebKit::WebsiteDataStore::fetchAllDataStoreIdentifiers` → `WTF::RunLoop::dispatch` → `os_unfair_lock_lock`
+on a run loop that no longer exists. The app died 0.18 s after launch, on the first frame, while the main
+thread was in `SiloStore.removeExportFiles()` from `startPostLaunchWork`. The only caller of that WebKit
+call was `reconcileStoresOnDisk()`, the one-time comparison of WebKit's identifiers with the shelf that
+build #128 added. It is gone, with its `silo.storeReconcile` key: the purge list and the launch sweep
+already remove what a deleted book leaves behind, and no cleanup is worth a launch crash.
+
+Commit `d25ebde`, version 22.5, run `48536965886` green, build #7: IPA 2,093,579 bytes, md5
+`3dbf5d1e464622594082e0350b723057`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+copies — all four md5s matched. Compile + md5 only: whether it launches is the owner's to confirm.
+
+**Next step:** install build #7 / 22.5 and check that it opens; then the three checks from build #6
+(cache clear, deleting a book while another browses, the export's saved sign-ins).
+
+### 2026-12-10 — JURAdvoc: the legal line names LAW-TEAM and its enterprise number
+
+Owner: the ICO sentence → "JURAdvoc Ltd is a claims management company authorised and registered with the
+LAW-TEAM, a private limited company, Enterprise number: 0885.995.030." Done in all four languages (the
+DE/FR/IT text is a translation; the company name "LAW-TEAM" stays as written). Beyond the footer, the
+same fact replaced the older duplicate registration lines (DE "Eingetragen beim Information
+Commissioner's Office…", FR "Enregistrée auprès du Bureau du commissaire à l'information…"), the terms
+"General information" paragraph, the privacy-notice sentence, the trust badge under "your data,
+protected", and the JSON-LD `identifier` (now "Enterprise Number" / "0885.995.030"). Commit `7bbe2db`,
+Pages project `refundee`, deployment `3869b20e`. Verified live in the local browser on those four pages.
+
+Left alone on purpose, and worth a decision: the four "View our ICO registration" buttons on the
+about-us pages still link to `ico.org.uk/ESDWebPages/Entry/A8986071`; the privacy notices still name the
+ICO as the place to complain about data handling, which is correct; and the privacy notice body text
+still says "authorised and regulated by the Financial Conduct Authority (FRN 937096)" in EN, DE, FR and
+IT — the same stale claim removed from the legal blocks earlier on 2026-12-10 (`b6d1e0b`).
+
+**Next step:** decide on the ICO register buttons and the FCA sentence in the privacy notices.
+
+### 2026-12-10 — Cellu: the isolation audit's findings 2–7
+
+The owner sent findings 2–7 of the isolation audit (the file `ISOLATION-AUDIT.md` in the repo). Findings
+2, 3, 6 and 7 were already fixed at `7e40614`, and 5 was mostly fixed there: `discardStore` refuses an
+identifier a shelf book wears, `apply` discards only books whose `storageID` the new shelf does not hold,
+and the launch sweep filters owned identifiers. What was still open: (4) `clearCache` emptied the store
+and then deleted `Library/Caches/<id>` while the book's page was still on screen and WebKit could still be
+writing there — it now calls `sessions.discard(silo.id)` first, exactly as `clearAllData` does; and (5)
+`purgeDeletedStore` checked ownership once, before a retry loop that can run for ~3.8 s, so an identifier
+the shelf takes back mid-purge could be deleted under a live book — it is an instance method now and asks
+`storeIsOwned` before every pass.
+
+Commit `a878774`, then `3c64b27` (the runner image), then `9b6da43` (the compile fix), pushed to `main` on
+`n2dckjj6nn-arch/Silo-iOS`. **The two runs for `7e40614` never started:** the job sat in the arm64
+`macos-latest` pool for 15 minutes and ended with "The job was not acquired by Runner of type hosted even
+after multiple attempts". Moving `runs-on` to `macos-15-intel` in `3c64b27` made a job start, and it found
+two real errors: `entries` and `forgetPurge` are static members and cannot be called without the type name
+from an instance method. `9b6da43` fixed that, run `48531069514` went green, and **build #6 / 22.0**
+(IPA 2,096,000 bytes, md5 `ced6b6d71e4ca79c7d2571888a2a1e49`) was copied over `G:\My Drive\Cellu.ipa` and
+both `silo-ios/artifacts/` copies — all four md5s matched.
+
+**Next step:** install build #6 on a phone and check three things: "Clear cache" from the long-press menu
+then the Storage screen (the size must drop, and a page must open again), deleting a book while another
+book still browses, and the cookie export carrying `siteStorage` after a few seconds. Nothing was run on a
+device — no Mac exists here.
+
+### 2026-12-10 — JURAdvoc: the copyright line ends at the dot
+
+Owner: "© JURAdvoc 2026 · juradvoc.com" → "© JURAdvoc 2026 ·". Only **24 pages** still carried the
+domain — the home and the five nav pages in each language; the other 1,140 pages already ended at the dot.
+The first commit `b3e82b9` was wrong: `sed` treats `&` in the replacement as the whole match, so the line
+read `juradvoc.commiddot;`. `920a0da` fixed it before any deploy. Deployment `34a79082`. Verified live in
+the local browser on `https://juradvoc.com/en/contact-us/`: the footer reads "© JURAdvoc 2026 ·" and the
+domain is gone from that line. Do not use `sed` for replacements that contain `&` — use a split/join or
+`perl`; that is how the first attempt went wrong.
+
+**Next step:** none recorded; the next change the owner names.
+
+### 2026-12-10 — JURAdvoc: the FCA and FRN wording becomes the ICO sentence
+
+Owner: swap "authorised and regulated by the Financial Conduct Authority … FRN: 937096. Registered with
+the Information Commissioner's Office; registration number: A8986071" for "authorised and registered with
+the Information Commissioner's Office; registration number: A8986071". Done in all four languages, in every
+legal block: the footer (291 pages per locale), contact, about, claim (`start-your-claim`), group-action and
+FAQ `<code>` blocks, the terms "General information" paragraph, and the older short and parenthetical
+variants. Every duplicate ICO sentence that followed was removed, and the FCA FRN entry went out of the
+structured data. **No "authorised and regulated by the Financial Conduct Authority" legal sentence is left.**
+
+Left alone on purpose: article copy that links to the FCA register still says "authorised and regulated …
+(FRN: 937096)" and shows 937096 in **108 places** (blog and group-action pages, scam warnings). Say the word
+and those go too. Removing the sentence does not change the company's actual FCA status.
+
+Commit `b6d1e0b`, Pages project `refundee`, production deployment `3f6d2f7a`. Verified live in the local
+browser on `https://juradvoc.com/en/`: the footer reads "JURAdvoc Ltd is a claims management company
+authorised and registered with the Information Commissioner's Office; registration number: A8986071. Office
+address: JURAdvoc Ltd, Av. Paul-Henri Spaak 2, 1060 Saint-Gilles, Belgium." Only the English homepage was
+checked in the browser; the German, French and Italian footers were checked in the built files.
+
+**Next step:** decide on the FCA-register article links, and keep the new sentence as the single legal line.
+
+### 2026-12-10 — JURAdvoc: the England & Wales registration line is gone
+
+Owner: "Registered as a company in England & Wales; number: 12855931 — REMOVE COMPLETELY." Every such
+sentence is now out of `site/`: the footer line in all four languages, the about and privacy sentences, the
+claim (`start-your-claim`) and group-action blocks, the terms "General information" paragraph, and the
+machine-readable `PropertyValue` entry that carried 12855931. **1,164 pages changed**, and no occurrence of
+the phrase or the number is left in any page text.
+
+Left alone on purpose, because they are separate elements and not that sentence: the **"See us on
+Companies House" button** on the four about pages, and the sameAs URL to
+`find-and-update.company-information.service.gov.uk/company/12855931` in 12 pages. Say the word and they go
+too.
+
+Commit `3b5a53f`, Pages project `refundee`, production deployment `b81b8792`. Verified live in the local
+browser on `https://juradvoc.com/en/terms/terms-conditions/`: the footer now ends "…registration number:
+A8986071. Office address: JURAdvoc Ltd, Av. Paul-Henri Spaak 2, 1060 Saint-Gilles, Belgium." and the page
+has no "12855931" and no "England & Wales". Note for later agents: Companies Act 2006 s.82 asks a UK
+company to show its number, place of registration and registered office on its website; the owner chose to
+remove them, so **do not put them back** without being asked.
+
+**Next step:** decide on the Companies House button and link; change the Companies House and ICO records if
+the move is real.
+
+### 2026-12-10 — JURAdvoc: the office address is Brussels now
+
+Owner: "use this address — Av. Paul-Henri Spaak 2, 1060 Saint-Gilles, Belgium." The footer legal line,
+the contact card, and the about, complaints and terms pages now carry it in all four languages
+(Belgium / Belgien / Belgique / Belgio), and the 16 homepage JSON-LD blocks read `Av. Paul-Henri Spaak 2`,
+`1060`, `Saint-Gilles`, `BE`. **1,164 of 1,165 `site/` pages changed**; zero old strings left (`Paul Street`,
+`Paul St.`, `EC2A`, `86-90`, `86–90`, `rue Paul`). Labels that said "registered office address" now say
+"office address", because the company is still registered in England & Wales (12855931) and a Belgian
+address cannot be its registered office — reverse that wording only if Companies House says otherwise.
+The `fundrek/site/` mirror was **not** changed (it is not the deployed tree).
+
+Commit `d695e73`, pushed to `n2dckjj6nn-arch/HTML`. Pages project `refundee`, production deployment
+`6ff95c9a-8cbb-4039-9e49-a2261c2472e2` at 09:24 UTC, 1,789 files uploaded. Verified live in the local
+browser: `https://juradvoc.com/en/contact-us/` reads the new address in the contact card and the footer.
+No page was checked one by one; the site is static, so there is no build to run.
+
+**Next step:** if the move is real, change the Companies House and ICO registration, then decide whether
+the label goes back to "registered office"; also decide whether the FunDrek mirror gets the same address.
+
+### 2026-12-10 — Cellu: the anti-fingerprint layer is what gives Cellu away (audit, no code changed)
+
+Asked whether Cellu's privacy tools expose themselves. Read `silo-ios/Silo/Web/Fingerprint.swift` (927
+lines, every patch) plus `UserAgentPool` and `FingerprintSettings`. Yes — the layer hides *which* phone
+well, and fails at hiding *that it is Cellu*. Numbered; nothing was edited (§0.8 — owner picks one).
+
+1. **The mask toolkit names itself.** `window[Symbol.for("silo.tool")]` (`Fingerprint.swift:120`, defined
+   `171`) is an own property on `window` under a *registered* symbol: `Object.getOwnPropertySymbols(window)`
+   returns `Symbol(silo.tool)` and `Symbol.keyFor()` spells it out. Nothing else in a browser does that. The
+   handle also hands a page `replace`/`assign`/`mask`, so a site can undo patches or use Cellu's own helper
+   to mask its own code. `defined writable:false, configurable:false` — it cannot be deleted.
+   **Fix:** stop needing a global: emit one IIFE that closes over `tool` (concatenate the parts as functions
+   of it). Kills the symbol, the name and the tampering vector together.
+2. **Every replacement is a plain JS function, and native ones have no `prototype`.** `mask()` (`124-131`)
+   hides source text but not shape: `Object.getOwnPropertyDescriptor(Navigator.prototype,"userAgent").get
+   .hasOwnProperty("prototype")` is `true` here, `false` in Safari; same for `Function.prototype.toString`
+   itself. **Fix:** `delete fn.prototype` for methods/getters; for constructor wrappers set it
+   `{value: Native.prototype, writable:false, enumerable:false, configurable:false}`.
+3. ~~Fake source text for getters~~ — **not a tell, measured.** A native getter prints
+   `function get __proto__() { [native code] }`, so `define()`'s `"get " + name` (`144`) reproduces the
+   engine's own spelling and the fabricated text matches byte for byte. Leave `144` alone.
+4. **Canvas noise is a fixed, learnable mask.** The LCG restarts from `seed` on every read (`452-465`), so
+   for a given canvas size the *same* ~2% of red pixels are `+1` whatever is drawn. Fill #808080 and count:
+   a real iPhone reports 0 deviations, Cellu ~1 in 50. Two renders diff to recover the mask, and the mask
+   is stable across sites, so it is a cross-site ID. Readback holes: `OffscreenCanvas.convertToBlob`,
+   `createImageBitmap(canvas)` and `WebGL.readPixels` are **not patched** (no match anywhere) — one call
+   returns the true GPU output. **Fix:** quantise readbacks uniformly (round channels to a coarse grid)
+   instead of bumping fixed indices — solid fills survive, hashes still change — and patch the other
+   readback paths so every API tells one story.
+5. **Screen and media queries disagree.** `screenPatch` clamps the claimed width up to `window.innerWidth`
+   (`621-624`) but `mediaPatch` keeps the profile width (`652`) — an iPhone 6/6s/7/8/X/13-mini profile on a
+   393-pt phone gives `screen.width` 393 with `(device-width: 375px)` matching; no real iPhone disagrees.
+   **Fix:** compute the clamp once in JS and feed both patches; or never pair a profile narrower than the
+   real viewport.
+6. **`Intl.DateTimeFormat` replacement leaks its shape.** The wrapper `function (locales, options)` (`397`)
+   has `length` 2 (Safari 0), and its `prototype` is the native one, so `Intl.DateTimeFormat.prototype
+   .constructor === Intl.DateTimeFormat` is `false`. **Fix:** define `length` 0 and point
+   `prototype.constructor` at the wrapper.
+7. **Audio has the same fixed-offset shape** (`564-601`): every 97th bin nudged by a constant, every 89th
+   byte ±1 — byte-identical on every read where real hardware dithers. **Fix:** as #4.
+8. **The hardening bundle is a coherent signature.** WebGPU → null adapter, WebTransport → throws,
+   WebAuthn → refuses passkeys, Apple Pay → `canMakePayments()` false, all at once on a device that has
+   all five APIs. Each is plausible alone. **Fix:** gate each by the claimed iOS version from the profile.
+9. **WebRTC yields zero ICE candidates** (`762-801`): real Safari behind a proxy still gathers mDNS
+   `*.local` host candidates, so an empty set is itself the tell. **Fix:** filter candidates (drop srflx/
+   relay) instead of replacing the configuration.
+10. **The browser-check modes hand over the real device.** `.agent` and `.plain` (`72-104`) drop canvas,
+    GPU and audio to leave locale/time zone only, so the host that runs a check learns the phone's true
+    GPU hash. Deliberate, but it is the strongest identifier Cellu can leak. **Fix:** keep canvas/audio
+    noise in `.agent` too, and only fall back to `.plain` when a check still fails.
+11. Dead code: `removeGlobals` (`910`) is never called — the one helper that *would* be the loudest tell.
+
+   **Closed:** #1, #7, #8 and #9 by build #13; #2, #4, #6, #10 and #11 by build #14; #5 never
+   shipped — the clamp was gone before #13 and the two patches read the same width. #3 is unverified and
+   left alone. See the 2026-12-11 entries in section 7.
+
+Re-checked twice: first line by line against the source, then by **running the patch scripts**. A harness
+at `.tools/cellu-audit/check.mjs` extracts the Swift string literals, substitutes the profile numbers and runs
+them in node with a small `window`/`Screen`/`MediaQueryList`/canvas shim. Measured: symbols on `window` →
+`["silo.tool"]` (descriptor `configurable:false, writable:false`); native getters and methods have
+`hasOwnProperty("prototype") === false` while the patched `Function.prototype.toString` and every patched
+getter have `true`; 19 of 1,024 pixels change on a solid fill, the two reads are identical, and the **same
+indices** change on a different image (so the mask is content-independent and learnable); `screen.width` 393
+with `(device-width: 375px)` true and `(device-width: 393px)` false; `Intl.DateTimeFormat.length` 0 → 2 with
+`prototype.constructor === Intl.DateTimeFormat` false. That run also **killed item 3** (see above). Line
+reading had added three details — `RTCPeerConnection.length` is 1 where Safari's is 0 (same family as #6); both constructor wrappers
+(`ZonedFormat` `403`, `Guarded` `783`) set `.prototype` by assignment, so `.prototype` is `writable:true`
+where a native constructor's is `false`; and the comment at `117-119` (`"a page that asks what is unusual
+on `window` finds nothing"`) states the assumption that is actually false — symbols are enumerable through
+`getOwnPropertySymbols`, which is what item 1 turns on. The canvas bump is `data[i]` (red) only, `+1`, on
+`next() < 0.02`; the audio offsets are `(next() - 0.5) * 0.00002` every 97th float and `+1/-1` every 89th
+byte, with `state` reset per call.
+
+Unverified without a device: #3 and the clipboard shim (Safari may `TypeError` on
+`permissions.query({name:"clipboard-read"})` where the shim resolves `denied`). Everything above is from
+code, not from a running build; no Swift changed and no IPA was built.
+
+### 2026-12-10 — JURAdvoc: correction — the Brussels address has been live since 09:24 UTC
+
+A first pass at "what is the current address on the JURAdvoc site" answered "not live". **That was wrong.**
+It read `74018f22.refundee.pages.dev`, a *pinned* deployment URL, which keeps serving the 2026-12-04 build
+(London) forever, and took that for the domain. The domain is served by production deployment
+`6ff95c9a-8cbb-4039-9e49-a2261c2472e2` (09:24 UTC), which carries the Brussels address — the entry above
+has the full account, including why "Office address" replaced "Registered office address".
+
+What still holds from that pass: repo `main` head `d695e73` (09:12 UTC) carries **JURAdvoc Ltd, Av.
+Paul-Henri Spaak 2, 1060 Saint-Gilles, Belgium** in the footer and the contact JSON-LD (`streetAddress`
+"Av. Paul-Henri Spaak 2", `addressLocality` "Saint-Gilles", `postalCode` "1060", `addressCountry` "BE");
+ICO A8986071 and company 12855931 are unchanged; the claim form still posts to `support@juradvoc.com` from
+`no-reply@juradvoc.com` (`CLAIM_TO`/`CLAIM_FROM`) through Worker `refundee-claim` on `juradvoc.com/api/claim*`.
+
+**Lesson worth keeping:** to read an alias' current build, list the project's latest deployment or fetch
+through the domain — never a `<hash>.pages.dev` URL. `juradvoc.com` still 403s non-browser clients (the
+standing challenge), which is what sent the first pass to the pinned URL.
+
+### 2026-12-10 — Cloudflare: access confirmed end-to-end, token now stored, still no write
+
+Owner: "access my cloudflare", with the same API token that was pasted on 2026-12-07/10. Proved the token
+works three ways and wrote nothing: `/user/tokens/verify` → `active`; the REST API lists account
+`9568e14859981d3691b01ca9bf197609` and **6 zones**; and `wrangler whoami` (4.164.0, run under Freebuff's
+bundled node v24) resolves that same account. `wrangler deploy --dry-run` on this TradeDesk-Web checkout
+binds `DB` → D1 `tradedesk` (`73098d9d-05fc-4973-8471-e5e1f4652506`), `FILES` → R2 `tradedesk-photos`,
+`ASSETS` and both vars, 22 files / 108.00 KiB — so a real `wrangler deploy` is ready to run on request.
+
+**The token is now in `.secrets\cloudflare.txt`** (gitignored, never printed, outside every repo) and
+`CLOUDFLARE_API_TOKEN` is set from it per command — see the corrected deploy note in §2.4. It is still
+the chat-pasted token, so the rotation owed from 2026-12-07 stands; storing it does not make it
+unexposed.
+
+Inventory read (GET only): Workers `refundee-claim` (route `juradvoc.com/api/claim*`), `silo-api`,
+`tradedesk`; Pages `refundee` on `juradvoc.com` + `www`; D1 `tradedesk` and `silo`; R2
+`tradedesk-photos`. Zones: `acegy.pro`, `iadvocacy.org`, `juradvoc.com`, `qevtia.pro` **active**;
+`gralb.de` and `qustita.pro` still **moved**. Open items, none touched: (1) `qustita.pro`'s registrar now
+serves `ns1/ns2.dns-expired.com` — the domain looks **expired**, renew it or the zone stays dead;
+(2) `gralb.de` still points away from Cloudflare, so `api.gralb.de` remains dead; (3) `always_use_https`
+is **off** on five of the six zones (only `gralb.de` has it on); (4) every zone is SSL **Full**, not
+Full (strict); (5) account 2FA is still off.
+
+No handoff line about a build tag, md5 or IPA changed, because no build or deploy happened. This folder
+is **not a git checkout**, so the edits could not be committed here.
+
+### 2026-12-10 — Cloudflare: read-only access check, nothing changed
+
+Asked: "CHECK AGAIN" about Cloudflare access. The API token the owner supplied verifies
+(`/client/v4/user/tokens/verify` → `active`, HTTP 200) and lists **6 zones** on account
+`9568e14859981d3691b01ca9bf197609` (`Aloayeigueh@gmail.com's Account`): `acegy.pro` active,
+`iadvocacy.org` active, `juradvoc.com` active, `qevtia.pro` active, `gralb.de` **moved**,
+`qustita.pro` **moved** (both with activation failure `unresolvable`). The member is
+`aloayeigueh@gmail.com` with Super Administrator, and account 2FA reads **off**.
+
+**No write was made** — no deploy, no DNS edit, no cache purge; every call was a GET. No
+`CLOUDFLARE_API_TOKEN` was stored on disk at that moment (superseded later the same day — see the entry
+above). The token was pasted into chat,
+so treat it as exposed: the owner should revoke it and make a scoped replacement, kept in a gitignored
+env file and supplied per command. **Next step:** the owner rotates the token, then names the zone and
+the change to make.
+
+### 2026-12-10 — Nook n70: the haptic comes out again
+
+Owner: "remove the haptic." n65's tap haptic is gone, with its handler and the `UIView.keyButton` helper only
+it used; the built binary has no `UIImpactFeedbackGenerator` left. The press is shown by the lit key and its
+pop-up. `NookInputView` stays as the input view style (it never pinned the appearance), and the click still
+plays on touch-down with keyboard sounds on. Do not put a haptic back without being asked: n52 removed them,
+n65 added one, n70 removed it again.
+
+`n70`, version 23.0, commit `5139ee0`, run `48502175351`, artifact `16381485608`, IPA **1,117,572 bytes**, md5
+`dcbfa6fc475c26d0f119556c0b03b18d`; appex contains `n70`, plists 23.0, minOS 16.0; Drive, local artifact and
+download identical. **`G:\My Drive\Nook.ipa` is now n70.** Compile and md5 only.
+
+
+### 2026-12-10 — Nook n69: holding NOOK stays on the alphabet
+
+Owner: holding NOOK during a run should stop it and leave the alphabet up. The stop already worked, but
+`endRun()` ends with `showControls()`, so the hold landed on the controls page; the hold now ends the run and
+rebuilds and shows the alphabet under the finger. An idle hold still opens the controls.
+
+`n69`, version 22.5, commit `36888f6`, run `48501431377`, artifact `16380895292`, IPA **1,118,231 bytes**, md5
+`4d85abaf0172cd9e79777221e3571ff1`; appex contains `n69`, plists 22.5, minOS 16.0; Drive, local artifact and
+download identical. **`G:\My Drive\Nook.ipa` is now n69.** Compile and md5 only — the hold has not been tried on
+a phone.
+
+
+### 2026-12-10 — Nook n68: the key colours follow the phone again
+
+Owner: "you did not revert the key color." The cause was n63's `overrideUserInterfaceStyle = .light` on the
+input views, which froze the `keyFill`/`keyText` dynamic colours in their light branch — white keys even on a
+dark phone. Removed from both places; `NookInputView` is now an empty `UIInputView` subclass and
+`styleInputViews()` only adds the tap haptic, so keys follow the phone as before n63 and the haptic stays.
+
+`n68`, version 22.0, commit `ae9db76`, run `48499230130`, artifact `16379227090`, IPA **1,117,912 bytes**, md5
+`29f0fb2f1dc6a919215df4c55b3580c0`; appex contains `n68`, plists 22.0, minOS 16.0; Drive, local artifact and
+download identical. **`G:\My Drive\Nook.ipa` is now n68.** Compile and md5 only — the colours have not been
+seen on a phone.
+
+
+### 2026-12-10 — Nook n67: n66 reverted
+
+Owner: "revert last change." Last change was n66's opaque panel; `4faa444` reverts it, so the panel is `.clear`
+again and `git diff 9b389fa HEAD -- ios/` is empty. n65's tap haptic and light input panel stay. n66 is
+published and a tag is never rebuilt, so this ships as `n67` / version 21.5, commit `cbbb232`, run
+`48498197015`, artifact `16379041372`, IPA **1,118,144 bytes**, md5 `254dfb08016a80b83c282fa243a95157`; appex
+contains `n67`, plists 21.5, minOS 16.0; Drive, local artifact and download identical. **`G:\My Drive\Nook.ipa`
+is now n67.** Compile and md5 only — nothing felt, heard or seen on a device.
+
+
+### 2026-12-10 — Nook n65 and n66: a press is felt, and the panel is a panel
+
+Owner, after n62: "my phone does not see it like i tap my screen when i tap a key in the alphabet pad. it
+hovers, yes, but it does not see it as a keypress." n62 got the visual half; the felt half was missing — the
+input view was a plain view, so there was no keyboard click and no tap. n65 styles the input view as a light
+panel through a `NookInputView: UIInputView` subclass and adds a tap recognizer that fires a `.light` haptic
+only on keys. Owner next: "the background has a different touch response than the keys" — the panel was clear,
+so the gaps were the host page's own surface; n66 fills it `keyFill` and makes it opaque.
+
+`n63` (`86d3082`) and `n64` (`cecb224`) never shipped: CI compile failures on wrong API guesses
+(`UIInputViewController.inputViewStyle`, a `UIView.enableInputClicksWhenVisible` member). Retired, never reused.
+
+Shipped `n65` (`9b389fa`, run `48496759514`, artifact `16378275047`, 1,118,144 bytes, md5
+`dce4e82d873233441ce108dbd0a7f90f`) and `n66` (`bd714a6`, run `48497326361`, artifact `16376374503`, **1,118,135
+bytes**, md5 `ae0b01ff116743beb37ad228054b633f`); appex contains `n66`, plists 21.0, minOS 16.0; Drive, local
+artifact and download identical. **`G:\My Drive\Nook.ipa` is now n66.** Compile and md5 only — the tap, the
+click and the opaque panel are untested on a device.
+
+
+### 2026-12-10 — Nook n62: a key answers the finger
+
+Asked: "the alphabet section has not touch register like a normal keyboard, when i press a key, my phone does not
+see it as me touching the key on my screen why?" The OS half cannot change: a keyboard extension's touches go to
+its own process, never to the host app, and iOS offers no way to forward or synthesize a system touch, so only
+NOOK's own drawing makes a press visible. The NOOK half was a defect: every key was wired only to
+`.touchUpInside` and `strikeKey` ran on release, so a held key sat still and only sprang after the thumb had
+gone. `wireTouch(_:)` now adds `.touchDown` → `keyTouchedDown` (click, accent fill, white title, the run's press
+spring) and `.touchUpInside`/`.touchUpOutside`/`.touchCancel` → `keyTouchEnded` (fill back, pop-up hidden), and a
+`keyPreview` pop-up shows the key's own character above it while held. Typing still happens on lift.
+
+Build `n62`, commit `c54defb`, run `48493669990`, artifact `16375517962`, IPA **1,116,421 bytes**, md5
+`1d2ee481a3790aafb0024e24534237a0`; appex contains `n62` and neither `n61` nor `n60`, plists 19.0, minOS 16.0;
+Drive, local artifact and download identical. **`G:\My Drive\Nook.ipa` is now n62.** Compile and md5 only — no
+device, so the highlight, the pop-up and the click are untested on a phone; the click needs keyboard sounds on.
+
+
+### 2026-12-09 — Nook n61: the NOOK controls open on a hold only
+
+Asked: "when i am on the alphabet section i should only be able to go into the NOOK section when i hold press
+the NOOK key." `insertAlternateKey` had two branches for `"NOOK"`: numbers and symbols returned to the
+alphabet, and every other page called `showTypingControls()` — so on the alphabet a plain tap opened the
+controls. The second branch is gone. On the alphabet page a tap now does nothing but the key's own strike, and
+`onNookKeyHeld` (0.6 s long press) opens the controls, or stops a run that is under way. The numbers and
+symbols pages keep the tap-to-alphabet behaviour, since that key is the only way back from them. The
+accessibility hint now reads "Tap to return to the alphabet from numbers; hold for the NOOK controls, or to
+stop a run". The typing run is untouched: it turns pages itself and never presses NOOK.
+
+Build `n61`, commit `4f18a9f`, run `48387508863`, artifact `16329820542`, IPA **1,114,140 bytes**, md5
+`136df25efc625b63810c9a6e3a5930ce`; appex binary contains `n61` and not `n60`, plist 18.5, minOS 16.0; Drive, local artifact
+and download identical. **`G:\My Drive\Nook.ipa` is now n61.** Compile and md5 only — no phone, so the tap
+and the hold have not been tried on a device.
+
+
+### 2026-12-09 — Nook n60: shift and 123 swap places on the alphabet page
+
+Asked: "on the NOOK move the capital key to where the 123 key is and move the 123 key to where the capital key
+is." On the alphabet page `123` was the first key of the third letter row and `⇧` sat in the bottom row
+beside `NOOK` (n24's placement). The two swapped: the third row now starts `⇧`, and the bottom row reads
+`NOOK`, `123`, space, `.`, return. The row still holds nine cells because the key that leaves the row is
+filtered out and `⌫` still closes it, so nothing else moved. `alternateActionRow` now builds a `numbers`
+button for the letters page instead of a `shift` button; both titles still go through `insertAlternateKey`,
+which already routes `"123"` to the number page and `"⇧"` to `toggleShift`, so no handler changed. The
+number and symbol pages keep `⌫` beside the space bar, and the `123` on the symbols page still returns to
+numbers. The typing run is untouched: it inserts characters itself, never taps a key, and `key(for:)` still
+excludes both section keys from the letters.
+
+Build `n60`, commit `c153c72`, run `48385102988`, artifact `16323788718`, IPA **1,114,192 bytes**, md5
+`d0426356a14c8d53870a271dcc33e7e0`; appex binary contains `n60` and not `n59`, plist 18.0, minOS 16.0; Drive, local artifact
+and download identical. **`G:\My Drive\Nook.ipa` is now n60.** Compile and md5 only — no phone, so the new
+key positions have not been seen on a device.
+
+
+### 2026-12-08 — NOOK Android b14 built and verified
+
+Asked: "Build the android apk with the screen tapping feature." The Android source is `b14` and already types
+the clipboard or a saved box character by character into the focused field at the chosen speed with
+variability and the four-backspace slip, so the APK built is that build. **There is no screen-tapping visual
+on Android** — no press mark, no tap recorder, no key record; the panel is controls (five boxes,
+TYPE/STOP/RESUME, Force, ON/OFF, two sliders, globe/space/return), not a letter keyboard, and the IME inserts
+text rather than pressing drawn keys. Nothing was invented to fill that gap; it is offered as the next step.
+Workflow-dispatch run `48063213046` on `b802b14` succeeded, artifact `16168038957` (`Nook-debug-apk`), APK
+**6,491,103 bytes**, md5 `b775a8550bc3ad2abb39092b7445bc93`, released as tag `android-1`; the artifact and
+the release asset are byte-identical and the dex contains `b14`, not `b13`. Not copied to the Drive (APKs
+never are). Compile + md5 only; no Android device or emulator here, so it has not been run.
+
+### 2026-12-08 — Nook n59: the keyboard opens on the alphabet
+
+Asked: "the NOOK should by default open on the alphabet section." `restoreKeyboardSection` restored the saved
+`keyboardSection` on every `viewWillAppear`, and `showTypingControls` persists `"controls"` — which is where a
+finished run leaves the panel and what tapping NOOK opens — so in practice almost every open restored the
+controls, and reaching the letters meant a tap. (This was n17's "remember the section" behaviour; n56's box strip
+and this request both make the alphabet the natural landing page, so the memory now only covers numbers and
+symbols.)
+
+New behaviour: on open, `restoreKeyboardSection` shows numbers or symbols only if that is what was saved last;
+anything else — `"letters"`, `"controls"`, or nothing saved — shows the alphabet. Capitals are still restored
+from `alphabetUppercase`, a shift lock is still dropped, and the controls are still one NOOK tap away. The
+`"controls"` value is still written when the controls are shown, so the stored value stays honest; only the
+restore treats it as the alphabet.
+
+Build `n59`, commit `9c33439`, run `48060972332`, artifact `16168350858`, IPA **1,114,182 bytes**, md5
+`4f617b21eb5c1ec4546dcfec0af2c7ba`; appex binary contains `n59` and not `n58`, plist 17.5, minOS 16.0; Drive, local artifact
+and download identical. **`G:\My Drive\Nook.ipa` is now n59.** Compile and md5 only — no phone, so the
+default page has not been seen on a device.
+
+
+### 2026-12-08 — Nook n58: the Speed setting actually changes the pace
+
+Reported: "the speed toggle seems not to increase the speed of the typing." The arithmetic said the report was
+right. `pressKey` held every key for `Tuning.hoverMinimum + typeInterval` — a fixed 0.20 s added to the
+speed's own time — and `textDelay` then added another beat of roughly `typeInterval x 0.6-1.0` plus the word
+hesitation. At 10 keys/s that is ~0.30 s + ~0.08 s per character (~2.6 chars/s) while the label read 10; at
+2.5 keys/s ~0.60 + ~0.32 (~1.1 chars/s). So the slider did move the pace, but only by ~2.3x over its whole
+range, and the top half of the slider changed almost nothing.
+
+Fix: the lit time is now `min(max(typeInterval / 2, Tuning.minKeyGap), Tuning.hoverMinimum)` — half the key's
+own slot, never the extra 0.20 s — with the rest of the slot left to the beat before the next key. Expected
+per-character cost at the slider's ends: ~1.0 s at 1, ~0.5 s at 2.5, ~0.26 s at 5, ~0.14 s at 10, i.e. the
+pace now tracks the setting across the range instead of only in its lower half. The hover is therefore
+shorter at fast speeds (0.06 s at 10 keys/s, its floor `minKeyGap`); if a key cannot be seen at speed, the
+knob is `Tuning.hoverMinimum` and the share (currently half). The `≈N MIN` estimate was not changed and still
+understates a run.
+
+Build `n58`, commit `ec67e29`, run `48059166464`, artifact `16167785611`, IPA **1,114,253 bytes**, md5
+`46de48b0ca8a67c2490fed9ea5193e08`; appex binary contains `n58` and not `n57`, plist 17.0, minOS 16.0; Drive, local artifact
+and download identical. **`G:\My Drive\Nook.ipa` is now n58.** Compile and md5 only — no phone, no simulator,
+so the new pace has not been timed on a device.
+
+
+### 2026-12-08 — Nook n57: holding NOOK stops the typing
+
+The owner asked that holding NOOK stop the run while the keyboard is typing. `onNookKeyHeld` now checks
+`phase`: anything but `.idle` (typing or paused) ends the run through `endRun`, which stops the step and
+watchdog timers, drops the run state and shows the controls, then sets `Stopped · held NOOK` in the status
+line. With nothing running the hold does what it always did — `showTypingControls`. The accessibility hint
+says so too. Nothing else about the NOOK key's taps changed: on numbers and symbols it still returns to the
+alphabet, and on the alphabet it still opens the controls.
+
+Build `n57`, commit `e03e740`, run `48057745375`, artifact `16165519013`, IPA **1,114,462 bytes**, md5
+`0060fd56964bb65e541cf0af9e9a672f`; appex binary contains `n57` and not `n56`, plist 16.5, minOS 16.0; Drive, local artifact
+and download identical. **`G:\My Drive\Nook.ipa` is now n57.** Compile and md5 only — no phone, no
+simulator, so the hold has not been tried on a device.
+
+
+### 2026-12-08 — Nook n56: the boxes on the alphabet page, one tap to type
+
+The owner asked for the boxes at the top of the alphabet page, and for a tap on one to begin typing. Built
+as: `buildAlternateRows` adds `alphabetBoxRow()` as the alphabet page's first arranged row (the same five
+boxes as the controls, 14-point labels, no preview), and `onAlphabetBoxKey` selects the tapped box, takes a
+fresh payload from the app, and calls `beginTyping(clipboard:)` — box 5 goes through the clipboard path the
+type key uses. A run already under way is ended first (`endRun`), so the new run cannot fight the old
+timer. `alternateRoot` is `.fillEqually`, so the fifth row is paid for in letter-key height; nothing
+overflows, and the empty-box and no-payload paths still report in the status line.
+
+Build `n56`, commit `6fbbed7`, run `48054818822`, artifact `16165790577`, IPA **1,114,188 bytes**, md5
+`4dd032c642be7d04e1e0a49fa749a29e`; appex binary contains `n56` and not `n55`, plist 16.0, minOS 16.0; Drive, local artifact
+and download identical. **`G:\My Drive\Nook.ipa` is now n56.** Compile and md5 only — no phone, no simulator,
+so neither the strip's fit nor the one-tap run has been seen.
+
+
+### 2026-12-08 — Nook n55: the typing run records every key it presses
+
+The owner asked, after watching Trustpilot's own keystroke log, for NOOK to do the same: when it is typing,
+it should be tapping the keys. Asked which shape was wanted and answered: **record each key it types**, not
+make a screen count presses that never happened (that remains refused and is not in this build).
+
+Built on the reverted n52 keyboard, so the alphabet looks exactly as n52. `KeyTap` now records, for every
+press the run makes, the key's label, its page (controls/letters/numbers/symbols), its centre on the panel,
+the moment it went down relative to the run, and the hold measured from the press to the release. `startRun`
+opens a fresh record, `pressKey`'s own press/release path writes it, and the Done line gains
+`· N keys · X.Xs` (count and span, first press to last release). Capped at 400 entries per run
+(`Tuning.keyLogLimit`). The n50 finger track is untouched and still plays as before; this is the run's own
+presses, a separate record. Nothing injects a touch, nothing is counted by iOS, no fingertip is drawn (that
+was reverted as n48).
+
+Build `n55`, commit `a086489`, run `48049332467`, artifact `16161893217`, IPA
+**1,113,593 bytes**, md5 `09d4ea9fe4e8ac324b4a8c448d8b639f`; appex binary contains `n55` and not `n52`, plist
+15.5, minOS 16.0; Drive, local artifact and download identical. **`G:\My Drive\Nook.ipa` is now
+n55.** Earlier the same day the source was built and left off the Drive while the owner wanted n52; the
+owner then asked for this feature, which is what this build adds, so it was shipped. Compile and md5 only — no
+phone, no simulator, so the record has not been seen running.
+
 
 ### 2026-12-08 — runners fixed (macos-15-intel), Nook n52 built and shipped
 
