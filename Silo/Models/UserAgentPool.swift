@@ -1,8 +1,8 @@
 import Foundation
 import UIKit
 
-/// Safari user agents for the three 6.9-inch iPhones: the 16 Pro Max on iOS 26.0,
-/// the 17 Pro Max on 26.2 and the 18 Pro Max on 27.0.
+/// Safari user agents for the three 6.9-inch iPhones — the 16 Pro Max, the 17
+/// Pro Max and the 18 Pro Max — one entry per iOS release each of them ran.
 ///
 /// A Safari user agent never names the phone: it carries only "iPhone", the iOS
 /// version, the WebKit build, the Safari version and the mobile build. So the
@@ -23,14 +23,15 @@ import UIKit
 /// canvas and audio patches use. The agent and those numbers have to be one
 /// device — a page reads both.
 ///
-/// No two entries share an agent string. Past the pool the agent repeats, but the
-/// Cellu does not: its canvas and audio seeds come from its own device identity,
-/// so the fingerprint stays unique.
+/// Two entries share an agent string when two phones ran the same release, which
+/// 27.2.1 is. That is honest and unavoidable: Safari sends the release, not the
+/// model. The rows still differ, because the Cellu's canvas and audio seeds come
+/// from its own device identity, not from the agent.
 ///
 /// The pool held 76 entries until build #18, every real release/model pair from
-/// the iPhone X up. The screen rule cut it to the three phones that share this
-/// screen. A Cellu saved on another phone keeps browsing; it wears the phone in
-/// the same place among these three.
+/// the iPhone X up. The screen rule cut it to the phones that share this screen.
+/// A Cellu saved on another phone keeps browsing; it wears the phone in the same
+/// place among these entries.
 enum UserAgentPool {
     /// What WebKit reports about the GPU. iOS answers the debug-renderer query
     /// with the same two constants on every iPhone, and the limits below are the
@@ -78,12 +79,27 @@ enum UserAgentPool {
     }
 
     static let entries: [Entry] = [
-        // iPhone 16 Pro Max shipped iOS 18 and runs iOS 26.
+        // iPhone 16 Pro Max shipped iOS 18 and runs iOS 27.
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "26_0", safari: "26.0"),
         // iPhone 17 Pro Max shipped iOS 26.
         entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_2", safari: "26.0"),
         // iPhone 18 Pro Max: same generation, 6.9-inch screen.
         entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0", safari: "27.0"),
+
+        // A second release for each phone.
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "26_2", safari: "26.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_0", safari: "26.0"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_1", safari: "27.0"),
+
+        // A third: the 16 Pro Max reaches iOS 27, the 18 Pro Max 27.2.
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_0", safari: "27.0"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_2", safari: "27.0"),
+
+        // 27.2.1, the one release all three of them run. Same agent, three rows:
+        // the model is not in a Safari agent, so this is the honest shape.
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_2_1", safari: "27.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_2_1", safari: "27.0"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_2_1", safari: "27.0"),
     ]
 
     static var count: Int { entries.count }
@@ -264,8 +280,8 @@ enum UserAgentPool {
         return "\(entry.device) · \(entry.profile.width)×\(entry.profile.height)"
     }
 
-    /// "iPhone 17 Pro Max · iOS 26.2": a row for the picker. Each phone in the
-    /// pool has one entry, so the release is what tells the rows apart.
+    /// "iPhone 17 Pro Max · iOS 26.2": a row for the picker. A phone appears once
+    /// per release it ran, so the release is what tells the rows apart.
     static func agentLabel(at index: Int) -> String {
         let entry = entries[screenPosition(index)]
         let tokens = entry.agent.split(separator: " ")
