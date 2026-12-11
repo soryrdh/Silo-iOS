@@ -335,6 +335,22 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #14 / 26.0: a replacement looks like a native function** (`e5d0759`, run
+  `48697886912`, artifact `16478868356`): IPA **2,082,949 bytes**, md5
+  `f583dd7698f846fd6d39ee91e1ad1957`, plist 26.0; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
+  copies are the same bytes. The owner sent the audit's remaining items. A replaced getter or method used
+  to be an ordinary function, so `hasOwnProperty("prototype")` answered true where Safari answers false;
+  `mask` now rebuilds every replacement as a method of a throwaway object — no prototype, not
+  constructable, and still the page's `this` — and the constructors that must stay constructable
+  (`ApplePaySession`, `Intl.DateTimeFormat`) get a fixed prototype of the native kind through
+  `keepConstructor`. The formatter wrapper reports `length` 0 and its prototype points back at it, so
+  `Intl.DateTimeFormat.prototype.constructor === Intl.DateTimeFormat`. The check presentation (`.agent`)
+  now carries the phone's canvas, GPU and audio, so a check no longer hashes this engine's own hardware.
+  `OffscreenCanvas.convertToBlob`, `createImageBitmap` and WebGL/WebGL2 `readPixels` are noised like the
+  2D canvas — in place for `readPixels`, through a noised 2D copy for the two bitmap routes. The screen
+  and media queries needed no change: the clamp the audit saw was removed before build #13, and both read
+  the same profile width, so `screen.width` and `(device-width: …)` agree. Compile + md5 only; nobody has
+  run a page.
 - **2026-12-11, build #13 / 25.5: the privacy layer stops giving itself away** (`85b0970`, run
   `48696388417`, artifact `16479926207`): IPA **2,081,736 bytes**, md5
   `9cda199d510241d29e636436c4866e7b`, plist 25.5; the Drive `Cellu.ipa` and both `silo-ios/artifacts/`
@@ -1091,6 +1107,41 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-11 — Cellu build #14: a replacement looks like a native function
+
+The owner sent the audit's remaining findings. Four were real in this build and are fixed; the fifth was
+already gone.
+
+1. **Function shape.** `mask()` returned the plain function it was given, and an ordinary function has an
+   own `prototype` property, so
+   `Object.getOwnPropertyDescriptor(Navigator.prototype,"userAgent").get.hasOwnProperty("prototype")` was
+   true, and so was `Function.prototype.toString.hasOwnProperty("prototype")`. Deleting the property
+   cannot work: a function's own `prototype` is non-configurable. So `mask()` now rebuilds each
+   replacement as an object method — `{ call() { return body.apply(this, arguments); } }.call` — which
+   has no `prototype`, is not constructable, and keeps the page's `this`. Its name and length are copied
+   from the original. Constructors stay ordinary functions: `keepConstructor` fixes their `prototype` to
+   the native one, not writable. That covers `ApplePaySession` and the `Intl.DateTimeFormat` wrapper.
+2. **Intl shape.** `Intl.DateTimeFormat.length` is now 0, and
+   `Intl.DateTimeFormat.prototype.constructor` points at the wrapper, so the pair matches a native
+   formatter.
+3. **Check presentation.** `agentScript` now appends the canvas, GPU and audio patches of the claimed
+   phone, so the host that runs a browser check no longer learns this engine's GPU hash. `.plain` stays
+   the minimal fallback.
+4. **Readbacks.** `WebGL`/`WebGL2.readPixels` is noised in place (RGBA, RGB or one channel), and
+   `OffscreenCanvas.convertToBlob` and `createImageBitmap(canvas)` are drawn through a noised 2D copy
+   before the native call, so no route hands back the true image and contradicts the noised canvas.
+5. **Screen against media queries.** No change was needed: the clamp the audit named was removed before
+   build #13, and `screenPatch` and `mediaPatch` both read the profile width, so they agree.
+
+Commit `e5d0759`, version 26.0, run `48697886912` green, build #14: IPA 2,082,949 bytes, md5
+`f583dd7698f846fd6d39ee91e1ad1957`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+copies — all four md5s matched. Compile + md5 only; nobody has run a page.
+
+**Next step:** the owner opens a page in a Cellu and checks
+`Object.getOwnPropertyDescriptor(Navigator.prototype,"userAgent").get.hasOwnProperty("prototype")`
+(false), `Intl.DateTimeFormat.length` (0), and `readPixels` beside `getImageData` on the same drawing
+(one story).
 
 ### 2026-12-11 — Cellu build #13: the privacy layer stops giving itself away
 
