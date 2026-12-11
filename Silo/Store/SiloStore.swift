@@ -1132,18 +1132,19 @@ final class SiloStore: ObservableObject {
         return next
     }
 
-    /// A copy of a silo that carries the web link and nothing else.
+    /// A copy of a silo, carrying its cookies and its history.
     ///
-    /// The copy is a different phone. It starts as a blank book wearing the
-    /// app's fingerprint defaults, takes its own phone from the pool and its own
-    /// canvas and audio pair, has none of the original's proxies, and holds a
-    /// new empty WebKit store. So it shares no cookie, no login, no exit
-    /// address and no canvas picture with the book it came from — the four
-    /// things that make two books look like one phone.
+    /// The copy is the same visitor on a second place on the shelf: it keeps
+    /// the pages the original visited and the sign-ins the original holds, so
+    /// opening it shows the same session. That is what the menu item is for.
+    /// The two stores stay separate afterwards — signing out in one book does
+    /// not sign the other out, and a page still meets a different phone: the
+    /// copy wears the app's fingerprint defaults, takes its own phone from the
+    /// pool and its own canvas and audio pair, and has none of the original's
+    /// proxies.
     ///
     /// The name, the colour, the search engine, the link and whether the book
-    /// keeps nothing on disk are the only things that come across. Not one of
-    /// them is something a page can read.
+    /// keeps nothing on disk come across as well.
     @discardableResult
     func duplicate(_ silo: Silo) -> Silo {
         var copy = Silo(name: "\(silo.name) copy",
@@ -1164,6 +1165,24 @@ final class SiloStore: ObservableObject {
         copy.storageID = silo.isEphemeral ? UUID() : takeRecycledStore()
         silos.append(copy)
         persist()
+        // The pages the original visited, newest first and under the copy's own
+        // identifier. The two lists are separate from here on: a visit in one
+        // book is not a visit in the other.
+        let pages = history[silo.id.uuidString] ?? []
+        if !pages.isEmpty {
+            history[copy.id.uuidString] = pages
+            persistHistory()
+        }
+        // The sign-ins are read from the store the pages actually use, then
+        // written into the copy's own store. This is the path an imported
+        // cookie file takes, so a store recycled from a deleted book is filled
+        // only after its wipe has finished.
+        cookies(for: silo) { [weak self] stored in
+            guard let self, !stored.isEmpty else { return }
+            DispatchQueue.main.async {
+                self.writeCookies(stored, for: copy, replacingDomainCookies: false) { _ in }
+            }
+        }
         return copy
     }
 
