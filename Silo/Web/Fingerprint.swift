@@ -6,21 +6,22 @@ import Foundation
 /// its own environment does not take the page down with it.
 enum Fingerprint {
 
+    /// Builds the script a silo's pages get. Every part is a fragment of one
+    /// outer function, so the helper never lands on window where a page could
+    /// find it, and a silo that patches nothing gets no script at all.
     static func script(for silo: Silo) -> String? {
-        // Locale, language and time zone are how a silo stays separate from the
-        // phone it runs on, so a silo behind a proxy reports its exit country's
-        // values whatever its other settings are — while device mode, and any
-        // Cellu with no proxy at all, reports the phone's own and is left
-        // unpatched. Rewriting Intl to the values the phone already has adds
-        // only a swapped function for a page to find, and nothing is gained.
+        // A book whose privacy layer is off reports its own phone and rewrites
+        // nothing, so it gets WebKit itself: no script, and nothing to notice.
+        guard silo.antiFingerprinting else { return nil }
+
         var parts: [String] = []
-        parts.append(header())
-        // Every silo, in every mode: a page never reads the clipboard, so iOS
-        // never shows — or keeps — the app the text was copied from.
+        // Every book, in every mode: iOS shows its paste prompt, and keeps the
+        // name of the app the text came from, only for a read. A page never
+        // needs a read it did not write itself, so that is the one read served.
         parts.append(clipboardLock())
-        // A Cellu in device mode reports this phone as it is, language and
-        // clock included, so there is nothing here to rewrite either — and the
-        // same is true of a Cellu with no proxy.
+        // A book in device mode reports this phone as it is, language and clock
+        // included, so there is nothing here to rewrite either - and the same
+        // is true of a book with no proxy.
         if !silo.deviceMode && !reportsPhoneItself(silo) {
             parts.append(localePatch(silo.localeIdentifier))
             parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
@@ -35,59 +36,52 @@ enum Fingerprint {
         // WebRTC is the one entry here that describes the route rather than the
         // device: a page that opens a connection can read the address the phone
         // really has, behind any proxy, which is how a site learns its visitor is
-        // tunnelled. It is applied in every presentation — the plain and agent
-        // ones below included — because a check runs while the browser is being
-        // verified, which is exactly when the real address is looked for. It
-        // invents nothing about the browser, so compatibility mode keeps it too.
+        // tunnelled. It is applied in every presentation - compatibility mode
+        // included - because a check runs while the browser is being verified,
+        // which is exactly when the real address is looked for. It invents
+        // nothing about the browser.
         if silo.disableWebRTC { parts.append(webRTCPatch()) }
 
         // Compatibility mode drops the patches a bot check treats as tampering.
-        if silo.compatibilityMode {
-            return parts.joined(separator: "\n")
+        if !silo.compatibilityMode {
+            // The agent, the screen, the canvas, the GPU, the audio and the core
+            // count describe one phone, so they travel together: whenever a page
+            // is told a phone's agent it is told that phone's hardware too.
+            if reportsPhone {
+                let phone = UserAgentPool.profile(at: silo.userAgentIndex, device: silo.deviceIdentity)
+                parts.append(canvasPatch(phone))
+                parts.append(gpuPatch(phone))
+                parts.append(audioPatch(phone))
+                parts.append(screenPatch(phone))
+                parts.append(mediaPatch(phone))
+                parts.append(hardwarePatch(phone))
+            }
+
+            // Hardening answers as the phone this page is told about answers. A
+            // request is never made to return null, and never blocked, while
+            // that phone's Safari would have served it: the surface stays
+            // exactly as WebKit built it. Only a release that never had the API
+            // loses it, which is what a real Safari of that release looks like.
+            let claimed = claimedRelease(for: silo)
+            if silo.disableWebGPU { parts.append(webGPUPatch(claimedIOS: claimed.major)) }
+            if silo.disableWebTransport { parts.append(webTransportPatch(claimedIOS: claimed)) }
+            if silo.disableApplePay { parts.append(applePayPatch()) }
         }
 
-        // The agent, the screen, the canvas, the GPU, the audio and the core
-        // count describe one phone, so they travel together: whenever a page
-        // is told a phone's agent it is told that phone's hardware too. Every
-        // value below comes from the profile of the entry the agent names.
-        if reportsPhone {
-            let phone = UserAgentPool.profile(at: silo.userAgentIndex, device: silo.deviceIdentity)
-            parts.append(canvasPatch(phone))
-            parts.append(gpuPatch(phone))
-            parts.append(audioPatch(phone))
-            parts.append(screenPatch(phone))
-            parts.append(mediaPatch(phone))
-            parts.append(hardwarePatch(phone))
-        }
-
-        // Hardening answers as the phone this page is told about answers. A
-        // request is never made to return null, and never blocked, while that
-        // phone's Safari would have served it: the surface stays exactly as
-        // WebKit built it. Only a release that never had the API loses it, which
-        // is what a real Safari of that release looks like — no null, no refusal.
-        let claimed = claimedRelease(for: silo)
-        if silo.disableWebGPU {
-            parts.append(webGPUPatch(claimedIOS: claimed.major))
-        }
-        if silo.disableWebTransport {
-            parts.append(webTransportPatch(claimedIOS: claimed))
-        }
-        if silo.disableApplePay { parts.append(applePayPatch()) }
-        if silo.disableWebAuthn { parts.append(webAuthnPatch()) }
-
-        return parts.joined(separator: "\n")
+        return assemble(parts)
     }
 
     /// The script a plain web view gets while a site verifies the browser:
     /// locale and time zone only. Nothing about the browser is invented, so a
     /// check that compares the page with the request behind it finds them
-    /// agreeing. Locale stays the silo's, which is what the Accept-Language
+    /// agreeing. Locale stays the book's, which is what the Accept-Language
     /// header still says, so a proxy keeps matching its country. The agent is
     /// not touched here either: the web view is given this phone's own Safari
-    /// agent (`BrowserModel.deviceAgent`), so the page and the request carry one
-    /// agent that names Safari on this device instead of the app's web view.
+    /// agent, so the page and the request carry one agent that names Safari on
+    /// this device instead of the app's web view.
     static func plainScript(for silo: Silo) -> String? {
-        var parts = [header(), clipboardLock()]
+        guard silo.antiFingerprinting else { return nil }
+        var parts = [clipboardLock()]
         if !silo.deviceMode && !reportsPhoneItself(silo) {
             parts.append(localePatch(silo.localeIdentifier))
             parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
@@ -95,7 +89,7 @@ enum Fingerprint {
         // The real address behind the proxy is not part of what is being
         // verified, and it is the loudest VPN tell there is.
         if silo.disableWebRTC { parts.append(webRTCPatch()) }
-        return parts.joined(separator: "\n")
+        return assemble(parts)
     }
 
     /// The script a site's browser check is answered with: the phone this book
@@ -103,7 +97,7 @@ enum Fingerprint {
     /// in the page as the same string, and the screen, the canvas, the GPU and
     /// the core count stay exactly as WebKit built them. A check that compares
     /// the page with the request behind it is therefore handed one coherent
-    /// browser — the phone the user picked — instead of a real browser wearing
+    /// browser - the phone the user picked - instead of a real browser wearing
     /// a made-up phone's numbers, which is what it was catching out.
     ///
     /// Locale and time zone stay the book's own, matching the Accept-Language
@@ -111,10 +105,11 @@ enum Fingerprint {
     ///
     /// The one thing added is subtraction: a surface this book restricts is taken
     /// away here too when the claimed release never had it. A check that reads
-    /// `navigator.gpu` on a page told iOS 18 must find the hole a real iPhone 18
+    /// navigator.gpu on a page told iOS 18 must find the hole a real iPhone 18
     /// has, not this engine's own hardware behind the agent.
     static func agentScript(for silo: Silo) -> String? {
-        var parts = [header(), clipboardLock()]
+        guard silo.antiFingerprinting else { return nil }
+        var parts = [clipboardLock()]
         if silo.reportsSpoofedUserAgent {
             parts.append(userAgentPatch(silo.userAgent))
         }
@@ -128,7 +123,16 @@ enum Fingerprint {
         let claimed = claimedRelease(for: silo)
         if silo.disableWebGPU { parts.append(webGPUPatch(claimedIOS: claimed.major)) }
         if silo.disableWebTransport { parts.append(webTransportPatch(claimedIOS: claimed)) }
-        return parts.joined(separator: "\n")
+        return assemble(parts)
+    }
+
+    /// Joins the parts into one script: the helper function first, every part
+    /// next, and the closing of that function last. No parts means no script, so
+    /// a page that is not patched gets nothing of ours to read.
+    private static func assemble(_ parts: [String]) -> String? {
+        let body = parts.filter { !$0.isEmpty }.joined(separator: "\n")
+        guard !body.isEmpty else { return nil }
+        return header() + "\n" + body + "\n})();"
     }
 
     /// True when the persona a page is about to get is the phone's own, so the
@@ -157,20 +161,18 @@ enum Fingerprint {
 
     // MARK: - Pieces
 
-    /// Installs the helpers every other piece uses to look native: a patched
-    /// function that prints its own source (or a getter that prints its own
-    /// getter) is the easiest way to see that a browser was edited, so each
-    /// replacement is registered as "[native code]" and the toString that
-    /// reports it is itself registered. Also marks the page, so a second
-    /// document-start copy of the script does not patch anything twice.
+    /// Opens the one function every part of the script runs in, and installs the
+    /// helpers that keep a patched function looking native: one that prints its
+    /// own source is the easiest way to see that a browser was edited, so each
+    /// replacement is registered as "[native code]", and the toString that
+    /// reports it is registered too.
+    ///
+    /// The helpers are local. A page that lists the symbols and the properties
+    /// of window finds nothing: no helper, no name. The assemble step closes
+    /// this function after the last part.
     private static func header() -> String {
         """
         (function () {
-          // The helper is kept on a symbol, not on a named global: a page that
-          // asks what is unusual on `window` finds nothing, while the scripts
-          // sharing this page still share one mask and one toString.
-          var KEY = Symbol.for("silo.tool");
-          if (window[KEY] && window[KEY].mask) { return; }
           var fakes = new WeakMap();
           var nativeToString = Function.prototype.toString;
           var mask = function (fn, name) {
@@ -219,48 +221,74 @@ enum Fingerprint {
           var windowProto = function () {
             try { return Object.getPrototypeOf(window) || window; } catch (e) { return window; }
           };
-          try {
-            Object.defineProperty(window, KEY, {
-              value: { mask: mask, define: define, replace: replace, assign: assign, windowProto: windowProto },
-              writable: false, configurable: false, enumerable: false
-            });
-          } catch (e) {}
-        })();
+          var tool = { mask: mask, define: define, replace: replace, assign: assign, windowProto: windowProto };
         """
     }
 
-    /// A page never reads the clipboard, in any silo and in any mode. The read
-    /// is what makes iOS show its paste prompt and keep the name of the app the
-    /// text was copied from, and it hands a site text the user copied somewhere
-    /// else. Copying and cutting stay exactly as WebKit built them; only reading
-    /// is refused, with the same NotAllowedError Safari raises when the read is
-    /// not permitted, so a page cannot tell this apart from a denied read.
+    /// A page reads only the text it put on the clipboard itself. iOS shows its
+    /// paste prompt, and keeps the name of the app the text came from, only for
+    /// a read, so every other read is refused with the error Safari raises when
+    /// a read is not permitted. A page that wrote the text under a tap can read
+    /// it back in Safari without a prompt, so that one read is served; refusing
+    /// it was the plainest difference between this browser and the one it
+    /// claims to be. Copy and cut stay exactly as WebKit built them.
     private static func clipboardLock() -> String {
         """
         (function () {
           try {
-            var tool = window[Symbol.for("silo.tool")];
+            var written = null;
+            var record = function (text) {
+              try { written = String(text); } catch (e) { written = null; }
+            };
+            var wrapWrite = function (target) {
+              if (!target || !target.writeText) { return; }
+              var writeText = target.writeText;
+              tool.replace(target, "writeText", function (text) {
+                var answer = writeText.apply(this, arguments);
+                try {
+                  if (answer && answer.then) { answer.then(function () { record(text); }, function () {}); }
+                  else { record(text); }
+                } catch (e) {}
+                return answer;
+              });
+            };
+            wrapWrite(window.Clipboard && Clipboard.prototype);
+            wrapWrite(navigator.clipboard);
             var deny = function () {
               return Promise.reject(new DOMException("Read permission denied.", "NotAllowedError"));
             };
+            var readText = function () {
+              if (written === null) { return deny(); }
+              return Promise.resolve(written);
+            };
+            var read = function () {
+              if (written === null) { return deny(); }
+              try {
+                if (window.ClipboardItem) {
+                  var item = new ClipboardItem({ "text/plain": new Blob([written], { type: "text/plain" }) });
+                  return Promise.resolve([item]);
+                }
+              } catch (e) {}
+              return deny();
+            };
             if (window.Clipboard && Clipboard.prototype) {
-              tool.replace(Clipboard.prototype, "read", deny);
-              tool.replace(Clipboard.prototype, "readText", deny);
+              tool.replace(Clipboard.prototype, "read", read);
+              tool.replace(Clipboard.prototype, "readText", readText);
             }
             var clipboard = navigator.clipboard;
             if (clipboard) {
-              tool.replace(clipboard, "read", deny);
-              tool.replace(clipboard, "readText", deny);
+              tool.replace(clipboard, "read", read);
+              tool.replace(clipboard, "readText", readText);
             }
-            // Asking for the read permission reports what a refusal reports, so
-            // a feature test and a real read agree with each other.
+            // Asking for the read permission reports what a read reports, so a
+            // feature test and a real read agree with each other.
             var permissions = navigator.permissions;
             if (permissions && permissions.query) {
               var query = permissions.query;
               tool.replace(permissions, "query", function (descriptor) {
                 try {
                   if (descriptor && descriptor.name === "clipboard-read") {
-                    var status = { state: "denied", name: "clipboard-read", onchange: null };
+                    var status = { state: written === null ? "denied" : "granted", name: "clipboard-read", onchange: null };
                     status.addEventListener = function () {};
                     status.removeEventListener = function () {};
                     status.dispatchEvent = function () { return true; };
@@ -270,8 +298,8 @@ enum Fingerprint {
                 return query.apply(this, arguments);
               });
             }
-            // The editing command is the other way to ask for a paste, so it is
-            // refused too; copy, cut and the rest are left alone.
+            // The editing command is the other way to ask for a paste. It has no
+            // text to hand back here, so it stays refused.
             if (window.Document && Document.prototype.execCommand) {
               var execCommand = Document.prototype.execCommand;
               tool.replace(Document.prototype, "execCommand", function (command) {
@@ -292,9 +320,10 @@ enum Fingerprint {
         return """
         (function () {
           try {
-            var tool = window[Symbol.for("silo.tool")];
             var tag = "\(tag)";
-            var languages = [tag, "\(language)"];
+            // Safari reports a preferred list, so a locale with a region is
+            // followed by its bare language, and a locale without one is alone.
+            var languages = tag === "\(language)" ? [tag] : [tag, "\(language)"];
             // language is languages[0], as Safari reports it, and it matches
             // the Accept-Language header the silo sends.
             tool.define(Navigator.prototype, "language", tag);
@@ -338,7 +367,6 @@ enum Fingerprint {
         return """
         (function () {
           try {
-            var tool = window[Symbol.for("silo.tool")];
             var zone = "\(zone)";
             var tag = "\(tag)";
             var nativeOffset = Date.prototype.getTimezoneOffset;
@@ -476,7 +504,6 @@ enum Fingerprint {
         """
         (function () {
           try {
-            var tool = window[Symbol.for("silo.tool")];
             var agent = "\(agent)";
             tool.define(Navigator.prototype, "userAgent", agent);
             tool.define(Navigator.prototype, "appVersion", agent.replace("Mozilla/", ""));
@@ -494,23 +521,34 @@ enum Fingerprint {
     /// the same page always gets the same image and two books reporting different
     /// phones get different ones. OffscreenCanvas is patched the same way: a page
     /// that hashes one and not the other would otherwise catch the difference.
+    ///
+    /// A GPU differs from another GPU by a shade, not by one channel, so all
+    /// three colours move together on the same pixel. The step is clamped, never
+    /// wrapped: 255 + 1 is 254 here, where a wrap would paint a black dot that
+    /// no hardware draws.
     private static func canvasPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         """
         (function () {
           try {
-            var tool = window[Symbol.for("silo.tool")];
             var seed = \(phone.canvasSeed) + 1;
             var state = seed;
             var next = function () {
               state = (state * 1103515245 + 12345) % 2147483648;
               return state / 2147483648;
             };
+            var step = function (value) {
+              return value >= 255 ? 254 : value + 1;
+            };
             var noise = function (image) {
               try {
                 state = seed;
                 var data = image.data;
                 for (var i = 0; i < data.length; i += 4) {
-                  if (next() < 0.02) { data[i] = (data[i] + 1) % 256; }
+                  if (next() < 0.02) {
+                    data[i] = step(data[i]);
+                    data[i + 1] = step(data[i + 1]);
+                    data[i + 2] = step(data[i + 2]);
+                  }
                 }
               } catch (e) {}
               return image;
@@ -583,7 +621,6 @@ enum Fingerprint {
         return """
         (function () {
           try {
-            var tool = window[Symbol.for("silo.tool")];
             var limits = {
               3379: \(gpu.maxTextureSize),
               34024: \(gpu.maxRenderbufferSize),
@@ -613,11 +650,14 @@ enum Fingerprint {
     /// The audio signature of the same phone. Two iPhones differ here only by the
     /// float noise each one's hardware adds, so the offset is a seeded sequence
     /// restarted on every read: stable for the book, different between books.
+    ///
+    /// The offset is spread over the array rather than laid on every 89th
+    /// sample, and it is always a single step of the lowest bit: a flat pattern
+    /// of +1 and -1 on a fixed stride is a shape no microphone produces.
     private static func audioPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         """
         (function () {
           try {
-            var tool = window[Symbol.for("silo.tool")];
             var seed = \(phone.audioSeed) + 1;
             var state = seed;
             var next = function () {
@@ -630,8 +670,8 @@ enum Fingerprint {
               getFloatFrequencyData.apply(this, arguments);
               try {
                 state = seed;
-                for (var i = 0; i < array.length; i += 97) {
-                  array[i] = array[i] + (next() - 0.5) * 0.00002;
+                for (var i = 0; i < array.length; i += 3) {
+                  array[i] = array[i] + (next() - 0.5) * 0.000002;
                 }
               } catch (e) {}
             });
@@ -641,8 +681,9 @@ enum Fingerprint {
                 getByteFrequencyData.apply(this, arguments);
                 try {
                   state = seed;
-                  for (var i = 0; i < array.length; i += 89) {
-                    array[i] = (array[i] + (next() < 0.5 ? 1 : 255)) % 256;
+                  for (var i = 0; i < array.length; i += 3) {
+                    var value = array[i];
+                    array[i] = next() < 0.5 ? (value > 0 ? value - 1 : 0) : (value < 255 ? value + 1 : 255);
                   }
                 } catch (e) {}
               });
@@ -667,7 +708,6 @@ enum Fingerprint {
         """
         (function () {
           try {
-            var tool = window[Symbol.for("silo.tool")];
             // The screen is the phone's own, exactly as the agent names it.
             // Widening it to the window reported the window's size with the
             // phone's pixel ratio — a pair no iPhone ships, and exactly the
@@ -722,7 +762,6 @@ enum Fingerprint {
         """
         (function () {
           try {
-            var tool = window[Symbol.for("silo.tool")];
             if (!window.matchMedia || !window.MediaQueryList) { return; }
             var native = window.matchMedia;
             var descriptor = Object.getOwnPropertyDescriptor(MediaQueryList.prototype, "matches");
@@ -825,7 +864,6 @@ enum Fingerprint {
         """
         (function () {
           try {
-            var tool = window[Symbol.for("silo.tool")];
             tool.define(Navigator.prototype, "hardwareConcurrency", \(phone.cores));
             // doNotTrack is left alone: Safari reports null unless the user
             // turned tracking protection on, and a "1" that no DNT header
@@ -835,44 +873,64 @@ enum Fingerprint {
         """
     }
 
-    /// WebRTC with the address discovery removed. The constructor stays, so a
-    /// feature check still finds it, but every connection is forced to relay and
-    /// has its ICE servers dropped: no STUN and no host candidates means no
-    /// public or local address for the page to read out of ICE.
+    /// WebRTC with the address discovery removed, and nothing else changed. The
+    /// constructor and the configuration the page passed stay exactly as WebKit
+    /// keeps them, because a page can read getConfiguration() back: an emptied
+    /// iceServers list was a plainer tell than the address it hid.
+    ///
+    /// An address only reaches a page in a candidate, so the candidates are
+    /// filtered instead. A connection keeps its mDNS host candidate - the .local
+    /// name iOS gives every page - and its relay candidates, and loses the ones
+    /// that carry a real address: server-reflexive and peer-reflexive
+    /// candidates, and any host candidate that names a literal IP. A call still
+    /// connects, the page reads its own settings back, and no address of this
+    /// phone or of its real network comes out of ICE.
     private static func webRTCPatch() -> String {
         """
         (function () {
           try {
-            var tool = window[Symbol.for("silo.tool")];
             var Native = window.RTCPeerConnection || window.webkitRTCPeerConnection;
-            if (!Native) { return; }
-            var copy = function (configuration) {
-              var options = {};
+            if (!Native || !Native.prototype) { return; }
+            var keeps = function (candidate) {
               try {
-                for (var key in configuration) {
-                  try { options[key] = configuration[key]; } catch (e) {}
-                }
+                var text = String(candidate && candidate.candidate || "");
+                if (!text || text.indexOf(" typ ") < 0) { return true; }
+                if (text.indexOf(" typ relay") >= 0) { return true; }
+                if (text.indexOf(" typ host") >= 0) { return text.indexOf(".local") >= 0; }
               } catch (e) {}
-              options.iceServers = [];
-              options.iceTransportPolicy = "relay";
-              return options;
+              return false;
             };
-            var Guarded = function (configuration) {
-              return new Native(copy(configuration));
+            var filter = function (event) {
+              try {
+                if (event && event.candidate && !keeps(event.candidate)) { return null; }
+              } catch (e) {}
+              return event;
             };
-            Guarded.prototype = Native.prototype;
-            try {
-              Object.defineProperty(Native.prototype, "constructor",
-                { value: Guarded, writable: true, configurable: true });
-            } catch (e) {}
-            tool.assign(window, "RTCPeerConnection", tool.mask(Guarded, "RTCPeerConnection"));
-            if (window.webkitRTCPeerConnection) {
-              tool.assign(window, "webkitRTCPeerConnection", tool.mask(Guarded, "webkitRTCPeerConnection"));
+            var wrap = function (handler) {
+              if (typeof handler !== "function") { return handler; }
+              var wrapped = function (event) {
+                var kept = filter(event);
+                if (kept) { return handler.call(this, kept); }
+              };
+              return tool.mask(wrapped, handler.name || "handleEvent");
+            };
+            var add = Native.prototype.addEventListener;
+            if (add) {
+              tool.replace(Native.prototype, "addEventListener", function (type, handler, options) {
+                if (type === "icecandidate") { return add.call(this, type, wrap(handler), options); }
+                return add.apply(this, arguments);
+              });
             }
-            if (Native.prototype.setConfiguration) {
-              var setConfiguration = Native.prototype.setConfiguration;
-              tool.replace(Native.prototype, "setConfiguration", function (configuration) {
-                return setConfiguration.call(this, copy(configuration));
+            var descriptor = Object.getOwnPropertyDescriptor(Native.prototype, "onicecandidate");
+            if (descriptor && descriptor.get && descriptor.set) {
+              Object.defineProperty(Native.prototype, "onicecandidate", {
+                get: tool.mask(function () { return descriptor.get.call(this); }, "get onicecandidate"),
+                set: tool.mask(function (handler) {
+                  if (typeof handler !== "function") { return descriptor.set.call(this, handler); }
+                  return descriptor.set.call(this, wrap(handler));
+                }, "set onicecandidate"),
+                configurable: true,
+                enumerable: descriptor.enumerable
               });
             }
           } catch (e) {}
@@ -940,51 +998,23 @@ enum Fingerprint {
         """
     }
 
-    /// WebAuthn stays visible; only the passkey calls are refused, and password
-    /// credentials keep working. Deleting PublicKeyCredential would leave a hole
-    /// no Safari on a phone with a Secure Enclave has.
-    private static func webAuthnPatch() -> String {
-        """
-        (function () {
-          try {
-            var tool = window[Symbol.for("silo.tool")];
-            if (!window.CredentialsContainer || !window.PublicKeyCredential) { return; }
-            ["create", "get"].forEach(function (name) {
-              var method = CredentialsContainer.prototype[name];
-              if (!method) { return; }
-              tool.replace(CredentialsContainer.prototype, name, function (options) {
-                try {
-                  if (options && options.publicKey) {
-                    return Promise.reject(new DOMException("The operation is not allowed.", "NotAllowedError"));
-                  }
-                } catch (e) {}
-                return method.apply(this, arguments);
-              });
-            });
-          } catch (e) {}
-        })();
-        """
-    }
 
-    /// Apple Pay stays a constructor, because a Safari on this phone has one and
-    /// a missing global is the plainest browser check there is. What it reports
-    /// is a phone with no card set up: payments are refused and a session cannot
-    /// be opened, so nothing can be paid — but nothing is missing either.
+    /// Apple Pay as a phone with no card in Wallet answers it. The hardware
+    /// supports Apple Pay, so canMakePayments() is true - a false there told a
+    /// page the phone had no wallet at all, which no iPhone says. What is false
+    /// is the card question, and a session is refused the way a cardless phone
+    /// refuses one, so nothing can be paid and nothing about the device is
+    /// missing either.
     private static func applePayPatch() -> String {
         """
         (function () {
           try {
-            var tool = window[Symbol.for("silo.tool")];
             var Native = window.ApplePaySession;
             if (!Native) { return; }
-            try {
-              tool.replace(Native, "canMakePayments", function () { return false; });
-            } catch (e) {}
-            try {
-              if (Native.canMakePaymentsWithActiveCard) {
-                tool.replace(Native, "canMakePaymentsWithActiveCard", function () { return Promise.resolve(false); });
-              }
-            } catch (e) {}
+            tool.replace(Native, "canMakePayments", function () { return true; });
+            if (Native.canMakePaymentsWithActiveCard) {
+              tool.replace(Native, "canMakePaymentsWithActiveCard", function () { return Promise.resolve(false); });
+            }
             var Refused = function () {
               throw new DOMException("Apple Pay is not available.", "NotSupportedError");
             };

@@ -62,6 +62,9 @@ struct FingerprintSettings: Codable, Equatable {
         set { disableApplePayFlag = newValue }
     }
 
+    /// Kept so a settings file written by an earlier build still decodes. A
+    /// real iPhone supports passkeys, so this build no longer refuses them: the
+    /// refusal was a stronger tell than the privacy it bought.
     var disableWebAuthn: Bool {
         get { disableWebAuthnFlag ?? true }
         set { disableWebAuthnFlag = newValue }

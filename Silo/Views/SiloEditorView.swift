@@ -152,7 +152,6 @@ struct SiloEditorView: View {
                     Toggle("Disable WebGPU", isOn: $silo.disableWebGPU)
                     Toggle("Block WebTransport", isOn: $silo.disableWebTransport)
                     Toggle("Disable Apple Pay", isOn: $silo.disableApplePay)
-                    Toggle("Block WebAuthn", isOn: $silo.disableWebAuthn)
                 } header: {
                     Text("Device hardening")
                 }

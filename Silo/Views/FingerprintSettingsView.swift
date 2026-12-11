@@ -19,7 +19,6 @@ struct FingerprintSettingsView: View {
                 Toggle("Disable WebGPU", isOn: fingerprintToggle(\.disableWebGPU))
                 Toggle("Block WebTransport", isOn: fingerprintToggle(\.disableWebTransport))
                 Toggle("Disable Apple Pay", isOn: fingerprintToggle(\.disableApplePay))
-                Toggle("Block WebAuthn", isOn: fingerprintToggle(\.disableWebAuthn))
             } header: {
                 Text("Device hardening")
             }
