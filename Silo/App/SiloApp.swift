@@ -20,8 +20,13 @@ struct SiloApp: App {
                         store.flushBooks()
                     }
                     // Coming back to the app is the moment to catch up with the
-                    // account: another device may have changed the shelf.
-                    if phase == .active { store.sync.start() }
+                    // account: another device may have changed the shelf. It is
+                    // also when the phone's VPN may have been moved to another
+                    // country, so where this connection exits is looked at again.
+                    if phase == .active {
+                        store.sync.start()
+                        store.detectDirectRegion()
+                    }
                 }
         }
     }

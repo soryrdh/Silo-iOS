@@ -21,6 +21,9 @@ struct SiloEditorView: View {
     /// Shown only by the Links screen as well: it decides whether a Cellu that
     /// is not proxied may ask a third party where the connection exits.
     private let matchConnection: Binding<Bool>?
+    /// Asks where this phone's own connection exits right now, for the Detect
+    /// now button in the Persona section. Without it the row only reports.
+    private let detectExit: (() -> Void)?
     /// Only a new Cellu imports cookies: an existing one already has its own,
     /// and reading them from a file is what a new one needs to start signed in.
     private let canImportCookies: Bool
@@ -29,6 +32,8 @@ struct SiloEditorView: View {
     @State private var showCookieReader = false
     @State private var showCookieList = false
     @State private var cookieMessage: CookieMessage?
+    /// Set when Detect now was tapped, so the footer says an answer is coming.
+    @State private var detectRequested = false
 
     struct CookieMessage: Identifiable {
         let id = UUID()
@@ -39,6 +44,7 @@ struct SiloEditorView: View {
          phoneTunnel: PhoneTunnel? = nil,
          linksDelete: Binding<Bool>? = nil,
          matchConnection: Binding<Bool>? = nil,
+         detectExit: (() -> Void)? = nil,
          canImportCookies: Bool = false,
          onSave: @escaping (Silo) -> Void) {
         self.title = title
@@ -47,6 +53,7 @@ struct SiloEditorView: View {
         self.phoneTunnel = phoneTunnel
         self.linksDelete = linksDelete
         self.matchConnection = matchConnection
+        self.detectExit = detectExit
         self.canImportCookies = canImportCookies
         self.onSave = onSave
         _silo = State(initialValue: silo)
@@ -387,10 +394,24 @@ struct SiloEditorView: View {
 
     private var personaSection: some View {
         Section {
+            // A Cellu on its own connection chooses whether it follows where
+            // that connection leaves from. On, a VPN moves the persona with it;
+            // off, this phone's own language and time zone are kept.
+            if selectedProxy == nil {
+                Toggle("Detect the exit region",
+                       isOn: Binding(get: { silo.matchesConnection },
+                                     set: { silo.matchesConnection = $0 }))
+            }
             LabeledContent("Locale", value: resolved.localeIdentifier.replacingOccurrences(of: "_", with: "-"))
             LabeledContent("Time zone", value: resolved.timeZoneIdentifier)
             if selectedProxy == nil {
                 LabeledContent("Location", value: exitLocationValue)
+                if silo.matchesConnection, detectExit != nil {
+                    Button("Detect now") {
+                        detectExit?()
+                        detectRequested = true
+                    }
+                }
             }
         } header: {
             Text("Persona")
@@ -404,19 +425,27 @@ struct SiloEditorView: View {
     /// The country a direct Cellu leaves from: the one the probe named for this
     /// phone's own connection, or nothing yet.
     private var exitLocationValue: String {
+        guard silo.matchesConnection else { return "Not used" }
         guard let region = directRegion else { return "Not detected yet" }
         return region.countryName ?? region.countryCode
     }
 
-    /// Why that country may not be the one the reader is standing in.
+    /// Why that country may not be the one the reader is standing in, and what
+    /// the switch above does.
     private var exitLocationNote: String? {
+        guard silo.matchesConnection else {
+            return "This Cellu keeps this phone's own language and time zone. Turn Detect the exit region on to follow where the connection leaves from, a VPN included."
+        }
         if let tunnel = phoneTunnel, tunnel.isActive, let summary = tunnel.summary {
             return summary + ". This is where the tunnel exits, not this phone's own country."
         }
         if directRegion == nil {
-            return "Cellu has not detected where this connection exits. Until it does, this Cellu uses this phone's own language and time zone."
+            if detectRequested {
+                return "Cellu is asking where this connection exits. This screen shows the answer the next time it opens."
+            }
+            return "Cellu has not detected where this connection exits. Tap Detect now. Until it answers, this Cellu uses this phone's own language and time zone."
         }
-        return nil
+        return "Language, time zone and keyboard follow this country. Cellu asks again when the phone's VPN or proxy changes."
     }
 
     private var languageSection: some View {

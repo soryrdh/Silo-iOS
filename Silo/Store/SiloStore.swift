@@ -44,7 +44,8 @@ final class SiloStore: ObservableObject {
     /// exits. Without an answer the language and time zone of a Cellu without a
     /// proxy follow the phone's region setting instead of the connection's. The
     /// ask is one request to ipwho.is made from the device's own connection, so
-    /// it is the reader's to allow.
+    /// it is the reader's to allow. Turning it on in a Cellu's editor does the
+    /// same, because a book that asks is the reader asking.
     @Published private(set) var matchConnectionToProbe: Bool
 
     /// What this phone does with its own traffic: a VPN interface, or a system
@@ -53,6 +54,10 @@ final class SiloStore: ObservableObject {
     /// the tunnel, so a foreign location is never read as a fault in the
     /// detector.
     @Published private(set) var phoneTunnel = PhoneTunnel()
+
+    /// True while the exit-region request is out, so a second one cannot race
+    /// it for the same saved answer.
+    private var exitProbeRunning = false
 
     /// The pages each Cellu has visited, newest first, keyed by the Cellu's id.
     /// A Cellu's list is its own: it is never shown in another Cellu, and it
@@ -1015,6 +1020,16 @@ final class SiloStore: ObservableObject {
         }
         silos[index] = silo
         persist()
+        // A Cellu that asks for its exit region is the reader's consent for the
+        // one request that answers it, so saving that switch on grants the
+        // app-wide permission the Links screen shows and asks straight away.
+        if silo.matchesConnection, proxy(for: silo) == nil {
+            if matchConnectionToProbe {
+                detectDirectRegion()
+            } else {
+                setMatchConnectionToProbe(true)
+            }
+        }
     }
 
     /// An identifier nothing on the shelf wears.
@@ -1362,34 +1377,54 @@ final class SiloStore: ObservableObject {
         if on { detectDirectRegion() }
     }
 
-    /// Refreshes where the device's own connection exits, at most once every six
-    /// hours. A stale region is better than delaying the first page load.
+    /// Refreshes where the device's own connection exits. The answer is trusted
+    /// for six hours on a plain connection; while the phone has a tunnel or a
+    /// system proxy it is trusted for fifteen minutes, because the reader can
+    /// move a VPN to another country and its interface name does not change.
+    /// A stale region is better than delaying the first page load.
     func detectDirectRegion(force: Bool = false) {
         // The phone's own tunnel state costs nothing to read and changes when the
         // reader turns a VPN on or off, so it is refreshed on every call, before
         // the early returns below.
         let tunnel = PhoneTunnel.detect()
-        if tunnel != phoneTunnel { phoneTunnel = tunnel }
+        let tunnelChanged = tunnel != phoneTunnel
+        if tunnelChanged { phoneTunnel = tunnel }
         let last = UserDefaults.standard.object(forKey: SiloStore.directRegionCheckedKey) as? Date
+        let trustWindow: TimeInterval = tunnel.isActive ? 15 * 60 : 6 * 3600
         if !force, directRegion != nil, let last,
-           Date().timeIntervalSince(last) < 6 * 3600 {
+           Date().timeIntervalSince(last) < trustWindow {
             return
         }
-        // Only the automatic launch probe is filtered: a person asking from
-        // Settings gets an answer whichever books exist.
+        // Only the automatic probe is filtered: a person asking from a Cellu's
+        // editor or from Settings gets an answer whichever books exist.
         if !force, needsDirectRegion == false { return }
         // The automatic probe is one request from the phone's own connection to
         // a third-party IP service, so it happens only while the reader has left
-        // the switch on. Asking from Settings (a force) is the reader asking.
+        // the switch on. Asking for one (Detect now) is the reader asking.
         if !force, !matchConnectionToProbe { return }
+        guard !exitProbeRunning else { return }
+        exitProbeRunning = true
         ProxyProbe.detectDirect { [weak self] result in
-            guard let self, case let .success(region) = result else { return }
+            guard let self else { return }
             DispatchQueue.main.async {
-                self.directRegion = region
-                if let data = try? JSONEncoder().encode(region) {
-                    UserDefaults.standard.set(data, forKey: SiloStore.directRegionKey)
+                self.exitProbeRunning = false
+                switch result {
+                case .success(let region):
+                    self.directRegion = region
+                    if let data = try? JSONEncoder().encode(region) {
+                        UserDefaults.standard.set(data, forKey: SiloStore.directRegionKey)
+                    }
+                    UserDefaults.standard.set(Date(), forKey: SiloStore.directRegionCheckedKey)
+                case .failure where tunnelChanged:
+                    // The country Cellu held was the exit of a tunnel that has
+                    // gone, or of the connection a tunnel now replaces, so it
+                    // goes too instead of outliving what answered it.
+                    self.directRegion = nil
+                    UserDefaults.standard.removeObject(forKey: SiloStore.directRegionKey)
+                    UserDefaults.standard.removeObject(forKey: SiloStore.directRegionCheckedKey)
+                case .failure:
+                    break
                 }
-                UserDefaults.standard.set(Date(), forKey: SiloStore.directRegionCheckedKey)
             }
         }
     }

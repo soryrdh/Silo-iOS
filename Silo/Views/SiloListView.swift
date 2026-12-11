@@ -164,6 +164,7 @@ struct SiloListView: View {
                 SiloEditorView(title: "New Cellu", silo: draft, proxies: store.proxies,
                                directRegion: store.directRegion,
                                phoneTunnel: store.phoneTunnel,
+                               detectExit: { store.detectDirectRegion(force: true) },
                                canImportCookies: true) { saved in
                     store.add(saved)
                 }
@@ -171,7 +172,8 @@ struct SiloListView: View {
             .sheet(item: $editingSilo) { draft in
                 SiloEditorView(title: "Edit Cellu", silo: draft, proxies: store.proxies,
                                directRegion: store.directRegion,
-                               phoneTunnel: store.phoneTunnel) { saved in
+                               phoneTunnel: store.phoneTunnel,
+                               detectExit: { store.detectDirectRegion(force: true) }) { saved in
                     store.update(saved)
                 }
             }

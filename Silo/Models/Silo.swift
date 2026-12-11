@@ -106,7 +106,10 @@ struct Silo: Identifiable, Codable, Hashable {
     private(set) var matchesConnectionFlag: Bool? = nil
 
     /// Keep time zone, language and locale in step with the connection's exit
-    /// region instead of the hand-picked values below.
+    /// region instead of the hand-picked values below. On a Cellu with no proxy
+    /// this is the editor's "Detect the exit region" switch: on, the phone's own
+    /// connection is asked where it exits and that country names the language,
+    /// zone and keyboard; off, the phone's own persona is used.
     var matchesConnection: Bool {
         get { matchesConnectionFlag ?? true }
         set { matchesConnectionFlag = newValue }
@@ -298,8 +301,12 @@ struct Silo: Identifiable, Codable, Hashable {
         // No proxy of this Cellu's own: the phone's connection is the exit. Its
         // detected country names the language and the zone, so the persona and
         // the address a page reads agree. A VPN or proxy on the phone (see
-        // `PhoneTunnel`) moves that exit, and this follows it.
-        if let region = directRegion, let persona = RegionMap.persona(for: region.countryCode) {
+        // `PhoneTunnel`) moves that exit, and this follows it — unless the reader
+        // turned the editor's "Detect the exit region" switch off, in which case
+        // the phone's own persona below is what this Cellu reports.
+        if matchesConnection,
+           let region = directRegion,
+           let persona = RegionMap.persona(for: region.countryCode) {
             copy.localeIdentifier = persona.locale
             copy.timeZoneIdentifier = Silo.zone(for: persona, region: region)
             return copy
