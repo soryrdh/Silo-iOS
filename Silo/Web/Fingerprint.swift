@@ -117,6 +117,15 @@ enum Fingerprint {
             parts.append(localePatch(silo.localeIdentifier))
             parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
         }
+        // A check is exactly where the real GPU is looked for, so the phone's
+        // canvas, GPU and audio travel with its agent here as well: a page
+        // handed an iPhone 15 agent must not hash this engine's own hardware.
+        if silo.reportsSpoofedUserAgent {
+            let phone = UserAgentPool.profile(at: silo.userAgentIndex, device: silo.deviceIdentity)
+            parts.append(canvasPatch(phone))
+            parts.append(gpuPatch(phone))
+            parts.append(audioPatch(phone))
+        }
         // A browser check is where the address behind the proxy is most likely
         // to be read out of ICE, so the guard travels with it.
         if silo.disableWebRTC { parts.append(webRTCPatch()) }
@@ -175,11 +184,22 @@ enum Fingerprint {
         (function () {
           var fakes = new WeakMap();
           var nativeToString = Function.prototype.toString;
+          // A native accessor or method is not a constructor: it has no own
+          // prototype property, and a plain function does, so
+          // hasOwnProperty("prototype") saw through every replacement. Each one
+          // is rebuilt here as a method of a throwaway object, which carries no
+          // prototype, is not constructable, and still receives the page's this.
+          var shape = function (body) {
+            return { call() { return body.apply(this, arguments); } }.call;
+          };
           var mask = function (fn, name) {
             try {
               if (typeof fn !== "function") { return fn; }
-              fakes.set(fn, "function " + (name || "anonymous") + "() { [native code] }");
-              try { Object.defineProperty(fn, "name", { value: name || "", configurable: true }); } catch (e) {}
+              var shaped = shape(fn);
+              fakes.set(shaped, "function " + (name || "anonymous") + "() { [native code] }");
+              try { Object.defineProperty(shaped, "name", { value: name || "", configurable: true }); } catch (e) {}
+              try { Object.defineProperty(shaped, "length", { value: fn.length, configurable: true }); } catch (e) {}
+              return shaped;
             } catch (e) {}
             return fn;
           };
@@ -190,7 +210,7 @@ enum Fingerprint {
             } catch (e) {}
             return nativeToString.apply(this, arguments);
           };
-          mask(toString, "toString");
+          toString = mask(toString, "toString");
           fakes.set(nativeToString, "function toString() { [native code] }");
           Function.prototype.toString = toString;
           var define = function (target, name, value) {
@@ -201,7 +221,7 @@ enum Fingerprint {
           };
           var replace = function (target, name, method) {
             try {
-              mask(method, name);
+              method = mask(method, name);
               var descriptor = Object.getOwnPropertyDescriptor(target, name);
               if (descriptor && descriptor.get) {
                 Object.defineProperty(target, name, { get: method, configurable: true, enumerable: descriptor.enumerable });
@@ -213,7 +233,7 @@ enum Fingerprint {
           };
           var assign = function (target, name, value) {
             try {
-              if (typeof value === "function") { mask(value, name); }
+              if (typeof value === "function") { value = mask(value, name); }
               Object.defineProperty(target, name, { value: value, writable: true, configurable: true, enumerable: true });
             } catch (e) {}
             return value;
@@ -221,7 +241,17 @@ enum Fingerprint {
           var windowProto = function () {
             try { return Object.getPrototypeOf(window) || window; } catch (e) { return window; }
           };
-          var tool = { mask: mask, define: define, replace: replace, assign: assign, windowProto: windowProto };
+          // A constructor has to stay one: a page runs new on it. It keeps the
+          // native prototype, fixed and not writable, the way a built-in
+          // constructor does.
+          var keepConstructor = function (fn, name, proto) {
+            try { Object.defineProperty(fn, "name", { value: name, configurable: true }); } catch (e) {}
+            try {
+              Object.defineProperty(fn, "prototype", { value: proto, writable: false, enumerable: false, configurable: false });
+            } catch (e) {}
+            return fn;
+          };
+          var tool = { mask: mask, define: define, replace: replace, assign: assign, windowProto: windowProto, keepConstructor: keepConstructor };
         """
     }
 
@@ -480,12 +510,26 @@ enum Fingerprint {
                 if (!shape.timeZone) { shape.timeZone = zone; }
                 return new NativeFormat(locales, shape);
               };
-              ZonedFormat.prototype = NativeFormat.prototype;
+              // A formatter is a constructor, so it keeps one: the native
+              // prototype, a length of 0 as Safari reports, and its own name.
+              // The prototype points back at the wrapper, which is what a
+              // native formatter does; a wrapper that adopts the prototype but
+              // not the constructor is a shape a page can measure.
+              tool.keepConstructor(ZonedFormat, "DateTimeFormat", NativeFormat.prototype);
+              try { Object.defineProperty(ZonedFormat, "length", { value: 0, configurable: true }); } catch (e) {}
               try { ZonedFormat.supportedLocalesOf = NativeFormat.supportedLocalesOf; } catch (e) {}
+              try {
+                Object.defineProperty(NativeFormat.prototype, "constructor",
+                  { value: ZonedFormat, writable: true, configurable: true });
+              } catch (e) {}
               // A plain assignment keeps the property's own flags, so the
-              // formatter is not suddenly enumerable on `Intl`.
-              var masked = tool.mask(ZonedFormat, "DateTimeFormat");
-              try { Intl.DateTimeFormat = masked; } catch (e) { tool.assign(Intl, "DateTimeFormat", masked); }
+              // formatter is not suddenly enumerable on Intl.
+              try { Intl.DateTimeFormat = ZonedFormat; } catch (e) {
+                try {
+                  Object.defineProperty(Intl, "DateTimeFormat",
+                    { value: ZonedFormat, writable: true, configurable: true, enumerable: false });
+                } catch (error) {}
+              }
             }
             if (window.Intl && Intl.DateTimeFormat && Intl.DateTimeFormat.prototype.resolvedOptions) {
               var resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
@@ -553,6 +597,18 @@ enum Fingerprint {
               } catch (e) {}
               return image;
             };
+            // The same noise on a raw pixel buffer, for the readbacks that do
+            // not hand back an ImageData.
+            var noiseBytes = function (data, stride, channels) {
+              try {
+                state = seed;
+                for (var i = 0; i + channels <= data.length; i += stride) {
+                  if (next() < 0.02) {
+                    for (var c = 0; c < channels; c += 1) { data[i + c] = step(data[i + c]); }
+                  }
+                }
+              } catch (e) {}
+            };
             if (window.CanvasRenderingContext2D) {
               var getImageData = CanvasRenderingContext2D.prototype.getImageData;
               if (getImageData) {
@@ -604,6 +660,63 @@ enum Fingerprint {
                   }
                 });
               }
+            }
+            // The other three readbacks return the same pixels by other routes,
+            // so one left alone would hand a page the true image and a
+            // contradiction with the noised one. readPixels is noised in place,
+            // and the two that return a bitmap are drawn through a copy first.
+            var gl = function (prototype) {
+              if (!prototype || !prototype.readPixels) { return; }
+              var readPixels = prototype.readPixels;
+              tool.replace(prototype, "readPixels", function (x, y, width, height, format, type, pixels) {
+                readPixels.apply(this, arguments);
+                try {
+                  if (pixels && pixels.BYTES_PER_ELEMENT === 1 && pixels.length) {
+                    var channels = format === 6408 ? 4 : (format === 6407 ? 3 : 1);
+                    noiseBytes(pixels, channels, Math.min(channels, 3));
+                  }
+                } catch (e) {}
+              });
+            };
+            gl(window.WebGLRenderingContext && WebGLRenderingContext.prototype);
+            gl(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);
+            if (window.OffscreenCanvas && OffscreenCanvas.prototype.convertToBlob) {
+              var convertToBlob = OffscreenCanvas.prototype.convertToBlob;
+              tool.replace(OffscreenCanvas.prototype, "convertToBlob", function () {
+                try {
+                  var copy = new OffscreenCanvas(this.width, this.height);
+                  var context = copy.getContext("2d");
+                  context.drawImage(this, 0, 0);
+                  var image = context.getImageData(0, 0, copy.width, copy.height);
+                  noise(image);
+                  context.putImageData(image, 0, 0);
+                  return convertToBlob.apply(copy, arguments);
+                } catch (e) {
+                  return convertToBlob.apply(this, arguments);
+                }
+              });
+            }
+            if (window.createImageBitmap) {
+              var nativeBitmap = window.createImageBitmap;
+              tool.assign(window, "createImageBitmap", function (source) {
+                try {
+                  var width = source && source.width;
+                  var height = source && source.height;
+                  if (width > 0 && height > 0) {
+                    var copy = document.createElement("canvas");
+                    copy.width = width;
+                    copy.height = height;
+                    var context = copy.getContext("2d");
+                    context.drawImage(source, 0, 0);
+                    var image = context.getImageData(0, 0, width, height);
+                    noise(image);
+                    context.putImageData(image, 0, 0);
+                    var rest = Array.prototype.slice.call(arguments, 1);
+                    return nativeBitmap.apply(window, [copy].concat(rest));
+                  }
+                } catch (e) {}
+                return nativeBitmap.apply(window, arguments);
+              });
             }
           } catch (e) {}
         })();
@@ -834,11 +947,11 @@ enum Fingerprint {
                 return null;
               }
             };
-            tool.assign(window, "matchMedia", tool.mask(function (query) {
+            tool.assign(window, "matchMedia", function (query) {
               var list = native.apply(window, arguments);
               try { asked.set(list, String(query)); } catch (e) {}
               return list;
-            }, "matchMedia"));
+            });
             Object.defineProperty(MediaQueryList.prototype, "matches", {
               get: tool.mask(function () {
                 try {
@@ -1018,7 +1131,8 @@ enum Fingerprint {
             var Refused = function () {
               throw new DOMException("Apple Pay is not available.", "NotSupportedError");
             };
-            Refused.prototype = Native.prototype;
+            // A constructor keeps its prototype, fixed to the native one.
+            tool.keepConstructor(Refused, "ApplePaySession", Native.prototype);
             // The version helpers stay where a page expects them, so a feature
             // test finds a whole ApplePaySession and only a payment is refused.
             Object.getOwnPropertyNames(Native).forEach(function (name) {
@@ -1030,7 +1144,10 @@ enum Fingerprint {
               Object.defineProperty(Native.prototype, "constructor",
                 { value: Refused, writable: true, configurable: true });
             } catch (e) {}
-            tool.assign(window, "ApplePaySession", tool.mask(Refused, "ApplePaySession"));
+            try {
+              Object.defineProperty(window, "ApplePaySession",
+                { value: Refused, writable: true, configurable: true, enumerable: true });
+            } catch (e) {}
           } catch (e) {}
         })();
         """
