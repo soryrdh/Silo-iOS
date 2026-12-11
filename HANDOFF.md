@@ -574,6 +574,15 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #26 / 31.5: an exported cookie file carries the Cellu's history** (`9b4da9e`):
+  the file gains an optional `history` list (address, title, time), read from the Cellu as the file is
+  written. An import puts it into the new Cellu's own list, newest first, cut to the same 300 entries, so
+  a Cellu rebuilt from a file keeps the pages it visited. Old files still import, because the field is
+  optional, and an older build ignores it. The editor's import line now says how many pages come with the
+  file. Compiled on `ALoayye` (run `48737048325`; the first push, `04dc126`, did not compile on one long
+  string). IPA 2,109,402 bytes, md5 `c737902aebf389f4a2fc1eb731fefede`, `CFBundleShortVersionString` 31.5,
+  copied to `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-26` on `aloayeigueh-stack`
+  carries the IPA (asset `864273495`). Runtime unverified.
 - **2026-12-11, build #25 / 31.0: each Cellu keeps its own history, and the page menu opens it** (`bf38dc6`):
   the browser menu loses Forward, Share page and Clear this Cellu's data, and gains History. A page is
   written into the Cellu's own list as it settles, with the title it gave itself, newest first, capped at
@@ -956,7 +965,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **21.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 21.5.** (rule 11)
+- Version: **31.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 32.0.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1483,6 +1492,26 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Build #26 / 31.5: the history travels with the cookies
+
+The owner asked whether the history could go along with an exported cookie file, and said yes when told it
+could.
+
+- `CelluCookies.File` gains `history: [HistoryEntry]?`: absent in older files, ignored by older builds.
+- `SiloStore.export` reads `history(for: silo)` into the file, and the second write (the saved sign-ins
+  pass) carries the same list.
+- `Silo.pendingHistory`, dropped by `clearedImports` like the other imports, so it never reaches the book's
+  own record or the account.
+- `SiloStore.add` writes the list under the new Cellu's id, newest first, `prefix(historyLimit)`, and saves
+  it; a memory-only Cellu keeps it in memory, as a visit does.
+- The import summary names the pages: "12 cookies, 3 pages of history".
+
+Built green on `ALoayye` (run `48737048325`). IPA 2,109,402 bytes, md5
+`c737902aebf389f4a2fc1eb731fefede`, version 31.5, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`, and
+attached to release `build-26` on `aloayeigueh-stack` (asset `864273495`).
+
+**Next step:** on the phone, export one Cellu, make a new Cellu from that file, and check that its History
+lists the same pages, newest first.
 ### 2026-12-11 — Build #25 / 31.0: a Cellu remembers the pages it visited
 
 The owner asked for a history per Cellu, shown from the page menu, and for three items to leave that menu.
