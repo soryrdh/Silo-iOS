@@ -207,6 +207,7 @@ final class SiloStore: ObservableObject {
         load()
         loadProxies()
         seedBuiltInProxies()
+        refreshBuiltInProxyZones()
         loadNotes()
         loadHistory()
         // A temporary link book that outlived its visit — the app was killed
@@ -2270,6 +2271,29 @@ final class SiloStore: ObservableObject {
         }
         UserDefaults.standard.set(true, forKey: SiloStore.builtInProxiesKey)
         appendBuiltInProxies()
+    }
+
+    /// Gives every saved relay the zone of the city it sits in.
+    ///
+    /// The list used to name one zone for a whole country — every US relay said
+    /// New York — so two Cellus whose traffic left from New York and Los Angeles
+    /// reported the same clock, and the Los Angeles one was three hours off its
+    /// own address. A relay's name carries its city, so the zone is read from
+    /// that. Only a relay that has never been probed is touched: one a probe has
+    /// answered keeps the zone the answer carried, because that came from the
+    /// exit address itself.
+    private func refreshBuiltInProxyZones() {
+        var changed = false
+        for index in proxies.indices where proxies[index].provider == ProxyDefaults.mullvad {
+            guard proxies[index].lastChecked == nil,
+                  var region = proxies[index].region,
+                  let zone = ProxyDefaults.zone(forRelayNamed: proxies[index].name),
+                  region.timeZoneIdentifier != zone else { continue }
+            region.timeZoneIdentifier = zone
+            proxies[index].region = region
+            changed = true
+        }
+        if changed { persistProxies() }
     }
 
     /// Adds the built-in proxies that are not saved yet, by host, and writes the

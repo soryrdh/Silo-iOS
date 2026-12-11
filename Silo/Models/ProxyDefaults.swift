@@ -26,16 +26,127 @@ enum ProxyDefaults {
         }
     }
 
-    /// The relay's own country, read from its name (`us-nyc-wg-socks5-101`), so
-    /// the list is grouped by country before any of them has been dialled.
+    /// The relay's own country and city, read from its name
+    /// (`us-nyc-wg-socks5-101`), so the list is grouped by country before any of
+    /// them has been dialled, and the zone is the city's own.
     private static func region(for relay: String) -> ProxyRegion? {
-        guard let code = relay.split(separator: "-").first.map(String.init),
-              code.count == 2 else { return nil }
+        let parts = relay.split(separator: "-").map(String.init)
+        guard let code = parts.first, code.count == 2 else { return nil }
         let country = code.uppercased()
+        let city = parts.count > 1 ? parts[1] : ""
         return ProxyRegion(countryCode: country,
                            countryName: Locale.current.localizedString(forRegionCode: country),
-                           timeZoneIdentifier: RegionMap.timeZone(for: country))
+                           timeZoneIdentifier: zone(country: country, city: city))
     }
+
+    /// The zone a saved relay should claim, read from its saved name. Used for a
+    /// relay that has never been probed; a relay a probe has answered keeps the
+    /// zone the answer carried, because that one came from the address itself.
+    static func zone(forRelayNamed relay: String) -> String? {
+        let parts = relay.split(separator: "-").map(String.init)
+        guard let code = parts.first, code.count == 2 else { return nil }
+        return zone(country: code.uppercased(), city: parts.count > 1 ? parts[1] : "")
+    }
+
+    /// The zone of the city the relay sits in, else the country's own zone.
+    ///
+    /// Two relays of one country are in different zones (New York and Los
+    /// Angeles are three hours apart), so a Cellu whose traffic leaves from one
+    /// of them must not report the country's capital clock: that is a clock the
+    /// page can compare with the address it sees, and a mismatch is a tell.
+    /// The country's zone is kept as the answer for a city not in the table.
+    private static func zone(country: String, city: String) -> String? {
+        if let zone = cityZones[country + "-" + city] { return zone }
+        return RegionMap.timeZone(for: country)
+    }
+
+    /// One entry per city the built-in list has a relay in, from Mullvad's own
+    /// city codes (`us-chi` is Chicago). Only cities the list really has are
+    /// here; a relay whose city is not listed falls back to its country's zone.
+    private static let cityZones: [String: String] = [
+        "al-tia": "Europe/Tirane",
+        "ar-bue": "America/Argentina/Buenos_Aires",
+        "at-vie": "Europe/Vienna",
+        "au-adl": "Australia/Adelaide",
+        "au-bne": "Australia/Brisbane",
+        "au-mel": "Australia/Melbourne",
+        "au-per": "Australia/Perth",
+        "au-syd": "Australia/Sydney",
+        "be-bru": "Europe/Brussels",
+        "bg-sof": "Europe/Sofia",
+        "br-for": "America/Fortaleza",
+        "br-sao": "America/Sao_Paulo",
+        "ca-mtr": "America/Toronto",
+        "ca-tor": "America/Toronto",
+        "ca-van": "America/Vancouver",
+        "ca-yyc": "America/Edmonton",
+        "ch-zrh": "Europe/Zurich",
+        "cl-scl": "America/Santiago",
+        "co-bog": "America/Bogota",
+        "cz-prg": "Europe/Prague",
+        "de-ber": "Europe/Berlin",
+        "de-dus": "Europe/Berlin",
+        "de-fra": "Europe/Berlin",
+        "dk-cph": "Europe/Copenhagen",
+        "ee-tll": "Europe/Tallinn",
+        "es-bcn": "Europe/Madrid",
+        "es-mad": "Europe/Madrid",
+        "fi-hel": "Europe/Helsinki",
+        "fr-mrs": "Europe/Paris",
+        "fr-par": "Europe/Paris",
+        "gb-lon": "Europe/London",
+        "gb-mnc": "Europe/London",
+        "gr-ath": "Europe/Athens",
+        "hk-hkg": "Asia/Hong_Kong",
+        "hr-zag": "Europe/Zagreb",
+        "hu-bud": "Europe/Budapest",
+        "id-jpu": "Asia/Jakarta",
+        "ie-dub": "Europe/Dublin",
+        "il-tlv": "Asia/Jerusalem",
+        "it-mil": "Europe/Rome",
+        "it-pmo": "Europe/Rome",
+        "jp-osa": "Asia/Tokyo",
+        "jp-tyo": "Asia/Tokyo",
+        "mx-qro": "America/Mexico_City",
+        "my-kul": "Asia/Kuala_Lumpur",
+        "ng-los": "Africa/Lagos",
+        "nl-ams": "Europe/Amsterdam",
+        "no-osl": "Europe/Oslo",
+        "no-svg": "Europe/Oslo",
+        "nz-akl": "Pacific/Auckland",
+        "pe-lim": "America/Lima",
+        "ph-mnl": "Asia/Manila",
+        "pl-waw": "Europe/Warsaw",
+        "pt-lis": "Europe/Lisbon",
+        "ro-buh": "Europe/Bucharest",
+        "rs-beg": "Europe/Belgrade",
+        "se-got": "Europe/Stockholm",
+        "se-mma": "Europe/Stockholm",
+        "se-sto": "Europe/Stockholm",
+        "sg-sin": "Asia/Singapore",
+        "sk-bts": "Europe/Bratislava",
+        "th-bkk": "Asia/Bangkok",
+        "tr-ist": "Europe/Istanbul",
+        "ua-iev": "Europe/Kyiv",
+        "us-atl": "America/New_York",
+        "us-bos": "America/New_York",
+        "us-chi": "America/Chicago",
+        "us-dal": "America/Chicago",
+        "us-den": "America/Denver",
+        "us-hou": "America/Chicago",
+        "us-lax": "America/Los_Angeles",
+        "us-mia": "America/New_York",
+        "us-mkc": "America/Chicago",
+        "us-nyc": "America/New_York",
+        "us-phx": "America/Phoenix",
+        "us-qas": "America/New_York",
+        "us-rag": "America/New_York",
+        "us-sea": "America/Los_Angeles",
+        "us-sjc": "America/Los_Angeles",
+        "us-slc": "America/Denver",
+        "us-was": "America/New_York",
+        "za-jnb": "Africa/Johannesburg"
+    ]
 
     /// The same relay always gets the same identifier, so an install that seeds
     /// the list and the account it syncs with hold the same proxies instead of
