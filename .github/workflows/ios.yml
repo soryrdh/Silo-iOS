@@ -8,6 +8,7 @@ on:
       - 'Silo/**'
       - 'Support/**'
       - 'project.yml'
+      - 'Tools/**'
       - '.github/workflows/ios.yml'
 
 jobs:
@@ -22,6 +23,12 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+
+      # A typo in an injected script compiles fine and only fails on a page, so
+      # the JavaScript is parsed before anything is built. The check lives in
+      # Tools/ and is described in AGENTS.md.
+      - name: Check the injected JavaScript parses
+        run: node Tools/check-injected-js.mjs
 
       - name: Install XcodeGen
         run: brew install xcodegen

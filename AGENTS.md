@@ -43,3 +43,15 @@ plainly instead of skipping silently. The GitHub release is still the fallback t
 downloads from, so nothing is lost; only the Drive mirror is stale.
 
 This covers iOS only. There is no Android build in this project.
+
+## The injected JavaScript is parsed on every build
+
+`Silo/Web/Fingerprint.swift` builds the script a page receives out of Swift string literals, so a typo
+in one of them compiles and ships, and only shows up as a broken patch on a page.
+`Tools/check-injected-js.mjs` reads that file, fills the Swift interpolations with a number, closes the
+helper function the way `Fingerprint.assemble` does, and parses every literal. CI runs it before
+XcodeGen, so a syntax error fails the build. Run it by hand with
+`node Tools/check-injected-js.mjs` after touching the file.
+
+A new literal must be complete JavaScript (the helper in `header()` is the one that `assemble` closes).
+Any literal the reader cannot find is reported as a failure, never skipped.
