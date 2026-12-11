@@ -345,6 +345,25 @@ struct Silo: Identifiable, Codable, Hashable {
         UserAgentPool.agent(at: userAgentIndex)
     }
 
+    /// Which of that phone's 5,000 variants this Cellu is. The store hands out a
+    /// slot no other Cellu on this install has worn, so the canvas and audio
+    /// pair never repeats; deleting the app is the only thing that clears the
+    /// record. `nil` in files written before variants existed, where it falls
+    /// back to the Cellu's own seed.
+    private(set) var variantFlag: Int? = nil
+
+    var variant: Int {
+        get { variantFlag ?? (fingerprintSeed % UserAgentPool.variantsPerEntry) }
+        set {
+            let count = UserAgentPool.variantsPerEntry
+            variantFlag = ((newValue % count) + count) % count
+        }
+    }
+
+    /// This Cellu's number in the whole pool, which is what the store marks as
+    /// used.
+    var variantID: Int { UserAgentPool.variantID(at: userAgentIndex, variant: variant) }
+
     /// Whether this silo reports one of the pool's iPhones at all. Off leaves
     /// WebKit's own user agent, the one this phone really sends. Stored behind
     /// an optional so silos saved by earlier builds, which always spoofed,

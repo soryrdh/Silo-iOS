@@ -17,6 +17,7 @@ struct SiloListView: View {
     @State private var newSilo: Silo?
     @State private var editingSilo: Silo?
     @State private var showSettings = false
+    @State private var showVariantsExhausted = false
     @State private var query = ""
     @State private var clearAllTarget: Silo?
     @State private var deleteTarget: Silo?
@@ -194,6 +195,11 @@ struct SiloListView: View {
                              onFinish: {},
                              onAppear: { canShareExport = true })
             }
+            .alert("No variants left", isPresented: $showVariantsExhausted) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Cellu has worn all \(store.variantsTotal) variants on this phone. Delete Cellu and install it again to start from the first one.")
+            }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
                     .environmentObject(store)
@@ -222,7 +228,13 @@ struct SiloListView: View {
             HStack(spacing: 12) {
                 CircleButton(systemName: "plus") {
                     // A new book is handed a random phone; the sheet shows it
-                    // and any phone can be chosen there instead.
+                    // and any phone can be chosen there instead. Once every
+                    // variant is worn there is nothing left to hand out, and
+                    // only a reinstall clears the record.
+                    guard !store.variantsExhausted else {
+                        showVariantsExhausted = true
+                        return
+                    }
                     newSilo = store.makeDraft(name: "Cellu \(store.silos.count + 1)",
                                               colorHex: SiloPalette.colors[store.silos.count % SiloPalette.colors.count],
                                               homeURL: "https://www.google.com")

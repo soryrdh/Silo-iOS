@@ -56,7 +56,7 @@ enum Fingerprint {
             // count describe one phone, so they travel together: whenever a page
             // is told a phone's agent it is told that phone's hardware too.
             if reportsPhone {
-                let phone = UserAgentPool.profile(at: silo.userAgentIndex, device: silo.deviceIdentity)
+                let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
                 parts.append(canvasPatch(phone))
                 parts.append(gpuPatch(phone))
                 parts.append(audioPatch(phone))
@@ -127,7 +127,7 @@ enum Fingerprint {
         // canvas, GPU and audio travel with its agent here as well: a page
         // handed an iPhone 15 agent must not hash this engine's own hardware.
         if silo.reportsSpoofedUserAgent {
-            let phone = UserAgentPool.profile(at: silo.userAgentIndex, device: silo.deviceIdentity)
+            let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
             parts.append(canvasPatch(phone))
             parts.append(gpuPatch(phone))
             parts.append(audioPatch(phone))

@@ -57,6 +57,10 @@ final class SiloStore: ObservableObject {
     private static let directRegionKey = "silo.directRegion"
     private static let directRegionCheckedKey = "silo.directRegionChecked"
     private static let usedUserAgentsKey = "silo.usedUserAgents"
+    /// Every variant this install has ever worn, across every Cellu it has had.
+    /// An app-level key, so deleting a Cellu or clearing its data does not give
+    /// its pair back. Deleting the app does, which is the reset asked for.
+    private static let usedVariantsKey = "silo.usedVariants"
     private static let lastPagesKey = "silo.lastPages"
     private static let recycledStoresKey = "silo.recycledStores"
     private static let pendingWipesKey = "silo.pendingWipes"
@@ -97,6 +101,12 @@ final class SiloStore: ObservableObject {
     /// that is not in here, and the memory is wiped once the whole pool has been
     /// used, after which the pool starts again from empty.
     private var usedUserAgentIndices: Set<Int> = []
+
+    /// Variant numbers this install has already handed out.
+    private var usedVariantIDs: Set<Int> = []
+
+    /// How many variants have been worn, for Settings and for the shelf.
+    @Published private(set) var variantsUsed = 0
 
     private let fileURL: URL
     private let proxiesURL: URL
@@ -203,6 +213,7 @@ final class SiloStore: ObservableObject {
             UserDefaults.standard.set(SiloStore.userAgentOrder, forKey: SiloStore.userAgentOrderKey)
         }
         usedUserAgentIndices = SiloStore.loadUsedUserAgents()
+        usedVariantIDs = SiloStore.loadUsedVariants()
         recycledStores = SiloStore.loadRecycledStores()
         pendingWipes = SiloStore.loadPendingWipes()
         // Before anything reads or writes a position: saved ones were written
@@ -217,6 +228,7 @@ final class SiloStore: ObservableObject {
             directRegion = try? JSONDecoder().decode(ProxyRegion.self, from: data)
         }
         normalizeUserAgents()
+        seedVariantsForExistingSilos()
         // A book that arrived on a recycled store — restored from a backup,
         // synced from another phone, or saved by a build before handouts were
         // recorded — still has to be wiped before its first page, or it opens
@@ -316,6 +328,7 @@ final class SiloStore: ObservableObject {
         fingerprintDefaults.apply(to: &draft)
         draft.usesFingerprintDefaults = true
         draft.userAgentIndex = nextUserAgentIndex()
+        assignVariant(to: &draft)
         return draft
     }
 
@@ -339,6 +352,14 @@ final class SiloStore: ObservableObject {
             // different one even though this one was chosen by hand.
             usedUserAgentIndices.insert(silo.userAgentIndex)
             persistUsedUserAgents()
+        }
+        if let slot = silo.variantFlag {
+            // A Cellu that arrived with a slot keeps it, and the pair is marked
+            // used so a new one never wears it.
+            usedVariantIDs.insert(UserAgentPool.variantID(at: silo.userAgentIndex, variant: slot))
+            persistUsedVariants()
+        } else {
+            assignVariant(to: &silo)
         }
         // A new book can wear the empty shell of a deleted one, so WebKit's
         // store count stays flat without ever deleting a store.
@@ -714,6 +735,73 @@ final class SiloStore: ObservableObject {
         UserDefaults.standard.set(SiloStore.userAgentOrder, forKey: SiloStore.userAgentOrderKey)
     }
 
+    private static func loadUsedVariants() -> Set<Int> {
+        Set(UserDefaults.standard.array(forKey: SiloStore.usedVariantsKey) as? [Int] ?? [])
+    }
+
+    private func persistUsedVariants() {
+        UserDefaults.standard.set(Array(usedVariantIDs).sorted(), forKey: SiloStore.usedVariantsKey)
+        variantsUsed = usedVariantIDs.count
+    }
+
+    /// Whether every variant of every entry has been worn on this install. Only
+    /// deleting and reinstalling the app clears the record.
+    var variantsExhausted: Bool { variantsUsed >= UserAgentPool.totalVariants }
+
+    var variantsTotal: Int { UserAgentPool.totalVariants }
+
+    /// The lowest slot of this entry that no Cellu has worn, marked used.
+    private func claimVariant(forAgent index: Int) -> Int? {
+        for slot in 0..<UserAgentPool.variantsPerEntry {
+            let id = UserAgentPool.variantID(at: index, variant: slot)
+            if usedVariantIDs.insert(id).inserted {
+                persistUsedVariants()
+                return slot
+            }
+        }
+        return nil
+    }
+
+    /// The first unused variant anywhere, for when the chosen phone is used up
+    /// but the pool is not.
+    private func claimAnyVariant() -> (agent: Int, slot: Int)? {
+        for index in UserAgentPool.allPositions {
+            if let slot = claimVariant(forAgent: index) { return (index, slot) }
+        }
+        return nil
+    }
+
+    /// Gives a Cellu its slot. Returns false when all of them have been worn.
+    @discardableResult
+    private func assignVariant(to silo: inout Silo) -> Bool {
+        if let slot = claimVariant(forAgent: silo.userAgentIndex) {
+            silo.variant = slot
+            return true
+        }
+        guard let picked = claimAnyVariant() else { return false }
+        silo.userAgentIndex = picked.agent
+        silo.variant = picked.slot
+        return true
+    }
+
+    /// A Cellu saved before variants existed has no slot. It keeps the pair its
+    /// own seed gave it, and that pair is marked used, so nothing new repeats it.
+    private func seedVariantsForExistingSilos() {
+        var changed = false
+        for index in silos.indices where silos[index].variantFlag == nil {
+            let slot = silos[index].fingerprintSeed % UserAgentPool.variantsPerEntry
+            silos[index].variant = slot
+            usedVariantIDs.insert(silos[index].variantID)
+            changed = true
+        }
+        if changed {
+            persistUsedVariants()
+            persist()
+        } else if variantsUsed != usedVariantIDs.count {
+            variantsUsed = usedVariantIDs.count
+        }
+    }
+
     private static func loadUsedUserAgents() -> Set<Int> {
         Set(UserDefaults.standard.array(forKey: SiloStore.usedUserAgentsKey) as? [Int] ?? [])
     }
@@ -760,6 +848,7 @@ final class SiloStore: ObservableObject {
         // The store picks this one, so it is no longer a hand-picked phone.
         silos[index].userAgentChosen = false
         silos[index].userAgentIndex = nextUserAgentIndex(avoiding: current)
+        assignVariant(to: &silos[index])
         persist()
     }
 
@@ -944,6 +1033,7 @@ final class SiloStore: ObservableObject {
         copy.name = "\(silo.name) copy"
         copy.createdAt = Date()
         copy.userAgentIndex = nextUserAgentIndex()
+        assignVariant(to: &copy)
         // Same routes in the same order, starting on the same one.
         copy.proxyIDs = silo.proxyIDs
         copy.activeProxyIndex = silo.activeProxyIndex

@@ -78,6 +78,14 @@ struct SettingsView: View {
                                 .foregroundStyle(.tertiary)
                         }
                     }
+                    // How many of the pool's variants this phone has worn. It
+                    // only goes up, and only a reinstall sets it back to none.
+                    HStack {
+                        Text("Variants used")
+                        Spacer()
+                        Text("\(store.variantsUsed) of \(store.variantsTotal)")
+                            .foregroundStyle(.secondary)
+                    }
                 } header: {
                     Text("Privacy")
                 }

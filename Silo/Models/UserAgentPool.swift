@@ -248,31 +248,49 @@ enum UserAgentPool {
         entries[screenPosition(index)].profile
     }
 
-    /// The same profile with the canvas and audio noise seeded from a Cellu's
-    /// own device identity instead of the agent alone. The screen, pixel ratio,
-    /// core count and GPU constants still belong to the phone the agent names,
-    /// so the identity matches its UA; only the two values a real phone varies
-    /// by are the Cellu's. That is what makes two Cellus on the same iPhone two
-    /// devices, and the same Cellu the same device on every launch.
-    ///
-    /// The space is 8,000,003 values per surface, 6.4×10^13 for the pair — far
-    /// more than the pool of agents alone, which ran out after 30 Cellus.
-    static func profile(at index: Int, device: UInt64) -> DeviceProfile {
+    /// How many variants each entry carries. A variant is not a new agent —
+    /// Safari sends one string per release — it is a different canvas and audio
+    /// pair behind that agent, which is what a page actually hashes to tell two
+    /// phones of the same model apart.
+    static let variantsPerEntry = 5_000
+
+    /// Every variant of every entry. Six agents at 5,000 each is 30,000.
+    static var totalVariants: Int { entries.count * variantsPerEntry }
+
+    /// The whole-pool number a Cellu keeps: its entry's position times 5,000,
+    /// plus its own slot. It is stored, so no slot repeats on this install.
+    static func variantID(at index: Int, variant: Int) -> Int {
+        let slot = ((variant % variantsPerEntry) + variantsPerEntry) % variantsPerEntry
+        return screenPosition(index) * variantsPerEntry + slot
+    }
+
+    /// The entry a whole-pool number names.
+    static func entryIndex(ofVariantID id: Int) -> Int {
+        min(max(id / variantsPerEntry, 0), entries.count - 1)
+    }
+
+    /// The slot inside that entry.
+    static func slot(ofVariantID id: Int) -> Int { id % variantsPerEntry }
+
+    /// The profile for one variant: the phone's screen, cores and GPU — the
+    /// numbers a page can check against the agent — and that variant's own
+    /// canvas and audio seeds, which is the part that differs.
+    static func profile(at index: Int, variant: Int) -> DeviceProfile {
         let base = entries[screenPosition(index)].profile
+        let id = variantID(at: index, variant: variant)
         return DeviceProfile(width: base.width, height: base.height, scale: base.scale, cores: base.cores,
-                             canvasSeed: deviceSeed(device, high: false),
-                             audioSeed: deviceSeed(device, high: true),
+                             canvasSeed: canvasSeed(forVariantID: id),
+                             audioSeed: audioSeed(forVariantID: id),
                              gpu: base.gpu)
     }
 
-    /// A seed in 1...8,000,003. The canvas and audio patches multiply it by
-    /// 1,103,515,245 in JavaScript, so the product stays below 2^53 and the
-    /// arithmetic is exact; a larger seed would lose precision and collapse the
-    /// sequence.
-    private static func deviceSeed(_ device: UInt64, high: Bool) -> Int {
-        let word = high ? UInt32(truncatingIfNeeded: device >> 32) : UInt32(truncatingIfNeeded: device)
-        return Int(word % 8_000_003) + 1
-    }
+    /// Seeds inside the range the patches multiply exactly, and no two variants
+    /// share a pair: the canvas seed is 1,000 + the number, the audio seed
+    /// 4,000,000 + it. With 30,000 numbers the larger is 4,029,999, well under
+    /// the 8,000,003 limit, and each variant is its own pair.
+    static func canvasSeed(forVariantID id: Int) -> Int { 1_000 + id }
+
+    static func audioSeed(forVariantID id: Int) -> Int { 4_000_000 + id }
 
     /// "iPhone 17 Pro Max · 440×956": the model and the screen it reports.
     static func label(at index: Int) -> String {
