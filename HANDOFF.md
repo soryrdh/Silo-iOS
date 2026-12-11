@@ -335,6 +335,17 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #20 / 28.5: 5,000 stored variants per phone** (`29fbf76`): **not compiled.** A variant
+  is not a new agent — Safari sends one string per release — it is the canvas and audio pair behind that
+  agent, which is the part a page hashes. `UserAgentPool` now carries `variantsPerEntry = 5_000`,
+  `totalVariants` (30,000 over six agents), `variantID(at:variant:)`, `profile(at:variant:)` and the two seed
+  functions; the old `profile(at:device:)` and `deviceSeed` are gone and both call sites in `Fingerprint`
+  read `silo.variant`. `Silo` gained `variantFlag`/`variant`/`variantID`. `SiloStore` keeps
+  `silo.usedVariants` in UserDefaults, claims the lowest unused slot, marks every Cellu it hands out, seeds
+  a slot for Cellus saved before this build, and publishes `variantsUsed`. Settings shows "Variants used N
+  of 30,000"; the shelf's plus button refuses at the end and says to reinstall. Pushed to both repos; no
+  build, because both accounts are billing-blocked (the run fails before its first step). The Drive still
+  holds build #18 / 27.5.
 - **2026-12-11, build #19 / 28.0: eleven releases, and the old repo caught up** (`365cf61`): the pool is now
   11 rows over the three 6.9-inch phones — 26.0, 26.2, 27.0, 27.1, 27.2 and 27.2.1 on all three — because
   the owner asked for the extra releases. One asked-for row was left out: the 17 Pro Max on 26.2 was
@@ -1174,6 +1185,37 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-11 — Cellu build #20: 5,000 variants per phone, and a record that only a reinstall clears
+
+The owner asked for about 5,000 variants per remaining agent, no repeat while an install lives — even after
+a Cellu is cleared or deleted — a message when the pool runs out, and a count in Settings.
+
+A variant is the canvas and audio pair behind an agent, because that pair is the part a page hashes; the
+agent itself can only carry the release. The pool has six agents, so 30,000 variants.
+
+- `UserAgentPool`: `variantsPerEntry = 5_000`, `totalVariants`, `variantID(at:variant:)`,
+  `entryIndex(ofVariantID:)`, `slot(ofVariantID:)`, `profile(at:variant:)`, and seeds
+  `canvasSeed = 1,000 + id`, `audioSeed = 4,000,000 + id`. The largest is 4,029,999, under the 8,000,003
+  the patches can multiply exactly, and no two variants share a pair. `profile(at:device:)` and
+  `deviceSeed` are deleted; the fingerprint now takes the variant.
+- `Silo`: `variantFlag` (stored, optional for old files), `variant`, `variantID`.
+- `SiloStore`: `silo.usedVariants` in UserDefaults — app level, so clearing or deleting a Cellu does not give
+  its pair back, and deleting the app does. `claimVariant` takes the lowest unused slot of the chosen phone,
+  `claimAnyVariant` covers a phone that is used up, and `assignVariant` is called from `makeDraft`, `add`,
+  `duplicate` and `rotateUserAgent`. `seedVariantsForExistingSilos` gives a saved Cellu the pair its old
+  seed implied and marks it used. `variantsUsed` is published.
+- `SettingsView`: "Variants used N of 30,000" under Privacy.
+- `SiloListView`: the plus button stops when all 30,000 are worn and shows "No variants left — delete Cellu
+  and install it again".
+
+**Not compiled.** Run for `29fbf76` on `aloayeigueh-stack` failed before its first step with the billing
+message again, and `n2dckjj6nn-arch` is blocked the same way. `ALoayye` built earlier today but its token
+was replaced, so it is out of reach. The injected JavaScript parses (14 scripts); the Swift, including the
+new `variantsUsed` published property and the inout hand-out, has not been through a compiler.
+
+**Next step:** clear the billing block on either account, then build and try it: a new Cellu should take a
+slot, the Settings count should rise, and deleting a Cellu should not return its pair.
 
 ### 2026-12-11 — Cellu build #19: eleven releases, old repo caught up, no IPA to show
 
