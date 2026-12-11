@@ -1122,6 +1122,18 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Cellu: the Drive copy had two names
+
+The owner asked to update the Drive. Builds #13, #14 and #15 had been copied to a second file,
+`G:\My Drive\Silo.ipa`, while `G:\My Drive\Cellu.ipa` stayed at build #12 — so the Drive carried two
+Cellu IPAs, and the one the rule names was three builds old. `Cellu.ipa` now holds build #15
+(2,084,784 bytes, md5 `23ffbf337f338f5c7ddadbc3def6dc68`) and the duplicate `Silo.ipa` is gone, so there
+is one Cellu IPA again. The build bullets above name `Cellu.ipa` as the copy; the file they really wrote
+was `Silo.ipa`, and the bytes were the same.
+
+**Next step:** write every Cellu IPA to `Cellu.ipa`. The `silo-ios/artifacts/` folder keeps its two
+names, `Silo.ipa` and `Silo-unsigned.ipa`.
+
 ### 2026-12-11 — Cellu build #15: the smaller tells go too
 
 The owner asked for the rest of the list. Seven items, all fixed.
