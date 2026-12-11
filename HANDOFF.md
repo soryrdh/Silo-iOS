@@ -335,7 +335,14 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
-- **2026-12-11, build #17 / 27.0: the screen is the phone's own** (`41697b7`): **not built.** CI run
+- **2026-12-11, build #17 / 27.0 built on a second account** (`3db0038`): the owner supplied a token for
+  `ALoayye`, a fresh account with no repos. `ALoayye/Silo-iOS` was created private and the full history
+  (227 commits) was pushed there; CI run `48704860567` went green on `macos-15-intel`, artifact
+  `16483291907`. IPA 2,082,847 bytes, md5 `8b5ffaf962e5281871a399f81aa04d60`, `CFBundleShortVersionString`
+  27.0, `CFBundleVersion` 6.0. Copied to `G:\My Drive\Cellu.ipa` and to `silo-ios/artifacts/`. The token
+  is in `.secrets/github-old.txt`. `n2dckjj6nn-arch/Silo-iOS` stays the source of truth for history but
+  cannot build until its billing is fixed; pushes go to both repos. Runtime behaviour is still unverified.
+- **2026-12-11, build #17 / 27.0: the screen is the phone's own** (`41697b7`): **not built on `n2dckjj6nn-arch`** (it built on `ALoayye`; see the bullet above). CI run
   `48703464548` failed before any step with "The job was not started because recent account payments have
   failed or your spending limit needs to be increased" — a billing block on the account, not a code
   failure. No IPA exists for this commit, so the Drive `Cellu.ipa` is still build #15/16 at 26.5
@@ -1141,20 +1148,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
-### 2026-12-11 — Cellu: `storage.estimate()` stays as the engine reports it
-
-The owner sent back the finding with its recommendation: leave it, and know it is there. A web view's
-quota differs from Safari's on the same phone, so `navigator.storage.estimate()` is a number a page can
-read at load. It is not patched, and the reason is now written in `Fingerprint.swift` beside the layer:
-the real number follows free disk space, so a constant would replace one tell with another. The plugin
-list is named there too — it is only made to agree with `pdfViewerEnabled`, never invented.
-
-Comment only, no behaviour change, so no version bump and no new IPA. Pushed with the handoff; CI is
-still blocked by the account's billing limit, so nothing was built.
-
-**Next step:** the owner clears the billing block, then the next push builds 27.0 with the screen change.
-
-### 2026-12-11 — Cellu build #17: the screen is the phone's own, and CI is blocked
+### 2026-12-11 — Cellu build #17: the screen is the phone's own, built on a second account
 
 The owner asked to fix all the screen problems. A CSS rule such as `@media (device-width: 393px)` is
 answered by WebKit from the real phone and cannot be changed from JavaScript, so a claimed screen and a
@@ -1169,16 +1163,33 @@ stylesheet can never agree. Asked which to keep, the owner chose the real screen
   and `screenPosition` keep a book on a phone with this screen. Every accessor resolves through
   `screenPosition`, and `pickerPositions` lists only matching phones, so the picker cannot offer a phone
   the page would contradict. A screen the pool does not hold (an iPad) falls back to every position.
-- The injected JavaScript parses: 14 scripts. The Swift is **not compiled**: CI never started.
+- The injected JavaScript parses: 14 scripts.
 
-Commit `41697b7`, version 27.0. CI run `48703464548` failed at once with no steps and no runner; the
-check-run annotation reads: "The job was not started because recent account payments have failed or your
-spending limit needs to be increased. Please check the 'Billing & plans' section in your settings". A
-rerun failed the same way. Nothing was copied to the Drive; `Cellu.ipa` stays at 26.5, md5
-`da34405c781ea9876ae799b88ccf7bd0`.
+The first attempt to build failed for a reason outside the code: run `48703464548` on
+`n2dckjj6nn-arch` never started. The check-run annotation read "The job was not started because recent
+account payments have failed or your spending limit needs to be increased". A rerun failed the same way.
 
-**Next step:** the owner clears the billing block (Settings → Billing & plans), then the next push builds
-27.0 and the IPA goes to `G:\My Drive\Cellu.ipa`. Until then this commit is unbuilt and unverified.
+The owner then gave a token for `ALoayye`, an account with no repositories. `ALoayye/Silo-iOS` was created
+private, the full history was pushed (the first push failed because the working clone was shallow; a
+`--unshallow` fetch fixed it), and CI run `48704860567` built the app. IPA 2,082,847 bytes, md5
+`8b5ffaf962e5281871a399f81aa04d60`, version 27.0 (build 6.0), copied to `G:\My Drive\Cellu.ipa` and to
+`silo-ios/artifacts/`. The token is in `.secrets/github-old.txt`.
+
+**Next step:** pushes now go to both repos. `n2dckjj6nn-arch` still cannot build until its billing is
+cleared; `ALoayye` builds. Nothing here was run on a phone.
+
+### 2026-12-11 — Cellu: `storage.estimate()` stays as the engine reports it
+
+The owner sent back the finding with its recommendation: leave it, and know it is there. A web view's
+quota differs from Safari's on the same phone, so `navigator.storage.estimate()` is a number a page can
+read at load. It is not patched, and the reason is now written in `Fingerprint.swift` beside the layer:
+the real number follows free disk space, so a constant would replace one tell with another. The plugin
+list is named there too — it is only made to agree with `pdfViewerEnabled`, never invented.
+
+Comment only, no behaviour change, so no version bump and no new IPA. Pushed with the handoff; CI is
+still blocked by the account's billing limit, so nothing was built.
+
+**Next step:** the owner clears the billing block, then the next push builds 27.0 with the screen change.
 
 ### 2026-12-11 — Cellu: the injected JavaScript is parsed on every build
 
