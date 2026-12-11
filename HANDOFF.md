@@ -574,6 +574,14 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #29 / 33.0: the blue books button on the Notes screen draws nothing** (`8efb6fe`):
+  a screenshot showed the blue `books.vertical` icon in the corner of the Notes screen, and the owner asked
+  for it to be completely transparent. The toolbar button's label now has `.opacity(0)`. The button keeps
+  its place and still opens the shelf, and it still names itself to VoiceOver as `Cellu`, so the way back
+  is not lost — it is only invisible. Nothing else on that screen changed. Compiled on `ALoayye` (run
+  `48746526842`). IPA 2,120,203 bytes, md5 `f373fd6ae6ddcab8d8167e21bebff00e`,
+  `CFBundleShortVersionString` 33.0, copied to `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release
+  `build-29` on `aloayeigueh-stack` carries the IPA (asset `864499884`). Runtime unverified.
 - **2026-12-11, build #28 / 32.5: a direct Cellu has a switch for its exit region, and a VPN moved while Cellu is away is noticed** (`7dfb5aa`):
   a Cellu with no proxy of its own now shows one switch in Persona, **Detect the exit region**, with a
   **Detect now** button under it. On, the exit country names the locale, the time zone, the language and the
@@ -991,7 +999,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **32.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 33.0.** (rule 11)
+- Version: **33.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 33.5.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1518,6 +1526,24 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Build #29 / 33.0: the Cellu button on the Notes screen is transparent
+
+The owner sent a screenshot of the Notes screen with the blue books icon in the corner and asked for it to
+be completely transparent.
+
+- `NotesView` toolbar: the leading button is the one way back to the shelf. Its label is
+  `Image(systemName: "books.vertical").opacity(0)`, so nothing is drawn, the tap target stays, and the
+  accessibility label `Cellu` still names it. `.hidden()` was not used: it can drop the item from the bar.
+- Nothing else changed. The shelf's own notes button, the Settings switch for which section opens first,
+  and the page menu are untouched.
+
+Built green on `ALoayye` (run `48746526842`). IPA 2,120,203 bytes, md5
+`f373fd6ae6ddcab8d8167e21bebff00e`, version 33.0, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`, and
+attached to release `build-29` on `aloayeigueh-stack` (asset `864499884`).
+
+**Next step:** open Notes on the phone and check the corner is empty. The empty corner is also tappable, so
+a tap there still opens the shelf; if that is not wanted, the next build can move the way back to a row in
+the list.
 ### 2026-12-11 — Build #28 / 32.5: a switch for the direct exit region, and a moved VPN is noticed
 
 The owner reported that a VPN set to Germany, with Direct connection chosen in the Cellu, did not change
