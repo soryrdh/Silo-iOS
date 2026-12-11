@@ -590,6 +590,26 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-11, build #35 / 36.0: each Cellu reports the time zone of the city its traffic leaves from**
+  (`797957e`): the owner asked that every Cellu have its own time zone, matched to the detected connection
+  or the proxy. The Cellu side already did that at browse time — `Silo.matched(to:directRegion:)` takes
+  the exit's zone — but the built-in proxy list named **one zone per country**: every US relay said
+  `America/New_York`. Two books leaving from New York and Los Angeles therefore reported the same clock,
+  and the Los Angeles one was three hours off the address a page reads. A Mullvad relay's name carries
+  its city (`us-lax-wg-socks5-404`), so `ProxyDefaults` now reads the zone from the city: `us-lax`,
+  `us-sjc` and `us-sea` are Los Angeles, `us-chi`, `us-dal` and `us-hou` are Chicago, `us-den` and
+  `us-slc` are Denver, `us-phx` is Phoenix, and 84 city codes in all are read this way, with the
+  country's zone kept for a city not in the table. `SiloStore.refreshBuiltInProxyZones()` gives saved
+  relays the same city zone at launch, but only one that has never been probed: a relay the probe has
+  answered keeps the zone the address itself named. A proxy the reader added by hand is unchanged — its
+  zone still comes from its probe. Compiled on `ALoayye` (run `48898518376`, attempt 2; attempt 1 died in
+  `brew install xcodegen`, not in the code). IPA 2,064,170 bytes, md5
+  `4145307fbca64ecf885708db847078f4`, `CFBundleShortVersionString` 36.0 read from the plist inside the
+  IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release `build-37` on
+  `aloayeigueh-stack` carries the IPA (asset `867787281`, re-downloaded md5 identical). Runtime
+  unverified. A commit named `1f9574f` ("A Cellu clock no longer waits on the exit probe (build 35 /
+  36.0)") came from another session on the two owner repos and changed only `.gitignore`; the work
+  above is in `797957e` and the merge `ac183cb` on all three repos.
 - **2026-12-11, build #34 / 35.5: the page keeps one size while a book opens** (`6fe7509`): the owner
   said the screen still moved around when a Cellu opened, and asked for a fix because every book claims
   this phone's own screen. The loading bar, the error row and the browser-check banner sat **above** the
@@ -1076,7 +1096,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **35.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 36.0.** (rule 11)
+- Version: **36.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 36.5.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1603,6 +1623,32 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-11 — Build #35 / 36.0: a Cellu's clock is its own city's clock
+
+Asked: "each cellu should have a different time zone settings that is matched to the detected device
+connection or proxy".
+
+- What was already right: `Silo.matched(to:directRegion:)` resolves locale and zone from the exit — the
+  proxy's detected region, or the phone's own connection's detected country — and the injected script
+  rewrites `getTimezoneOffset`, `resolvedOptions().timeZone`, the `toLocale*` methods and
+  `Intl.DateTimeFormat` to that zone. Two books on two countries already differed.
+- What was wrong: the built-in Mullvad list set `region.timeZoneIdentifier` from
+  `RegionMap.timeZone(for: country)`, which is one zone per country (`US` → `America/New_York`). A relay
+  in Los Angeles was therefore reported as New York — a clock three hours away from its own address, and
+  every US relay in a shelf printed the same zone.
+- Fix: `ProxyDefaults.cityZones` maps the city code in a relay's name to the city's IANA zone, and both
+  the first launch list and a saved relay read it. The probe still wins: a relay with `lastChecked` set
+  keeps the zone the exit address answered with, and a hand-added proxy is never touched.
+- `us-txc` is not in the table because the city it names is not certain; it keeps the country zone.
+- `f946d44` (the same change before the rebase) and `797957e` are the same patch. `1f9574f`, from another
+  session on the owner repos, changed only `.gitignore`; the three repos now all end at `ac183cb`, the
+  merge of the two. The workflow's `paths` filter skips a push that only touches `.gitignore`, so the tip
+  was built with `workflow_dispatch` (run `48898518376`).
+
+**Next step:** open two Cellus whose Proxies row names relays in different cities of one country (e.g.
+`us-nyc-…` and `us-lax-…`) and read the editor's Time zone row: the two must differ, and each must be
+the zone of its own relay's city. Then a direct Cellu must still show the country the connection probe
+found.
 ### 2026-12-11 — Build #34 / 35.5: nothing moves the page any more
 
 The owner asked why the screen still moved when a Cellu opened, then said to fix it: every book claims the
