@@ -44,6 +44,18 @@ if ($before.visibility -ne 'public') {
         Remove-Item $tmp -ErrorAction SilentlyContinue
     }
     "made public"
+
+    # The runner reads the repository's visibility when it decides whether to
+    # hand out a machine, and it can still see the old one for a few seconds
+    # after the PATCH. Run #27 died in 3 seconds with 0 steps — the same shape as
+    # the spending-limit refusal — because it was dispatched before the switch
+    # had landed. Wait until the API agrees, then give it another moment.
+    for ($i = 0; $i -lt 20; $i++) {
+        Start-Sleep -Seconds 2
+        $now = Invoke-RestMethod -Uri $api -Headers $hdr
+        if ($now.visibility -eq 'public') { break }
+    }
+    Start-Sleep -Seconds 10
 }
 
 try {
@@ -69,7 +81,20 @@ try {
         "  [$((Get-Date).ToString('HH:mm:ss'))] $($run.status) / $($run.conclusion)"
         if ($run.status -eq 'completed') { break }
     }
-    if ($run.conclusion -ne 'success') { throw "run finished as '$($run.conclusion)'" }
+    if ($run.conclusion -ne 'success') {
+        # A job that never starts has no log; its reason is an annotation on the
+        # job's check run, which is where "no macOS minutes" was found before.
+        try {
+            $jobs = Invoke-RestMethod -Uri "$api/actions/runs/$($run.id)/jobs?per_page=10" -Headers $hdr
+            foreach ($j in $jobs.jobs) {
+                "  job $($j.name): $($j.conclusion), $($j.steps.Count) step(s)"
+                foreach ($s in $j.steps) { "    step $($s.number) $($s.name): $($s.conclusion)" }
+                $notes = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/check-runs/$($j.id)/annotations" -Headers $hdr
+                foreach ($n in $notes) { "    annotation: $($n.message)" }
+            }
+        } catch {}
+        throw "run finished as '$($run.conclusion)'"
+    }
 
     $arts = Invoke-RestMethod -Uri "$api/actions/runs/$($run.id)/artifacts" -Headers $hdr
     $art = $arts.artifacts | Where-Object { $_.name -match 'ipa' } | Select-Object -First 1

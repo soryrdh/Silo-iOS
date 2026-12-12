@@ -612,6 +612,28 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #56 / 46.5: every variant paints its own canvas, not just a different hash** (`1dab530`):
+  the owner reported "no variant should share the same canvas noise. each canvas noise must be significantly
+  different". 46.0 already shipped **400 distinct canvas hashes**, so the hash was never the failure: measuring
+  the pictures showed the closest two variants agreeing on **96% of their pixels** (mean channel difference
+  0.11). The cause was the sequence, not the strength — `audioPatch` and `canvasPatch` both stepped a linear
+  congruential generator **on a double** (`state * 1103515245 + 12345`). That product is 2.4e18, past the 9e15
+  a double holds exactly, so the low bits were rounded away and every seed fell onto one short cycle (~11,800
+  states); two variants came out as **the same noise shifted by a pixel**. Both patches now mix the seed into a
+  **32-bit xorshift** (`Math.imul`, `>>> 0`), which is exact and starts neighbouring seeds far apart on a
+  2^32−1 cycle. The canvas step also **moves up or down** per pixel now, on 55% to 65% of the pixels by five to
+  seven steps, clamped at 0 and 255 — the upward-only step used to walk every variant's white to 254, so all of
+  them agreed on every bright pixel. Measured on the same fixture: the closest pair went from 4.3% of pixels
+  differing (0.11 per channel) to **50.0% (2.54 per channel), every one by four steps or more**. **Not done:**
+  the canvas is not compared by the app beyond `canvasSeed` — that is now seed + density + step. **New:
+  `Tools/canvas.test.mjs`** runs the real patch against a fake canvas, measures the closest pair in the pool and
+  fails below 2.0 or below 40% differing; CI runs it, `isolation-check.sh` has 26a–26e (67 checks). **IPA
+  2,627,561 bytes, md5 `c46d060d9bedf458234cdc3dcd365c7d`**, plist `46.5` / version 1, on `G:\My Drive\Cellu.ipa`,
+  in `silo-ios\artifacts\`, released as `build-58` — "Cellu 46.5 (build 58)" — on `soryrdh`,
+  `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee`. Built from `1dab530` by run #28 (15:53–16:02 UTC).
+  **Run #27 failed in 3 s with 0 steps** — the same shape as the spending-limit refusal — because
+  `build-public.ps1` dispatched 1 s after the visibility PATCH, before the runner could see the repository as
+  public; the script now waits for the API to report public and 10 s more, and prints job annotations on failure.
 - **2026-12-12, build #55 / 46.0: every variant answers with its own audio** (`618ce1e`): the owner reported
   "no variant should share the same audio noise. each audio noise must be significantly different". The cause was
   not the drift it looked like. The audio fingerprint a library — and this app's own check page — actually takes
@@ -1478,7 +1500,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **46.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 46.5.** (rule 11)
+- Version: **46.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 47.0.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1965,22 +1987,22 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for device feedback on 46.0.** It is out: IPA 2,627,057 bytes, md5
-   `8bb0718a585121322b0bf4a14ac6a140`, release `build-57` on all four accounts, `G:\My Drive\Cellu.ipa`
-   refreshed. Two things to check. **(a) Audio:** open the in-app check page on two Cellus in the same book and
-   compare the `Audio` row — it must now differ between every pair, not only between books; if two Cellus still
-   print the same value, the page is reading something other than the render and that reading needs finding.
-   **(b) The 45.5 fix:** a page that used to come up half-loaded, one that pulls a script, stylesheet, font or
-   XHR from GitHub, jsDelivr, Google APIs, gstatic, Microsoft, Amazon or Apple, should render whole. **If a page
-   still stops early, the next suspect is `RuleBuilder.trackerDomains` (48 curated host+path rules) and the
-   per-identity proxy, not the list file** — the list is provably free of whole-host blocks
-   (`node Tools/lists.test.mjs`).
+1. **Ask for device feedback on 46.5.** It is out: IPA 2,627,561 bytes, md5
+   `c46d060d9bedf458234cdc3dcd365c7d`, release `build-58` on all four accounts, `G:\My Drive\Cellu.ipa`
+   refreshed. Two things to check, both on the in-app check page, two Cellus in the same book.
+   **(a) Canvas:** the `Canvas` row must differ, and the *picture* now differs too — half the pixels, by four
+   steps or more — not just the hash. **(b) Audio:** the `Audio` row must differ as well; 46.0 already fixed
+   that by shaping the `OfflineAudioContext` render, and 46.5 gave its dither the same 32-bit sequence.
+   If any two Cellus still print the same value, the reading is coming from somewhere the patch does not
+   reach, and that reading is what to hunt next. **The 45.5 fix stands:** a page that still stops early points
+   at `RuleBuilder.trackerDomains` (48 curated host+path rules) or the per-identity proxy, not the list file
+   (`node Tools/lists.test.mjs` proves the list carries no whole-host block).
 2. **The next build uses the public-repo route, and it is one command.** The accounts have no macOS minutes left
    until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1` makes the
-   mirror public, dispatches `ios.yml`, waits, downloads the IPA and restores privacy; then
-   `scripts/publish-release.ps1` publishes it. Bump `MARKETING_VERSION` in `project.yml` (46.0 → 46.5) and
-   `BUILD_NUMBER` (57 → 58) first: `ios.yml` titles the release from `project.yml` now, but a stale variable
-   still names the tag.
+   mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits, downloads the IPA
+   and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump `MARKETING_VERSION` in
+   `project.yml` (46.5 → 47.0) and `BUILD_NUMBER` (58 → 59) first. Dispatching before the visibility lands is
+   what killed run #27: the job dies in 3 s with 0 steps and looks exactly like the spending-limit refusal.
 2. **Ask for NOOK n83 device feedback** — the type boxes on the alphabet page are now the size of the
    NOOK page's own box row (36-point keys, 16-point labels, the same 6-point gap), so each letter row is
    about 7 points shorter than in n82; the letters are 42-point keys with 28-point glyphs, return is the `↵` mark, and the digit and symbol pages are 42-point rows with an empty band under them; the open question is whether the smaller keys and that empty band look right (n82), and whether 0.045 s presses feel quick enough or too sharp: whether holding the space bar and sliding up or down moves the
@@ -2022,6 +2044,24 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-12 — Cellu build #56 / 46.5: no two Cellus paint the same canvas
+
+Asked: "no variant should share the same canvas noise. each canvas noise must be significantly different".
+
+- **Cause:** 46.0 shipped 400 distinct canvas hashes, so the hash was fine — the *picture* was not. Measured on a
+  fake canvas, the closest two variants agreed on 96% of their pixels. Both patches stepped a linear congruential
+  generator on a double (`state * 1103515245 + 12345`), a product of 2.4e18 past the 9e15 a double holds exactly:
+  the low bits were rounded away, every seed fell onto one ~11,800-state cycle, and two variants came out as the
+  same noise **shifted by a pixel**.
+- **Fix:** a 32-bit xorshift seeded through a mixing step, in both the canvas and the audio patch; the canvas step
+  moves up or down on 55–65% of the pixels by 5–7 steps, clamped at both ends. Closest pair: 4.3% of pixels
+  differing / 0.11 per channel → **50.0% / 2.54**, all by four steps or more. `Tools/canvas.test.mjs` measures the
+  closest pair and fails below 2.0 or below 40%; CI runs it and `isolation-check.sh` has 26a–26e (67 checks).
+- **Shipped:** run #28 green on `soryrdh` from `1dab530` (15:53–16:02 UTC), public window closed after. **IPA
+  2,627,561 bytes, md5 `c46d060d9bedf458234cdc3dcd365c7d`**, on `G:\My Drive\Cellu.ipa` and in `artifacts\`,
+  released as `build-58` ("Cellu 46.5 (build 58)") on all four accounts. Run #27 died in 3 s with 0 steps because
+  the dispatch beat the visibility switch; `build-public.ps1` now waits for it.
 
 ### 2026-12-12 — Cellu build #55 / 46.0: no two Cellus share an audio reading
 
