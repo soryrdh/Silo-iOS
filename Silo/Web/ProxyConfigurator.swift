@@ -60,6 +60,10 @@ struct ProxyProbeError: Error {
 }
 
 enum ProxyProbe {
+    /// The account server this build is set to. It answers `/v1/ip` with the
+    /// caller's own address and country, in the shape the probe parses.
+    static var ownServer: String { SyncEngine.suggestedServer }
+
     private static var sessions: [ProxyProbeSession] = []
 
     static func detect(_ proxy: ProxySettings, completion: @escaping (Result<ProxyRegion, ProxyProbeError>) -> Void) {
@@ -100,7 +104,12 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
     init(proxy: ProxySettings?, completion: @escaping (Result<ProxyRegion, ProxyProbeError>) -> Void) {
         self.proxy = proxy
         self.completion = completion
+        // This account's own server answers first (build #52): the exit is read
+        // from the same Worker the shelf is synced with, so a Cellu's address is
+        // never shown to a third party just to learn its country. The other two
+        // stay as fallbacks for a proxy that blocks this host.
         self.endpoints = [
+            URL(string: ProxyProbe.ownServer + "/v1/ip"),
             URL(string: "https://ipwho.is/"),
             URL(string: "https://ipapi.co/json/")
         ].compactMap { $0 }

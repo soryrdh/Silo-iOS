@@ -70,6 +70,9 @@ export default {
       if (path === "/v1/health") {
         return json({ ok: true, name: "silo" }, 200, env, request);
       }
+      // Where the caller leaves from. The app's proxy probe reads this instead
+      // of a third party, so a Cellu learns its exit from this server only.
+      if (path === "/v1/ip") return exitEcho(env, request);
       if (path === "/admin") return adminPage(env, request);
       if (path.indexOf("/v1/admin/") === 0) return await handleAdmin(request, env, url, path);
       if (path === "/v1/signup" && request.method === "POST") return await signUp(request, env);
@@ -111,6 +114,33 @@ function landing(env, request) {
   headers["content-type"] = "text/html; charset=utf-8";
   headers["cache-control"] = "no-store";
   return new Response(html, { status: 200, headers: headers });
+}
+
+/// The address a page would see, and where it is. Cloudflare fills `request.cf`
+/// from the request it received, so the answer describes the proxy the app is
+/// asking through, not the phone. The keys are ipwho.is's, which is what the
+/// probe already parses: one shape, one reader, no second format to keep.
+///
+/// No account is read, nothing is written, and nothing is logged: the answer is
+/// the caller's own address, given back to it.
+function exitEcho(env, request) {
+  const cf = request.cf || {};
+  const address = request.headers.get("CF-Connecting-IP") || "";
+  const zone = typeof cf.timezone === "string" && cf.timezone ? cf.timezone : null;
+  const body = {
+    ip: address,
+    country_code: typeof cf.country === "string" && cf.country ? cf.country : null,
+    country_name: null,
+    city: typeof cf.city === "string" && cf.city ? cf.city : null,
+    region: typeof cf.region === "string" && cf.region ? cf.region : null,
+    timezone: zone ? { id: zone } : null,
+    asn: typeof cf.asn === "number" ? cf.asn : null,
+    colo: typeof cf.colo === "string" && cf.colo ? cf.colo : null
+  };
+  const headers = cors(env, request);
+  headers["cache-control"] = "no-store";
+  headers["content-type"] = "application/json; charset=utf-8";
+  return new Response(JSON.stringify(body), { status: 200, headers: headers });
 }
 
 // MARK: - Accounts

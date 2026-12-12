@@ -107,6 +107,20 @@ check "21l the colour habit is the Cellu's own" \
 check "21m a patched function still reads as native" \
   "grep -q 'function ' + name + '() { \[native code\] }' Silo/Web/Surface.swift"
 
+# ---- Build #52: the exit is read from this account's own server.
+check "22a the Worker answers where the caller leaves from" \
+  "grep -q 'path === \"/v1/ip\"' Backend/src/worker.js && grep -q 'function exitEcho' Backend/src/worker.js"
+check "22b the answer is the shape the probe parses" \
+  "grep -q 'country_code:' Backend/src/worker.js && grep -q 'timezone: zone ? { id: zone }' Backend/src/worker.js"
+check "22c the answer is never cached" \
+  "sed -n '/function exitEcho/,/^}/p' Backend/src/worker.js | grep -q 'no-store'"
+check "22d the probe asks this server first" \
+  "grep -q 'URL(string: ProxyProbe.ownServer + \"/v1/ip\")' Silo/Web/ProxyConfigurator.swift"
+check "22e the server is the account server this build is set to" \
+  "grep -q 'static var ownServer: String { SyncEngine.suggestedServer }' Silo/Web/ProxyConfigurator.swift"
+check "22f a third party is still a fallback" \
+  "grep -q 'https://ipwho.is/' Silo/Web/ProxyConfigurator.swift && grep -q 'https://ipapi.co/json/' Silo/Web/ProxyConfigurator.swift"
+
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
 exit "$fail"
