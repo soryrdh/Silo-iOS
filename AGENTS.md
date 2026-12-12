@@ -66,3 +66,23 @@ XcodeGen, so a syntax error fails the build. Run it by hand with
 
 A new literal must be complete JavaScript (the helper in `header()` is the one that `assemble` closes).
 Any literal the reader cannot find is reported as a failure, never skipped.
+
+## A filter rule is dropped, never widened
+
+The bundled rule file is generated, and the one translation that can hurt a page is the path. A
+WebKit content blocker keys a rule on a URL pattern and a resource type: `||host^` is expressible,
+`||host/path` is not. Shortening it to the host blocks every request to that host — build #53 did
+that to 4,928 hosts (github.com, jsdelivr.net, googleapis.com, amazon.com, microsoft.com …) and
+pages stopped loading fully. So `Tools/lists.mjs` and `Tools/easylist.mjs` keep a rule only when
+nothing follows the host but the `^` boundary, and drop the rest. Never "recover" a path rule by
+truncating it; if a path has to be blocked, it belongs in `RuleBuilder.trackerDomains`, which is
+already a regex built in Swift.
+
+`Tools/lists.test.mjs` pins this: it runs the converter on a fixture of the shapes the lists
+contain, then reads the shipped `easylist-rules.txt` and refuses a widened host. CI runs it before
+XcodeGen, `scripts/isolation-check.sh` has 24a–24e, and it can be run by hand with
+`node Tools/lists.test.mjs` (or `bun`). Regenerate the file with
+
+```
+node Tools/lists.mjs Silo/Resources/easylist-rules.txt 107970 <easylist> <easyprivacy> <peter-lowe>
+```
