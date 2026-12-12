@@ -21,7 +21,7 @@ final class SiloStore: ObservableObject {
     /// book from it.
     @Published private(set) var defaultBookTemplate: Silo = Silo(name: "Default",
                                                                 colorHex: "#5E5CE6",
-                                                                homeURL: "https://www.google.com")
+                                                                homeURL: "https://fingerprint.com/")
 
     /// A link tapped in a note builds a book that is dropped the moment the
     /// browser closes, instead of one that stays on the shelf.
@@ -70,6 +70,9 @@ final class SiloStore: ObservableObject {
     private static let builtInProxiesKey = "silo.builtInProxiesSeeded"
     private static let linksDeleteKey = "silo.linksDeleteWhenClosed"
     private static let homeSectionKey = "silo.homeSection"
+    /// Set once, when the default home page moves to fingerprint.com, so a
+    /// template saved by an earlier build is repaired a single time.
+    private static let homeDefaultKey = "silo.homeDefaultFingerprint"
     private static let fingerprintKey = "silo.fingerprintDefaults"
     private static let directRegionKey = "silo.directRegion"
     private static let directRegionCheckedKey = "silo.directRegionChecked"
@@ -233,7 +236,7 @@ final class SiloStore: ObservableObject {
             persist()
         }
         if silos.isEmpty {
-            var personal = Silo(name: "Personal", colorHex: "#0091FF", homeURL: "https://www.google.com")
+            var personal = Silo(name: "Personal", colorHex: "#0091FF", homeURL: "https://fingerprint.com/")
             var shopping = Silo(name: "Shopping", colorHex: "#FF9F0A", homeURL: "https://www.amazon.com")
             // Two Cellus, two phones, and the pair starts where this install
             // starts: the second sits half a pool away from the first, so the
@@ -1517,9 +1520,18 @@ final class SiloStore: ObservableObject {
     }
 
     private static func loadDefaultBookTemplate() -> Silo {
-        let fallback = Silo(name: "Default", colorHex: "#5E5CE6", homeURL: "https://www.google.com")
+        let fallback = Silo(name: "Default", colorHex: "#5E5CE6", homeURL: "https://fingerprint.com/")
         guard let data = UserDefaults.standard.data(forKey: SiloStore.defaultBookKey),
-              let book = try? JSONDecoder().decode(Silo.self, from: data) else { return fallback }
+              var book = try? JSONDecoder().decode(Silo.self, from: data) else { return fallback }
+        // Build #42 moved the default home page from Google to fingerprint.com.
+        // A template saved by an earlier build still holds the old default, and
+        // a link tapped in a note would open Google with no sign that the
+        // default moved. The exact old default is replaced once; a page the
+        // user typed into the editor is left alone.
+        if !UserDefaults.standard.bool(forKey: SiloStore.homeDefaultKey) {
+            if book.homeURL == "https://www.google.com" { book.homeURL = "https://fingerprint.com/" }
+            UserDefaults.standard.set(true, forKey: SiloStore.homeDefaultKey)
+        }
         return book
     }
 
@@ -2519,7 +2531,7 @@ final class SiloStore: ObservableObject {
         defaultSearchEngine = engine
         UserDefaults.standard.set(engine.rawValue, forKey: SiloStore.engineKey)
         if silos.isEmpty {
-            silos = [Silo(name: "Default", colorHex: "#5E5CE6", homeURL: "https://www.google.com")]
+            silos = [Silo(name: "Default", colorHex: "#5E5CE6", homeURL: "https://fingerprint.com/")]
         }
         if let book = snapshot.defaultBook {
             setDefaultBook(book)

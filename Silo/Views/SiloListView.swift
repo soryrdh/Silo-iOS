@@ -185,7 +185,7 @@ struct SiloListView: View {
                     }
                     newSilo = store.makeDraft(name: "Cellu \(store.silos.count + 1)",
                                               colorHex: SiloPalette.colors[store.silos.count % SiloPalette.colors.count],
-                                              homeURL: "https://www.google.com")
+                                              homeURL: "https://fingerprint.com/")
                 }
                 CircleButton(systemName: "gearshape") {
                     showSettings = true

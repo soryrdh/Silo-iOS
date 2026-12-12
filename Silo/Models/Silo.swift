@@ -9,7 +9,7 @@ struct Silo: Identifiable, Codable, Hashable {
     // Identity
     var name: String = "New Cellu"
     var colorHex: String = "#0091FF"
-    var homeURL: String = "https://www.google.com"
+    var homeURL: String = "https://fingerprint.com/"
     var searchEngine: SearchEngine = .google
     var createdAt: Date = Date()
 
