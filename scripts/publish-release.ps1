@@ -1,10 +1,10 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-56'
-$title = 'Cellu 45.5 (build 56)'
-$notes = 'Cellu 45.5, build 56. Fixes pages that loaded only partly: a filter rule that names a path is now dropped instead of being widened to its whole host, which had blocked 4,928 hosts outright in 45.0 (github.com, jsdelivr.net, googleapis.com, gstatic.com, amazon.com, microsoft.com, apple.com and others). Unsigned IPA for sideloading.'
+$tag = 'build-57'
+$title = 'Cellu 46.0 (build 57)'
+$notes = 'Cellu 46.0, build 57. Every variant now answers with its own audio reading. The audio fingerprint a page takes is one OfflineAudioContext render, summed, and until now nothing touched it: all variants shared WebKit''s own value. The render is now scaled by the variant''s own gain (a 12% spread over 400 steps) and its sample sequence is walked by a seed far from its neighbour''s, so no two Cellsus sum to the same audio. oncomplete, the complete event and the promise all hand out the same shaped buffer. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

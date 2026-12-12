@@ -24,6 +24,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The release title is what a person reads on the releases page, so it
+      # carries the version Settings shows, read from the one place it is set.
+      # Build #57 shipped as "Cellu 57" because this step did not exist.
+      - name: Read the version
+        id: version
+        run: |
+          version=$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)"/\1/p' project.yml | head -1)
+          if [ -z "$version" ]; then echo "no MARKETING_VERSION in project.yml"; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       # A typo in an injected script compiles fine and only fails on a page, so
       # the JavaScript is parsed before anything is built. The check lives in
       # Tools/ and is described in AGENTS.md.
@@ -99,10 +109,10 @@ jobs:
           # A repo that carries a BUILD_NUMBER variable (the release number this
           # build belongs to) tags with it; one without keeps the run number.
           tag_name: build-${{ vars.BUILD_NUMBER || github.run_number }}
-          # The build number, not the run number: a mirror that has run a
-          # hundred jobs would otherwise label this build with an unrelated
-          # number (run #22 shipped build 56 on 2026-12-12).
-          name: Cellu ${{ vars.BUILD_NUMBER || github.run_number }}
+          # The build number first, then the version Settings shows: a mirror
+          # that has run a hundred jobs would otherwise label this build with an
+          # unrelated number (run #22 shipped build 56 on 2026-12-12).
+          name: Cellu ${{ steps.version.outputs.version }} (build ${{ vars.BUILD_NUMBER || github.run_number }})
           body: |
             Unsigned IPA for sideloading, built from commit ${{ github.sha }}.
             Install it with a signing tool on the device; it cannot be installed as-is.

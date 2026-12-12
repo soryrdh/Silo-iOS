@@ -612,6 +612,30 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #55 / 46.0: every variant answers with its own audio** (`618ce1e`): the owner reported
+  "no variant should share the same audio noise. each audio noise must be significantly different". The cause was
+  not the drift it looked like. The audio fingerprint a library — and this app's own check page — actually takes
+  is **one `OfflineAudioContext` render, summed and hashed** (`self-check.html`: a triangle at 10 kHz through a
+  compressor, `Math.abs` summed, FNV over the string). `audioPatch` only ever touched `AnalyserNode`, which a
+  fingerprint script never reads for this value, so **all 400 variants handed back WebKit's own render** and the
+  check page read the same audio for every Cellu — exactly what the owner saw. The patch now shapes the rendered
+  buffer itself, once, guarded by a `WeakSet` so a second read inside one visit returns the same numbers, and
+  hands the same shaped buffer to `startRendering`'s promise, `oncomplete` (wrapped through the prototype's own
+  accessor, unwrapped on read so `ctx.oncomplete === handler` still holds) and `addEventListener("complete")`.
+  Two numbers, both whole, both per variant: `audioGainMillionths` spans **−12% to +11.94% in 400 steps of 0.06%**
+  (no two variants share a gain, and the closest two sums on a realistic buffer are 0.045% apart), and
+  `audioSeed` now **walks 4,000,000 values by the coprime 14,287** instead of `4_000_000 + id`, so neighbouring
+  variants sit far apart in the sample sequence rather than next to each other. `SiloStore`'s shared-reading
+  list compares seed *and* gain now. **`Tools/audio.test.mjs` is the proof**: it pulls the real injected literal
+  out of `Fingerprint.swift`, fills it the way the app does, runs it against a fake WebKit in `node:vm`, and
+  fails unless 400 variants give 400 distinct seeds, gains, sums and sample patterns, the same variant renders
+  the same sum twice, and the three completion paths agree. CI runs it before XcodeGen; `isolation-check.sh` has
+  25a–25e (62 checks, all passing). **IPA 2,627,057 bytes, md5 `8bb0718a585121322b0bf4a14ac6a140`**, plist `46.0`
+  / version 1, on `G:\My Drive\Cellu.ipa`, in `silo-ios\artifacts\` (three names, same bytes), and released as
+  `build-57` — "Cellu 46.0 (build 57)" — on `soryrdh`, `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee`.
+  Built from `618ce1e` by run #24 on `soryrdh` (15:04–15:13 UTC, 9 minutes wall), the repo public for that
+  window and private again after. The workflow now reads `MARKETING_VERSION` and titles the release
+  `Cellu 46.0 (build 57)` itself; #57 had to be renamed by hand because that step did not exist.
 - **2026-12-12, build #54 / 45.5: a rule that names a path is dropped, never widened into its host**
   (`5191c7f`, `Tools/lists.mjs`, `Tools/easylist.mjs`, `Tools/lists.test.mjs`): the owner reported that a page
   "does not load site fully". Build #53 merged EasyPrivacy and Peter Lowe through `Tools/lists.mjs`, which kept
@@ -1454,7 +1478,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **45.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 46.0.** (rule 11)
+- Version: **46.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 46.5.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1941,18 +1965,22 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for device feedback on 45.5.** It is out: IPA 2,625,936 bytes, md5
-   `89c992f9f235be2b9b8beaa8cdb27b30`, release `build-56` on all four accounts, `G:\My Drive\Cellu.ipa`
-   refreshed. The thing to check is the report that started it — a page that used to come up half-loaded, one
-   that pulls a script, stylesheet, font or XHR from GitHub, jsDelivr, Google APIs, gstatic, Microsoft, Amazon or
-   Apple, should now render whole; the fingerprint page should still read as Safari in two Cellus with different
-   canvas, audio and colour. **If a page still stops early, the next suspect is `RuleBuilder.trackerDomains`
-   (48 curated host+path rules) and the per-identity proxy, not the list file** — the list is now provably free
-   of whole-host blocks (`node Tools/lists.test.mjs`).
+1. **Ask for device feedback on 46.0.** It is out: IPA 2,627,057 bytes, md5
+   `8bb0718a585121322b0bf4a14ac6a140`, release `build-57` on all four accounts, `G:\My Drive\Cellu.ipa`
+   refreshed. Two things to check. **(a) Audio:** open the in-app check page on two Cellus in the same book and
+   compare the `Audio` row — it must now differ between every pair, not only between books; if two Cellus still
+   print the same value, the page is reading something other than the render and that reading needs finding.
+   **(b) The 45.5 fix:** a page that used to come up half-loaded, one that pulls a script, stylesheet, font or
+   XHR from GitHub, jsDelivr, Google APIs, gstatic, Microsoft, Amazon or Apple, should render whole. **If a page
+   still stops early, the next suspect is `RuleBuilder.trackerDomains` (48 curated host+path rules) and the
+   per-identity proxy, not the list file** — the list is provably free of whole-host blocks
+   (`node Tools/lists.test.mjs`).
 2. **The next build uses the public-repo route, and it is one command.** The accounts have no macOS minutes left
    until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1` makes the
    mirror public, dispatches `ios.yml`, waits, downloads the IPA and restores privacy; then
-   `scripts/publish-release.ps1` publishes it. Bump `MARKETING_VERSION` to 46.0 and `BUILD_NUMBER` to 57 first.
+   `scripts/publish-release.ps1` publishes it. Bump `MARKETING_VERSION` in `project.yml` (46.0 → 46.5) and
+   `BUILD_NUMBER` (57 → 58) first: `ios.yml` titles the release from `project.yml` now, but a stale variable
+   still names the tag.
 2. **Ask for NOOK n83 device feedback** — the type boxes on the alphabet page are now the size of the
    NOOK page's own box row (36-point keys, 16-point labels, the same 6-point gap), so each letter row is
    about 7 points shorter than in n82; the letters are 42-point keys with 28-point glyphs, return is the `↵` mark, and the digit and symbol pages are 42-point rows with an empty band under them; the open question is whether the smaller keys and that empty band look right (n82), and whether 0.045 s presses feel quick enough or too sharp: whether holding the space bar and sliding up or down moves the
@@ -1994,6 +2022,24 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-12 — Cellu build #55 / 46.0: no two Cellus share an audio reading
+
+Asked: "no variant should share the same audio noise. each audio noise must be significantly different".
+
+- **Cause:** the audio fingerprint a library takes is one `OfflineAudioContext` render, summed and hashed — and
+  `audioPatch` only ever touched `AnalyserNode`. So every variant handed back WebKit's own render, and the check
+  page read the same audio for all 400 Cellus. The drift and seed that did exist never reached the value a page
+  hashes.
+- **Fix:** the rendered buffer is now shaped once per render — scaled by the variant's own gain (400 steps of
+  0.06% across a ±12% span) and walked by a seed that moves 14,287 at a time through 4,000,000 values. The same
+  buffer goes to `oncomplete`, the `complete` event and the promise, and a second read in one visit returns the
+  same numbers. `Tools/audio.test.mjs` runs the real injected patch against a fake WebKit and proves 400 distinct
+  seeds, gains, sums and sample patterns; CI runs it, and `isolation-check.sh` has 25a–25e (62 checks).
+- **Shipped** through the public window again (15:04–15:13 UTC, private again after): run #24 green on `soryrdh`
+  from `618ce1e`. **IPA 2,627,057 bytes, md5 `8bb0718a585121322b0bf4a14ac6a140`**, on `G:\My Drive\Cellu.ipa`
+  and in `artifacts\`, released as `build-57` ("Cellu 46.0 (build 57)") on all four accounts. The workflow now
+  titles a release from `project.yml`; #57's title was fixed by hand.
 
 ### 2026-12-12 — Cellu build #54 / 45.5: the pages that stopped loading fully
 

@@ -12,3 +12,6 @@ Backend/node_modules/
 
 GITHUB-HANDOFF.md
 ios.yml
+
+# The workflow's zipped artifact is 2.6 MB of the IPA that the release already holds.
+artifacts/build-*/
