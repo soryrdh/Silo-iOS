@@ -590,6 +590,21 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #39 / 38.0: every Cellu gets its own device ID number** (`6480813`): the owner asked
+  that the device ID for a phone differ with every Cellu and never repeat, counted like the variants.
+  `Silo` gained `deviceNumberFlag`/`deviceNumber` and `deviceIDLabel`; `deviceIdentity` is now FNV-1a over
+  the book's `id`, the agent it reports and its number, so two books of one model cannot print one ID even
+  if one was copied from the other. `SiloStore` keeps `silo.usedDeviceIDs` at app level and
+  `claimDeviceNumber` takes the lowest free number and never gives it back: it is called from `makeDraft`,
+  `add`, `duplicate`, and `seedDeviceNumbersForExistingSilos` at launch, so every book on the shelf counts.
+  `deviceIDsUsed` is published and Settings shows **Device IDs used N** above the variant row; the editor's
+  Device ID row reads `3F7A-91C2-0B44-D8E9 · no. 4`. A book saved before numbers existed takes one at its
+  next launch, which moves its printed ID once. Built on `soryrdh` — the first run triggered by a push
+  there (run `48911231354`, artifact `16587459773`). IPA 2,071,875 bytes, md5
+  `481368538e809a585dd9efc5790b9b23`, `CFBundleShortVersionString` 38.0 read from the plist inside the
+  IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release `build-41` on
+  `aloayeigueh-stack` carries it (id `479052144`, asset `868064818`, re-downloaded md5 identical). Runtime
+  unverified.
 - **2026-12-12, accounts: a fourth GitHub account now pushes and builds** — `soryrdh` (id 368060687).
   Its token is `.secrets/github-soryrdh.txt` (mode 600, `.secrets/` is ignored by git, never commit it).
   The repo `soryrdh/Silo-iOS` is private and holds `main` at `4f9002a` (build #38 / 37.5). The first push
@@ -1156,7 +1171,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **37.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 38.0.** (rule 11)
+- Version: **38.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 38.5.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1683,6 +1698,23 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-12 — Build #39 / 38.0: a device ID number for every Cellu
+
+Asked: "each cellu is a new variant, so the device ID for a UA must also be different and never repeated —
+like the variants, also add a device ID count".
+
+- The hex alone already differed per book, because the book's own `id` is in the hash. What was missing was
+  a number the app hands out and remembers, and a count the reader can see.
+- The number goes into the hash, so the ID follows the book, the phone and its number together. Two books
+  that report the pinned 17 Pro Max are two devices, not one device seen twice.
+- It is app level, like the variant record: deleting a Cellu does not give its number back; deleting the
+  app does. Settings shows the count beside the variant count.
+- The device ID is a label for the reader, not a value a page can read: no iPhone hands one out, and the
+  canvas and audio seeds come from the variant, not from this ID.
+
+**Next step:** in Settings, read **Device IDs used**. Make two new Cellus with the 17 Pro Max switch on and
+open each one's editor: both report the same phone and must print two different Device IDs, each with its
+own number. Then check that the count rose by two and that deleting a Cellu does not lower it.
 ### 2026-12-12 — New GitHub account: `soryrdh` pushes and runs the build
 
 Asked: "continue with this github account" with a token.
