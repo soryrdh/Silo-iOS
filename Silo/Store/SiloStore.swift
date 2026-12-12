@@ -413,7 +413,9 @@ final class SiloStore: ObservableObject {
         // `rows[0]` here, so every Cellu after the pinned model's fourth wore
         // the same model and the same release as one already there — one
         // browser twice, which is what the shelf must never hold.
-        guard let pick = fresh.first else { return nil }
+        // Random among the free releases of that model, so the next Cellu of
+        // the pinned model is not the one a reader of the shelf would predict.
+        guard let pick = fresh.randomElement() else { return nil }
         usedUserAgentIndices.insert(pick)
         persistUsedUserAgents()
         return pick
@@ -846,10 +848,13 @@ final class SiloStore: ObservableObject {
     /// browser. When every phone is already taken the pool starts over: the
     /// caller asked for another book, so sharing is better than refusing.
     ///
-    /// Within that, the nearest unseen phone to this install's own start is
-    /// taken, so each phone fills its own stretch of the pool instead of
-    /// drawing from all of it: two phones that begin in different places go on
-    /// handing out different phones, rather than meeting by chance.
+    /// Within that, the phone is drawn at random from the ones still free, so
+    /// nobody can say which phone the next Cellu will wear. Until build #41 the
+    /// pick was the nearest unseen phone to this install's start, a fixed walk
+    /// down the pool: whoever held the shelf knew what the next Cellu would be.
+    /// The collision that walk was written to avoid cannot happen here, because
+    /// the candidates are already the positions no book holds and no book's
+    /// string matches, so a random draw from them is a new phone every time.
     private func nextUserAgentIndex(avoiding current: Int? = nil) -> Int {
         if usedUserAgentIndices.count >= UserAgentPool.count {
             usedUserAgentIndices.removeAll()
@@ -876,12 +881,11 @@ final class SiloStore: ObservableObject {
         let heldAgents = Set(silos.map { UserAgentPool.agent(at: $0.userAgentIndex) })
         let distinct = candidates.filter { !heldAgents.contains(UserAgentPool.agent(at: $0)) }
         if !distinct.isEmpty { candidates = distinct }
+        // A phone this install has never shown is preferred, and among those
+        // the choice is random: a known order is a device anyone holding the
+        // shelf can name before the Cellu exists.
         let unseen = candidates.filter { !usedUserAgentIndices.contains($0) }
-        // The nearest unseen phone to this install's start, not a random one:
-        // a random pick puts the same phone on two shelves by chance, which is
-        // the collision this avoids.
-        let pick = (unseen.isEmpty ? candidates : unseen)
-            .min { gap(from: poolStart, to: $0) < gap(from: poolStart, to: $1) } ?? 0
+        let pick = (unseen.isEmpty ? candidates : unseen).randomElement() ?? poolStart
         usedUserAgentIndices.insert(pick)
         persistUsedUserAgents()
         return pick
@@ -1040,13 +1044,6 @@ final class SiloStore: ObservableObject {
         let start = Int(hash % UInt64(UserAgentPool.count))
         defaults.set(start, forKey: poolStartKey)
         return start
-    }
-
-    /// How far a pool position sits from this install's start, going round the
-    /// end of the pool: 0 at the start itself, 1 at the next one.
-    private func gap(from start: Int, to index: Int) -> Int {
-        let count = UserAgentPool.count
-        return ((index - start) % count + count) % count
     }
 
     private func persistUsedUserAgents() {
