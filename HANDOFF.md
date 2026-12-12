@@ -590,6 +590,19 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #37 / 37.0: device mode's own visitor ID now really runs** (`24e3691`): build #36 / 36.5
+  added `canvasPatch` and `audioPatch` to device mode, but that change could not run. Device mode is the
+  mode that switches the privacy layer off (`spoofUserAgent = false` sets `antiFingerprinting = false`),
+  and `Fingerprint.script` and `Fingerprint.agentScript` both started with `guard silo.antiFingerprinting
+  else { return nil }`. A device-mode Cellu therefore got no script at all, so its canvas and audio were
+  the engine's own: every Cellu in the mode, and Safari, were still one visitor. 36.5 compiled and passed
+  its checks because the code was never reached. Both guards are now `antiFingerprinting || deviceMode`, so
+  the noise runs, and the editor's **Visitor ID** row reads the mode before the layer
+  (`compatibilityMode` → `Plain WebKit`, else `deviceMode || antiFingerprinting` → `This Cellu's own`).
+  Compiled on `ALoayye` (run `48904048949`, artifact `16585068947`). IPA 2,064,635 bytes, md5
+  `9694cef217b78f702f161531531a5e2c`, `CFBundleShortVersionString` 37.0 read from the plist inside the
+  IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release `build-39` on
+  `aloayeigueh-stack` carries the IPA (asset `867886944`, re-downloaded md5 identical). Runtime unverified.
 - **2026-12-12, build #36 / 36.5: every new Cellu is a new visitor ID, device mode included** (`9aa25dc`):
   the owner asked that each new Cellu always produce a new visitor ID. A new Cellu already took a phone
   slot and a canvas/audio variant no other Cellu had worn, so it was already a new visitor in the default
@@ -1113,7 +1126,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **36.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 37.0.** (rule 11)
+- Version: **37.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 37.5.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1640,6 +1653,26 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-12 — Build #37 / 37.0: the device-mode noise actually runs
+
+The owner asked how a new Cellu makes a new visitor ID, then asked whether the current build does it.
+Reading the code to answer that question showed that build #36 / 36.5 did not: its device-mode branch was
+behind a guard that a device-mode Cellu can never pass.
+
+- `Silo.spoofUserAgent`'s setter sets `antiFingerprinting = newValue`, and `Silo.deviceMode`'s setter turns
+  `spoofUserAgent` off. So a device-mode Cellu has `antiFingerprinting == false`.
+- `Fingerprint.script` returned nil on `!antiFingerprinting` before it reached the new branch, so the
+  branch added in #36 was dead code. `agentScript` had the same guard.
+- Fix: `guard silo.antiFingerprinting || silo.deviceMode` in both, with a comment saying why. The device
+  mode branch adds only `canvasPatch` and `audioPatch`; the agent, screen, GPU and cores stay the phone's.
+- The editor row was wrong for the same reason (`!antiFingerprinting` → `This iPhone's own` for a
+  device-mode book). It now checks `compatibilityMode` first, then `deviceMode || antiFingerprinting`.
+- Normal mode, copies and re-created Cellus were never affected: they take an unused phone slot and an
+  unused canvas/audio variant, and the script always ran for them.
+
+**Next step:** in two Cellus that both have device mode on, open a canvas or audio check page. The two
+hashes must differ, and each must stay the same on a reload. If both still print this iPhone's hash, the
+script is not reaching the page and the mode switch in the editor is the first thing to look at.
 ### 2026-12-12 — Build #36 / 36.5: a new Cellu is a new visitor, in every mode
 
 Asked: "each new cellu should always produce a new visitor ID".
