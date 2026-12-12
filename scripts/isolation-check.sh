@@ -137,6 +137,18 @@ check "23f three languages ship beside English" \
 check "23g every language file has the same keys" \
   "test \$(diff <(sed -n 's/^\\("[^\"]*"\\) = .*/\\1/p' Silo/Resources/de.lproj/Localizable.strings) <(sed -n 's/^\\("[^\"]*"\\) = .*/\\1/p' Silo/Resources/es.lproj/Localizable.strings) | wc -l) -eq 0"
 
+# ---- Build #54: a rule that names a path is dropped, never widened.
+check "24a the generator drops a rule that names a path" \
+  "grep -q 'Nothing may follow the host but' Tools/lists.mjs && grep -q 'rest !== \"\" && rest !== \"^\"' Tools/lists.mjs && grep -q \"rest !== '' && rest !== '^'\" Tools/easylist.mjs"
+check "24b the bare-host reader drops a caret or a slash" \
+  "grep -qF 'A bare-host source names no path' Tools/lists.mjs && grep -qF 'host.includes(\"^\") || host.includes(\"/\")' Tools/lists.mjs"
+check "24c no widened host ships in the rule file" \
+  "! grep -qE '(^|[ |])(github\\.com|jsdelivr\\.net|googleapis\\.com|gstatic\\.com|amazon\\.com|microsoft\\.com|linkedin\\.com|chatgpt\\.com)([ |]\$)' Silo/Resources/easylist-rules.txt"
+check "24d the shipped file stays inside its budget" \
+  "test \$(sed -n 's/^!domains //p' Silo/Resources/easylist-rules.txt) -ge 80000 && test \$(sed -n 's/^!domains //p' Silo/Resources/easylist-rules.txt) -le 107970"
+check "24e the rule self-test ships with the tools" \
+  "test -f Tools/lists.test.mjs && grep -q 'Tools/lists.test.mjs' .github/workflows/ios.yml"
+
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
 exit "$fail"

@@ -1,4 +1,6 @@
-// Converts EasyList into the compact rule file Silo bundles.
+// EasyList into the compact rule file Silo bundles. Since build #53 the file is
+// built by Tools/lists.mjs from three lists; this converter is kept because the
+// two share the same translation and the same promise.
 //
 // A WebKit content blocker can only express blocks keyed on a URL pattern and a
 // resource type. It cannot hide elements, cannot tell first-party from
@@ -7,6 +9,12 @@
 // translation unchanged: ||domain^ rules, with the modifiers that map cleanly
 // onto a resource type. Everything else is dropped rather than approximated,
 // because an approximated rule blocks MORE than EasyList asked for.
+//
+// That promise is why `||host/path` is dropped and not shortened to `host`: a
+// content blocker cannot name a path, and the host alone would block every
+// request to it. Build #53 shipped that widening (4,912 whole-host blocks,
+// github.com and jsdelivr.net among them) and pages stopped loading fully;
+// build #54 keeps a rule only when nothing follows the host but the `^`.
 //
 // Usage: node Tools/easylist.mjs <easylist.txt> <out.txt> [maxDomains]
 
@@ -61,9 +69,13 @@ function convert(line) {
     body = body.slice(0, dollar)
   }
 
-  // keep only the host part: ||host^/path  ->  host
+  // Keep only a rule that names nothing beyond its host: ||host or ||host^.
+  // A path is dropped, because `||host/path` shortened to `host` blocks every
+  // request to that host, which EasyList did not ask for (build #54).
   const cut = body.search(/[\^/]/)
   const host = (cut === -1 ? body : body.slice(0, cut)).toLowerCase()
+  const rest = cut === -1 ? '' : body.slice(cut)
+  if (rest !== '' && rest !== '^') return null
   if (!host || host.includes('*')) return null
   if (!HOST.test(host) && !IPV4.test(host)) return null
 

@@ -30,6 +30,15 @@ jobs:
       - name: Check the injected JavaScript parses
         run: node Tools/check-injected-js.mjs
 
+      # A WebKit content blocker cannot name a path, so a rule like
+      # `||github.com/some/stats` can only be dropped. Build #53 shortened those
+      # to the host instead, which blocked github.com, jsdelivr.net, amazon.com
+      # and 4,900 more whole, and pages stopped loading fully. This check runs
+      # the converter on the shapes the lists contain, and refuses a shipped
+      # file that carries a widened host.
+      - name: Check the bundled rule list never widens a rule
+        run: node Tools/lists.test.mjs
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
@@ -77,7 +86,11 @@ jobs:
       - name: Publish the IPA as a release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
+          # A repository counts its own runs from 1, so a fresh or mirrored repo
+          # would tag its first build "build-1" and fall out of the build series.
+          # A repo that carries a BUILD_NUMBER variable (the release number this
+          # build belongs to) tags with it; one without keeps the run number.
+          tag_name: build-${{ vars.BUILD_NUMBER || github.run_number }}
           name: Silo build ${{ github.run_number }}
           body: |
             Unsigned IPA for sideloading, built from commit ${{ github.sha }}.

@@ -6,6 +6,15 @@
 // conversion rules are the same ones Tools/easylist.mjs documents: a rule that
 // would block MORE than its source asked for is dropped, never approximated.
 //
+// The rule that matters most here is the path (build #54). `||host/path` names
+// one endpoint, and a content blocker cannot say "this path only": keeping the
+// host would block every request to that host. Build #53 truncated the path, so
+// 4,912 whole-host blocks were shipped that no list asked for - github.com,
+// jsdelivr.net, googleapis.com, amazon.com, microsoft.com and 4,900 more - and
+// the pages that load anything from them stopped loading fully. A rule is now
+// kept only when it names nothing beyond the host boundary: `||host` or
+// `||host^`. Anything with a path is dropped.
+//
 // Usage: bun Tools/lists.mjs <out.txt> <maxDomains> <source> [source...]
 //   <source> is a file path; a file of bare hosts (Peter Lowe's plain list) is
 //   accepted as well as Adblock syntax.
@@ -56,6 +65,11 @@ function fromAdblock(line) {
 
   const cut = body.search(/[\^/]/);
   const host = (cut === -1 ? body : body.slice(0, cut)).toLowerCase();
+  // Nothing may follow the host but the `^` boundary itself. A path is not
+  // expressible, and keeping the host alone would block more than the source
+  // asked for, so the rule is dropped (build #54).
+  const rest = cut === -1 ? "" : body.slice(cut);
+  if (rest !== "" && rest !== "^") return null;
   if (!host || host.includes("*")) return null;
   if (!HOST.test(host) && !IPV4.test(host)) return null;
 
@@ -80,8 +94,12 @@ function fromHostLine(line) {
   let host = line.trim().toLowerCase();
   if (!host || host.startsWith("#") || host.startsWith("!") || host.startsWith("[")) return null;
   if (host.startsWith("||")) return fromAdblock(host);
-  host = host.replace(/^\*\./, "").replace(/^\|+/, "").replace(/\^.*$/, "");
-  if (!host || host.includes("*") || host.includes("/")) return null;
+  host = host.replace(/^\*\./, "").replace(/^\|+/, "");
+  // A bare-host source names no path, so a caret or a slash means the line is
+  // not one this file can honour: cutting it back to the host would block the
+  // whole host where the source blocked one endpoint (build #54).
+  if (host.includes("^") || host.includes("/")) return null;
+  if (!host || host.includes("*")) return null;
   if (!HOST.test(host) && !IPV4.test(host)) return null;
   return { domain: host, types: "*" };
 }
