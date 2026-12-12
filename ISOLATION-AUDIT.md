@@ -141,3 +141,44 @@ a folder whose lowercased name equals the identifier. WebKit has never been seen
 name; the check is a name comparison rather than a known folder shape, so it is listed for
 completeness rather than as a live bug.
 
+## Fixed in build #49 / 43.0 (2026-12-12)
+
+Ten ways two Cellus could look like one visitor were found by reading the code. All ten were
+reported by the owner as a leak that grows with the number of Cellus. `scripts/isolation-check.sh`
+checks each fix against the source, and CI compiles it.
+
+1. **A plain page carried no Cellu noise.** A host that sent a bot wall moved the book to the
+   plain presentation, and `plainScript` added only the clipboard lock, the plugin fix, locale, zone
+   and WebRTC. Every such Cellu answered with WebKit's own canvas and audio, so one device. **Fixed:**
+   `plainScript` now adds the book's own `canvasPatch` and `audioPatch`; the agent, screen, GPU and
+   cores stay WebKit's own.
+2. **A shelf pulled from the account was not repaired.** `apply(_ snapshot:)` replaced the shelf and
+   left duplicate `storageID`s (one cookie jar, one process) and duplicate variants (one canvas and
+   audio pair) until the next launch. **Fixed:** it now runs `seedVariantsForExistingSilos()`,
+   `separateStores()` and `repairWornIdentities()` before it saves.
+3. **Duplicate copied the visitor.** The copy took the original's cookies and cache, so it was the
+   same session and the same tracking cookie. **Fixed:** the copy keeps the visited pages only; its
+   store starts empty.
+4. **A recycled identifier could carry the deleted book's data.** The wipe asked WebKit to remove the
+   data, and a page of the deleted book could still write a cookie after that. **Fixed:** identifiers
+   are never reused — a new book always gets `freshStore()`, and a deleted one is purged.
+5. **Canvas and audio strengths came from the slot number.** `8 + slot % 23` gave every phone's first
+   Cellu the same 8% and step, so two pictures stayed about 84% alike. **Fixed:** each strength comes
+   from a 64-bit mix of the variant, over 8–40% and 1–3 steps.
+6. **The phone record was cleared after 14 Cellus.** A later Cellu then sent a user agent another one
+   already sent. **Fixed:** the record is never cleared.
+7. **WebRTC was a per-Cellu switch.** A book saved with it off answered with the phone's own address.
+   **Fixed:** every script blocks WebRTC, an old book is repaired on load, and the switch shows as
+   always on.
+8. **An evicted page kept running.** `trim` and `discard` only stopped loading, so timers, sockets and
+   the session lived on with no screen. **Fixed:** `BrowserModel.retire()` loads `about:blank` first.
+
+## What the app cannot close
+
+- **clipboard-channel.** The system clipboard is one box for the phone: text copied in one Cellu and
+  pasted in another links the two at the site. The page side is already closed (reads are refused);
+  the thumb is not something the app can police.
+- **TLS fingerprint.** Every Cellu sends its requests through WebKit's own network stack, so the TLS
+  fingerprint (JA3/JA4), the HTTP/2 settings and the header order are identical for all of them. A
+  different proxy address does not change that, and no in-app patch can. Prefer a proxy that resolves
+  names itself (SOCKS5h), and treat the shared TLS fingerprint as a known constant of the app.

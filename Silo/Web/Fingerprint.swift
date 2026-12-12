@@ -56,7 +56,7 @@ enum Fingerprint {
         // included - because a check runs while the browser is being verified,
         // which is exactly when the real address is looked for. It invents
         // nothing about the browser.
-        if silo.disableWebRTC { parts.append(webRTCPatch()) }
+        parts.append(webRTCPatch())
 
         // Compatibility mode drops the patches a bot check treats as tampering.
         if !silo.compatibilityMode {
@@ -106,14 +106,22 @@ enum Fingerprint {
     /// this device instead of the app's web view.
     static func plainScript(for silo: Silo) -> String? {
         guard silo.antiFingerprinting else { return nil }
-        var parts = [clipboardLock(), pluginPatch()]
+        // A plain page still carries this book's own canvas and audio noise
+        // (build #49). Without it, every Cellu that met a bot wall answered with
+        // WebKit's own canvas and audio - one device for all of them, whatever
+        // their address. The agent, the screen, the GPU and the cores stay
+        // WebKit's own, which is what a check compares.
+        let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+        var parts = [clipboardLock(), pluginPatch(), canvasPatch(phone), audioPatch(phone)]
         if !silo.deviceMode && !reportsPhoneItself(silo) {
             parts.append(localePatch(silo.localeIdentifier))
             parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
         }
         // The real address behind the proxy is not part of what is being
-        // verified, and it is the loudest VPN tell there is.
-        if silo.disableWebRTC { parts.append(webRTCPatch()) }
+        // verified, and it is the loudest VPN tell there is. Every Cellu answers
+        // it closed (build #49): the switch that used to open it made every such
+        // Cellu one device to a page.
+        parts.append(webRTCPatch())
         return assemble(parts)
     }
 
@@ -164,7 +172,7 @@ enum Fingerprint {
         }
         // A browser check is where the address behind the proxy is most likely
         // to be read out of ICE, so the guard travels with it.
-        if silo.disableWebRTC { parts.append(webRTCPatch()) }
+        parts.append(webRTCPatch())
         let claimed = claimedRelease(for: silo)
         if silo.disableWebGPU { parts.append(webGPUPatch(claimedIOS: claimed.major)) }
         if silo.disableWebTransport { parts.append(webTransportPatch(claimedIOS: claimed)) }

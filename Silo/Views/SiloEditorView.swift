@@ -147,7 +147,9 @@ struct SiloEditorView: View {
                 }
 
                 Section {
-                    Toggle("Block WebRTC leaks", isOn: $silo.disableWebRTC)
+                    // Always on since build #49, for the same reason.
+                    Toggle("Block WebRTC leaks", isOn: .constant(true))
+                        .disabled(true)
                     Toggle("Disable WebGPU", isOn: $silo.disableWebGPU)
                     Toggle("Block WebTransport", isOn: $silo.disableWebTransport)
                     Toggle("Disable Apple Pay", isOn: $silo.disableApplePay)

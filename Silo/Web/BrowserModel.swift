@@ -340,6 +340,14 @@ final class BrowserModel: NSObject, ObservableObject {
 
     func stop() { webView.stopLoading() }
 
+    /// Stops the page and takes its place away (build #49). A view released
+    /// while its page was still running kept timers, sockets and a live session
+    /// in this Cellu's store with nothing on screen; a blank page ends that.
+    func retire() {
+        webView.stopLoading()
+        webView.load(URLRequest(url: URL(string: "about:blank")!))
+    }
+
     func goHome() { load(silo.homeURL) }
 
     static func url(from input: String, engine: SearchEngine) -> URL? {

@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Static confirmation of the ten isolation fixes (build #49 / 43.0).
+# Each check reads the source; no device and no Xcode are needed.
+cd "$(dirname "$0")/.." || exit 2
+fail=0
+check() { # name, command
+  if eval "$2" >/dev/null 2>&1; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi
+}
+
+# 1. Plain page carries the Cellu's own canvas and audio.
+check "1a plainScript adds canvas and audio" \
+  "sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'canvasPatch(phone), audioPatch(phone)'"
+check "1b plain presentation still keeps the phone's agent" \
+  "grep -q 'case .plain: return Fingerprint.plainScript' Silo/Web/BrowserModel.swift"
+
+# 2. A pulled shelf is repaired before use.
+check "2  apply(snapshot) repairs stores and identities" \
+  "sed -n '/func apply(_ snapshot/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'separateStores()' && sed -n '/func apply(_ snapshot/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'repairWornIdentities()' && sed -n '/func apply(_ snapshot/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'seedVariantsForExistingSilos()'"
+
+# 3. A duplicate starts with an empty store.
+check "3  duplicate copies no cookies and no cache" \
+  "! sed -n '/func duplicate(_ silo/,/^    }/p' Silo/Store/SiloStore.swift | grep -qE 'writeCookies|copyCache|cookies\\(for:'"
+
+# 4. Identifiers are never reused.
+check "4a no recycled identifier is handed out" \
+  "! grep -rq 'takeRecycledStore' Silo"
+check "4b a deleted identifier is purged, not kept" \
+  "! grep -q 'recycledStores.append' Silo/Store/SiloStore.swift"
+check "4c new books take freshStore()" \
+  "test \$(grep -c 'freshStore()' Silo/Store/SiloStore.swift) -ge 4"
+
+# 5. Canvas and audio strengths follow the variant.
+check "5a strengths read the variant, not the slot" \
+  "grep -q 'canvasDensityPercent: density(forVariant: id)' Silo/Models/UserAgentPool.swift && ! grep -q 'forSlot:' Silo/Models/UserAgentPool.swift"
+check "5b a mix spreads neighbouring variants" \
+  "grep -q 'private static func mix' Silo/Models/UserAgentPool.swift"
+
+# 6. The phone record is never cleared.
+check "6  used phone record is never reset" \
+  "! grep -q 'usedUserAgentIndices.removeAll()' Silo/Store/SiloStore.swift"
+
+# 7. WebRTC is closed everywhere.
+check "7a every script blocks WebRTC" \
+  "! grep -q 'if silo.disableWebRTC' Silo/Web/Fingerprint.swift"
+check "7b an old book is repaired, a new one is set" \
+  "test \$(grep -c 'disableWebRTC = true' Silo/Store/SiloStore.swift) -ge 3"
+check "7c the switch shows as always on" \
+  "grep -q 'Toggle(\"Block WebRTC leaks\", isOn: .constant(true))' Silo/Views/FingerprintSettingsView.swift && grep -q 'Toggle(\"Block WebRTC leaks\", isOn: .constant(true))' Silo/Views/SiloEditorView.swift"
+
+# 8. An evicted page is blanked.
+check "8a retire() blanks the page" \
+  "grep -q 'about:blank' Silo/Web/BrowserModel.swift"
+check "8b sessions retire instead of stopping" \
+  "! grep -q 'model.stop()' Silo/Web/BrowserSessions.swift && test \$(grep -c 'model.retire()' Silo/Web/BrowserSessions.swift) -ge 2"
+
+# 9 and 10. What the app cannot close is written down, not left silent.
+check "9a clipboard reads stay refused" \
+  "grep -q 'Read permission denied' Silo/Web/Fingerprint.swift"
+check "9b the clipboard channel is written down" \
+  "grep -q 'clipboard-channel' ISOLATION-AUDIT.md"
+check "10 the shared TLS stack is written down" \
+  "grep -q 'TLS fingerprint' ISOLATION-AUDIT.md"
+
+echo
+if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
+exit "$fail"

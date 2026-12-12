@@ -134,9 +134,11 @@ final class BrowserSessions {
             owners.removeValue(forKey: key)
             order.removeAll { $0 == key }
             store?.closeBook(id)
-            // Stop the network work before the view is released; the view itself
-            // is still on screen if the user cleared data from inside the book.
-            model.stop()
+            // Stop the network work and blank the page before the view is
+            // released; the view itself is still on screen if the user cleared
+            // data from inside the book. A page left running kept its timers and
+            // sockets, and its session, with nothing on screen (build #49).
+            model.retire()
         }
     }
 
@@ -168,7 +170,7 @@ final class BrowserSessions {
             owners.removeValue(forKey: key)
             order.removeAll { $0 == key }
             store?.closeBook(id)
-            model.stop()
+            model.retire()
         }
     }
 

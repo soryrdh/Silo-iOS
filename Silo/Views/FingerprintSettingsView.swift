@@ -19,7 +19,10 @@ struct FingerprintSettingsView: View {
             }
 
             Section {
-                Toggle("Block WebRTC leaks", isOn: fingerprintToggle(\.disableWebRTC))
+                // Always on since build #49: a Cellu that answered with the
+                // phone's own address was one device to a page behind any proxy.
+                Toggle("Block WebRTC leaks", isOn: .constant(true))
+                    .disabled(true)
                 Toggle("Disable WebGPU", isOn: fingerprintToggle(\.disableWebGPU))
                 Toggle("Block WebTransport", isOn: fingerprintToggle(\.disableWebTransport))
                 Toggle("Disable Apple Pay", isOn: fingerprintToggle(\.disableApplePay))

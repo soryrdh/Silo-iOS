@@ -268,6 +268,15 @@ final class SiloStore: ObservableObject {
         // identity the check record has retired. The slot moves here, before
         // anything can be read from it.
         if repairWornIdentities() { persist() }
+        // WebRTC is closed for every Cellu (build #49). A book saved with the old
+        // switch off answered with this phone's own address, which made every
+        // such Cellu one device behind any proxy.
+        var webrtcChanged = false
+        for index in silos.indices where !silos[index].disableWebRTC {
+            silos[index].disableWebRTC = true
+            webrtcChanged = true
+        }
+        if webrtcChanged { persist() }
         seedDeviceNumbersForExistingSilos()
         // A book that arrived on a recycled store — restored from a backup,
         // synced from another phone, or saved by a build before handouts were
@@ -320,7 +329,7 @@ final class SiloStore: ObservableObject {
                 claimed.insert(silos[index].storageID)
                 continue
             }
-            silos[index].storageID = takeRecycledStore()
+            silos[index].storageID = freshStore()
             claimed.insert(silos[index].storageID)
             changed = true
         }
@@ -459,6 +468,8 @@ final class SiloStore: ObservableObject {
     /// only and back cannot put it on the store another book is using.
     func add(_ silo: Silo) {
         var silo = silo
+        // A Cellu never answers with the phone's own address (build #49).
+        silo.disableWebRTC = true
         if silo.customFingerprintFlag == nil {
             fingerprintDefaults.apply(to: &silo)
             silo.usesFingerprintDefaults = true
@@ -488,7 +499,7 @@ final class SiloStore: ObservableObject {
         // recycled store; taking one would only burn it.
         let claimed = Set(silos.map(\.storageID))
         if !silo.isEphemeral {
-            silo.storageID = takeRecycledStore()
+            silo.storageID = freshStore()
         } else {
             // An identifier another book already wears is never shared: the
             // identifier a memory-only book holds costs nothing to replace.
@@ -874,8 +885,8 @@ final class SiloStore: ObservableObject {
     /// The whole pool is available to every book. This picks a phone no other
     /// book is reporting, preferring one this install has not shown yet, so a
     /// new book looks new and the two books side by side are never the same
-    /// browser. When every phone is already taken the pool starts over: the
-    /// caller asked for another book, so sharing is better than refusing.
+    /// browser. When every phone is already taken the shelf asks for another book, so
+    /// a shared phone is better than a refused one; the record of shown phones stays.
     ///
     /// Within that, the phone is drawn at random from the ones still free, so
     /// nobody can say which phone the next Cellu will wear. Until build #41 the
@@ -885,9 +896,10 @@ final class SiloStore: ObservableObject {
     /// the candidates are already the positions no book holds and no book's
     /// string matches, so a random draw from them is a new phone every time.
     private func nextUserAgentIndex(avoiding current: Int? = nil) -> Int {
-        if usedUserAgentIndices.count >= UserAgentPool.count {
-            usedUserAgentIndices.removeAll()
-        }
+        // The record of shown phones is never cleared (build #49). It used to be
+        // wiped once every pool entry was worn, so a later Cellu sent a user
+        // agent another Cellu already sent; one screen, one GPU and one core
+        // count then left two books apart only by their canvas noise.
         // A phone newer than the WebKit build running this app claims APIs
         // that build does not have — an iOS 26 iPhone on an iOS 18 engine has
         // no WebGPU at all — so a new book is never handed one. Saved books
@@ -1223,6 +1235,8 @@ final class SiloStore: ObservableObject {
         // starts a fresh one; it still returns to the page it was on.
         sessions.discard(silo.id)
         var silo = silo
+        // A Cellu never answers with the phone's own address (build #49).
+        silo.disableWebRTC = true
         // A silo whose options no longer match Settings has its own copy and
         // stops following later changes; one saved back to the defaults starts
         // following them again.
@@ -1236,7 +1250,7 @@ final class SiloStore: ObservableObject {
             let claimed = Set(silos.enumerated().filter { $0.offset != index }.map(\.element.storageID))
             if silo.isEphemeral || claimed.contains(silo.storageID) {
                 silo.storageID = silo.isEphemeral ? SiloStore.freshIdentifier(avoiding: claimed)
-                                                   : takeRecycledStore()
+                                                   : freshStore()
             }
         }
         // A phone picked by hand keeps its phone, but never at the price of an
@@ -1365,17 +1379,15 @@ final class SiloStore: ObservableObject {
         return next
     }
 
-    /// A copy of a silo, carrying its cookies, its cached files and its history.
+    /// A copy of a silo, carrying its history and its settings, with a store of its own.
     ///
-    /// The copy is the same visitor on a second place on the shelf: it keeps
-    /// the pages the original visited, the sign-ins the original holds and the
-    /// files the original already fetched, so opening it shows the same session
-    /// without fetching those pages again. That is what the menu item is for.
-    /// The two stores stay separate afterwards — signing out in one book does
-    /// not sign the other out, and a page still meets a different phone: the
-    /// copy wears the app's fingerprint defaults, takes its own phone from the
-    /// pool and its own canvas and audio pair, and has none of the original's
-    /// proxies.
+    /// The copy is a second Cellu, not a second window on the first one: it
+    /// keeps the pages the original visited, and nothing a page can read. Its
+    /// store starts empty, so it meets every site as a new visitor (build #49):
+    /// copying the cookies and the cache made the copy the same visitor, with
+    /// the same sign-in, from any address. It wears the app's fingerprint
+    /// defaults, takes its own phone from the pool and its own canvas and audio
+    /// pair, and has none of the original's proxies.
     ///
     /// The name, the colour, the search engine, the link and whether the book
     /// keeps nothing on disk come across as well.
@@ -1397,7 +1409,7 @@ final class SiloStore: ObservableObject {
         claimDeviceNumber(for: &copy)
         // A stored book can take the empty shell of a deleted one; a memory-only
         // one gets a plain new identifier, since it keeps nothing on disk.
-        copy.storageID = silo.isEphemeral ? UUID() : takeRecycledStore()
+        copy.storageID = silo.isEphemeral ? UUID() : freshStore()
         silos.append(copy)
         persist()
         // The pages the original visited, newest first and under the copy's own
@@ -1408,25 +1420,10 @@ final class SiloStore: ObservableObject {
             history[copy.id.uuidString] = pages
             persistHistory()
         }
-        // The sign-ins are read from the store the pages actually use, then
-        // written into the copy's own store. This is the path an imported
-        // cookie file takes, so a store recycled from a deleted book is filled
-        // only after its wipe has finished.
-        //
-        // Both writes wait for that wipe, and the cache goes in first: a page
-        // that trusts a cached file finds it before the cookies send it there.
-        // A memory-only book has no cache on disk, so nothing is copied.
-        cookies(for: silo) { [weak self] stored in
-            guard let self else { return }
-            DispatchQueue.main.async {
-                self.whenStoreReady(for: copy) {
-                    self.copyCache(from: silo, to: copy) { _ in
-                        guard !stored.isEmpty else { return }
-                        self.writeCookies(stored, for: copy, replacingDomainCookies: false) { _ in }
-                    }
-                }
-            }
-        }
+        // The original's cookies and cache stay with the original (build #49).
+        // Copying them made the copy one visitor with the original to every site
+        // it was signed in to - the same session cookie, the same tracking
+        // cookie - even from another address.
         return copy
     }
 
@@ -2096,28 +2093,22 @@ final class SiloStore: ObservableObject {
     /// Every handout is written down as a pending wipe before it is returned,
     /// so no path — an add, a link book, a hydrated shelf — can reach the store
     /// without the wipe that runs before its first page.
-    private func takeRecycledStore() -> UUID {
-        guard let recycled = recycledStores.popLast() else { return UUID() }
-        SiloStore.persistRecycledStores(recycledStores)
-        pendingWipes.insert(recycled)
-        SiloStore.persistPendingWipes(pendingWipes)
-        return recycled
+    private func freshStore() -> UUID {
+        // A new book never takes the identifier of a deleted one (build #49).
+        // The wipe that guarded the hand-out only asked WebKit to remove the
+        // data, and a page of the deleted book could still write a cookie after
+        // that, so a new Cellu could open on the old one's sign-in. The empty
+        // shell bought nothing that a fresh identifier does not: WebKit's
+        // remove(forIdentifier:) is what crashes, never a new identifier.
+        UUID()
     }
 
-    /// How many empty stores are kept for new books. The list is capped: an
-    /// identifier dropped from the end is purged like any other book's, so the
-    /// empty folder it names does not sit on disk for ever either.
-    private static let maxRecycledStores = 8
-
     private func recycle(_ identifier: UUID) {
-        guard !recycledStores.contains(identifier),
-              !silos.contains(where: { $0.storageID == identifier }) else { return }
-        recycledStores.append(identifier)
-        // The oldest is the one nothing has taken, so it is the one to drop.
-        while recycledStores.count > SiloStore.maxRecycledStores {
-            SiloStore.rememberPurge(recycledStores.removeFirst())
-        }
-        SiloStore.persistRecycledStores(recycledStores)
+        // A deleted book's identifier is purged, never kept for a new book
+        // (build #49). Keeping it bought a flat store count and cost the one
+        // thing a Cellu promises: its own cookies.
+        guard !silos.contains(where: { $0.storageID == identifier }) else { return }
+        SiloStore.rememberPurge(identifier)
     }
 
     /// Wipes a store a book is wearing for the first time. Runs on the way to
@@ -2148,10 +2139,6 @@ final class SiloStore: ObservableObject {
         let legacy = UserDefaults.standard.array(forKey: SiloStore.legacyOrphanedStoresKey) as? [String] ?? []
         UserDefaults.standard.removeObject(forKey: SiloStore.legacyOrphanedStoresKey)
         return (stored + legacy).compactMap(UUID.init(uuidString:))
-    }
-
-    private static func persistRecycledStores(_ identifiers: [UUID]) {
-        UserDefaults.standard.set(identifiers.map(\.uuidString), forKey: SiloStore.recycledStoresKey)
     }
 
     private static func loadPendingWipes() -> Set<UUID> {
@@ -2579,6 +2566,13 @@ final class SiloStore: ObservableObject {
             book.isEphemeral && !incoming.contains { $0.id == book.id }
         }
         silos = incoming + localOnly
+        // A shelf pulled from the account gets the same repair a saved one gets
+        // at launch (build #49). Without it two books could wear one identifier
+        // - one cookie jar and one process - or one variant, which is one canvas
+        // and audio pair, until the app was restarted.
+        seedVariantsForExistingSilos()
+        _ = separateStores()
+        _ = repairWornIdentities()
 
         // A proxy's password is the one part of it that stays on the phone that
         // typed it: an incoming copy never carries one, and an address already

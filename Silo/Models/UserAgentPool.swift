@@ -314,48 +314,58 @@ enum UserAgentPool {
     static func profile(at index: Int, variant: Int) -> DeviceProfile {
         let base = entries[screenPosition(index)].profile
         let id = variantID(at: index, variant: variant)
-        let variantSlot = Self.slot(ofVariantID: id)
         return DeviceProfile(width: base.width, height: base.height, scale: base.scale, cores: base.cores,
                              canvasSeed: canvasSeed(forVariantID: id),
                              audioSeed: audioSeed(forVariantID: id),
-                             canvasDensityPercent: density(forSlot: variantSlot),
-                             canvasStep: step(forSlot: variantSlot),
-                             audioDriftMillionths: drift(forSlot: variantSlot),
-                             storageOffsetGB: storageOffset(forSlot: variantSlot),
-                             storageFillMegabytesPerDay: storageFill(forSlot: variantSlot),
+                             canvasDensityPercent: density(forVariant: id),
+                             canvasStep: step(forVariant: id),
+                             audioDriftMillionths: drift(forVariant: id),
+                             storageOffsetGB: storageOffset(forVariant: id),
+                             storageFillMegabytesPerDay: storageFill(forVariant: id),
                              gpu: base.gpu)
     }
 
-    /// How much of a readback this unit shifts: 8% to 30% of the pixels.
+    /// A stable 64-bit mix of one number, so two variants next to each other in
+    /// the pool differ as much as two far apart (build #49).
     ///
-    /// The patches started at 2%, which left 98% of the picture byte for byte
-    /// the same in every book. That separated the hashes and nothing else: a
-    /// page that keeps the image, not the hash, could match two books by
-    /// near-match. A third of a picture, moved by a step, does not.
-    private static func density(forSlot slot: Int) -> Int {
-        8 + slot % 23
+    /// These strengths used to be read from the slot's remainder: every phone's
+    /// first Cellu moved 8% of its pixels by one step, the next by 9%, so two
+    /// pictures stayed about 84% alike. A page that keeps the image, not the
+    /// hash, could group them.
+    private static func mix(_ value: Int) -> UInt64 {
+        var z = UInt64(bitPattern: Int64(value)) &+ 0x9E37_79B9_7F4A_7C15
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
     }
 
-    /// One step, or two for every third slot. The script clamps at 254 instead
-    /// of wrapping, so two steps can never turn 254 into 256.
-    private static func step(forSlot slot: Int) -> Int {
-        (slot / 23) % 3 == 0 ? 2 : 1
+    /// How much of a readback this unit shifts: 8% to 40% of the pixels. The
+    /// patches started at 2%, which left 98% of the picture byte for byte the
+    /// same in every book; a third of a picture, moved by a step, does not.
+    private static func density(forVariant id: Int) -> Int {
+        8 + Int(mix(id) % 33)
+    }
+
+    /// One, two or three steps. The script clamps at 254 instead of wrapping, so
+    /// three steps can never turn 254 into 257.
+    private static func step(forVariant id: Int) -> Int {
+        1 + Int(mix(id &+ 1) % 3)
     }
 
     /// The audio drift: 4 to 20 millionths per sample, in place of a flat 2.
-    private static func drift(forSlot slot: Int) -> Int {
-        4 + slot % 17
+    private static func drift(forVariant id: Int) -> Int {
+        4 + Int(mix(id &+ 2) % 17)
     }
 
     /// How full this unit's disk reads: 4 GB to 60 GB, which is what one of
     /// these phones holds in photos, apps and messages on any ordinary day.
-    private static func storageOffset(forSlot slot: Int) -> Int {
-        4 + slot % 57
+    private static func storageOffset(forVariant id: Int) -> Int {
+        4 + Int(mix(id &+ 3) % 57)
     }
 
-    /// What this unit takes in each day: 10 to 50 MB, from its slot.
-    private static func storageFill(forSlot slot: Int) -> Int {
-        10 + slot % 41
+    /// What this unit takes in each day: 10 to 50 MB.
+    private static func storageFill(forVariant id: Int) -> Int {
+        10 + Int(mix(id &+ 4) % 41)
     }
 
     /// The space this unit has used, in bytes, as of `now`: the share it held
