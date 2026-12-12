@@ -590,6 +590,19 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #42 / 39.5: a new Cellu opens `https://fingerprint.com/`** (`eaa617e`): the owner
+  named the default link. Google sat in five places and all five moved: `Silo.homeURL` (the struct
+  default), `defaultBookTemplate` (the blueprint a link tapped in a note builds), `loadDefaultBookTemplate`'s
+  fallback, the empty-shelf seed, the restored-shelf seed, and the new-Cellu button in `SiloListView`. The
+  `Personal` demo Cellu on a fresh shelf opens it too; `Shopping` keeps `amazon.com`, because that demo
+  sells what its name says. A template saved by an earlier build still held the old default, so
+  `loadDefaultBookTemplate` repairs it once under `silo.homeDefaultFingerprint`, and only when the saved
+  value is the exact old Google address, so a page the user typed is left alone. Existing Cellus keep the
+  home link they already have. Built on `soryrdh` by the push (run `48926549426`, artifact `16595339218`).
+  IPA 2,071,484 bytes, md5 `798e5b9a18399f0d305074ecb8265147`, `CFBundleShortVersionString` 39.5 read from
+  the plist inside the IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release
+  `build-44` on `aloayeigueh-stack` carries it (id `479138518`, asset `868483177`, re-downloaded md5
+  identical). Runtime unverified.
 - **2026-12-12, build #41 / 39.0: the next Cellu's phone cannot be known in advance** (`50ca117`): the
   owner asked that the next build's device not be known. It was: `nextUserAgentIndex()` took the nearest
   unseen phone to this install's start (`min` over `gap(from: poolStart, to:)`), a fixed walk down the pool,
@@ -1196,7 +1209,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **39.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 39.5.** (rule 11)
+- Version: **39.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 40.0.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1722,6 +1735,21 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-12 — Build #42 / 39.5: every new Cellu opens fingerprint.com
+
+Asked: "the default web link for a cellu should be https://fingerprint.com/".
+
+- Five places carried Google as the home page: the `Silo` default, the note-link template, that template's
+  fallback, the empty shelf seed, the restored shelf seed, and the new-Cellu button. All now read
+  `https://fingerprint.com/`.
+- The `Personal` demo on a fresh shelf opens it too; `Shopping` keeps `amazon.com`.
+- A template saved before this build kept Google in its stored copy, so it is repaired once, and only when
+  it is still the exact Google address. A home page the user typed stays.
+- Cellus already on a shelf keep their own home link. This build sets the default, not the existing books.
+
+**Next step:** update over the old build and make a new Cellu: it must open fingerprint.com. Then open
+Settings and tap a link in a note: the Cellu it builds must open fingerprint.com as well.
 
 ### 2026-12-12 — Build #41 / 39.0: the next phone is drawn at random
 
