@@ -612,6 +612,23 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #53 / 45.0: bigger data, not more code** (`f254219`): the owner asked for the
+  four additions that cost megabytes. Three are in, and the fourth is in as far as this app allows:
+  **(a) filter lists** — `Tools/lists.mjs` now builds one rule file from EasyList, EasyPrivacy and Peter
+  Lowe, deduplicated, 49,140 → **107,970 hosts**, 920,786 → **2,120,239 bytes**; **(b) personas** — the
+  country table went 64 → **160 countries**, each with locale, IANA zone and keyboard language, so a proxy
+  in any of them gets a persona instead of the phone's own; **(c) catalogue** — the pool keeps its three
+  screen-matched phones and gained the **real 18.x releases** the 16 Pro Max shipped on, 14 → **20 rows**
+  (400 variants); **(d) languages** — German, French and Spanish `Localizable.strings` beside English, 54
+  plain labels each, for the labels that carry no value. **Not done, and why:** a 500-phone catalogue cannot
+  be honest here. A stylesheet reads the real screen and no script changes it, so only phones with this
+  screen may be worn — three models. More rows of the same three phones would be the "variants that are
+  similar" the owner asked to remove in build #50, and no font metrics or canvas hashes of real iPhones can
+  be had without the phones. The IP-to-country half of the geo table needs a licensed database; what a page
+  actually uses is country to persona, and that is what grew. `scripts/isolation-check.sh` now has 52
+  checks, all passing. IPA **2,652,387 bytes, md5 15e6f145bde0d0eb7e4af8e50f12fb24**, plist 45.0, on `G:\My Drive\Cellu.ipa` and `artifacts/`;
+  release `build-55` on `aloayeigueh-stack`. **Cost to watch:** 108k rules per Cellu compile into WebKit
+  content blockers, so the first page of a new Cellu may be slower; nothing here was measured on a device.
 - **2026-12-12, build #52 / 44.5: the exit is read from this account's own server** (`4bbcc37`):
   the proxy probe used to ask ipwho.is and ipapi.co where a Cellu leaves from, so every probe told a third
   party an address and a country it had no reason to know. The Worker `silo-api` now answers `GET /v1/ip`
@@ -1389,7 +1406,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **44.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 45.0.** (rule 11)
+- Version: **45.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 45.5.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1876,7 +1893,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for Cellu 44.5 (build #54) device feedback** — open a fingerprint test page in two Cellus and
+1. **Ask for Cellu 45.0 (build #55) device feedback** — open a fingerprint test page in two Cellus and
    compare: the browser should read as Safari, with the same touch points, cameras and media queries on both,
    and different canvas, audio and colour on each. Then make a Cellu and watch it take a check by itself.
    `scripts/isolation-check.sh` re-checks the source in one second.
@@ -1921,6 +1938,21 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-12 — Cellu build #53: the data the owner asked for
+
+Asked: "Device profile catalogue ... Tracker and ad lists ... Geo table ... Localisations ... do this all of
+them."
+
+- **Filter lists:** `Tools/lists.mjs` is new and builds one file from EasyList, EasyPrivacy and Peter Lowe,
+  keeping only `||host^` rules and the modifiers a WebKit blocker can honour. 107,970 hosts, 2.1 MB.
+- **Personas:** 64 → 160 countries, with locale, zone and keyboard language each.
+- **Catalogue:** 20 rows, the three 6.9-inch phones across real releases from iOS 18.0 to 27.2.1. Not 500:
+  the screen rule leaves three models, and 500 rows of them would be the near-identical variants build #50
+  removed.
+- **Languages:** de/fr/es Localizable.strings, 54 labels each, English keys unchanged. Interpolated
+  sentences are still built in code, so they stay English until they get a format string each.
+- 52 checks pass; commit `f254219`; four copies of `main`; CI run `48971186343`.
 
 ### 2026-12-12 — Cellu build #52: the exit comes from our own server
 
