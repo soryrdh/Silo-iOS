@@ -628,8 +628,11 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   curated domains in `RuleBuilder.trackerDomains` still block the path-precise ones (`facebook.com/tr`,
   `yandex.ru/metrika`, `connect.facebook.net`). `Tools/lists.test.mjs` pins both halves — the converter's
   decisions on a fixture, and that the shipped file carries no widened host — CI runs it before the build, and
-  `scripts/isolation-check.sh` has 24a–24e (57 checks, all passing). **No IPA exists for this commit** — see the
-  billing note below — so `G:\My Drive\Cellu.ipa` is still 45.0.
+  `scripts/isolation-check.sh` has 24a–24e (57 checks, all passing). **IPA 2,625,936 bytes, md5
+  `89c992f9f235be2b9b8beaa8cdb27b30`**, plist `45.5` / version 1, on `G:\My Drive\Cellu.ipa`, in
+  `silo-ios\artifacts\` (three names, same bytes), and released as `build-56` — "Cellu 45.5 (build 56)" — on
+  `soryrdh`, `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee`, so every copy's `/releases/latest` is this
+  build. Built from `718e555` by run #22 on `soryrdh` (13:32–13:40 UTC, 8 minutes wall).
 - **2026-12-12, CI cannot build right now, and both gates are now proven, not guessed.** *(a) The four older
   accounts are out of macOS minutes.* The check-run annotation on `soryrdh` #21 says it outright: "The job was
   not started because recent account payments have failed or your spending limit needs to be increased." A free
@@ -638,18 +641,25 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   (`GET /users/<name>/settings/billing/usage`). It is not capacity and not the image: `macos-15-intel`,
   `macos-15`, `macos-14`, `macos-13` and a plain **Linux** job (`Build Android APK`) all die in ~3 s with 0
   steps and no runner. *(b) `ALoayyeee`, the account the owner named for builds, has Actions switched off for
-  the whole account.* Both tokens the owner pasted (`.secrets/github-chat-2026-12-12.txt` and
-  `github-chat-2-2026-12-12.txt`) are the same account — id 368223292, created 2026-12-12T12:57Z, email
-  verified, free plan, full `repo`/`workflow` scopes, and push works — but a dispatch answers 422 "Actions has
-  been disabled for this user", a push creates no run, and **a brand-new public repo with a one-line
-  `ubuntu-latest` workflow is refused the same way**, which rules out the private-repo, billing and
-  repo-permission explanations. That probe repo (`ALoayyeee/ci-probe`) was deleted. Everything else on that
+  the whole account.* All three tokens the owner pasted (`.secrets/github-chat-2026-12-12.txt`,
+  `github-chat-2-2026-12-12.txt`, `github-chat-3-2026-12-12.txt`) are the same account — id 368223292, created
+  2026-12-12T12:57Z, email verified, free plan, full `repo`/`workflow` scopes, and push works — but a dispatch
+  answers 422 "Actions has been disabled for this user", a push creates no run, and **a brand-new public repo
+  with a one-line `ubuntu-latest` workflow is refused the same way**, which rules out the private-repo, billing
+  and repo-permission explanations. That probe repo (`ALoayyeee/ci-probe`) was deleted. Everything else on that
   account is ready: `main` at `718e555`, `ios.yml` on it with `workflow_dispatch` and a `Silo/**` push trigger,
-  `default_workflow_permissions: write`, `BUILD_NUMBER=56` so its release tags `build-56`. **So the build needs
-  one of: Actions re-enabled on `ALoayyeee` (GitHub support — it is new and its 200 macOS minutes are
-  untouched); a payment method / spending limit on one older account (~$0.50 a build); the January reset; or a
-  build in a *public* repo, where GitHub Actions minutes are free and unlimited — that last one is the owner's
-  call, because it publishes the source.**
+  `default_workflow_permissions: write`, `BUILD_NUMBER=56`.
+- **2026-12-12, the way through: a public repository for the length of the build.** GitHub Actions is free and
+  unlimited on public repositories, so the spending-limit block never applies there — the same account, the same
+  minutes, the same image, and the job starts. At the owner's instruction ("change it to public and build") the
+  mirror was made public, `ios.yml` was dispatched, and run #22 finished green in 8 minutes; both repositories
+  were then put back to private, so the public window was ~16 minutes. So the answer to "no
+  macOS minutes left" is now a documented procedure rather than a wall: `scripts/build-public.ps1` records the
+  visibility, makes the repo public, dispatches, polls, downloads the IPA, and restores the original visibility
+  in a `finally` block whatever happens; `scripts/publish-release.ps1` creates `build-56` and uploads
+  `Silo-unsigned.ipa` on the three release accounts. **The source is visible to anyone for those minutes** —
+  brief, and the history carries no credentials (checked: no `ghp_`/`sk-`/`PRIVATE KEY`/`.dev.vars`, only a D1
+  database id in an old `wrangler.toml`), so the exposure is the code itself.
 - **2026-12-12, build #53 / 45.0: bigger data, not more code** (`f254219`): the owner asked for the
   four additions that cost megabytes. Three are in, and the fourth is in as far as this app allows:
   **(a) filter lists** — `Tools/lists.mjs` now builds one rule file from EasyList, EasyPrivacy and Peter
@@ -1931,19 +1941,18 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Get the 45.5 build out, then ask for device feedback on it.** The fix for "it does not load site fully" is
-   committed and pushed (`5191c7f`); it needs an IPA, and no CI job will start. Two proven blocks, and the owner
-   picks the way round them: **(a)** re-enable Actions on `ALoayyeee` — the account named for builds, whose 200
-   macOS minutes are untouched, but whose Actions GitHub has switched off for the whole account (a public probe
-   repo was refused too, so it is not the repo or the private-repo billing); **(b)** put a payment method or
-   spending limit on one older account (~$0.50 a build) — their December macOS minutes are spent, and the
-   check-run says so in words; **(c)** wait for the January reset; **(d)** build in a **public** repo, where
-   Actions minutes are free and unlimited — only the owner can accept publishing the source. Once one holds, run
-   `ios.yml`, download the artifact, publish `build-56` on `n2dckjj6nn-arch`, `aloayeigueh-stack` and
-   `ALoayyeee`, and copy it to `G:\My Drive\Cellu.ipa`. Then ask for feedback: a page that used to come up
-   half-loaded — one that pulls a script or stylesheet from GitHub, jsDelivr, Google APIs, Microsoft or Amazon —
-   should now render whole, and the fingerprint page should still read as Safari in two Cellus with different
-   canvas, audio and colour. `scripts/isolation-check.sh` re-checks the source in one second.
+1. **Ask for device feedback on 45.5.** It is out: IPA 2,625,936 bytes, md5
+   `89c992f9f235be2b9b8beaa8cdb27b30`, release `build-56` on all four accounts, `G:\My Drive\Cellu.ipa`
+   refreshed. The thing to check is the report that started it — a page that used to come up half-loaded, one
+   that pulls a script, stylesheet, font or XHR from GitHub, jsDelivr, Google APIs, gstatic, Microsoft, Amazon or
+   Apple, should now render whole; the fingerprint page should still read as Safari in two Cellus with different
+   canvas, audio and colour. **If a page still stops early, the next suspect is `RuleBuilder.trackerDomains`
+   (48 curated host+path rules) and the per-identity proxy, not the list file** — the list is now provably free
+   of whole-host blocks (`node Tools/lists.test.mjs`).
+2. **The next build uses the public-repo route, and it is one command.** The accounts have no macOS minutes left
+   until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1` makes the
+   mirror public, dispatches `ios.yml`, waits, downloads the IPA and restores privacy; then
+   `scripts/publish-release.ps1` publishes it. Bump `MARKETING_VERSION` to 46.0 and `BUILD_NUMBER` to 57 first.
 2. **Ask for NOOK n83 device feedback** — the type boxes on the alphabet page are now the size of the
    NOOK page's own box row (36-point keys, 16-point labels, the same 6-point gap), so each letter row is
    about 7 points shorter than in n82; the letters are 42-point keys with 28-point glyphs, return is the `↵` mark, and the digit and symbol pages are 42-point rows with an empty band under them; the open question is whether the smaller keys and that empty band look right (n82), and whether 0.045 s presses feel quick enough or too sharp: whether holding the space bar and sliding up or down moves the
@@ -1999,18 +2008,24 @@ Asked: "it does not load site fully", then "build with this github account" (a t
   a path rule is dropped. Rule file 107,970 → 102,987 applications, 2,120,239 → 2,049,025 bytes, the ad lists
   and the 48 curated domains unchanged. `Tools/lists.test.mjs` runs in CI and `isolation-check.sh` gained
   24a–24e (57 checks pass).
-- **Build blocked, not by code, and both blocks are proven.** The four older accounts are out of macOS minutes:
-  the check-run annotation on `soryrdh` #21 reads "The job was not started because recent account payments have
+- **Shipped anyway, through a public repository — the owner's instruction, and the only free way.** GitHub
+  Actions is free and unlimited on public repos, so the spending limit never applies: the mirror went public at
+  13:31 UTC, run #22 went green at 13:40, and both repos were private again by 13:47. **IPA 2,625,936 bytes, md5
+  `89c992f9f235be2b9b8beaa8cdb27b30`**, on `G:\My Drive\Cellu.ipa` and in `artifacts\`, released as `build-56`
+  ("Cellu 45.5 (build 56)") on `soryrdh`, `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` — every
+  `/releases/latest` now answers this build. Before publishing, the whole history was scanned for credentials:
+  none (no `ghp_`/`sk-`/`PRIVATE KEY`/`.dev.vars`; only a D1 database id in an old `wrangler.toml`). The route is
+  scripted: `scripts/build-public.ps1` (public → dispatch → poll → download → private, in a `finally` block) and
+  `scripts/publish-release.ps1` (create the release, upload the IPA).
+- **The two blocks that made this necessary, both proven.** The four older accounts are out of macOS minutes: the
+  check-run annotation on `soryrdh` #21 reads "The job was not started because recent account payments have
   failed or your spending limit needs to be increased", and a free plan's 200 macOS minutes a month stand at
-  `soryrdh` 193.5, `ALoayye` 193.5, `n2dckjj6nn-arch` 193.3, `aloayeigueh-stack` 204.2. Every macOS label and a
+  `soryrdh` 193.5, `ALoayye` 193.5, `n2dckjj6nn-arch` 193.3, `aloayeigueh-stack` 204.2 — every macOS label and a
   Linux job die in ~3 s with 0 steps. And `ALoayyeee`, the account the owner named for builds, has Actions off
-  for the whole account: both pasted tokens are that account (id 368223292, created 12:57Z, email verified,
-  full scopes, push works), yet dispatch answers 422 "Actions has been disabled for this user", a push creates
-  no run, and a brand-new **public** repo with a one-line `ubuntu-latest` workflow is refused the same way (that
-  probe was deleted). No IPA exists for 45.5; the Drive still holds 45.0.
-- **New build home:** `ALoayyeee/Silo-iOS`, private, `main` at `718e555`, workflow made writable,
-  `BUILD_NUMBER=56` set so its release is tagged `build-56` rather than `build-1`. Only the Actions switch is
-  missing.
+  for the whole account: all three pasted tokens are that account (id 368223292, created 12:57Z, email verified,
+  full scopes, push works), yet dispatch answers 422 "Actions has been disabled for this user", a push creates no
+  run, and a brand-new **public** repo with a one-line `ubuntu-latest` workflow is refused the same way (that
+  probe was deleted). That account still cannot run a job of its own; the build came from `soryrdh`.
 
 ### 2026-12-12 — Cellu build #53: the data the owner asked for
 

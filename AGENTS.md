@@ -67,6 +67,34 @@ XcodeGen, so a syntax error fails the build. Run it by hand with
 A new literal must be complete JavaScript (the helper in `header()` is the one that `assemble` closes).
 Any literal the reader cannot find is reported as a failure, never skipped.
 
+## When the accounts are out of macOS minutes, build in a public repo for the duration
+
+A free plan gets about 200 macOS minutes a month (2,000 at the 10× macOS rate), and past that
+GitHub refuses the job before it starts — 0 steps, no runner, and the check-run says "recent
+account payments have failed or your spending limit needs to be increased". **GitHub Actions is
+free and unlimited on public repositories**, so the way through without paying is to make the
+repository public for the length of the build and put it back afterwards. The owner approved this
+on 2026-12-12 ("change it to public and build").
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-release.ps1
+```
+
+`build-public.ps1` records the current visibility, makes the repo public, dispatches `ios.yml`,
+polls, downloads the IPA to `artifacts\build-<run>\`, and restores the original visibility in a
+`finally` block whatever happens. `publish-release.ps1` creates the release and uploads
+`Silo-unsigned.ipa`.
+
+Two rules for it. **Never leave the repository public** — the source is visible for those minutes,
+which is the price of the free runner, and the scripts exist to keep the window short. And
+**bump the version first**: `MARKETING_VERSION` in `project.yml` (+0.5 per shipped build) and
+`BUILD_NUMBER` in the repo variables (+1), or the release tag and the About screen will both lie.
+
+Before making a repository public, scan the history for credentials (`git log --all -S'ghp_'` and
+the same for `sk-`, `PRIVATE KEY`, `.dev.vars`). The check on 2026-12-12 found none, only a D1
+database id in an old `wrangler.toml`.
+
 ## A filter rule is dropped, never widened
 
 The bundled rule file is generated, and the one translation that can hurt a page is the path. A
