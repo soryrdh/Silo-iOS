@@ -604,6 +604,20 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #48 / 42.5: no picker hands out a retired identity** (`fdaa560`): the owner asked that
+  "the id picker should never enlist a retired ID". `VisitorLedger.Entry` now keeps `variantID` — the phone and
+  canvas slot the reading came from — and `VisitorLedger.holds(variantID:excluding:)` answers for it: a retired
+  row always counts, a live row counts unless it is the asking Cellu's own. `SiloStore.identityIsFree(_:)`
+  asks that and the shelf, and every hand-out path obeys it: `makeDraft` (a new Cellu), `giveNewIdentity`,
+  `update(_:)` (a phone picked by hand — the **slot** moves, so the chosen phone is kept and the visitor stays
+  new), duplicates (the copy no longer shares the original's identity) and a new launch pass
+  `repairWornIdentities()` for a shelf restored or synced from elsewhere. Built on `soryrdh` (run
+  `48939294760`, artifact `16602580117`). IPA **2,217,785 bytes**, md5 `2fe623c1c64300f951c6ae158d901080`,
+  plist 42.5 read from the IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release
+  `build-50` on `aloayeigueh-stack` (id `479212543`, asset `868865252`, re-downloaded md5 identical).
+  **A note on the pass:** a `git reset --hard FETCH_HEAD` in `silo-ios` threw away the uncommitted edits once;
+  they were re-applied, and the first commit of this build (`5380c8b`) carries only the version bump — the code
+  is in `fdaa560`. Runtime unverified.
 - **2026-12-12, build #47 / 42.0: up to five tabs in one Cellu** (`1a02ced`): the owner asked that "on a cellu,
   i should be able to add up to 5 tabs in one cellu and switch between them", and that "all the tabs will
   carry all the info of the cellu". A tab is a page of the same Cellu — the same store, phone, proxy and
@@ -1296,7 +1310,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **42.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 42.5.** (rule 11)
+- Version: **42.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 43.0.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1843,6 +1857,22 @@ IPA (artifact `16600817975`), plist 29.0, appex `n82`: 1,120,459 bytes, md5
 `7C5F5A961DDA2B0900A078B40F7958C0`, copied to `G:\My Drive\Nook.ipa` and `ios/artifacts/`, published as
 `ios-29.0` on `aloayeigueh-stack` (id `479194681`, asset `868772507`, downloaded back identical). Runtime
 unverified.
+
+### 2026-12-12 — Build #48 / 42.5: no picker hands out a retired identity
+
+Asked: "the id picker should never enlist a retired ID".
+
+- The hole: a visitor ID is a phone plus a canvas/audio slot. Two Cellus could wear one pair, because a hand-picked
+  phone in the editor keeps the Cellu's slot, and a duplicate started on the original's pair.
+- `VisitorLedger.Entry` gained `variantID`, written by every check; `holds(variantID:excluding:)` is the rule.
+- `identityIsFree(_:)` = the shelf does not wear it and the record does not hold it.
+- Applied in `makeDraft` (a new Cellu), `giveNewIdentity` (a re-roll, three tries), `update(_:)` (hand-picked
+  phone: the slot moves, the phone stays) and at launch in `repairWornIdentities()`.
+
+**Checked:** CI run `48939294760` compiled; plist 42.5; IPA 2,217,785 bytes, md5
+`2fe623c1c64300f951c6ae158d901080`, Drive + both artifacts identical, release `build-50` verified.
+**Not verified:** no phone here, so the slot-moves behaviour was not seen. What to look at: pick a phone by hand
+that an old Cellu wore, save, and run **Check every Cellu** — the row must read New visitor, never a retired ID.
 
 ### 2026-12-12 — Build #47 / 42.0: up to five tabs in one Cellu
 
