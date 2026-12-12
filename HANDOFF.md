@@ -590,6 +590,20 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #44 / 40.5: the check can fix a repeat** (`cbf2c45`): the owner asked to "use it to
+  ensure that cellu is a different cellu", so the reading gained the power to act. `SiloCheck` gained
+  `Check every Cellu` (Settings → Privacy), which reads the whole shelf one Cellu at a time in
+  `ShelfCheck`: one web view at a time, each with its own proxy, and a row per Cellu reading **New visitor**,
+  **Same visitor as …**, **New visitor, same address** or the failure. A repeat row carries the fix:
+  `SiloStore.giveNewIdentity(to:)` forgets that Cellu's ledger row, hands it a phone no other Cellu wears
+  (`nextUserAgentIndex(avoiding:)`) and a fresh canvas and audio pair (`assignVariant`), and the shelf is read
+  again, so the claim is measured and not assumed. The single-Cellu sheet offers the same button and closes.
+  `CelluCheck` now settles once — after the reading, the address (with an 8-second cap on the probe) and its
+  one ledger row — so a check leaves exactly one record. Built on `soryrdh` by the push (run `48929508029`,
+  artifact `16597930209`). IPA 2,175,495 bytes, md5 `9160786006181d3d53bc272f13bede01`,
+  `CFBundleShortVersionString` 40.5 read from the plist inside the IPA, copied to `G:\My Drive\Cellu.ipa`
+  and both `artifacts/` folders. Release `build-46` on `aloayeigueh-stack` carries it (id `479153441`,
+  asset `868555989`, re-downloaded md5 identical). Runtime unverified.
 - **2026-12-12, build #43 / 40.0: Test this Cellu, with the free FingerprintJS bundled** (`f7fc8f3`): the
   owner asked for a repeated-Cellu detector and to "install Fingerprint". The published get-started page is
   for a web project (`npx fingerprint`, a browser sign-in, an API key) and cannot run in a native app, so
@@ -1227,7 +1241,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **40.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 40.5.** (rule 11)
+- Version: **40.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 41.0.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1753,6 +1767,25 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-12 — Build #44 / 40.5: the check can fix a repeat
+
+Asked: "now use it to ensure that cellu is a different cellu".
+
+- The reading existed but only reported. Now it acts: Settings → Privacy → **Check every Cellu** reads the
+  whole shelf, one Cellu at a time, and each row says **New visitor**, **Same visitor as <name>**, **New
+  visitor, same address** or the failure.
+- Every repeat row carries **Give this Cellu a new identity**. It forgets that Cellu's old reading, hands it
+  a phone no other Cellu wears and a fresh canvas and audio pair, and starts the shelf reading again — the
+  only honest way to claim the fix worked.
+- The single-Cellu sheet has the same button, and closes.
+- One web view at a time on purpose: each check carries a proxy and a page, and running them together would
+  push several through one store.
+- A probe that cannot answer gives up after 8 seconds, so one dead proxy does not hold the shelf.
+
+**Next step:** update over the old build, give two Cellus two different proxies, open Settings → **Check
+every Cellu** and press the fix on anything red. Then run it again: no red row means no site counts two of
+them as one visitor.
 
 ### 2026-12-12 — Build #43 / 40.0: Test this Cellu, with FingerprintJS bundled
 
