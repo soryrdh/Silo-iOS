@@ -34,8 +34,8 @@ check "5a strengths read the variant, not the slot" \
   "grep -q 'canvasDensityPercent: density(forVariant: id)' Silo/Models/UserAgentPool.swift && ! grep -q 'forSlot:' Silo/Models/UserAgentPool.swift"
 check "5b the pool holds 20 variants per phone, each strength different" \
   "grep -q 'static let variantsPerEntry = 20' Silo/Models/UserAgentPool.swift && ! grep -q 'func mix' Silo/Models/UserAgentPool.swift"
-check "5c every slot of a phone has its own density and drift" \
-  "grep -q '8 + slot(ofVariantID: id)' Silo/Models/UserAgentPool.swift && grep -q '4 + slot(ofVariantID: id)' Silo/Models/UserAgentPool.swift"
+check "5c every variant has its own density, and every slot its own drift" \
+  "grep -qF '55 + (id * 37) % 11' Silo/Models/UserAgentPool.swift && grep -q '4 + slot(ofVariantID: id)' Silo/Models/UserAgentPool.swift"
 
 # 6. The phone record is never cleared.
 check "6  used phone record is never reset" \
@@ -160,6 +160,18 @@ check "25d variants are far apart in the audio sequence" \
   "grep -q 'id \* 14_287' Silo/Models/UserAgentPool.swift"
 check "25e the audio self-test ships and runs in CI" \
   "test -f Tools/audio.test.mjs && grep -q 'Tools/audio.test.mjs' .github/workflows/ios.yml"
+
+# ---- Build #56: every variant paints a different canvas, not just a different hash.
+check "26a the canvas sequence is a 32-bit xorshift" \
+  "grep -q 'state ^= state << 13' Silo/Web/Fingerprint.swift && grep -q 'Math.imul(x, 0x7feb352d)' Silo/Web/Fingerprint.swift"
+check "26b the old double-width linear step is gone" \
+  "! grep -qF 'state = (state * 1103515245' Silo/Web/Fingerprint.swift"
+check "26c a canvas step moves up or down, clamped at both ends" \
+  "grep -q 'move = function (value, sign, amount)' Silo/Web/Fingerprint.swift && grep -q 'sign < 0 ? 255 - amount : 255' Silo/Web/Fingerprint.swift"
+check "26d every variant has its own density and step" \
+  "grep -qF '55 + (id * 37) % 11' Silo/Models/UserAgentPool.swift && grep -qF '5 + (id * 11) % 3' Silo/Models/UserAgentPool.swift"
+check "26e the canvas self-test ships and runs in CI" \
+  "test -f Tools/canvas.test.mjs && grep -q 'Tools/canvas.test.mjs' .github/workflows/ios.yml"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

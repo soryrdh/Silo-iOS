@@ -95,6 +95,29 @@ Before making a repository public, scan the history for credentials (`git log --
 the same for `sk-`, `PRIVATE KEY`, `.dev.vars`). The check on 2026-12-12 found none, only a D1
 database id in an old `wrangler.toml`.
 
+## Every variant paints its own canvas, and the picture must differ, not just the hash
+
+Canvas readback is where a GPU shows through. Build #55 shipped **400 distinct
+canvas hashes** and still failed the owner's test — "no variant should share the
+same canvas noise" — because the closest two variants agreed on **96% of their
+pixels**. The cause was the sequence, not the strength: the patch stepped a
+linear congruential generator on a double, `state * 1103515245 + 12345`. That
+product is 2.4e18, past the 9e15 a double holds exactly, so the low bits were
+rounded away and every seed fell onto one short cycle — two variants produced
+the same noise shifted by a pixel. `canvasPatch` now mixes the seed into a
+32-bit xorshift (`Math.imul`, `>>> 0`), and the step moves **up or down** on 55%
+to 65% of the pixels by five to seven steps, clamped at 0 and 255.
+
+`Tools/canvas.test.mjs` runs the real patch against a fake canvas and measures
+the closest pair in the pool: it fails below 2.0 mean absolute channel
+difference or below 40% of pixels differing. Measured now: **2.54 and 50%**, all
+of them by four steps or more; the shipped #55 code scores **0.11 and 4.3%** on
+the same fixture. Run it by hand with `node Tools/canvas.test.mjs`; CI runs it
+before XcodeGen and `scripts/isolation-check.sh` has 26a–26e.
+
+Never reintroduce a floating-point LCG in either patch, and never judge this by
+the hash alone: two different hashes can be the same picture.
+
 ## Every variant answers with its own audio, and the render is where that is read
 
 The audio fingerprint a site actually takes is not the analyser: it is one

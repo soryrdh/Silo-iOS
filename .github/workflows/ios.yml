@@ -57,6 +57,13 @@ jobs:
       - name: Check no two variants share an audio reading
         run: node Tools/audio.test.mjs
 
+      # And the same for the canvas. Build #55 shipped 400 distinct canvas hashes
+      # while the closest two variants still agreed on 96% of their pixels: the
+      # sequence was a linear one on a double, whose rounded low bits dropped
+      # every seed onto one short cycle, so two variants came out a pixel apart.
+      - name: Check no two variants share a canvas reading
+        run: node Tools/canvas.test.mjs
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

@@ -349,19 +349,20 @@ enum UserAgentPool {
                              gpu: base.gpu)
     }
 
-    /// How much of a readback this unit shifts: 8% to 27%, one point for every
-    /// slot, so no two slots of a phone move the same share of the picture
-    /// (build #50). The patches started at 2%, which left 98% of the picture
-    /// byte for byte the same in every book; a fifth of a picture, moved by a
-    /// step, does not.
+    /// How much of a readback this unit shifts: 55% to 65%, a different share
+    /// for every number in the pool, not for every slot of a phone. Build #50
+    /// started at 8% to 27%; build #55 measured the closest two variants and
+    /// found they still agreed on 93% of their pixels, and half a picture moved
+    /// by four to seven steps is what makes the distance real.
     private static func density(forVariant id: Int) -> Int {
-        8 + slot(ofVariantID: id)
+        55 + (id * 37) % 11
     }
 
-    /// One, two or three steps, cycling with the slot. The script clamps at 254
-    /// instead of wrapping, so three steps can never turn 254 into 257.
+    /// Five, six or seven steps, cycling with the number. They move up or down
+    /// per pixel and are clamped at 0 and 255 instead of wrapped, so a step can
+    /// never turn 254 into 257 or 3 into 250.
     private static func step(forVariant id: Int) -> Int {
-        1 + slot(ofVariantID: id) % 3
+        5 + (id * 11) % 3
     }
 
     /// The audio drift: 4 to 23 millionths per sample, one more for every slot,
@@ -411,15 +412,19 @@ enum UserAgentPool {
         return Int((Double(phone.storageOffsetGB) * 1_024 + filled) * 1_048_576)
     }
 
-    /// Seeds inside the range the patches multiply exactly, and no two variants
-    /// share one: the canvas seed is 1,000 + the number, the audio seed a walk
-    /// over 4,000,000 numbers that starts at 4,000,000. The step, 14,287, is odd
-    /// and not a multiple of five, so it shares no factor with 4,000,000 and the
-    /// walk reaches every one of them before it repeats. Spreading it this way
-    /// matters more than the range: with `4,000,000 + id` two neighbouring
-    /// variants were neighbours in the same sequence, which is what made their
-    /// noise look alike. The largest seed is 7,999,999, so the first
-    /// multiplication stays under 2^53 and is exact.
+    /// Seeds inside the range the patches' mixing step reads, and no two
+    /// variants share one: the canvas seed is 1,000 + the number, the audio
+    /// seed a walk over 4,000,000 numbers that starts at 4,000,000. The step,
+    /// 14,287, is odd and not a multiple of five, so it shares no factor with
+    /// 4,000,000 and the walk reaches every one of them before it repeats.
+    /// Spreading it this way matters more than the range: with `4,000,000 + id`
+    /// two neighbouring variants were neighbours in the same sequence, which is
+    /// what made their noise look alike.
+    ///
+    /// The patches no longer use these numbers as a linear congruential state,
+    /// where a double's rounded low bits dropped every seed onto one short
+    /// cycle and two variants came out one pixel apart. They are mixed into a
+    /// 32-bit xorshift now, which neighbouring seeds enter far apart.
     static func canvasSeed(forVariantID id: Int) -> Int { 1_000 + id }
 
     static func audioSeed(forVariantID id: Int) -> Int {
@@ -513,7 +518,7 @@ enum UserAgentPool {
                      profile: DeviceProfile(width: width, height: height, scale: scale, cores: cores,
                                             canvasSeed: seed(agent, "canvas", 100_003),
                                             audioSeed: seed(agent, "audio", 100_003),
-                                            canvasDensityPercent: 2, canvasStep: 1, audioDriftMillionths: 2,
+                                            canvasDensityPercent: 52, canvasStep: 5, audioDriftMillionths: 2,
                                             audioGainMillionths: 0,
                                             storageOffsetGB: 0, storageFillMegabytesPerDay: 0,
                                             gpu: appleGPU))

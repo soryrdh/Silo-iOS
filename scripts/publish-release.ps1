@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-57'
-$title = 'Cellu 46.0 (build 57)'
-$notes = 'Cellu 46.0, build 57. Every variant now answers with its own audio reading. The audio fingerprint a page takes is one OfflineAudioContext render, summed, and until now nothing touched it: all variants shared WebKit''s own value. The render is now scaled by the variant''s own gain (a 12% spread over 400 steps) and its sample sequence is walked by a seed far from its neighbour''s, so no two Cellsus sum to the same audio. oncomplete, the complete event and the promise all hand out the same shaped buffer. Unsigned IPA for sideloading.'
+$tag = 'build-58'
+$title = 'Cellu 46.5 (build 58)'
+$notes = 'Cellu 46.5, build 58. No two variants paint the same canvas. The canvas noise was a linear step on a double, whose rounded low bits dropped every seed onto one short cycle: 400 distinct hashes, but the closest two variants agreed on 96% of their pixels. It is now a 32-bit xorshift, seeded through a mixing step, moving 55% to 65% of the pixels by five to seven steps up or down: the closest two variants differ in half the picture, every pixel by four steps or more. The same fix went into the audio dither. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

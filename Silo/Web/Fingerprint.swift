@@ -676,40 +676,69 @@ enum Fingerprint {
     /// the other would otherwise catch the difference.
     ///
     /// How much of the picture moves, and by how many steps, comes from the
-    /// unit too: 8% to 30% of the pixels, one step or two. At the first 2% the
-    /// images were 98% identical, so two books differed by hash and not by
-    /// picture, and a page that kept the picture could match them.
+    /// unit too: 55% to 65% of the pixels, five to seven steps. Build #50 used
+    /// 8% to 27% and one to three, which left the closest two variants agreeing
+    /// on 93% of their pixels — different hashes, nearly the same picture, and a
+    /// page that kept the picture could still match them.
     ///
-    /// A GPU differs from another GPU by a shade, not by one channel, so all
-    /// three colours move together on the same pixel. The step is clamped, never
-    /// wrapped: 254 + 2 is 254 here, where a wrap would paint a black dot that
-    /// no hardware draws.
+    /// Two things make the distance real. The step moves **up or down** per
+    /// pixel instead of only up: with an upward-only step every variant walked
+    /// white to 254 and stopped, so all of them agreed on every bright pixel,
+    /// while a signed step keeps one variant at 255 and takes the other to
+    /// 255−n. And the sequence is a 32-bit xorshift, not the linear one it used
+    /// to be — see the note in the literal. All three colours still move
+    /// together on the same pixel: a GPU differs from another GPU by a shade,
+    /// not by one channel.
     private static func canvasPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         """
         (function () {
           try {
             var seed = \(phone.canvasSeed) + 1;
-            var state = seed;
+            // The sequence used to be a linear congruential step on a double,
+            // `state * 1103515245 + 12345`. That product is 2.4e18, past the
+            // 9e15 a double holds exactly, so the low bits were rounded away and
+            // every seed collapsed onto one short cycle: two variants produced
+            // the same noise shifted by a pixel, which is why 400 distinct hashes
+            // still looked like one device. This is a 32-bit xorshift, exact in
+            // doubles, seeded through a mixing step so neighbouring seeds start
+            // far apart on a cycle of 2^32 - 1.
+            var mix = function (x) {
+              x = (x ^ (x >>> 16)) >>> 0;
+              x = Math.imul(x, 0x7feb352d) >>> 0;
+              x = (x ^ (x >>> 15)) >>> 0;
+              x = Math.imul(x, 0x846ca68b) >>> 0;
+              return (x ^ (x >>> 16)) >>> 0;
+            };
+            var start = mix(seed) || 1;
+            var state = start;
             var density = \(phone.canvasDensityPercent) / 100;
             var delta = \(phone.canvasStep);
             var next = function () {
-              state = (state * 1103515245 + 12345) % 2147483648;
-              return state / 2147483648;
+              state ^= state << 13;
+              state >>>= 0;
+              state ^= state >>> 17;
+              state ^= state << 5;
+              state >>>= 0;
+              return state / 4294967296;
             };
-            var step = function (value) {
-              if (value >= 255) { return 254; }
-              var moved = value + delta;
-              return moved > 254 ? 254 : moved;
+            var move = function (value, sign, amount) {
+              if (value >= 255) { return sign < 0 ? 255 - amount : 255; }
+              if (value <= 0) { return sign > 0 ? amount : 0; }
+              var moved = value + sign * amount;
+              if (moved < 0) { return 0; }
+              if (moved > 255) { return 255; }
+              return moved;
             };
             var noise = function (image) {
               try {
-                state = seed;
+                state = start;
                 var data = image.data;
                 for (var i = 0; i < data.length; i += 4) {
                   if (next() < density) {
-                    data[i] = step(data[i]);
-                    data[i + 1] = step(data[i + 1]);
-                    data[i + 2] = step(data[i + 2]);
+                    var sign = next() < 0.5 ? -1 : 1;
+                    data[i] = move(data[i], sign, delta);
+                    data[i + 1] = move(data[i + 1], sign, delta);
+                    data[i + 2] = move(data[i + 2], sign, delta);
                   }
                 }
               } catch (e) {}
@@ -719,10 +748,11 @@ enum Fingerprint {
             // not hand back an ImageData.
             var noiseBytes = function (data, stride, channels) {
               try {
-                state = seed;
+                state = start;
                 for (var i = 0; i + channels <= data.length; i += stride) {
                   if (next() < density) {
-                    for (var c = 0; c < channels; c += 1) { data[i + c] = step(data[i + c]); }
+                    var sign = next() < 0.5 ? -1 : 1;
+                    for (var c = 0; c < channels; c += 1) { data[i + c] = move(data[i + c], sign, delta); }
                   }
                 }
               } catch (e) {}
@@ -907,10 +937,25 @@ enum Fingerprint {
             var seed = \(phone.audioSeed);
             var drift = \(phone.audioDriftMillionths) / 1000000;
             var gain = \(phone.audioGainMillionths) / 1000000;
-            var state = seed;
+            // The same 32-bit xorshift the canvas patch uses, for the same
+            // reason: a linear congruential step on a double rounds its low bits
+            // away and drops every seed onto one short cycle. See canvasPatch.
+            var mix = function (x) {
+              x = (x ^ (x >>> 16)) >>> 0;
+              x = Math.imul(x, 0x7feb352d) >>> 0;
+              x = (x ^ (x >>> 15)) >>> 0;
+              x = Math.imul(x, 0x846ca68b) >>> 0;
+              return (x ^ (x >>> 16)) >>> 0;
+            };
+            var start = mix(seed) || 1;
+            var state = start;
             var next = function () {
-              state = (state * 1103515245 + 12345) % 2147483648;
-              return state / 2147483648;
+              state ^= state << 13;
+              state >>>= 0;
+              state ^= state >>> 17;
+              state ^= state << 5;
+              state >>>= 0;
+              return state / 4294967296;
             };
             var analyser = window.AnalyserNode && AnalyserNode.prototype;
             if (analyser && analyser.getFloatFrequencyData) {
@@ -918,7 +963,7 @@ enum Fingerprint {
               tool.replace(analyser, "getFloatFrequencyData", function (array) {
                 floats.apply(this, arguments);
                 try {
-                  state = seed;
+                  state = start;
                   for (var i = 0; i < array.length; i += 3) {
                     array[i] = array[i] + (next() - 0.5) * drift;
                   }
@@ -930,7 +975,7 @@ enum Fingerprint {
               tool.replace(analyser, "getByteFrequencyData", function (array) {
                 bytes.apply(this, arguments);
                 try {
-                  state = seed;
+                  state = start;
                   for (var i = 0; i < array.length; i += 3) {
                     var value = array[i];
                     array[i] = next() < 0.5 ? (value > 0 ? value - 1 : 0) : (value < 255 ? value + 1 : 255);
