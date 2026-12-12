@@ -263,6 +263,11 @@ final class SiloStore: ObservableObject {
         }
         normalizeUserAgents()
         seedVariantsForExistingSilos()
+        // A shelf restored from a backup, synced from another phone or saved by a
+        // build before #48 can hold two Cellus on one identity, or one on an
+        // identity the check record has retired. The slot moves here, before
+        // anything can be read from it.
+        if repairWornIdentities() { persist() }
         seedDeviceNumbersForExistingSilos()
         // A book that arrived on a recycled store — restored from a backup,
         // synced from another phone, or saved by a build before handouts were
@@ -385,8 +390,33 @@ final class SiloStore: ObservableObject {
         // A fresh canvas and audio slot whatever the phone is, so a new Cellu of
         // a pinned model is a new visitor of it and not a copy of the last one.
         assignVariant(to: &draft)
+        // A slot the record has retired is worn, and a worn slot is not free:
+        // the picker moves to another one rather than enlist it (build #48).
+        for _ in 0..<3 where !identityIsFree(draft) {
+            assignVariant(to: &draft)
+        }
         claimDeviceNumber(for: &draft)
         return draft
+    }
+
+    /// Gives a fresh slot to every Cellu whose identity another Cellu wears or
+    /// the check record has retired. Returns true when anything changed.
+    private func repairWornIdentities() -> Bool {
+        var changed = false
+        for index in silos.indices where !identityIsFree(silos[index]) {
+            if assignVariant(to: &silos[index]) { changed = true }
+        }
+        return changed
+    }
+
+    /// True when no Cellu on the shelf and no row in the check record wears this
+    /// identity. A retired ID is never free: it was handed out once, so a later
+    /// Cellu that lands on it is the same visitor to the site that saw it.
+    private func identityIsFree(_ silo: Silo) -> Bool {
+        if silos.contains(where: { $0.id != silo.id && $0.variantID == silo.variantID }) {
+            return false
+        }
+        return !VisitorLedger.holds(variantID: silo.variantID, excluding: silo.id)
     }
 
     /// The row a new book wears when Settings pins a model, or nil when nothing
@@ -1177,6 +1207,12 @@ final class SiloStore: ObservableObject {
         var copy = silos[index]
         copy.userAgentIndex = nextUserAgentIndex(avoiding: copy.userAgentIndex)
         assignVariant(to: &copy)
+        // A fresh slot is normally enough, but the record is asked as well: an
+        // identity it has retired is never handed out again, so a new identity
+        // that happened to match one is rolled again before it is saved.
+        for _ in 0..<3 where !identityIsFree(copy) {
+            assignVariant(to: &copy)
+        }
         update(copy)
         return copy
     }
@@ -1202,6 +1238,14 @@ final class SiloStore: ObservableObject {
                 silo.storageID = silo.isEphemeral ? SiloStore.freshIdentifier(avoiding: claimed)
                                                    : takeRecycledStore()
             }
+        }
+        // A phone picked by hand keeps its phone, but never at the price of an
+        // identity: if that phone and this slot are an identity another Cellu
+        // wears, or one the check record has retired, the slot moves instead
+        // (build #48). Without this, choosing a phone in the editor could hand a
+        // Cellu the very identity that was retired for being a repeat.
+        if !silo.isEphemeral && !identityIsFree(silo) {
+            assignVariant(to: &silo)
         }
         silos[index] = silo
         persist()

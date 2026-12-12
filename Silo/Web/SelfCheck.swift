@@ -37,6 +37,10 @@ enum VisitorLedger {
         /// row stays, because an ID that was handed out once is spent: the next
         /// Cellu that lands on it must not pass as new.
         var retired: Bool? = nil
+        /// Which pair of phone and canvas slot the ID was read from, so a picker
+        /// can tell whether the identity it is about to hand out is one of these.
+        /// Rows written before n48 have none.
+        var variantID: Int? = nil
 
         var isRetired: Bool { retired == true }
     }
@@ -88,9 +92,22 @@ enum VisitorLedger {
                            name: silo.name,
                            visitorID: report.visitorId,
                            ip: ip,
-                           at: Date()))
+                           at: Date(),
+                           variantID: silo.variantID))
         save(saved)
         return (repeatVisitor, retiredVisitor, sameExit)
+    }
+
+    /// True when this identity must not be handed out again: a retired row
+    /// always counts, and so does a live row worn by a Cellu other than the one
+    /// asking. This is the rule every picker obeys — a Cellu that takes a new
+    /// identity, a phone chosen by hand, a Cellu made from scratch.
+    static func holds(variantID: Int, excluding siloID: UUID?) -> Bool {
+        load().contains { row in
+            guard row.variantID == variantID else { return false }
+            if row.isRetired { return true }
+            return row.siloID != siloID?.uuidString
+        }
     }
 
     /// Marks every ID this Cellu wore as retired, for the day it is given a new
