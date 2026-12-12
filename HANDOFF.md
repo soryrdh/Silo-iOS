@@ -590,6 +590,19 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, accounts: a fourth GitHub account now pushes and builds** — `soryrdh` (id 368060687).
+  Its token is `.secrets/github-soryrdh.txt` (mode 600, `.secrets/` is ignored by git, never commit it).
+  The repo `soryrdh/Silo-iOS` is private and holds `main` at `4f9002a` (build #38 / 37.5). The first push
+  from the temp clone failed with `remote unpack failed: index-pack failed` and `did not receive expected
+  object 453b5db5…`; one old commit failed the same way, and a probe repo too, while a tiny new repo
+  pushed from the same machine. A mirror clone taken from `n2dckjj6nn-arch` pushed cleanly, so the pack of
+  the temp clone is what a new repo rejects. **To push a full history to a new repo, clone a mirror from a
+  repo that already has it and push that.** Its Actions run: dispatch run 1, `48909848766`, success in
+  about three minutes, artifact `16587802527`, IPA 2,068,227 bytes, md5
+  `5bf16cd32bbccf0576f75f9e62da22fd`, plist 37.5. Same size as `build-40` but a different md5: the build is
+  not byte-reproducible. The delivered 37.5 IPA stays the one from `ALoayye` (`ca9bf5dc…`), so this rebuild
+  is a check of the account, not a new delivery. Its token was pasted into a chat message, so rotate it
+  when the next build is safe.
 - **2026-12-12, build #38 / 37.5: Settings can pin every new Cellu to the iPhone 17 Pro Max** (`f2b5e09`):
   the owner asked for an option under Anti-Fingerprinting that makes every new Cellu a 17 Pro Max, each one
   a different variant of it. Settings → Anti-Fingerprinting gains **Every new Cellu reports the iPhone 17
@@ -1670,6 +1683,18 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-12 — New GitHub account: `soryrdh` pushes and runs the build
+
+Asked: "continue with this github account" with a token.
+
+- The token belongs to `soryrdh`, a new account with `repo` and `workflow` scopes and no repos. The repo
+  `soryrdh/Silo-iOS` is private and now holds the whole history at `4f9002a`.
+- The push failed three times from the temp clone at the same object, and once for a single old commit,
+  while a fresh one-commit repo pushed from the same machine worked. A mirror clone from
+  `n2dckjj6nn-arch` then pushed without trouble, which points at the temp clone's pack, not at the token,
+  the account or the network. The probe repo was deleted afterwards.
+- Actions is on for that repo and runs on macOS: dispatch run `48909848766` passed and made the IPA.
+- The next build should be made on `soryrdh`, because the two older accounts still fail before step 1.
 ### 2026-12-12 — Build #38 / 37.5: one phone for every new Cellu, a new visitor each time
 
 Asked: "add an option on the anti-fingerprint settings that will make every new cellu always be a 17 pro
