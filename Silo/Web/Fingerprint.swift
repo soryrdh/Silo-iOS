@@ -93,6 +93,16 @@ enum Fingerprint {
             if silo.disableApplePay { parts.append(applePayPatch()) }
         }
 
+        // The web view's own tells go in every presentation, compatibility mode
+        // included (build #51): removing the app's bridge and the APIs a Safari
+        // tab never had is not a claim about the phone, so no check can read it
+        // as tampering. The rest answers as this phone answers.
+        parts.append(Surface.bridge())
+        if !silo.compatibilityMode {
+            parts.append(Surface.tells(darkScheme: silo.variant % 2 == 0,
+                                       applePay: !silo.disableApplePay))
+        }
+
         return assemble(parts)
     }
 
@@ -122,6 +132,11 @@ enum Fingerprint {
         // it closed (build #49): the switch that used to open it made every such
         // Cellu one device to a page.
         parts.append(webRTCPatch())
+        // A bot wall is exactly where the app's own bridge is looked for, so the
+        // surface travels with the plain script too (build #51).
+        parts.append(Surface.bridge())
+        parts.append(Surface.tells(darkScheme: silo.variant % 2 == 0,
+                                   applePay: !silo.disableApplePay))
         return assemble(parts)
     }
 
@@ -176,6 +191,10 @@ enum Fingerprint {
         let claimed = claimedRelease(for: silo)
         if silo.disableWebGPU { parts.append(webGPUPatch(claimedIOS: claimed.major)) }
         if silo.disableWebTransport { parts.append(webTransportPatch(claimedIOS: claimed)) }
+        // A check is handed the same surface a page is (build #51).
+        parts.append(Surface.bridge())
+        parts.append(Surface.tells(darkScheme: silo.variant % 2 == 0,
+                                   applePay: !silo.disableApplePay))
         return assemble(parts)
     }
 

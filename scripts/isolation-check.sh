@@ -79,6 +79,34 @@ check "20f the screen says so" \
 check "20g the shelf check names the shared detail" \
   "grep -q 'case sharedDetail' Silo/Web/SelfCheck.swift && grep -q 'sharedDetail' Silo/Views/ShelfCheckView.swift"
 
+# ---- Build #51: the web view's own tells are removed, and the surface is a tab.
+check "21a the app bridge is hidden from every page" \
+  "grep -q 'window.webkit.messageHandlers && location.protocol' Silo/Web/Surface.swift"
+check "21b the globals an iPhone Safari has are given back" \
+  "grep -q \"'ApplePaySession'\" Silo/Web/Surface.swift && grep -q \"'WebKitMediaKeys'\" Silo/Web/Surface.swift"
+check "21c a tab is not an installed app" \
+  "grep -q \"'standalone' in navigator\" Silo/Web/Surface.swift && grep -q \"'(display-mode: browser)': true\" Silo/Web/Surface.swift"
+check "21d the APIs a web view adds are taken away" \
+  "grep -q \"'mediaCapabilities'\" Silo/Web/Surface.swift && grep -q \"'userAgentData'\" Silo/Web/Surface.swift && grep -q \"'PushManager'\" Silo/Web/Surface.swift"
+check "21e the window has no border the page can read" \
+  "grep -q \"live(W, 'outerWidth'\" Silo/Web/Surface.swift && grep -q \"'availWidth'\" Silo/Web/Surface.swift"
+check "21f a phone answers the pointer and hover queries" \
+  "grep -q \"'(pointer: coarse)': true\" Silo/Web/Surface.swift && grep -q \"'(hover: none)': true\" Silo/Web/Surface.swift"
+check "21g the touch screen reports five points" \
+  "grep -q 'maxTouchPoints !== 5' Silo/Web/Surface.swift"
+check "21h the cameras an iPhone has are listed" \
+  "test \$(grep -c \"kind: 'videoinput'\" Silo/Web/Surface.swift) -ge 2 && grep -q \"kind: 'audioinput'\" Silo/Web/Surface.swift"
+check "21i WebGPU names no chip" \
+  "grep -q \"requestAdapter'\" Silo/Web/Surface.swift"
+check "21j the bridge is hidden in every script the app builds" \
+  "test \$(grep -c 'Surface.bridge()' Silo/Web/Fingerprint.swift) -ge 3"
+check "21k the surface travels with the page and the check" \
+  "test \$(grep -c 'Surface.tells(darkScheme' Silo/Web/Fingerprint.swift) -ge 3"
+check "21l the colour habit is the Cellu's own" \
+  "grep -q 'darkScheme: silo.variant % 2 == 0' Silo/Web/Fingerprint.swift"
+check "21m a patched function still reads as native" \
+  "grep -q 'function ' + name + '() { \[native code\] }' Silo/Web/Surface.swift"
+
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
 exit "$fail"
