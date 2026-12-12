@@ -81,6 +81,11 @@ final class SiloStore: ObservableObject {
     /// An app-level key, so deleting a Cellu or clearing its data does not give
     /// its pair back. Deleting the app does, which is the reset asked for.
     private static let usedVariantsKey = "silo.usedVariants"
+
+    /// The most Cellus one install may hold at a time (build #50). The pool of
+    /// identities is small on purpose, so the shelf is capped where the pool
+    /// still has room: 20 live Cellus, 280 identities.
+    static let maxCellus = 20
     /// The device numbers this install has handed out. An app-level key, like
     /// the variant record: deleting a Cellu does not give its number back, and
     /// deleting the app does.
@@ -405,6 +410,17 @@ final class SiloStore: ObservableObject {
             assignVariant(to: &draft)
         }
         claimDeviceNumber(for: &draft)
+        // The draft is tested before it exists (build #50): the same details the
+        // check page reads, compared with the shelf and with the check record.
+        // Anything that repeats is rolled again, so a new Cellu never repeats a
+        // variant, a device number, a canvas or an audio pair. A phone may repeat
+        // once every pool entry is worn; that is a phone, not an identity.
+        var attempts = 0
+        while !sharedDetails(of: draft).isEmpty && attempts < 80 {
+            assignVariant(to: &draft)
+            claimDeviceNumber(for: &draft)
+            attempts += 1
+        }
         return draft
     }
 
@@ -427,6 +443,62 @@ final class SiloStore: ObservableObject {
         }
         return !VisitorLedger.holds(variantID: silo.variantID, excluding: silo.id)
     }
+
+    /// True when the shelf holds as many Cellus as it may (build #50). A link
+    /// book is a visit, not a place on the shelf, so it does not count.
+    var cellusFull: Bool {
+        silos.filter { !$0.isTemporary }.count >= SiloStore.maxCellus
+    }
+
+    /// What a page would read of this draft that another Cellu already wears
+    /// (build #50). An empty list means the draft repeats nothing.
+    ///
+    /// The check page reports these same details, so this is the same comparison
+    /// made before the Cellu exists: the variant, the canvas and audio pair that
+    /// variant draws, the device number and the device ID. The check's own record
+    /// is asked as well, so a detail a check has seen is never handed out again.
+    func sharedDetails(of silo: Silo) -> [String] {
+        let profile = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+        let device = silo.deviceIdentifier
+        var shared: [String] = []
+        for other in silos where other.id != silo.id {
+            let worn = UserAgentPool.profile(at: other.userAgentIndex, variant: other.variant)
+            if other.storageID == silo.storageID { shared.append("store with \(other.name)") }
+            if other.variantID == silo.variantID { shared.append("variant with \(other.name)") }
+            if other.deviceNumber == silo.deviceNumber { shared.append("device number with \(other.name)") }
+            if other.deviceIdentifier == device { shared.append("device ID with \(other.name)") }
+            if worn.canvasSeed == profile.canvasSeed { shared.append("canvas with \(other.name)") }
+            if worn.audioSeed == profile.audioSeed { shared.append("audio with \(other.name)") }
+        }
+        for row in VisitorLedger.load() where row.siloID != silo.id.uuidString {
+            if row.variantID == silo.variantID { shared.append("variant ID with \(row.name)") }
+            if let recorded = row.deviceID, recorded == device {
+                shared.append("device ID with \(row.name)")
+            }
+        }
+        return shared
+    }
+
+    /// Checks a Cellu that was just made, by itself, and repairs it when the
+    /// reading shares a detail with another Cellu (build #50). One web view with
+    /// this Cellu's own agent, proxy and injected layer, thrown away when it
+    /// answers; the record keeps the row.
+    private func checkNewCellu(_ silo: Silo) {
+        let check = CelluCheck(silo: silo, proxy: proxy(for: silo))
+        newCelluChecks.append(check)
+        check.onFinish = { [weak self, weak check] in
+            guard let self, let check else { return }
+            self.newCelluChecks.removeAll { $0 === check }
+            guard check.phase == .done, !check.matches.isClean else { return }
+            // A shared detail is a leak, so the Cellu takes a new identity
+            // straight away: the reader never holds a Cellu that repeats one.
+            self.giveNewIdentity(to: silo)
+        }
+        check.start()
+    }
+
+    /// Holds the checks of new Cellus for as long as they run.
+    private var newCelluChecks: [CelluCheck] = []
 
     /// The row a new book wears when Settings pins a model, or nil when nothing
     /// is pinned or this phone's screen has no row of that model.
@@ -466,7 +538,11 @@ final class SiloStore: ObservableObject {
     /// empty shell of a deleted one (which is wiped before its first page); a
     /// memory-only book gets a fresh identifier, so switching a book to memory
     /// only and back cannot put it on the store another book is using.
-    func add(_ silo: Silo) {
+    @discardableResult
+    func add(_ silo: Silo) -> Bool {
+        // The shelf holds at most 20 Cellus (build #50). A link book is a visit,
+        // not a place on the shelf, so it may still open when the shelf is full.
+        guard silo.isTemporary || !cellusFull else { return false }
         var silo = silo
         // A Cellu never answers with the phone's own address (build #49).
         silo.disableWebRTC = true
@@ -542,6 +618,12 @@ final class SiloStore: ObservableObject {
                 }
             }
         }
+        // A Cellu that was just made is read once, by itself, and repaired if the
+        // reading shares a detail with another Cellu (build #50).
+        if !silo.isTemporary {
+            checkNewCellu(silo)
+        }
+        return true
     }
 
     /// The origins a Cellu may keep page storage for: the hosts its cookies
@@ -981,17 +1063,20 @@ final class SiloStore: ObservableObject {
         deviceIDsUsed = usedDeviceNumbers.count
     }
 
-    /// The lowest device number no book has worn, marked used as it is handed
-    /// out. It only goes up, like the variant record, so two books never print
+    /// The lowest number 1...maxCellus that no Cellu on the shelf wears (build
+    /// #50), marked in the record as it is handed out, so two books never print
     /// the same device ID — not even two books that report the same phone.
     private func claimDeviceNumber(for silo: inout Silo) {
-        if let held = silo.deviceNumberFlag {
+        if let held = silo.deviceNumberFlag, held >= 1, held <= SiloStore.maxCellus {
             usedDeviceNumbers.insert(held)
             persistUsedDeviceNumbers()
             return
         }
-        var number = 1
-        while usedDeviceNumbers.contains(number) { number += 1 }
+        // Numbers run 1...maxCellus and name the Cellu on the shelf, so two books
+        // on the shelf never print the same one (build #50). The record of every
+        // number ever handed out is kept for the count only.
+        let worn = Set(silos.filter { $0.id != silo.id }.map(\.deviceNumber))
+        let number = (1...SiloStore.maxCellus).first { !worn.contains($0) } ?? 1
         usedDeviceNumbers.insert(number)
         silo.deviceNumber = number
         persistUsedDeviceNumbers()
@@ -1392,7 +1477,9 @@ final class SiloStore: ObservableObject {
     /// The name, the colour, the search engine, the link and whether the book
     /// keeps nothing on disk come across as well.
     @discardableResult
-    func duplicate(_ silo: Silo) -> Silo {
+    func duplicate(_ silo: Silo) -> Silo? {
+        // A copy is a Cellu of its own, so it needs a free place on the shelf.
+        guard !cellusFull else { return nil }
         var copy = Silo(name: "\(silo.name) copy",
                         colorHex: silo.colorHex,
                         homeURL: silo.homeURL)

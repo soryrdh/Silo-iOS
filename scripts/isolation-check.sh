@@ -32,8 +32,10 @@ check "4c new books take freshStore()" \
 # 5. Canvas and audio strengths follow the variant.
 check "5a strengths read the variant, not the slot" \
   "grep -q 'canvasDensityPercent: density(forVariant: id)' Silo/Models/UserAgentPool.swift && ! grep -q 'forSlot:' Silo/Models/UserAgentPool.swift"
-check "5b a mix spreads neighbouring variants" \
-  "grep -q 'private static func mix' Silo/Models/UserAgentPool.swift"
+check "5b the pool holds 20 variants per phone, each strength different" \
+  "grep -q 'static let variantsPerEntry = 20' Silo/Models/UserAgentPool.swift && ! grep -q 'func mix' Silo/Models/UserAgentPool.swift"
+check "5c every slot of a phone has its own density and drift" \
+  "grep -q '8 + slot(ofVariantID: id)' Silo/Models/UserAgentPool.swift && grep -q '4 + slot(ofVariantID: id)' Silo/Models/UserAgentPool.swift"
 
 # 6. The phone record is never cleared.
 check "6  used phone record is never reset" \
@@ -60,6 +62,22 @@ check "9b the clipboard channel is written down" \
   "grep -q 'clipboard-channel' ISOLATION-AUDIT.md"
 check "10 the shared TLS stack is written down" \
   "grep -q 'TLS fingerprint' ISOLATION-AUDIT.md"
+
+# ---- Build #50: one check for every detail, a small pool, and a shelf of 20.
+check "20a the check compares canvas, audio, variant and device" \
+  "grep -q 'sameCanvas: canvas.flatMap' Silo/Web/SelfCheck.swift && grep -q 'sameAudio: audio.flatMap' Silo/Web/SelfCheck.swift && grep -q 'sameVariant: others.first' Silo/Web/SelfCheck.swift && grep -q 'sameDevice: others.first' Silo/Web/SelfCheck.swift"
+check "20b the record keeps every detail" \
+  "grep -q 'var canvas: String? = nil' Silo/Web/SelfCheck.swift && grep -q 'var audio: String? = nil' Silo/Web/SelfCheck.swift && grep -q 'var deviceID: String? = nil' Silo/Web/SelfCheck.swift && grep -q 'var phone: String? = nil' Silo/Web/SelfCheck.swift"
+check "20c a new Cellu is tested before it exists" \
+  "grep -q 'while !sharedDetails(of: draft).isEmpty' Silo/Store/SiloStore.swift"
+check "20d a new Cellu is checked by itself after it is saved" \
+  "grep -q 'checkNewCellu(silo)' Silo/Store/SiloStore.swift && grep -q 'func checkNewCellu' Silo/Store/SiloStore.swift"
+check "20e the shelf holds 20 Cellus at most" \
+  "grep -q 'static let maxCellus = 20' Silo/Store/SiloStore.swift && grep -q 'guard silo.isTemporary || !cellusFull' Silo/Store/SiloStore.swift && grep -q 'guard !cellusFull else { return nil }' Silo/Store/SiloStore.swift"
+check "20f the screen says so" \
+  "grep -q '20 Cellu is the limit' Silo/Views/SiloListView.swift"
+check "20g the shelf check names the shared detail" \
+  "grep -q 'case sharedDetail' Silo/Web/SelfCheck.swift && grep -q 'sharedDetail' Silo/Views/ShelfCheckView.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

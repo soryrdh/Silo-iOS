@@ -123,6 +123,21 @@ struct SelfCheckView: View {
                     }
                     .buttonStyle(.borderless)
                 }
+            } else if let shared = check.matches.firstSharedDetail {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Shared \(shared.detail)", systemImage: "exclamationmark.octagon.fill")
+                        .foregroundStyle(.red)
+                        .font(.headline)
+                    Text("\(shared.entry.name) answers with the same \(shared.detail). A page joins two Cellus on any detail they share, even from another address.")
+                        .font(.subheadline)
+                    Button {
+                        store.giveNewIdentity(to: silo)
+                        dismiss()
+                    } label: {
+                        Label("Give this Cellu a new identity", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .buttonStyle(.borderless)
+                }
             } else if let sameExit = check.sameExit, let address = check.exit?.ip {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("New visitor, same address", systemImage: "exclamationmark.triangle.fill")

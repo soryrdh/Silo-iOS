@@ -17,6 +17,12 @@ struct CheckReport: Decodable, Equatable {
     let visitorId: String
     let confidence: Double?
     let signals: [Signal]
+
+    /// The value of one named reading, so the record can compare the parts a
+    /// visitor ID does not carry on its own (build #50).
+    func signal(_ key: String) -> String? {
+        signals.first { $0.k == key }?.v
+    }
 }
 
 /// Where every check landed, kept for the life of the install so a later check
@@ -27,6 +33,37 @@ struct CheckReport: Decodable, Equatable {
 /// a Cellu does not erase its row — the point of the record is to remember an
 /// identity that was handed out.
 enum VisitorLedger {
+    /// What this reading shares with the rows already in the record. The visitor
+    /// ID alone is not the whole answer (build #50): two Cellus can carry one
+    /// canvas hash, one audio hash, one variant or one device ID, and a page
+    /// joins them on any of them.
+    struct Matches: Equatable {
+        var repeatVisitor: Entry?
+        var retiredVisitor: Entry?
+        var sameExit: Entry?
+        var sameCanvas: Entry?
+        var sameAudio: Entry?
+        var sameVariant: Entry?
+        var sameDevice: Entry?
+
+        /// True when nothing is shared: a new visitor on a new address.
+        var isClean: Bool {
+            repeatVisitor == nil && retiredVisitor == nil && sameExit == nil
+                && sameCanvas == nil && sameAudio == nil && sameVariant == nil
+                && sameDevice == nil
+        }
+
+        /// The first detail a page reads that another Cellu also wears, with the
+        /// Cellu that wears it, so a screen can name it.
+        var firstSharedDetail: (detail: String, entry: Entry)? {
+            if let entry = sameVariant { return ("variant", entry) }
+            if let entry = sameCanvas { return ("canvas", entry) }
+            if let entry = sameAudio { return ("audio", entry) }
+            if let entry = sameDevice { return ("device ID", entry) }
+            return nil
+        }
+    }
+
     struct Entry: Codable, Hashable {
         var siloID: String
         var name: String
@@ -41,6 +78,13 @@ enum VisitorLedger {
         /// can tell whether the identity it is about to hand out is one of these.
         /// Rows written before n48 have none.
         var variantID: Int? = nil
+        /// The details the check page read as well as the ID (build #50): the
+        /// canvas hash, the audio hash, the device ID the app printed and the
+        /// phone it reported. Rows written before this build have none.
+        var canvas: String? = nil
+        var audio: String? = nil
+        var deviceID: String? = nil
+        var phone: String? = nil
 
         var isRetired: Bool { retired == true }
     }
@@ -64,8 +108,7 @@ enum VisitorLedger {
     ///
     /// A retired ID answers the same as a live one: a site that saw it once
     /// counts it as the same visitor, whoever wears it now.
-    static func record(_ report: CheckReport, silo: Silo, ip: String?)
-        -> (repeatVisitor: Entry?, retiredVisitor: Entry?, sameExit: Entry?) {
+    static func record(_ report: CheckReport, silo: Silo, ip: String?) -> Matches {
         // This Cellu's own live row is replaced by the new reading; its retired
         // rows stay, because they are the record of identities it must not
         // wear again.
@@ -73,29 +116,39 @@ enum VisitorLedger {
             row.visitorID != "unavailable"
                 && !(row.siloID == silo.id.uuidString && !row.isRetired)
         }
-        let repeatVisitor = rows.first {
-            !$0.isRetired && $0.siloID != silo.id.uuidString && $0.visitorID == report.visitorId
-        }
-        let retiredVisitor = rows.first {
-            $0.isRetired && $0.visitorID == report.visitorId
-        }
-        // Only another Cellu's address counts: a Cellu keeps its proxy when it
-        // takes a new identity, and its own old row would match every time.
-        let sameExit = ip.flatMap { address in
-            rows.first {
-                !$0.isRetired && $0.siloID != silo.id.uuidString
-                    && $0.ip == address && $0.visitorID != report.visitorId
-            }
-        }
+        // Only another Cellu's rows can be a repeat: a Cellu's own old row would
+        // match every time.
+        let others = rows.filter { !$0.isRetired && $0.siloID != silo.id.uuidString }
+        let canvas = report.signal("Canvas")
+        let audio = report.signal("Audio")
+        let device = silo.deviceIdentifier
+        let matches = Matches(
+            repeatVisitor: others.first { $0.visitorID == report.visitorId },
+            retiredVisitor: rows.first { $0.isRetired && $0.visitorID == report.visitorId },
+            // Only another Cellu's address counts: a Cellu keeps its proxy when
+            // it takes a new identity, and its own old row would match anyway.
+            sameExit: ip.flatMap { address in
+                others.first { $0.ip == address && $0.visitorID != report.visitorId }
+            },
+            // The details a visitor ID does not carry (build #50).
+            sameCanvas: canvas.flatMap { value in others.first { $0.canvas == value } },
+            sameAudio: audio.flatMap { value in others.first { $0.audio == value } },
+            sameVariant: others.first { $0.variantID == silo.variantID },
+            sameDevice: others.first { $0.deviceID == device }
+        )
         var saved = rows
         saved.append(Entry(siloID: silo.id.uuidString,
                            name: silo.name,
                            visitorID: report.visitorId,
                            ip: ip,
                            at: Date(),
-                           variantID: silo.variantID))
+                           variantID: silo.variantID,
+                           canvas: canvas,
+                           audio: audio,
+                           deviceID: device,
+                           phone: silo.userAgent))
         save(saved)
-        return (repeatVisitor, retiredVisitor, sameExit)
+        return matches
     }
 
     /// True when this identity must not be handed out again: a retired row
@@ -139,9 +192,12 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
 
     @Published private(set) var phase: Phase = .reading
     @Published private(set) var report: CheckReport?
-    @Published private(set) var repeatVisitor: VisitorLedger.Entry?
-    @Published private(set) var retiredVisitor: VisitorLedger.Entry?
-    @Published private(set) var sameExit: VisitorLedger.Entry?
+    @Published private(set) var matches = VisitorLedger.Matches()
+
+    /// The three answers a screen shows first, read from the whole comparison.
+    var repeatVisitor: VisitorLedger.Entry? { matches.repeatVisitor }
+    var retiredVisitor: VisitorLedger.Entry? { matches.retiredVisitor }
+    var sameExit: VisitorLedger.Entry? { matches.sameExit }
     @Published private(set) var exit: ProxyRegion?
     @Published private(set) var exitMessage: String?
     /// True once the reading, the address and the ledger row are all settled.
@@ -258,10 +314,7 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
         timeout?.cancel()
         timeout = nil
         if let report {
-            let match = VisitorLedger.record(report, silo: silo, ip: exit?.ip)
-            repeatVisitor = match.repeatVisitor
-            retiredVisitor = match.retiredVisitor
-            sameExit = match.sameExit
+            matches = VisitorLedger.record(report, silo: silo, ip: exit?.ip)
         }
         isSettled = true
         webView?.stopLoading()
@@ -317,6 +370,8 @@ final class ShelfCheck: ObservableObject {
             case repeatVisitor(String)
             case retiredVisitor(String)
             case sameAddress(String)
+            /// A detail a page reads, shared with another Cellu (build #50).
+            case sharedDetail(String, String)
             case failed(String)
         }
 
@@ -339,6 +394,7 @@ final class ShelfCheck: ObservableObject {
         rows.filter {
             if case .repeatVisitor = $0.verdict { return true }
             if case .retiredVisitor = $0.verdict { return true }
+            if case .sharedDetail = $0.verdict { return true }
             return false
         }.count
     }
@@ -386,6 +442,8 @@ final class ShelfCheck: ObservableObject {
             rows[rowAt].verdict = .repeatVisitor(repeatVisitor.name)
         } else if let retired = check.retiredVisitor {
             rows[rowAt].verdict = .retiredVisitor(retired.name)
+        } else if let shared = check.matches.firstSharedDetail {
+            rows[rowAt].verdict = .sharedDetail(shared.detail, shared.entry.name)
         } else if let sameExit = check.sameExit, check.exit?.ip != nil {
             rows[rowAt].verdict = .sameAddress(sameExit.name)
         } else {

@@ -285,16 +285,23 @@ enum UserAgentPool {
     }
 
     /// How many variants each entry carries. A variant is not a new agent —
-    /// Safari sends one string per release — it is a different canvas and audio
-    /// pair behind that agent, which is what a page actually hashes to tell two
-    /// phones of the same model apart.
-    static let variantsPerEntry = 5_000
+    /// Safari sends one string per release — it is a different canvas, audio and
+    /// storage pair behind that agent, which is what a page actually hashes to
+    /// tell two phones of the same model apart.
+    ///
+    /// Twenty, not 5,000 (build #50), and every one of the twenty is a different
+    /// strength as well as a different seed: the owner asked for a small pool of
+    /// variants that are truly unlike each other instead of thousands that are
+    /// nearly alike. Twenty slots on fourteen phones is 280 identities, with a
+    /// shelf that holds at most 20 Cellus at a time.
+    static let variantsPerEntry = 20
 
-    /// Every variant of every entry. Six agents at 5,000 each is 30,000.
+    /// Every variant of every entry: fourteen phones at twenty each is 280.
     static var totalVariants: Int { entries.count * variantsPerEntry }
 
-    /// The whole-pool number a Cellu keeps: its entry's position times 5,000,
-    /// plus its own slot. It is stored, so no slot repeats on this install.
+    /// The whole-pool number a Cellu keeps: its entry's position times the slots
+    /// per entry, plus its own slot. It is stored, so no slot repeats on this
+    /// install while the record holds.
     static func variantID(at index: Int, variant: Int) -> Int {
         let slot = ((variant % variantsPerEntry) + variantsPerEntry) % variantsPerEntry
         return screenPosition(index) * variantsPerEntry + slot
@@ -325,47 +332,36 @@ enum UserAgentPool {
                              gpu: base.gpu)
     }
 
-    /// A stable 64-bit mix of one number, so two variants next to each other in
-    /// the pool differ as much as two far apart (build #49).
-    ///
-    /// These strengths used to be read from the slot's remainder: every phone's
-    /// first Cellu moved 8% of its pixels by one step, the next by 9%, so two
-    /// pictures stayed about 84% alike. A page that keeps the image, not the
-    /// hash, could group them.
-    private static func mix(_ value: Int) -> UInt64 {
-        var z = UInt64(bitPattern: Int64(value)) &+ 0x9E37_79B9_7F4A_7C15
-        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-        return z ^ (z >> 31)
-    }
-
-    /// How much of a readback this unit shifts: 8% to 40% of the pixels. The
-    /// patches started at 2%, which left 98% of the picture byte for byte the
-    /// same in every book; a third of a picture, moved by a step, does not.
+    /// How much of a readback this unit shifts: 8% to 27%, one point for every
+    /// slot, so no two slots of a phone move the same share of the picture
+    /// (build #50). The patches started at 2%, which left 98% of the picture
+    /// byte for byte the same in every book; a fifth of a picture, moved by a
+    /// step, does not.
     private static func density(forVariant id: Int) -> Int {
-        8 + Int(mix(id) % 33)
+        8 + slot(ofVariantID: id)
     }
 
-    /// One, two or three steps. The script clamps at 254 instead of wrapping, so
-    /// three steps can never turn 254 into 257.
+    /// One, two or three steps, cycling with the slot. The script clamps at 254
+    /// instead of wrapping, so three steps can never turn 254 into 257.
     private static func step(forVariant id: Int) -> Int {
-        1 + Int(mix(id &+ 1) % 3)
+        1 + slot(ofVariantID: id) % 3
     }
 
-    /// The audio drift: 4 to 20 millionths per sample, in place of a flat 2.
+    /// The audio drift: 4 to 23 millionths per sample, one more for every slot,
+    /// in place of a flat 2.
     private static func drift(forVariant id: Int) -> Int {
-        4 + Int(mix(id &+ 2) % 17)
+        4 + slot(ofVariantID: id)
     }
 
-    /// How full this unit's disk reads: 4 GB to 60 GB, which is what one of
-    /// these phones holds in photos, apps and messages on any ordinary day.
+    /// How full this unit's disk reads: 4 GB to 42 GB, two more for every slot.
+    /// That is what one of these phones holds in photos, apps and messages.
     private static func storageOffset(forVariant id: Int) -> Int {
-        4 + Int(mix(id &+ 3) % 57)
+        4 + slot(ofVariantID: id) * 2
     }
 
-    /// What this unit takes in each day: 10 to 50 MB.
+    /// What this unit takes in each day: 10 to 29 MB, one more for every slot.
     private static func storageFill(forVariant id: Int) -> Int {
-        10 + Int(mix(id &+ 4) % 41)
+        10 + slot(ofVariantID: id)
     }
 
     /// The space this unit has used, in bytes, as of `now`: the share it held

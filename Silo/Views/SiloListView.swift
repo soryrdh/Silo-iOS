@@ -18,6 +18,7 @@ struct SiloListView: View {
     @State private var editingSilo: Silo?
     @State private var showSettings = false
     @State private var showVariantsExhausted = false
+    @State private var showLimitReached = false
     @State private var query = ""
     @State private var clearAllTarget: Silo?
     @State private var deleteTarget: Silo?
@@ -143,10 +144,15 @@ struct SiloListView: View {
                     store.update(saved)
                 }
             }
+            .alert("20 Cellu is the limit", isPresented: $showLimitReached) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Delete a Cellu you no longer need, then make another one. Every Cellu needs a variant, a canvas and an audio pair no other Cellu has, so the shelf holds 20 at a time.")
+            }
             .alert("No variants left", isPresented: $showVariantsExhausted) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Cellu has worn all \(store.variantsTotal) variants on this phone. Delete Cellu and install it again to start from the first one.")
+                Text("Cellu has worn all \(store.variantsTotal) variants on this phone. Delete the app and install it again to start from the first one.")
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
@@ -179,6 +185,12 @@ struct SiloListView: View {
                     // and any phone can be chosen there instead. Once every
                     // variant is worn there is nothing left to hand out, and
                     // only a reinstall clears the record.
+                    // Twenty Cellus is the shelf's limit (build #50): each one
+                    // needs an identity no other one wears.
+                    guard !store.cellusFull else {
+                        showLimitReached = true
+                        return
+                    }
                     guard !store.variantsExhausted else {
                         showVariantsExhausted = true
                         return
@@ -283,7 +295,9 @@ struct SiloListView: View {
 
     private func duplicate(_ silo: Silo) {
         DispatchQueue.main.async {
-            store.duplicate(silo)
+            if store.duplicate(silo) == nil {
+                showLimitReached = true
+            }
         }
     }
 

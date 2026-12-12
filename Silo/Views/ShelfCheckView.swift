@@ -61,6 +61,7 @@ struct ShelfCheckView: View {
     private func needsFix(_ verdict: ShelfCheck.Row.Verdict) -> Bool {
         if case .repeatVisitor = verdict { return true }
         if case .retiredVisitor = verdict { return true }
+        if case .sharedDetail = verdict { return true }
         return false
     }
 
@@ -137,6 +138,8 @@ struct ShelfCheckView: View {
             Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(.red)
         case .retiredVisitor:
             Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(.red)
+        case .sharedDetail:
+            Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(.red)
         case .sameAddress:
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         case .failed:
@@ -156,6 +159,8 @@ struct ShelfCheckView: View {
             return "Same visitor as \(name). A site counts them as one."
         case .retiredVisitor(let name):
             return "This ID was \(name)'s before it took a new identity. It is retired, so a site still counts them as one."
+        case .sharedDetail(let detail, let name):
+            return "Same \(detail) as \(name). A site can join them on that, even from another address."
         case .sameAddress(let name):
             return "New visitor, but \(name) leaves from the same address. A site can join them by the address."
         case .failed(let message):

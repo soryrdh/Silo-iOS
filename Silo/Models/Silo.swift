@@ -383,7 +383,7 @@ struct Silo: Identifiable, Codable, Hashable {
         UserAgentPool.agent(at: userAgentIndex)
     }
 
-    /// Which of that phone's 5,000 variants this Cellu is. The store hands out a
+    /// Which of that phone's 20 variants this Cellu is. The store hands out a
     /// slot no other Cellu on this install has worn, so the canvas and audio
     /// pair never repeats; deleting the app is the only thing that clears the
     /// record. `nil` in files written before variants existed, where it falls
