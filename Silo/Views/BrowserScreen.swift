@@ -1,29 +1,235 @@
 import SwiftUI
 
+/// One Cellu on screen: its pages, up to five of them, and the strip that
+/// switches between them.
+///
+/// Every tab is a page of the same Cellu — the same store, phone, proxy and
+/// fingerprint — so a login made in one tab is there in the next. Only the page
+/// differs. The tab's own web view is kept by `BrowserSessions`, keyed by the
+/// tab, so switching back finds the page where it was left, scroll included.
 struct BrowserScreen: View {
     let silo: Silo
     @EnvironmentObject private var store: SiloStore
     @Environment(\.dismiss) private var dismiss
 
-    @StateObject private var model: BrowserModel
-    @State private var address: String
-    @State private var showHistory = false
-    @State private var showCheck = false
-    @State private var editingAddress = false
+    @State private var tabs: [BrowserTabs.Tab] = []
+    @State private var active: UUID?
+    /// The live view of every tab opened in this visit. A tab that is not on
+    /// screen keeps its web view, and so its page.
+    @State private var models: [UUID: BrowserModel] = [:]
+
+    private let initialURL: String?
 
     init(silo: Silo, store: SiloStore, initialURL: String? = nil) {
         self.silo = silo
-        // The persona (locale, language, time zone) follows the connection's
-        // exit region.
-        let resolved = silo.matched(to: store.proxy(for: silo),
-                                    directRegion: store.directRegion)
-        // A book that is still open resumes exactly where it was, history and
-        // scroll included. One whose web view was released comes back on the
-        // page it was last on instead of its home page.
-        let resume = initialURL ?? store.lastPage(for: resolved)
-        _model = StateObject(wrappedValue: store.sessions.model(for: resolved, startURL: resume))
-        _address = State(initialValue: resume ?? silo.homeURL)
+        self.initialURL = initialURL
     }
+
+    /// The Cellu with its persona matched to its exit country. Each tab is built
+    /// from this copy, so no tab can disagree with another about where it is.
+    private var resolved: Silo {
+        silo.matched(to: store.proxy(for: silo), directRegion: store.directRegion)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let key = active, let model = models[key] {
+                BrowserPane(silo: silo,
+                            model: model,
+                            onDismiss: { dismiss() },
+                            onAddress: { url in remember(url, for: key) },
+                            onRebuild: { rebuild() })
+                    .id(key)
+            } else {
+                Color(.systemBackground)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            if !tabs.isEmpty {
+                tabStrip
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear {
+            store.markOpened(silo)
+            restore()
+        }
+        .onDisappear {
+            // Leaving the screen keeps the sessions alive; the page is written
+            // down for the tab that was on screen, so the Cellu also comes back
+            // on that page after a restart.
+            if let key = active {
+                store.rememberPage(models[key]?.currentURL, for: silo)
+            }
+            // A link book that was not meant to be saved ends with the visit:
+            // book, memory-only store and remembered page all go.
+            store.endTemporaryBook(silo)
+        }
+    }
+
+    // MARK: - Tabs
+
+    /// The tabs this Cellu had open come back, on the tab that was on screen.
+    /// A Cellu that has none opens one, on the page it was last left on.
+    private func restore() {
+        guard tabs.isEmpty else { return }
+        if let shelf = BrowserTabs.load(silo.id) {
+            tabs = shelf.tabs
+            let index = min(max(shelf.active, 0), tabs.count - 1)
+            activate(tabs[index])
+            return
+        }
+        let resume = initialURL ?? store.lastPage(for: resolved)
+        let first = BrowserTabs.Tab(id: UUID(), url: resume ?? silo.homeURL)
+        tabs = [first]
+        activate(first)
+    }
+
+    /// Puts one tab on screen, making its view the first time it is shown. A tab
+    /// that was opened before is left alone, so it comes back where it was.
+    private func activate(_ tab: BrowserTabs.Tab) {
+        if models[tab.id] == nil {
+            models[tab.id] = store.sessions.model(for: resolved, tab: tab.id, startURL: tab.url)
+        }
+        active = tab.id
+        save()
+    }
+
+    private func addTab() {
+        guard tabs.count < BrowserTabs.limit else { return }
+        let tab = BrowserTabs.Tab(id: UUID(), url: silo.homeURL)
+        tabs.append(tab)
+        activate(tab)
+    }
+
+    /// Closing the last tab leaves the Cellu, the way closing the last tab leaves
+    /// a browser: a book with nothing open is a book that is not open.
+    private func close(_ tab: BrowserTabs.Tab) {
+        guard tabs.count > 1 else {
+            dismiss()
+            return
+        }
+        guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        tabs.remove(at: index)
+        models[tab.id] = nil
+        if active == tab.id {
+            activate(tabs[min(index, tabs.count - 1)])
+        } else {
+            save()
+        }
+    }
+
+    /// The Cellu's own settings changed, so the store replaced every view it
+    /// held: the views on hand are the old ones. They are dropped, and the tab on
+    /// screen is opened again in the rebuilt Cellu.
+    private func rebuild() {
+        models.removeAll()
+        guard let tab = tabs.first(where: { $0.id == active }) else { return }
+        activate(tab)
+    }
+
+    /// A tab's page moved: the tab keeps the page, so it comes back on it.
+    private func remember(_ url: String, for key: UUID) {
+        guard let index = tabs.firstIndex(where: { $0.id == key }),
+              tabs[index].url != url else { return }
+        tabs[index].url = url
+        save()
+    }
+
+    private func save() {
+        guard !tabs.isEmpty else { return }
+        let index = tabs.firstIndex { $0.id == active } ?? 0
+        BrowserTabs.save(BrowserTabs.Shelf(tabs: tabs, active: index), for: silo.id)
+    }
+
+    private func label(for tab: BrowserTabs.Tab) -> String {
+        guard let host = URL(string: tab.url)?.host else { return "New tab" }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
+    private var tabStrip: some View {
+        HStack(spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(tabs) { tab in
+                        tabChip(tab)
+                    }
+                }
+                .padding(.horizontal, 2)
+            }
+
+            if tabs.count < BrowserTabs.limit {
+                Button {
+                    addTab()
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 30, height: 28)
+                        .background(Capsule().fill(Color(.secondarySystemBackground)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("New tab")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+        .padding(.bottom, 4)
+        .background {
+            Rectangle()
+                .fill(.bar)
+                .ignoresSafeArea(edges: .bottom)
+        }
+    }
+
+    private func tabChip(_ tab: BrowserTabs.Tab) -> some View {
+        let isActive = tab.id == active
+        return Button {
+            activate(tab)
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "square.on.square")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(label(for: tab))
+                    .font(.caption.weight(isActive ? .semibold : .regular))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .foregroundStyle(isActive ? .primary : .secondary)
+            .background(Capsule().fill(isActive
+                                       ? Color(hex: silo.colorHex).opacity(0.28)
+                                       : Color(.secondarySystemBackground)))
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(role: .destructive) {
+                close(tab)
+            } label: {
+                Label("Close tab", systemImage: "xmark")
+            }
+        }
+        .accessibilityLabel("Tab \(label(for: tab))")
+        .accessibilityAddTraits(isActive ? [.isSelected] : [])
+    }
+}
+
+/// The page of one tab: the web view, its notices and the bar under it.
+struct BrowserPane: View {
+    let silo: Silo
+    @ObservedObject var model: BrowserModel
+    var onDismiss: () -> Void
+    /// Called with the page when the tab moves, so the tab remembers where it is.
+    var onAddress: (String) -> Void
+    /// Called when the Cellu was changed in a way that replaces every web view it
+    /// has — compatibility mode, a new proxy, another phone.
+    var onRebuild: () -> Void
+
+    @EnvironmentObject private var store: SiloStore
+    @State private var address = ""
+    @State private var showHistory = false
+    @State private var showCheck = false
+    @State private var editingAddress = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -51,23 +257,21 @@ struct BrowserScreen: View {
 
             bottomBar
         }
-        .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             model.prepare()
             address = model.addressText
-            store.markOpened(silo)
-        }
-        .onDisappear {
-            // Leaving the screen keeps the session alive; only the page is
-            // written down, so the book also resumes after a restart.
-            store.rememberPage(model.currentURL, for: silo)
-            // A link book that was not meant to be saved ends with the visit:
-            // book, memory-only store and remembered page all go.
-            store.endTemporaryBook(silo)
+            if let url = model.webView.url?.absoluteString {
+                onAddress(url)
+            }
         }
         .onChange(of: model.addressText) { _, newValue in
             if !editingAddress {
                 address = newValue
+            }
+            if let url = model.webView.url?.absoluteString {
+                onAddress(url)
+            } else {
+                onAddress(newValue)
             }
         }
         .sheet(isPresented: $showCheck) {
@@ -134,6 +338,7 @@ struct BrowserScreen: View {
                                 var updated = silo
                                 updated.compatibilityMode = true
                                 store.update(updated)
+                                onRebuild()
                             }
                             .font(.caption.weight(.semibold))
                         }
@@ -156,6 +361,7 @@ struct BrowserScreen: View {
                             var updated = silo
                             updated.compatibilityMode = true
                             store.update(updated)
+                            onRebuild()
                         }
                         .font(.caption.weight(.semibold))
                     }
@@ -181,7 +387,7 @@ struct BrowserScreen: View {
             // Back returns to the page you came from, and on the first page it
             // is the way out of the book, so the button is never a dead end.
             Button {
-                if model.canGoBack { model.goBack() } else { dismiss() }
+                if model.canGoBack { model.goBack() } else { onDismiss() }
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 17, weight: .semibold))
@@ -233,7 +439,7 @@ struct BrowserScreen: View {
             // session keeps running, keeps loading and keeps its place, so the
             // book is exactly where it was when it is opened again.
             Button {
-                dismiss()
+                onDismiss()
             } label: {
                 Image(systemName: "arrow.down.right.and.arrow.up.left")
                     .font(.system(size: 15, weight: .semibold))
@@ -301,6 +507,7 @@ struct BrowserScreen: View {
                 var updated = silo
                 updated.compatibilityMode = true
                 store.update(updated)
+                onRebuild()
             } label: {
                 Label("Retry in compatibility mode", systemImage: "shield.slash")
             }

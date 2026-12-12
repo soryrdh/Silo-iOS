@@ -1228,6 +1228,9 @@ final class SiloStore: ObservableObject {
         silos.removeAll { $0.id == silo.id }
         persist()
         forgetPage(for: silo)
+        // The pages it had open go with it: a tab is a page that Cellu was on,
+        // not something to hand on.
+        BrowserTabs.forget(silo.id)
         history.removeValue(forKey: silo.id.uuidString)
         persistHistory()
         discardStore(of: silo)
@@ -1239,6 +1242,7 @@ final class SiloStore: ObservableObject {
         persist()
         for silo in removed {
             forgetPage(for: silo)
+            BrowserTabs.forget(silo.id)
             history.removeValue(forKey: silo.id.uuidString)
             discardStore(of: silo)
         }
@@ -1792,14 +1796,26 @@ final class SiloStore: ObservableObject {
     /// open and close so nothing here needs to reach for it.
     private(set) var openBookIDs: Set<UUID> = []
 
+    /// How many of a book's views are live. A book can have five, one per tab,
+    /// so the book stays open until the last of them is finished — a store that
+    /// was let go while a tab still showed would lose that tab's page.
+    private var openCounts: [UUID: Int] = [:]
+
     /// Marks a book as having a live web view, called by `BrowserSessions`.
     func openBook(_ id: UUID) {
+        openCounts[id, default: 0] += 1
         openBookIDs.insert(id)
     }
 
-    /// Marks a book's web view as finished, called by `BrowserSessions`.
+    /// Marks one of a book's web views as finished, called by `BrowserSessions`.
     func closeBook(_ id: UUID) {
-        openBookIDs.remove(id)
+        let left = max(0, (openCounts[id] ?? 1) - 1)
+        if left == 0 {
+            openCounts[id] = nil
+            openBookIDs.remove(id)
+        } else {
+            openCounts[id] = left
+        }
     }
 
     /// Pins a running book to the store it opened with for the rest of its

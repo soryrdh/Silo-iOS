@@ -2,20 +2,28 @@ import Foundation
 import UIKit
 import WebKit
 
-/// Keeps each book’s browsing session alive after its screen closes, so
-/// coming back to a book lands on the page it was left on, with its history
-/// and scroll position, instead of starting over at the home page.
+/// Keeps each open page alive after its screen closes, so coming back lands on
+/// the page it was left on, with its history and scroll position, instead of
+/// starting over at the home page.
 ///
-/// A session is only thrown away when the book’s data is cleared, the book is
-/// deleted or its settings change, because each of those needs a fresh web
-/// view. Releasing one never loses the page: `SiloStore` remembers it.
+/// One web view per tab, keyed by the tab's own identifier: the tabs of a Cellu
+/// are separate pages, but they are all built from that Cellu's store, phone and
+/// proxy, so every tab carries the Cellu's whole identity.
+///
+/// A session is only thrown away when the Cellu's data is cleared, the Cellu is
+/// deleted or its settings change, because each of those needs a fresh web view.
+/// Releasing one never loses the page: `SiloStore` remembers it.
 final class BrowserSessions {
     /// Live web views kept in memory. Older ones are released when the cap is
     /// reached or the phone is short of memory; reopening one resumes at the
-    /// page it was on.
-    static let capacity = 4
+    /// page it was on. Five tabs of one Cellu fill most of it on purpose: a tab
+    /// that is released comes back at its page, but not at its scroll.
+    static let capacity = 8
 
     private var models: [UUID: BrowserModel] = [:]
+    /// Which Cellu each tab belongs to, so a Cellu's own changes reach all of
+    /// its tabs and never another Cellu's.
+    private var owners: [UUID: UUID] = [:]
     /// Oldest first, so the front of the list is the one to release.
     private var order: [UUID] = []
     private var memoryWarning: NSObjectProtocol?
@@ -36,11 +44,11 @@ final class BrowserSessions {
         }
     }
 
-    /// The live web view for a book, made on first use. A `startURL` opens
-    /// that link in the running session rather than replacing it.
-    func model(for silo: Silo, startURL: String?) -> BrowserModel {
-        if let existing = models[silo.id] {
-            addOrder(silo.id)
+    /// The live web view for one tab of a Cellu, made on first use. A `startURL`
+    /// opens that link in the running session rather than replacing it.
+    func model(for silo: Silo, tab key: UUID, startURL: String?) -> BrowserModel {
+        if let existing = models[key] {
+            addOrder(key)
             if let startURL {
                 // A session never switches stores, so a link for a copy of the
                 // book that browses somewhere else is not opened here: the book
@@ -62,10 +70,10 @@ final class BrowserSessions {
                     // that showed it has moved on.
                     existing.stop()
                     setAside(existing)
-                    forget(silo.id)
+                    forget(key)
                     store?.pinStore(silo.storageID, for: silo.id)
                 } else {
-                    addOrder(silo.id)
+                    addOrder(key)
                     return existing
                 }
             } else {
@@ -100,29 +108,36 @@ final class BrowserSessions {
             // itself, so the list reads as places rather than as addresses.
             self?.store?.recordVisit(url, title: model?.pageTitle ?? "", for: silo)
         }
-        models[id] = model
-        addOrder(id)
+        models[key] = model
+        owners[key] = id
+        addOrder(key)
         store?.openBook(id)
         trim()
         return model
     }
 
-    /// Drops the session's hold on a book whose view is being replaced, without
-    /// marking it closed on the shelf: the new view opens a moment later.
-    private func forget(_ id: UUID) {
-        models.removeValue(forKey: id)
-        order.removeAll { $0 == id }
+    /// Drops the session's hold on a tab whose view is being replaced, without
+    /// marking the book closed on the shelf: the new view opens a moment later.
+    private func forget(_ key: UUID) {
+        models.removeValue(forKey: key)
+        owners.removeValue(forKey: key)
+        order.removeAll { $0 == key }
     }
 
-    /// Ends a book’s session. The caller either clears the book’s data or has
-    /// already remembered where the page was.
+    /// Ends every session of a book: all of its tabs go together, because they
+    /// are all in the store being cleared or freed. The caller either clears the
+    /// book's data or has already remembered where the page was.
     func discard(_ id: UUID) {
-        store?.closeBook(id)
-        guard let model = models.removeValue(forKey: id) else { return }
-        order.removeAll { $0 == id }
-        // Stop the network work before the view is released; the view itself
-        // is still on screen if the user cleared data from inside the book.
-        model.stop()
+        let keys = models.compactMap { key, model in model.silo.id == id ? key : nil }
+        for key in keys {
+            guard let model = models.removeValue(forKey: key) else { continue }
+            owners.removeValue(forKey: key)
+            order.removeAll { $0 == key }
+            store?.closeBook(id)
+            // Stop the network work before the view is released; the view itself
+            // is still on screen if the user cleared data from inside the book.
+            model.stop()
+        }
     }
 
     /// Books whose view is being replaced keep their web view alive until the
@@ -142,16 +157,23 @@ final class BrowserSessions {
     /// Releases sessions beyond `count`, oldest first.
     func trim(keeping count: Int = BrowserSessions.capacity) {
         while order.count > count {
-            let id = order[0]
-            if let model = models[id] {
-                store?.rememberPage(model.currentURL, for: id)
+            let key = order[0]
+            guard let model = models[key] else {
+                order.removeAll { $0 == key }
+                continue
             }
-            discard(id)
+            store?.rememberPage(model.currentURL, for: model.silo.id)
+            let id = model.silo.id
+            models.removeValue(forKey: key)
+            owners.removeValue(forKey: key)
+            order.removeAll { $0 == key }
+            store?.closeBook(id)
+            model.stop()
         }
     }
 
-    private func addOrder(_ id: UUID) {
-        order.removeAll { $0 == id }
-        order.append(id)
+    private func addOrder(_ key: UUID) {
+        order.removeAll { $0 == key }
+        order.append(key)
     }
 }
