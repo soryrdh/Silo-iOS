@@ -598,12 +598,29 @@ deliberately different so both can live on one phone.
   TradeDesk yet); nothing was bumped for this build.
 - **Next step:** none open; ask the user what to pick up next.
 
-### 2.4 Cellu — `Silo-iOS` (last push 2026-12-11)
+### 2.4 Cellu — `Silo-iOS` (last push 2026-12-12)
 
 An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with notes and per-identity
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #47 / 42.0: up to five tabs in one Cellu** (`1a02ced`): the owner asked that "on a cellu,
+  i should be able to add up to 5 tabs in one cellu and switch between them", and that "all the tabs will
+  carry all the info of the cellu". A tab is a page of the same Cellu — the same store, phone, proxy and
+  fingerprint — so a login made in one tab is there in the next; only the page differs. `BrowserSessions` now
+  keys its web views by the **tab's own identifier** instead of the Cellu's, keeps an owner map so a Cellu's
+  change reaches all of its tabs, and `discard(_:)` drops every tab of the Cellu. Each tab keeps its own view,
+  so switching back finds the page where it was left, scroll and history included. New
+  `Silo/Store/BrowserTabs.swift` holds a Cellu's tabs (id + page) and the active one in `UserDefaults` under
+  `silo.tabs.<celluID>`; they come back on reopen, and `remove`, `delete(at:)` and `removeAll()` forget them.
+  `BrowserScreen` is now the tab host and strip; the page and its chrome moved into `BrowserPane`, which is
+  rebuilt per tab with `.id(key)`. `SiloStore.openBook`/`closeBook` are a **count** now, not a flag, so a book
+  with five tabs stays open until the last view is finished. The strip shows each tab's host, `+` adds one (to
+  the Cellu's home page), and a tab's menu closes it; closing the last tab leaves the Cellu. Built on
+  `soryrdh` (run `48937974121`, artifact `16600344670`). IPA **2,211,241 bytes**, md5
+  `f9407be9ef75540ec1b9beaed47d9dc1`, plist 42.0 read from the IPA, copied to `G:\My Drive\Cellu.ipa` and
+  both `artifacts/` folders. Release `build-49` on `aloayeigueh-stack` (id `479204998`, asset `868825836`,
+  re-downloaded md5 identical). Runtime unverified.
 - **2026-12-12, build #46 / 41.5: an identity that is given up is kept as retired** (`854d23f`): the owner
   asked that giving a Cellu a new identity must not forget the old visitor ID, "so a later Cellu can never
   wear it again and pass as new". `VisitorLedger.Entry` gained `retired: Bool?` (`isRetired`), `forget(_:)`
@@ -1279,7 +1296,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **41.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 42.0.** (rule 11)
+- Version: **42.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 42.5.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1826,6 +1843,27 @@ IPA (artifact `16600817975`), plist 29.0, appex `n82`: 1,120,459 bytes, md5
 `7C5F5A961DDA2B0900A078B40F7958C0`, copied to `G:\My Drive\Nook.ipa` and `ios/artifacts/`, published as
 `ios-29.0` on `aloayeigueh-stack` (id `479194681`, asset `868772507`, downloaded back identical). Runtime
 unverified.
+
+### 2026-12-12 — Build #47 / 42.0: up to five tabs in one Cellu
+
+Asked: "on a cellu, i should be able to add up to 5 tabs in one cellu and switch between them. all the tabs
+will carry all the info of the cellu".
+
+- A tab is a page of the same Cellu: it is built from that Cellu's copy — store, phone, proxy, fingerprint — so
+  a site sees the same visitor in every tab, and a login made in one tab is there in the next.
+- `BrowserSessions` keys models by the tab's identifier and keeps an owner map, so `discard(celluID)` still
+  drops everything that Cellu had; capacity went from 4 to 8 so five tabs of one Cellu fit.
+- Each tab keeps its own web view, so switching back shows the page where it was left, not a reload.
+- `BrowserTabs` (new) stores the tabs and the active one per Cellu in `UserDefaults`; they come back on reopen,
+  and deleting a Cellu (or all of them) forgets them.
+- `BrowserScreen` is the host and the strip; the page and its bar moved to `BrowserPane`, re-made per tab.
+- `openBook`/`closeBook` are a count now: a store is not let go while one of the Cellu's tabs still shows.
+- The strip shows each tab's host, `+` adds a tab on the Cellu's home page, and a tab's menu closes it.
+  Closing the last tab leaves the Cellu.
+
+**Not verified:** the UI was never seen. There is no iPhone here; CI compiled it and the plist says 42.0. What
+to look at on the phone: five tabs at once, switching keeps each page, the strip does not squash the address
+bar, and a login in tab 1 is present in tab 2.
 
 ### 2026-12-12 — Build #46 / 41.5: a retired identity stays in the record
 
