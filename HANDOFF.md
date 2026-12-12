@@ -87,17 +87,21 @@ An iOS custom keyboard plus a small host app, with an Android IME sibling in the
 saved text and box 5 is the clipboard itself; the keyboard types one of them into the focused field, so
 text arrives as typing rather than as a paste.
 
-- **Next build: `n82` / version 29.0 — code pushed, NOT built** (commit `ae28d83`, on the canonical repo,
-  the `ALoayye` mirror and `aloayeigueh-stack`). n82 shrinks the type boxes on the alphabet page (30 → 22
+- **Latest shipped build: `n82` / version 29.0** (commit `dbaab81`, built on the new `soryrdh/AutoTypist`
+  box, run `48936353833`, artifact `16600817975`, IPA **1,120,459 bytes**, md5
+  `7C5F5A961DDA2B0900A078B40F7958C0`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, both
+  identical, appex binary carries `n82` and not `n81`, plist 29.0; published on `aloayeigueh-stack` as
+  release `ios-29.0` (id `479194681`, asset `868772507`, downloaded back and hashed to the same md5). n82
+  shrinks the type boxes on the alphabet page (30 → 22
   points, labels 15 → 13), enlarges the letter keys a little (row 40 → 42, letters 27 → 28), draws return as
   `↵` on both pages instead of the word (a tap still inserts a newline), and holds the numbers and symbols
   pages at a 42-point row so a digit is the size of a letter instead of about 60.
-  **No IPA exists.** Both build accounts refuse jobs: `ALoayye` run `48935960170` and `n2dckjj6nn-arch` run
-  `48936022858` ended in two seconds with no steps, annotation "recent account payments have failed or your
-  spending limit needs to be increased". `soryrdh` starts jobs but has no `AutoTypist` repo. Do not call n82
-  shipped and do not put an old IPA on the Drive under its name.
+  **Where it was built:** `ALoayye` run `48935960170` and `n2dckjj6nn-arch` run `48936022858` both failed in two
+  seconds with no steps (billing), so at the owner's request NOOK now has a private build box on the account
+  that still starts jobs: **`soryrdh/AutoTypist`** (created 2026-12-12, pushed at `dbaab81`). Push `main`
+  there and dispatch `ios.yml` until the other accounts take jobs again.
 
-- **Latest shipped build: `n81` / version 28.5** (commit `a092944`, CI run `48753445206`, artifact
+- **Previous shipped build: `n81` / version 28.5** (commit `a092944`, CI run `48753445206`, artifact
   `16503752704`, IPA **1,119,987 bytes**, md5 `B3699C4B0885C01BE991430FEE76846B`), at
   `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, both identical, appex binary contains
   `n81` and not `n80`, plist 28.5; published on `aloayeigueh-stack` as release `ios-28.5`, asset downloaded
@@ -1762,7 +1766,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for NOOK n81 device feedback** — the alphabet box strip is now a 30-point band (was a whole letter row); the open question is whether it looks right and whether 0.045 s presses feel quick enough or too sharp: whether holding the space bar and sliding up or down moves the
+1. **Ask for NOOK n82 device feedback** — the type boxes are a 22-point band with 13-point labels, the letters are 42-point keys with 28-point glyphs, return is the `↵` mark, and the digit and symbol pages are 42-point rows with an empty band under them; the open question is whether the smaller keys and that empty band look right (n82), and whether 0.045 s presses feel quick enough or too sharp: whether holding the space bar and sliding up or down moves the
    cursor by whole lines and left or right by characters at the new speed (4 points a character); whether
    the panel reads as three aligned columns — Force and
    the minutes readout the same width on the left, return, delete, Default and 123 the same width on the
@@ -1802,7 +1806,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
-### 2026-12-12 — NOOK n82: smaller type boxes, bigger letters, the return mark (NOT BUILT)
+### 2026-12-12 — NOOK n82: smaller type boxes, bigger letters, the return mark
 
 Asked: "on NOOK reduce the sizes of the TYPE BOXES in the alphabet section … increase the size of the keys
 … use the return symbol … reduce the size of the number section to match the alphabet section."
@@ -1815,9 +1819,13 @@ Asked: "on NOOK reduce the sizes of the TYPE BOXES in the alphabet section … i
   now, because the last arranged view is the spacer.
 - Version 29.0, build tag `n82`, commit `ae28d83`, pushed to all three repos.
 
-**Blocked:** `ALoayye` run `48935960170` and `n2dckjj6nn-arch` run `48936022858` failed with no steps —
-billing. `soryrdh` is the only account that starts jobs and has no `AutoTypist` repo. No IPA, no Drive copy,
-no release. Next step is a build as soon as an account can run one.
+**Built on a new mirror.** `ALoayye` run `48935960170` and `n2dckjj6nn-arch` run `48936022858` failed with
+no steps — billing. `soryrdh` is the only account that still starts jobs, so the owner approved a private
+build box there: **`soryrdh/AutoTypist`** (created 2026-12-12, `dbaab81`). Its run `48936353833` built the
+IPA (artifact `16600817975`), plist 29.0, appex `n82`: 1,120,459 bytes, md5
+`7C5F5A961DDA2B0900A078B40F7958C0`, copied to `G:\My Drive\Nook.ipa` and `ios/artifacts/`, published as
+`ios-29.0` on `aloayeigueh-stack` (id `479194681`, asset `868772507`, downloaded back identical). Runtime
+unverified.
 
 ### 2026-12-12 — Build #46 / 41.5: a retired identity stays in the record
 
