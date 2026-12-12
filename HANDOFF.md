@@ -612,6 +612,23 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #49 / 43.0: ten identity leaks between Cellus closed** (`983bfdc`): the owner
+  reported that "when more cellu are created, there is a leak between them. even with different ips", then
+  asked for every leak to be found and fixed. Ten were found by reading the code and all ten are closed:
+  `Fingerprint.plainScript` now adds the Cellu's own canvas and audio, so a site that sends a bot wall meets
+  each Cellu as its own visitor instead of WebKit's one device; `apply(_ snapshot:)` repairs a shelf pulled
+  from the account (`seedVariantsForExistingSilos`, `separateStores`, `repairWornIdentities`); `duplicate`
+  no longer copies cookies or cache, so a copy starts as a new visitor; identifiers are never recycled
+  (`freshStore()`, and a deleted book's identifier is purged); the canvas and audio strengths come from a
+  64-bit mix of the variant instead of the slot, so neighbouring Cellus differ as much as distant ones; the
+  record of shown phones is never cleared after 14 books; WebRTC is always blocked, an old book is repaired on
+  load and the switch shows as always on; and `BrowserModel.retire()` blanks an evicted page instead of
+  leaving its timers, sockets and session running. The shared clipboard and the one TLS stack cannot be closed
+  in the app, and both are written down in `ISOLATION-AUDIT.md`. `scripts/isolation-check.sh` checks all ten
+  against the source — 18 checks, all pass. Built on `soryrdh` (run `48963034170`, artifact
+  `16611639233`), IPA **2,204,307 bytes**, md5 `ec896e0fce83198ee8103d9fbf1713d2`, plist 43.0, on
+  `G:\My Drive\Cellu.ipa` and `artifacts/`. Release `build-51` on `aloayeigueh-stack` (id `479379240`,
+  asset `869641006`, re-downloaded identical). Runtime unverified.
 - **2026-12-12, build #48 / 42.5: no picker hands out a retired identity** (`fdaa560`): the owner asked that
   "the id picker should never enlist a retired ID". `VisitorLedger.Entry` now keeps `variantID` — the phone and
   canvas slot the reading came from — and `VisitorLedger.holds(variantID:excluding:)` answers for it: a retired
@@ -1318,7 +1335,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **42.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 43.0.** (rule 11)
+- Version: **43.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 43.5.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1805,7 +1822,11 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for NOOK n83 device feedback** — the type boxes on the alphabet page are now the size of the
+1. **Ask for Cellu 43.0 (build #49) device feedback** — the ten isolation fixes above. The one a reader can
+   see: open a site that sends a bot wall in two Cellus and check that both pass, and that a duplicated Cellu
+   is signed out where the original is signed in. `scripts/isolation-check.sh` re-checks the source in one
+   second.
+2. **Ask for NOOK n83 device feedback** — the type boxes on the alphabet page are now the size of the
    NOOK page's own box row (36-point keys, 16-point labels, the same 6-point gap), so each letter row is
    about 7 points shorter than in n82; the letters are 42-point keys with 28-point glyphs, return is the `↵` mark, and the digit and symbol pages are 42-point rows with an empty band under them; the open question is whether the smaller keys and that empty band look right (n82), and whether 0.045 s presses feel quick enough or too sharp: whether holding the space bar and sliding up or down moves the
    cursor by whole lines and left or right by characters at the new speed (4 points a character); whether
@@ -1821,10 +1842,10 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
    slider thumb/shadow, alphabet/number navigation, last-section restoration, Typing defaults, custom pace
    and key colours look right. Runtime cannot be tested here; if delivery still fails, investigate
    named-pasteboard/App Group setup.
-2. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
+3. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
    push → poll → download → Drive → md5 → report. Nothing waits for permission.
-3. **Do not start work the user hasn't picked.** Report findings with file:line, ranked, and stop.
-4. **Keep this file true.** When a build tag, md5, or open item changes, change it here too, then push it to
+4. **Do not start work the user hasn't picked.** Report findings with file:line, ranked, and stop.
+5. **Keep this file true.** When a build tag, md5, or open item changes, change it here too, then push it to
    the repo it describes (`HANDOFF.md` inside each repo stays the project-level brief; this file is the
    portfolio-level one).
 
@@ -1846,6 +1867,26 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-12 — Cellu build #49: ten identity leaks between Cellus closed
+
+Asked: "when more cellu are created, there is a leak between them. even with different ips", then "thoroughly
+go through them one by one and fix them. after fix them do a confirmation check".
+
+- Plain presentation: `plainScript` adds this Cellu's `canvasPatch` and `audioPatch`, so a bot wall meets
+  each Cellu as its own visitor. The agent, screen, GPU and cores stay WebKit's own.
+- `apply(_ snapshot:)` repairs the pulled shelf before it saves: variant seeding, `separateStores`,
+  `repairWornIdentities`.
+- `duplicate` keeps the visited pages only: no cookies, no cache.
+- Store identifiers are never reused: `freshStore()` replaces `takeRecycledStore()`, and `recycle` purges.
+- Canvas and audio strengths follow a 64-bit mix of the variant (8–40% of pixels, 1–3 steps, drift 4–20).
+- The shown-phone record is never cleared after the pool is full.
+- WebRTC is blocked in every script, forced on at load, and both toggles show as always on.
+- `BrowserModel.retire()` blanks an evicted page before the view is released.
+- Confirmation: `scripts/isolation-check.sh` (18 checks) all pass; CI run `48963034170` green.
+- Version 43.0, commit `983bfdc`, pushed to `n2dckjj6nn-arch`, `ALoayye`, `aloayeigueh-stack`, `soryrdh`.
+  IPA 2,204,307 bytes, md5 `ec896e0fce83198ee8103d9fbf1713d2`, on the Drive and in `artifacts/`, release
+  `build-51` (id `479379240`, asset `869641006`, downloaded back identical). Runtime unverified.
 
 ### 2026-12-12 — NOOK n83: the alphabet page's box keys take the NOOK page's size
 
