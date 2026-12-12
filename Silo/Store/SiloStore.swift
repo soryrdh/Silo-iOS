@@ -351,9 +351,41 @@ final class SiloStore: ObservableObject {
         var draft = Silo(name: name, colorHex: colorHex, homeURL: homeURL)
         fingerprintDefaults.apply(to: &draft)
         draft.usesFingerprintDefaults = true
-        draft.userAgentIndex = nextUserAgentIndex()
+        if let pinned = pinnedPhoneIndex() {
+            // The setting picked this phone, so launch-time de-duplication
+            // leaves it alone even when another book reports the same model.
+            draft.userAgentIndex = pinned
+            draft.userAgentChosen = true
+        } else {
+            draft.userAgentIndex = nextUserAgentIndex()
+        }
+        // A fresh canvas and audio slot whatever the phone is, so a new Cellu of
+        // a pinned model is a new visitor of it and not a copy of the last one.
         assignVariant(to: &draft)
         return draft
+    }
+
+    /// The row a new book wears when Settings pins a model, or nil when nothing
+    /// is pinned or this phone's screen has no row of that model.
+    ///
+    /// The screen is the one value a book cannot claim: the page is laid out in
+    /// it, and `(device-width)` in CSS is not something an injected script can
+    /// change. So a pinned model is worn only through the rows whose screen is
+    /// this phone's, and a model with another screen is left alone.
+    private func pinnedPhoneIndex() -> Int? {
+        guard let model = fingerprintDefaults.pinnedModel else { return nil }
+        let engine = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        let rows = UserAgentPool.screenMatchedPositions(ofModel: model)
+            .filter { UserAgentPool.iosMajor(at: $0) <= engine }
+        guard !rows.isEmpty else { return nil }
+        // A release no other book wears is preferred, so two books of one model
+        // look like two units of it; their slots differ in any case.
+        let held = Set(silos.map { UserAgentPool.agent(at: $0.userAgentIndex) })
+        let fresh = rows.filter { !held.contains(UserAgentPool.agent(at: $0)) }
+        let pick = (fresh.isEmpty ? rows : fresh)[0]
+        usedUserAgentIndices.insert(pick)
+        persistUsedUserAgents()
+        return pick
     }
 
     /// New silos start with the anti-fingerprinting settings from Settings and
@@ -1335,10 +1367,16 @@ final class SiloStore: ObservableObject {
         if draft.isTemporary { draft.isEphemeral = true }
         // The phone picked in the blueprint is kept where it is still free, so
         // a deliberate choice survives; a phone another book already reports is
-        // replaced, because two books must never look like one browser.
-        let held = Set(silos.map(\.userAgentIndex))
-        let chosen = defaultBookTemplate.userAgentIndex
-        draft.userAgentIndex = held.contains(chosen) ? nextUserAgentIndex() : chosen
+        // replaced, because two books must never look like one browser. A model
+        // pinned in Settings wins over the blueprint.
+        if let pinned = pinnedPhoneIndex() {
+            draft.userAgentIndex = pinned
+            draft.userAgentChosen = true
+        } else {
+            let held = Set(silos.map(\.userAgentIndex))
+            let chosen = defaultBookTemplate.userAgentIndex
+            draft.userAgentIndex = held.contains(chosen) ? nextUserAgentIndex() : chosen
+        }
         add(draft)
         // The new book may have taken a recycled store, so it is read back
         // from the list rather than returned as the draft.

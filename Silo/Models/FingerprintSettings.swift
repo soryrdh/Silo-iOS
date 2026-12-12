@@ -6,6 +6,15 @@ import Foundation
 struct FingerprintSettings: Codable, Equatable {
     var isEnabled = true
 
+    /// A model every new Cellu reports, or `nil` for a phone from the pool.
+    ///
+    /// It is a default, not a promise: a book may only wear a phone whose
+    /// screen is this phone's, so a model with a different screen is not worn
+    /// (see `UserAgentPool.screenMatchedPositions(ofModel:)`). Each new Cellu
+    /// that wears it still takes its own canvas and audio slot, so two of them
+    /// are two visitors of the same model, never one.
+    var pinnedModel: String? = nil
+
     // Everything here describes one device, and the user agent is the first
     // thing a page reads, so a spoofed page always reports a spoofed phone:
     // turning any of these on turns Spoof user agent on with it.

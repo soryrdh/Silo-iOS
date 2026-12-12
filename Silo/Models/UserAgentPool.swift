@@ -150,6 +150,16 @@ enum UserAgentPool {
             && profile.scale == screen.scale
     }
 
+    /// The model Settings can pin every new Cellu to.
+    static let pinnedModelName = "iPhone 17 Pro Max"
+
+    /// The rows of one model whose screen is this phone's. A pinned model is
+    /// worn only through these, because the page is laid out in this screen and
+    /// no injected script can change what a media query reads.
+    static func screenMatchedPositions(ofModel model: String) -> [Int] {
+        entries.indices.filter { entries[$0].device == model && matchesThisScreen($0) }
+    }
+
     /// The pool positions whose phone has this screen, or every position when
     /// the pool holds no phone with it (an iPad, or a screen newer than the
     /// pool) — a book still browses, it just wears a phone the page can compare.
