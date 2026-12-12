@@ -590,6 +590,19 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #46 / 41.5: an identity that is given up is kept as retired** (`854d23f`): the owner
+  asked that giving a Cellu a new identity must not forget the old visitor ID, "so a later Cellu can never
+  wear it again and pass as new". `VisitorLedger.Entry` gained `retired: Bool?` (`isRetired`), `forget(_:)`
+  became `retire(_:)` — it marks every live row of that Cellu retired and deletes nothing — and `record` now
+  returns three matches: `repeatVisitor` (another live Cellu), `retiredVisitor` (an ID this app has since
+  retired) and `sameExit`. A retired match is a red verdict in **Check every Cellu** and in **Test this
+  Cellu**, with the same fix button. Recording replaces only this Cellu's live row, so retired rows survive a
+  later reading. A Cellu keeps its proxy when it takes a new identity, so `sameExit` ignores its own rows.
+  The unused `VisitorLedger.clear()` is gone. Built on `soryrdh` by the push (run `48934156986`, artifact
+  `16599774240`). IPA 2,179,518 bytes, md5 `83ccaf156b0efe9d6fbb3ecd2e8e1f21`, `CFBundleShortVersionString`
+  41.5 read from the plist inside the IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders.
+  Release `build-48` on `aloayeigueh-stack` carries it (id `479183477`, asset `868707567`, re-downloaded md5
+  identical). Runtime unverified.
 - **2026-12-12, build #45 / 41.0: no Cellu is made by the app** (`716b452`): the owner asked that "no cellu
   should be created on default when the cellu is new installed or clear all cellu". `SiloStore.init` no longer
   seeds `Personal` and `Shopping` on an empty shelf — it only writes the hand-out start, so the first Cellu the
@@ -1252,7 +1265,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **41.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 41.5.** (rule 11)
+- Version: **41.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 42.0.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1778,6 +1791,23 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-12 — Build #46 / 41.5: a retired identity stays in the record
+
+Asked: "When Check every Cellu gives a Cellu a new identity, do not forget the old visitor ID. Keep it in the
+record as retired, so a later Cellu can never wear it again and pass as new."
+
+- Before, giving a new identity deleted that Cellu's row, so its old ID became invisible and a later Cellu
+  could wear it and read as new. Now the row stays and carries `retired`.
+- A reading that matches a retired ID is its own verdict, red, in both **Check every Cellu** and **Test this
+  Cellu**: "This ID was <name>'s before it took a new identity." It carries the same fix button.
+- Recording a reading replaces only this Cellu's live row. Retired rows survive every later reading, and
+  `removeAll()` does not touch the ledger, so deleting Cellus cannot un-retire an ID.
+- A Cellu keeps its proxy when it takes a new identity, so a Cellu's own retired row is not called "same
+  address" a second time.
+
+**Limit to know:** a reinstall starts a new `UserDefaults`, so the retired list on the phone goes with it. The
+record guards the installs that share it, not every phone in the world.
 
 ### 2026-12-12 — Build #45 / 41.0: no Cellu is made by the app
 
