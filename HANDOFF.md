@@ -4,7 +4,7 @@ Give this file to any agent (Claude Code, Codex, Cursor, Gemini CLI, a fresh Fre
 touches anything. It says what each repository is, where the work stands today, how each one builds and
 ships, and what to do next. Nothing here needs explaining in a prompt.
 
-Last updated: **2026-12-11**. Owner: `n2dckjj6nn-arch` on GitHub. Every repo below is **private**.
+Last updated: **2026-12-12**. Owner: `n2dckjj6nn-arch` on GitHub. Every repo below is **private**.
 
 **The account move finished on 2026-12-08, verified repo by repo.** All seven repos now live on
 `n2dckjj6nn-arch` (private) with their branches, tags and releases copied: `Silo-iOS` (64 tags, 64
@@ -590,6 +590,20 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #40 / 38.5: a new Cellu never wears a phone another Cellu wears** (`4b43dee`): the
+  owner asked that every new Cellu be a different device, and two were not. Two causes, both in `SiloStore`.
+  `pinnedPhoneIndex()` ended with `(fresh.isEmpty ? rows : fresh)[0]`, so once the four rows of the pinned
+  17 Pro Max were on the shelf, every later Cellu wore the first of them; it now returns nil when no row of
+  that model is free, and `makeDraft` falls back to `nextUserAgentIndex()`, which already prefers a string
+  no book wears. `normalizeUserAgents()` deduplicated on the pool position, and three rows send one string
+  (27.2.1 ran on all three phones), so a launch could leave two books on one agent; it now compares
+  `UserAgentPool.agent(at:)`. The cap is honest and stands: the pool holds 14 rows but 9 different agent
+  strings, because a Safari agent names the release and not the phone, so beyond the ninth Cellu only the
+  canvas and audio pair is new. Built on `soryrdh` by the push (run `48923744574`, artifact `16595120637`).
+  IPA 2,071,016 bytes, md5 `91250e85c5d043e6b4911cbbc2eded13`, `CFBundleShortVersionString` 38.5 read from
+  the plist inside the IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release
+  `build-42` on `aloayeigueh-stack` carries it (id `479120497`, asset `868393160`, re-downloaded md5
+  identical). Runtime unverified.
 - **2026-12-12, build #39 / 38.0: every Cellu gets its own device ID number** (`6480813`): the owner asked
   that the device ID for a phone differ with every Cellu and never repeat, counted like the variants.
   `Silo` gained `deviceNumberFlag`/`deviceNumber` and `deviceIDLabel`; `deviceIdentity` is now FNV-1a over
@@ -1171,7 +1185,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **38.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 38.5.** (rule 11)
+- Version: **38.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 39.0.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1697,6 +1711,26 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-12 — Build #40 / 38.5: a new Cellu is a different phone
+
+Asked: "i want a different cellu each time", after "each cellu is suppose to be different, it is not why".
+
+- Cause 1: the pinned-model default (`pinnedPhoneIndex`) fell back to `rows[0]` once every release of the
+  pinned model was on the shelf, so the fifth Cellu and later repeated one model and one release. It now
+  returns nil, and the new Cellu takes an unused phone from the rest of the pool.
+- Cause 2: the launch repair compared pool positions, and three positions send one agent string (27.2.1 ran
+  on the three phones), so a shelf could hold two books one page reads as one browser. It compares agent
+  strings now.
+- The cap: 14 rows, 9 strings. A Safari agent names the iOS release and not the model, so nine is the most
+  different phones an install can show. Past nine the canvas and audio pair still differs, which is the
+  pair a page hashes to count visitors.
+- What stays shared on purpose: the screen (440×956 at 3×), the 6 cores, the GPU values, the clock, the
+  language and the route. Those are this phone's own, and a lie about them is the tell the app avoids.
+
+**Next step:** make three new Cellus with the 17 Pro Max switch on and read each editor. The phones must
+differ, the first four even with the switch on, and a new Cellu must not take the phone of a Cellu that is
+still on the shelf.
 
 ### 2026-12-12 — Build #39 / 38.0: a device ID number for every Cellu
 
