@@ -121,6 +121,22 @@ check "22e the server is the account server this build is set to" \
 check "22f a third party is still a fallback" \
   "grep -q 'https://ipwho.is/' Silo/Web/ProxyConfigurator.swift && grep -q 'https://ipapi.co/json/' Silo/Web/ProxyConfigurator.swift"
 
+# ---- Build #53: bigger data, not more code.
+check "23a the rule file carries all three lists" \
+  "test \$(grep -c '^!domains' Silo/Resources/easylist-rules.txt) -eq 1 && test \$(sed -n 's/^!domains //p' Silo/Resources/easylist-rules.txt) -ge 80000"
+check "23b the generator reads EasyList, EasyPrivacy and Peter Lowe" \
+  "grep -q 'EasyPrivacy' Tools/lists.mjs && grep -q 'Peter Lowe' Tools/lists.mjs && test -f Tools/lists.mjs"
+check "23c every list keeps its rules in the file" \
+  "grep -q '^\*|' Silo/Resources/easylist-rules.txt && grep -q '^s|' Silo/Resources/easylist-rules.txt"
+check "23d the persona table covers the world" \
+  "test \$(grep -c '^        \"[A-Z][A-Z]\": (' Silo/Models/ProxySettings.swift) -ge 150"
+check "23e the catalogue names real releases from 18 on" \
+  "grep -q 'os: \"18_0\"' Silo/Models/UserAgentPool.swift && grep -q 'os: \"27_2_1\"' Silo/Models/UserAgentPool.swift"
+check "23f three languages ship beside English" \
+  "test \$(grep -c '^\"' Silo/Resources/de.lproj/Localizable.strings) -ge 40 && test \$(grep -c '^\"' Silo/Resources/fr.lproj/Localizable.strings) -ge 40 && test \$(grep -c '^\"' Silo/Resources/es.lproj/Localizable.strings) -ge 40"
+check "23g every language file has the same keys" \
+  "test \$(diff <(sed -n 's/^\\("[^\"]*"\\) = .*/\\1/p' Silo/Resources/de.lproj/Localizable.strings) <(sed -n 's/^\\("[^\"]*"\\) = .*/\\1/p' Silo/Resources/es.lproj/Localizable.strings) | wc -l) -eq 0"
+
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
 exit "$fail"

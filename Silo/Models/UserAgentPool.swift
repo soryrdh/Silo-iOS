@@ -126,6 +126,17 @@ enum UserAgentPool {
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "26_1", safari: "26.0"),
         entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_0_1", safari: "26.0"),
         entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0_1", safari: "27.0"),
+
+        // The release the 16 Pro Max shipped on, and the ones it ran before 26
+        // (build #53). These are real release/model pairs, not invented rows: a
+        // catalogue cannot go past these three phones, because a stylesheet
+        // reads the real screen and only these three have it.
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_0", safari: "18.0"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_1", safari: "18.1"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_3", safari: "18.3"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_5", safari: "18.5"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_6", safari: "18.6"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "18.7"),
     ]
 
     static var count: Int { entries.count }
