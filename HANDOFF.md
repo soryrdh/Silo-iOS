@@ -590,6 +590,23 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #38 / 37.5: Settings can pin every new Cellu to the iPhone 17 Pro Max** (`f2b5e09`):
+  the owner asked for an option under Anti-Fingerprinting that makes every new Cellu a 17 Pro Max, each one
+  a different variant of it. Settings → Anti-Fingerprinting gains **Every new Cellu reports the iPhone 17
+  Pro Max**. It is stored as `FingerprintSettings.pinnedModel` (nil = a phone from the pool), and
+  `UserAgentPool.screenMatchedPositions(ofModel:)` lists the rows of that model whose screen is this
+  phone's. `SiloStore.pinnedPhoneIndex()` takes one of those rows that the engine can back, prefers a
+  release no other book already reports, marks it used and marks the book `userAgentChosen`, so
+  launch-time de-duplication leaves it alone. `makeDraft` (the New Cellu sheet) and `book(for:)` (a link
+  book) both read it. `assignVariant` then gives the new book a canvas and audio slot no other book has
+  worn, so two pinned Cellus are two units of one model, each its own visitor — not one visitor twice.
+  A pin does not touch existing Cellus, and the editor can still change a book's phone by hand. The screen
+  stays this phone's own, so the model is worn only when its screen matches: a pin on a phone whose screen
+  is not the 440×956 of that model does nothing, and the book takes a normal phone instead. Compiled on
+  `ALoayye` (run `48907019740`, artifact `16587315529`). IPA 2,068,227 bytes, md5
+  `ca9bf5dca841a0d2f4041795bd8b503d`, `CFBundleShortVersionString` 37.5 read from the plist inside the
+  IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release `build-40` on
+  `aloayeigueh-stack` carries the IPA (asset `867985700`, re-downloaded md5 identical). Runtime unverified.
 - **2026-12-12, build #37 / 37.0: device mode's own visitor ID now really runs** (`24e3691`): build #36 / 36.5
   added `canvasPatch` and `audioPatch` to device mode, but that change could not run. Device mode is the
   mode that switches the privacy layer off (`spoofUserAgent = false` sets `antiFingerprinting = false`),
@@ -1126,7 +1143,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **37.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 37.5.** (rule 11)
+- Version: **37.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 38.0.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1653,6 +1670,25 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-12 — Build #38 / 37.5: one phone for every new Cellu, a new visitor each time
+
+Asked: "add an option on the anti-fingerprint settings that will make every new cellu always be a 17 pro
+max, but each new 17 pro max is a different variant".
+
+- The switch lives with the other defaults, not in a book: it decides the phone a new book starts with,
+  and the editor still shows that phone and can change it.
+- Why a row and not just a model name: a book may only wear a phone whose screen is this phone's, because
+  the page is laid out in this screen and `(device-width)` in CSS cannot be patched from JavaScript.
+  `screenMatchedPositions(ofModel:)` is that rule for one model. The 17 Pro Max rows are 440×956, so on a
+  Pro Max phone the pin works; on a phone of another size it gives nothing rather than a mismatch.
+- Each new book still claims a fresh `(entry, slot)` pair, so the canvas and audio seeds differ. That is
+  what makes two pinned books two visitors instead of one.
+- Pinned books are marked `userAgentChosen`, because the setting — not the store — picked the phone; the
+  launch pass that moves books off a repeated phone leaves them where they are.
+
+**Next step:** in Settings → Anti-Fingerprinting turn the new switch on, make two new Cellus, and read the
+editor's **Reports as** row: both must say iPhone 17 Pro Max. Then open `fingerprint.com` in each: the two
+visitor codes must differ, and the user agent must name the same model in both.
 ### 2026-12-12 — Build #37 / 37.0: the device-mode noise actually runs
 
 The owner asked how a new Cellu makes a new visitor ID, then asked whether the current build does it.
