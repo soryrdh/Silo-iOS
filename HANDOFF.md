@@ -612,6 +612,24 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #51 / 44.0: the web view stops naming itself** (`34b333d`): a page could tell
+  the app from Safari without reading one value about the phone, because every WKWebView carries
+  `window.webkit.messageHandlers` and the APIs a Safari tab never has. `Silo/Web/Surface.swift` is a new
+  layer in every script the app builds: the bridge is hidden from every page (the app's own check page loads
+  from a file and keeps it), and the globals an iPhone Safari has are given back — `ApplePaySession`,
+  `ApplePayError`, `CSSPrimitiveValue`, `Counter`, `RGBColor`, `WebKitMediaKeys` — which is exactly the list
+  the bundled FingerprintJS agent reads to decide a browser is Safari. `navigator.standalone` is false,
+  `(display-mode: browser)` is true, notifications answer "denied", push and the web view's extra APIs
+  (`usb`, `bluetooth`, `serial`, `hid`, `xr`, `keyboard`, `mediaCapabilities`, `getBattery`, `connection`,
+  `deviceMemory`, `userAgentData`, `window.chrome`) are gone, `outerWidth/Height` follow the page and
+  `availWidth/Height` the screen, `maxTouchPoints` is 5, `enumerateDevices` lists one microphone and the two
+  cameras of an iPhone, `matchMedia` answers a phone's pointer, hover, display-mode and accessibility queries,
+  and `requestAdapter` returns an adapter that names no chip. A colour habit is the Cellu's own (`variant % 2`).
+  Every patched function still reads as native code. `scripts/isolation-check.sh` now has 39 checks, all
+  passing. Built on `soryrdh` (run `48966521947`, artifact `16613980877`), IPA **2,223,962 bytes**, md5
+  `6d8b6ffe222114f1f94514449d8b8949`, plist 44.0, on `G:\My Drive\Cellu.ipa` and `artifacts/`. Release
+  `build-53` on `aloayeigueh-stack` (id `479402503`, asset `869758548`, re-downloaded identical). Runtime
+  unverified.
 - **2026-12-12, build #50 / 43.5: every detail is checked, the pool is small and unique, 20 Cellu at a
   time** (`63855f9`): the owner said the check "only uses only IPs and visitor ID", asked for the canvas,
   audio, variant and device ID to be compared too, for a check before a new Cellu is made, a cap of 20
@@ -1355,7 +1373,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **43.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 44.0.** (rule 11)
+- Version: **44.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 44.5.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1842,10 +1860,10 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for Cellu 43.5 (build #50) device feedback** — make a Cellu and watch it take a check by itself,
-   press "Check every Cellu" and read the verdicts (a shared canvas, audio, variant or device now says so),
-   and try to make a 21st Cellu (the shelf must refuse). `scripts/isolation-check.sh` re-checks the source in
-   one second.
+1. **Ask for Cellu 44.0 (build #53) device feedback** — open a fingerprint test page in two Cellus and
+   compare: the browser should read as Safari, with the same touch points, cameras and media queries on both,
+   and different canvas, audio and colour on each. Then make a Cellu and watch it take a check by itself.
+   `scripts/isolation-check.sh` re-checks the source in one second.
 2. **Ask for NOOK n83 device feedback** — the type boxes on the alphabet page are now the size of the
    NOOK page's own box row (36-point keys, 16-point labels, the same 6-point gap), so each letter row is
    about 7 points shorter than in n82; the letters are 42-point keys with 28-point glyphs, return is the `↵` mark, and the digit and symbol pages are 42-point rows with an empty band under them; the open question is whether the smaller keys and that empty band look right (n82), and whether 0.045 s presses feel quick enough or too sharp: whether holding the space bar and sliding up or down moves the
@@ -1887,6 +1905,33 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-12 — Cellu build #51: the web view stops naming itself
+
+Asked, after a deep study of Psylo and the fingerprint surfaces a page can read: "ok do all of them" — the
+long list of what to add. The full list has 90 items; this build ships the ones that are code only and cost
+almost no size. The rest are written down below so none is lost.
+
+- **Shipped:** the app bridge is hidden from every page; the Safari-only globals are given back; a tab is not
+  an installed app; notifications answer denied; push and the web view's extra APIs are gone; geometry,
+  touch points, cameras, media queries and "WebView" tells now answer as an iPhone; WebGPU names no chip;
+  a colour habit per Cellu. (`Silo/Web/Surface.swift`, build #51, 39 checks pass.)
+- **Size:** Psylo is **26.1 MB** on the App Store, not 150 MB. A 150 MB file is an unthinned IPA — two CPU
+  slices, symbols, assets for every device — and buys no privacy. Cellu is 2.2 MB because WebKit does the
+  work. Size is not the gap; the number of details that agree is.
+- **Open, in value order, each needing more than a code pass:**
+  1. A device profile catalogue sampled from real iPhones (2–5 MB): today the pool has 14 rows of one screen.
+  2. Font metrics and the font list per iOS release. WebKit's fonts cannot be changed, only matched.
+  3. The TLS and HTTP/2 handshake. No app can change it; only a relay that ends TLS with a Safari-like stack.
+  4. Proxy quality: residential and mobile exits, ASN and reverse DNS that match the persona.
+  5. DNS resolved at the exit, and no QUIC outside the proxy.
+  6. Worker and service-worker realms. WKWebView does not inject user scripts into workers, so a worker
+     still answers with WebKit's own values — the largest remaining lie.
+  7. Safari's 7-day script-cookie rule, which a web view does not enforce.
+  8. A consistency linter that runs the 55 CreepJS-like signals inside a new Cellu before it is saved.
+- Commit `34b333d`, four copies of `main`. IPA 2,223,962 bytes, md5 `6d8b6ffe222114f1f94514449d8b8949`,
+  on the Drive and in `artifacts/`; release `build-53` (id `479402503`, asset `869758548`, downloaded back
+  identical). Runtime unverified.
 
 ### 2026-12-12 — Cellu build #50: the check reads every detail, the pool is small, the shelf holds 20
 
