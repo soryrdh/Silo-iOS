@@ -590,6 +590,17 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #41 / 39.0: the next Cellu's phone cannot be known in advance** (`50ca117`): the
+  owner asked that the next build's device not be known. It was: `nextUserAgentIndex()` took the nearest
+  unseen phone to this install's start (`min` over `gap(from: poolStart, to:)`), a fixed walk down the pool,
+  and `pinnedPhoneIndex()` took `fresh.first`, the first free release of the pinned model. Both now take
+  `randomElement()` from the phones that are free, after the free set is narrowed to positions no book
+  holds and to strings no book wears, so the draw stays a new phone and the order is gone. The `gap`
+  helper lost its last caller and is deleted. Built on `soryrdh` by the push (run `48925145033`, artifact
+  `16595123724`). IPA 2,071,138 bytes, md5 `f014516888f862d1977b49caf42db960`,
+  `CFBundleShortVersionString` 39.0 read from the plist inside the IPA, copied to `G:\My Drive\Cellu.ipa`
+  and both `artifacts/` folders. Release `build-43` on `aloayeigueh-stack` carries it (id `479130445`,
+  asset `868441107`, re-downloaded md5 identical). Runtime unverified.
 - **2026-12-12, build #40 / 38.5: a new Cellu never wears a phone another Cellu wears** (`4b43dee`): the
   owner asked that every new Cellu be a different device, and two were not. Two causes, both in `SiloStore`.
   `pinnedPhoneIndex()` ended with `(fresh.isEmpty ? rows : fresh)[0]`, so once the four rows of the pinned
@@ -1185,7 +1196,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **38.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 39.0.** (rule 11)
+- Version: **39.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 39.5.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1711,6 +1722,24 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-12 — Build #41 / 39.0: the next phone is drawn at random
+
+Asked: "refresh the current build. so the next build device are not know". A rebuilt IPA of the same code
+would tell a reader nothing new, so this is a forward build, and the order itself is what changed.
+
+- Before: a new Cellu took the nearest unseen phone to this install's own start — a fixed walk down the
+  pool — and the pinned-model default took the first free release of that model. Anyone holding the shelf
+  could name the next Cellu's phone, and the one after that.
+- Now: `randomElement()` over the phones that are free. The free set is still narrowed first to positions
+  no book holds and to agent strings no book wears, so the random draw cannot land on a duplicate. The
+  `gap(from:to:)` helper had no caller left and is gone.
+- What did not change: nine different agent strings is still the ceiling, and past the ninth Cellu only the
+  canvas and audio pair is new.
+
+**Next step:** make five new Cellus in a row and read each editor. Their phones must not follow one order,
+and no two may carry one agent string. Nothing else needs a device to test this; compile and hash are all
+this machine can do.
 
 ### 2026-12-12 — Build #40 / 38.5: a new Cellu is a different phone
 
