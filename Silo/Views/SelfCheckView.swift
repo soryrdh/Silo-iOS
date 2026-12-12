@@ -1,0 +1,132 @@
+import SwiftUI
+
+/// "Test this Cellu": reads one Cellu the way a page reads it, and says whether
+/// the identity it gets has been handed out before.
+struct SelfCheckView: View {
+    let silo: Silo
+    let proxy: ProxySettings?
+
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var check: CelluCheck
+
+    init(silo: Silo, proxy: ProxySettings?) {
+        self.silo = silo
+        self.proxy = proxy
+        _check = StateObject(wrappedValue: CelluCheck(silo: silo, proxy: proxy))
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    verdict
+                } header: {
+                    Text("Verdict")
+                } footer: {
+                    Text("A visitor ID is a fingerprint of the browser: the same ID on two Cellus means a site counts them as one visitor.")
+                }
+
+                Section("Exit") {
+                    row("Proxy", proxy?.isUsable == true ? proxy?.summary ?? "none" : "this device")
+                    if let exit = check.exit {
+                        row("Address", exit.ip ?? "not reported")
+                        row("Country", exit.countryName.map { "\($0) (\(exit.countryCode))" } ?? exit.countryCode)
+                    } else if let message = check.exitMessage {
+                        row("Address", message)
+                    } else {
+                        row("Address", "reading…")
+                    }
+                }
+
+                if let report = check.report {
+                    Section {
+                        ForEach(report.signals, id: \.self) { signal in
+                            row(signal.k, signal.v)
+                        }
+                    } header: {
+                        Text("What a page reads")
+                    } footer: {
+                        Text("Read by FingerprintJS 5.3.0, the free open-source agent: it runs inside the app and sends nothing away.")
+                    }
+                } else {
+                    Section("What a page reads") {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text(check.phase == .reading ? "Reading this Cellu…" : "Not read yet.")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Test this Cellu")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .onAppear { check.start() }
+    }
+
+    @ViewBuilder
+    private var verdict: some View {
+        switch check.phase {
+        case .reading:
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Reading…")
+            }
+        case .failed(let message):
+            Label(message, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        case .done:
+            if let repeatVisitor = check.repeatVisitor {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Repeat visitor", systemImage: "exclamationmark.octagon.fill")
+                        .foregroundStyle(.red)
+                        .font(.headline)
+                    Text("This Cellu has the same visitor ID as \(repeatVisitor.name), checked \(repeatVisitor.at.formatted(date: .abbreviated, time: .shortened)).")
+                        .font(.subheadline)
+                    Text(check.report?.visitorId ?? "")
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+            } else if let sameExit = check.sameExit, let address = check.exit?.ip {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("New visitor, same address", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .font(.headline)
+                    Text("The visitor ID is new, but \(sameExit.name) also leaves from \(address). A site can still join them by the address.")
+                        .font(.subheadline)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("New visitor", systemImage: "checkmark.seal.fill")
+                        .foregroundStyle(.green)
+                        .font(.headline)
+                    Text("No other Cellu on this app has this visitor ID.")
+                        .font(.subheadline)
+                    if let id = check.report?.visitorId {
+                        Text(id)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.system(.footnote, design: .monospaced))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 2)
+    }
+}

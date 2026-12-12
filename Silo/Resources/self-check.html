@@ -1,0 +1,182 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cellu check</title>
+<style>
+  body { font: 15px -apple-system, system-ui; margin: 0; padding: 16px; background: #fff; color: #111; }
+</style>
+</head>
+<body>
+<p id="status">Reading this Cellu&hellip;</p>
+<!-- The open-source FingerprintJS 5.3.0 agent, MIT, bundled in the app: it
+     reads the page with no key and no network, so nothing leaves the phone. -->
+<script src="fingerprintjs-5.3.0.min.js"></script>
+<script>
+(function () {
+  var status = document.getElementById('status');
+
+  function send(payload) {
+    try {
+      window.webkit.messageHandlers.celluCheck.postMessage(JSON.stringify(payload));
+      status.textContent = 'Reading done.';
+    } catch (error) {
+      status.textContent = 'The page cannot reach the app: ' + error;
+    }
+  }
+
+  // FNV-1a over a string: short, stable, and enough to compare two readings.
+  function fnv(text) {
+    var hash = 0x811c9dc5;
+    for (var i = 0; i < text.length; i += 1) {
+      hash ^= text.charCodeAt(i);
+      hash = (hash + (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24)) >>> 0;
+    }
+    return ('00000000' + hash.toString(16)).slice(-8);
+  }
+
+  function canvasHash() {
+    try {
+      var canvas = document.createElement('canvas');
+      canvas.width = 300;
+      canvas.height = 80;
+      var g = canvas.getContext('2d');
+      if (!g) { return 'none'; }
+      g.textBaseline = 'top';
+      g.font = '17px -apple-system';
+      g.fillStyle = '#f60';
+      g.fillRect(8, 4, 170, 26);
+      g.fillStyle = '#069';
+      g.fillText('Cellu \u2318 fjord 12', 10, 8);
+      g.fillStyle = 'rgba(102, 204, 0, 0.7)';
+      g.fillText('Cellu \u2318 fjord 12', 14, 34);
+      g.globalCompositeOperation = 'multiply';
+      g.fillStyle = 'rgb(255, 0, 255)';
+      g.beginPath();
+      g.arc(235, 40, 30, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = 'rgb(0, 255, 255)';
+      g.beginPath();
+      g.arc(265, 58, 30, 0, Math.PI * 2);
+      g.fill();
+      return fnv(canvas.toDataURL());
+    } catch (error) {
+      return 'error';
+    }
+  }
+
+  function gpuText() {
+    try {
+      var canvas = document.createElement('canvas');
+      var g = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+      if (!g) { return 'none'; }
+      var info = g.getExtension('WEBGL_debug_renderer_info');
+      if (!info) { return 'no debug info'; }
+      return String(g.getParameter(info.UNMASKED_VENDOR_WEBGL)) + ' | ' +
+             String(g.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    } catch (error) {
+      return 'error';
+    }
+  }
+
+  // The audio reading every fingerprinter takes: a fixed oscillator through a
+  // compressor, rendered offline and summed.
+  function audioHash() {
+    return new Promise(function (resolve) {
+      try {
+        var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        if (!Ctx) { resolve('none'); return; }
+        var context = new Ctx(1, 4410, 44100);
+        var oscillator = context.createOscillator();
+        oscillator.type = 'triangle';
+        oscillator.frequency.value = 10000;
+        var compressor = context.createDynamicsCompressor();
+        oscillator.connect(compressor);
+        compressor.connect(context.destination);
+        oscillator.start(0);
+        var settled = false;
+        context.oncomplete = function (event) {
+          settled = true;
+          try {
+            var data = event.renderedBuffer.getChannelData(0);
+            var sum = 0;
+            for (var i = 0; i < data.length; i += 1) { sum += Math.abs(data[i]); }
+            resolve(fnv(String(sum)));
+          } catch (error) {
+            resolve('error');
+          }
+        };
+        context.startRendering();
+        setTimeout(function () { if (!settled) { resolve('slow'); } }, 1500);
+      } catch (error) {
+        resolve('error');
+      }
+    });
+  }
+
+  function storageText() {
+    if (!navigator.storage || !navigator.storage.estimate) {
+      return Promise.resolve('not reported');
+    }
+    return navigator.storage.estimate().then(function (estimate) {
+      var quota = Math.round((estimate.quota || 0) / 1048576);
+      var used = Math.round((estimate.usage || 0) / 1048576);
+      return quota + ' MB quota, ' + used + ' MB used';
+    }).catch(function () { return 'not reported'; });
+  }
+
+  function signalList(audio, storage) {
+    var list = [];
+    function add(key, value) { list.push({ k: key, v: String(value) }); }
+    var languages = navigator.languages || [navigator.language];
+    add('User agent', navigator.userAgent);
+    add('Platform', navigator.platform || 'none');
+    add('Languages', languages.join(', '));
+    add('Screen', window.screen.width + ' x ' + window.screen.height +
+        ' at ' + (window.devicePixelRatio || 1) + 'x');
+    add('Window', window.innerWidth + ' x ' + window.innerHeight);
+    add('Cores', navigator.hardwareConcurrency || 'unknown');
+    add('Memory', navigator.deviceMemory ? navigator.deviceMemory + ' GB' : 'not reported');
+    add('Touch points', navigator.maxTouchPoints);
+    add('GPU', gpuText());
+    add('Canvas', canvasHash());
+    add('Audio', audio);
+    add('Time zone', Intl.DateTimeFormat().resolvedOptions().timeZone);
+    add('Locale', Intl.DateTimeFormat().resolvedOptions().locale);
+    add('Clock offset', new Date().getTimezoneOffset() + ' minutes');
+    add('Storage', storage);
+    add('Plugins', navigator.plugins ? navigator.plugins.length : 'none');
+    add('WebGPU', ('gpu' in navigator) ? 'yes' : 'no');
+    add('WebRTC', (typeof window.RTCPeerConnection === 'function') ? 'yes' : 'no');
+    add('Cookies on', navigator.cookieEnabled ? 'yes' : 'no');
+    return list;
+  }
+
+  function finish(visitorId, confidence, audio, storage) {
+    send({
+      visitorId: String(visitorId),
+      confidence: confidence,
+      signals: signalList(audio, storage)
+    });
+  }
+
+  Promise.all([audioHash(), storageText()]).then(function (values) {
+    var audio = values[0];
+    var storage = values[1];
+    if (window.FingerprintJS && window.FingerprintJS.load) {
+      window.FingerprintJS.load()
+        .then(function (agent) { return agent.get(); })
+        .then(function (result) {
+          var score = result && result.confidence ? result.confidence.score : null;
+          finish(result.visitorId, score, audio, storage);
+        })
+        .catch(function () { finish('unavailable', null, audio, storage); });
+    } else {
+      finish('unavailable', null, audio, storage);
+    }
+  });
+})();
+</script>
+</body>
+</html>

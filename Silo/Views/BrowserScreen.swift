@@ -8,6 +8,7 @@ struct BrowserScreen: View {
     @StateObject private var model: BrowserModel
     @State private var address: String
     @State private var showHistory = false
+    @State private var showCheck = false
     @State private var editingAddress = false
 
     init(silo: Silo, store: SiloStore, initialURL: String? = nil) {
@@ -68,6 +69,10 @@ struct BrowserScreen: View {
             if !editingAddress {
                 address = newValue
             }
+        }
+        .sheet(isPresented: $showCheck) {
+            SelfCheckView(silo: silo, proxy: store.proxy(for: silo))
+                .environmentObject(store)
         }
         .sheet(isPresented: $showHistory) {
             HistoryView(silo: silo) { url in
@@ -282,6 +287,12 @@ struct BrowserScreen: View {
             model.goHome()
         } label: {
             Label("Home page", systemImage: "house")
+        }
+
+        Button {
+            showCheck = true
+        } label: {
+            Label("Test this Cellu", systemImage: "checkmark.seal")
         }
 
         if !model.silo.compatibilityMode {

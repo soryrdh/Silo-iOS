@@ -27,6 +27,10 @@ struct ProxyRegion: Codable, Hashable {
     var countryCode: String
     var countryName: String?
     var timeZoneIdentifier: String?
+    /// The address the probe answered from: the proxy's own exit, or this
+    /// phone's own when a book browses direct. Added in build #43 for the
+    /// self-check, which has to say which address a Cellu leaves from.
+    var ip: String? = nil
 }
 
 struct ProxySettings: Identifiable, Codable, Hashable {

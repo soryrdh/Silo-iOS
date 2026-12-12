@@ -195,6 +195,12 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
             zone = string
         }
 
-        return ProxyRegion(countryCode: code.uppercased(), countryName: name, timeZoneIdentifier: zone)
+        // ipwho.is answers with the address as "ip"; ipapi.co with "ip" too, so
+        // one read covers both endpoints.
+        let address = (object["ip"] as? String)?.trimmingCharacters(in: .whitespaces)
+
+        return ProxyRegion(countryCode: code.uppercased(), countryName: name,
+                           timeZoneIdentifier: zone,
+                           ip: (address?.isEmpty == false) ? address : nil)
     }
 }
