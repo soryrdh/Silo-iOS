@@ -630,18 +630,23 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   decisions on a fixture, and that the shipped file carries no widened host — CI runs it before the build, and
   `scripts/isolation-check.sh` has 24a–24e (57 checks, all passing). **No IPA exists for this commit** — see the
   billing note below — so `G:\My Drive\Cellu.ipa` is still 45.0.
-- **2026-12-12, CI cannot build right now, and the reason is billing, not code.** Every account here has spent
-  its free macOS minutes: `soryrdh` 193.5, `ALoayye` 193.5, `n2dckjj6nn-arch` 193.3 and `aloayeigueh-stack`
-  204.2 macOS minutes in December, each billed at ten times the rate, against a 2,000-minute monthly allowance
-  (`GET /users/<name>/settings/billing/usage`). Past it a job is not started: the run ends in ~3 s with 0 steps
-  and no runner, which looks like a capacity problem and is not. The pool labels are irrelevant — `macos-15-intel`,
-  `macos-15`, `macos-14` and `macos-13` all fail the same way in a probe workflow. **The build account the owner
-  named, `ALoayyeee` (token in `.secrets/github-chat-2026-12-12.txt`, repo `ALoayyeee/Silo-iOS`, private, pushed
-  and configured with `BUILD_NUMBER=56`), cannot build at all: `POST …/actions/workflows/ios.yml/dispatches`
-  answers 422 "Actions has been disabled for this user."** That account has to have Actions re-enabled (GitHub
-  support, or the account's billing/verification settings) before it can carry builds. Until then the next build
-  waits on a fresh allowance (monthly reset) or a payment method on one account (~$0.50 a build at $0.062 per
-  macOS 3-core minute).
+- **2026-12-12, CI cannot build right now, and the gate is the account's hosted-runner allowance.** December
+  macOS usage, billed at ten times the rate against a 2,000-minute allowance
+  (`GET /users/<name>/settings/billing/usage`): `soryrdh` 193.5, `ALoayye` 193.5, `n2dckjj6nn-arch` 193.3,
+  `aloayeigueh-stack` 204.2 macOS minutes. When GitHub will not start a job it ends in ~3 s with 0 steps and no
+  runner, which looks like a capacity problem and is not. **The pool label is not the cause:** `macos-15-intel`,
+  `macos-15`, `macos-14` and `macos-13` all fail the same way in a probe workflow, and so does a plain
+  **Linux** job (`Build Android APK` on `soryrdh/AutoTypist`, also 0 steps, no runner) — so it is the account,
+  not macOS. Five dispatch attempts on `soryrdh` and every push-triggered run on the other four copies failed
+  identically. **The build account the owner named, `ALoayyeee` (token in
+  `.secrets/github-chat-2026-12-12.txt`, repo `ALoayyeee/Silo-iOS`, private, `main` pushed, workflow set to
+  `write`, `BUILD_NUMBER=56` so its release is tagged `build-56`), cannot build at all:
+  `POST …/actions/workflows/ios.yml/dispatches` answers 422 "Actions has been disabled for this user."** and a
+  push there creates no run at all. That account has to have Actions re-enabled (GitHub support, or the
+  account's billing/verification settings) before it can carry builds — it is new and its allowance is
+  untouched, so it is the best candidate once Actions is on. Until then the next build waits on a fresh
+  allowance (monthly reset) or a payment method on one account (~$0.50 a build at $0.062 per macOS 3-core
+  minute).
 - **2026-12-12, build #53 / 45.0: bigger data, not more code** (`f254219`): the owner asked for the
   four additions that cost megabytes. Three are in, and the fourth is in as far as this app allows:
   **(a) filter lists** — `Tools/lists.mjs` now builds one rule file from EasyList, EasyPrivacy and Peter
@@ -1924,16 +1929,16 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ## 5. What "proceed further" means right now
 
 1. **Get the 45.5 build out, then ask for device feedback on it.** The fix for "it does not load site fully" is
-   committed and pushed (`5191c7f`); it needs an IPA, and no CI job will start: the free macOS minutes are spent
-   on every account (~1,935 of 2,000 used) and `ALoayyeee`, the account the owner named for builds, answers
-   "Actions has been disabled for this user". So the first thing to do is unblock the build — re-enable Actions on
-   `ALoayyeee` (it has a fresh allowance), add a payment method to one account (~$0.50 a build), or wait for the
-   monthly reset — then run `ios.yml` on `soryrdh` (or `ALoayyeee`), download the artifact, publish `build-56`
-   on `n2dckjj6nn-arch`, `aloayeigueh-stack` and `ALoayyeee`, and copy it to `G:\My Drive\Cellu.ipa`. Then ask
-   for feedback: a page that used to come up half-loaded — one that pulls a script or stylesheet from GitHub,
-   jsDelivr, Google APIs, Microsoft or Amazon — should now render whole, and the fingerprint page should still
-   read as Safari in two Cellus with different canvas, audio and colour. `scripts/isolation-check.sh` re-checks
-   the source in one second.
+   committed and pushed (`5191c7f`); it needs an IPA, and no CI job will start: GitHub refuses every hosted job on
+   these accounts (all macOS labels and Linux alike, ~1,935 of 2,000 billed minutes used), and `ALoayyeee`, the
+   account the owner named for builds, answers "Actions has been disabled for this user". So the first thing to
+   do is unblock the build — re-enable Actions on `ALoayyeee` (it has a fresh allowance), add a payment method to
+   one account (~$0.50 a build), or wait for the monthly reset — then run `ios.yml` on `soryrdh` (or
+   `ALoayyeee`), download the artifact, publish `build-56` on `n2dckjj6nn-arch`, `aloayeigueh-stack` and
+   `ALoayyeee`, and copy it to `G:\My Drive\Cellu.ipa`. Then ask for feedback: a page that used to come up
+   half-loaded — one that pulls a script or stylesheet from GitHub, jsDelivr, Google APIs, Microsoft or Amazon —
+   should now render whole, and the fingerprint page should still read as Safari in two Cellus with different
+   canvas, audio and colour. `scripts/isolation-check.sh` re-checks the source in one second.
 2. **Ask for NOOK n83 device feedback** — the type boxes on the alphabet page are now the size of the
    NOOK page's own box row (36-point keys, 16-point labels, the same 6-point gap), so each letter row is
    about 7 points shorter than in n82; the letters are 42-point keys with 28-point glyphs, return is the `↵` mark, and the digit and symbol pages are 42-point rows with an empty band under them; the open question is whether the smaller keys and that empty band look right (n82), and whether 0.045 s presses feel quick enough or too sharp: whether holding the space bar and sliding up or down moves the
@@ -1989,10 +1994,12 @@ Asked: "it does not load site fully", then "build with this github account" (a t
   a path rule is dropped. Rule file 107,970 → 102,987 applications, 2,120,239 → 2,049,025 bytes, the ad lists
   and the 48 curated domains unchanged. `Tools/lists.test.mjs` runs in CI and `isolation-check.sh` gained
   24a–24e (57 checks pass).
-- **Build blocked, not by code:** every account has spent its free macOS minutes (`soryrdh` 193.5, `ALoayye`
-  193.5, `n2dckjj6nn-arch` 193.3, `aloayeigueh-stack` 204.2 this month, ×10 billing, 2,000 allowance), so jobs
-  end in 3 s with no runner on every macOS label; and `ALoayyeee` — the account the owner named for builds —
-  answers "Actions has been disabled for this user". No IPA exists for 45.5; the Drive still holds 45.0.
+- **Build blocked, not by code:** GitHub will not start a job for any of these accounts — every push run and
+  five dispatches ended in 3 s with 0 steps and no runner, on every macOS label *and* on a Linux job
+  (`Build Android APK`), so it is the account's hosted-runner allowance, not the image. Usage this month
+  (×10 billing, 2,000 allowance): `soryrdh` 193.5, `ALoayye` 193.5, `n2dckjj6nn-arch` 193.3,
+  `aloayeigueh-stack` 204.2 macOS minutes. And `ALoayyeee`, the account the owner named for builds, answers
+  "Actions has been disabled for this user". No IPA exists for 45.5; the Drive still holds 45.0.
 - **New build home:** `ALoayyeee/Silo-iOS`, private, `main` at `5191c7f`, workflow made writable,
   `BUILD_NUMBER=56` set so its release is tagged `build-56` rather than `build-1`.
 
