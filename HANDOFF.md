@@ -612,6 +612,26 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #50 / 43.5: every detail is checked, the pool is small and unique, 20 Cellu at a
+  time** (`63855f9`): the owner said the check "only uses only IPs and visitor ID", asked for the canvas,
+  audio, variant and device ID to be compared too, for a check before a new Cellu is made, a cap of 20
+  Cellus and a much smaller pool of variants that are truly unlike each other. All of it is in:
+  `VisitorLedger.Entry` now keeps `canvas`, `audio`, `deviceID` and `phone` beside the visitor ID,
+  variant and address, and `record` answers a `Matches` set with `sameCanvas`, `sameAudio`,
+  `sameVariant` and `sameDevice` as well as the three old answers; the Check screens name the shared
+  detail and offer the fix. `SiloStore.sharedDetails(of:)` is the same comparison made from the values
+  about to be handed out, and `makeDraft` re-rolls until it is empty, so a new Cellu is tested before it
+  exists; `add` then runs a `CelluCheck` on the new Cellu by itself and gives it a new identity if the
+  reading shares anything. The shelf holds **20 Cellus** (`maxCellus`; link books do not count), the plus
+  button and Duplicate say so, and device numbers run 1...20. `UserAgentPool.variantsPerEntry` is
+  **5,000 → 20** — 280 identities for the 14 phones — and every slot of a phone has its own density
+  (8–27%), step, drift (4–23) and storage share, so no two slots move the same picture.
+  `scripts/isolation-check.sh` now has 25 checks, all passing. Built on `soryrdh` (run `48964687760`,
+  artifact `16612334452`), IPA **2,220,969 bytes**, md5 `8915184f911535aa907aa22d39e7a2cc`, plist 43.5,
+  on `G:\My Drive\Cellu.ipa` and `artifacts/`. Release `build-52` on `aloayeigueh-stack` (id
+  `479390871`, asset `869701908`, re-downloaded identical). **Trade-off:** a retired identity still blocks
+  its slot for good, so one install can hand out 280 identities in all; after that the "No variants left"
+  alert asks for a reinstall. Runtime unverified.
 - **2026-12-12, build #49 / 43.0: ten identity leaks between Cellus closed** (`983bfdc`): the owner
   reported that "when more cellu are created, there is a leak between them. even with different ips", then
   asked for every leak to be found and fixed. Ten were found by reading the code and all ten are closed:
@@ -1335,7 +1355,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **43.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 43.5.** (rule 11)
+- Version: **43.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 44.0.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1822,10 +1842,10 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for Cellu 43.0 (build #49) device feedback** — the ten isolation fixes above. The one a reader can
-   see: open a site that sends a bot wall in two Cellus and check that both pass, and that a duplicated Cellu
-   is signed out where the original is signed in. `scripts/isolation-check.sh` re-checks the source in one
-   second.
+1. **Ask for Cellu 43.5 (build #50) device feedback** — make a Cellu and watch it take a check by itself,
+   press "Check every Cellu" and read the verdicts (a shared canvas, audio, variant or device now says so),
+   and try to make a 21st Cellu (the shelf must refuse). `scripts/isolation-check.sh` re-checks the source in
+   one second.
 2. **Ask for NOOK n83 device feedback** — the type boxes on the alphabet page are now the size of the
    NOOK page's own box row (36-point keys, 16-point labels, the same 6-point gap), so each letter row is
    about 7 points shorter than in n82; the letters are 42-point keys with 28-point glyphs, return is the `↵` mark, and the digit and symbol pages are 42-point rows with an empty band under them; the open question is whether the smaller keys and that empty band look right (n82), and whether 0.045 s presses feel quick enough or too sharp: whether holding the space bar and sliding up or down moves the
@@ -1867,6 +1887,27 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-12 — Cellu build #50: the check reads every detail, the pool is small, the shelf holds 20
+
+Asked: "the fingerprint JS only uses only IPs and visitor ID to find similarities between Cellu, it should
+use the canvas, audio, variant, device ID, all of them"; "before a new Cellu is created automatically run a
+fingerprint JS check then use the result"; "limit the total cellu i can create at a given time to 20"; "narrow
+down the variant, visitor ID and device ID, canvas and audio noise to a much lower number. Remove variant that
+are similar only leave those that are completely unique and different to each other."
+
+- The record keeps canvas, audio, device ID and phone as well as the visitor ID, variant and address, and
+  compares all of them (`Matches`, `sameCanvas`, `sameAudio`, `sameVariant`, `sameDevice`).
+- `sharedDetails(of:)` tests a draft against the shelf and the record; `makeDraft` rolls until it is clean,
+  so the Cellu is checked before it exists. `add` runs a real `CelluCheck` on the new Cellu and repairs it
+  automatically if the reading shares a detail.
+- `SiloStore.maxCellus = 20`; the plus button, Duplicate and the alerts obey it; a link book still opens.
+- `variantsPerEntry` 5,000 → 20 (280 identities); each slot has its own density, step, drift and storage
+  share, so no two slots draw the same picture. Device numbers run 1...20.
+- `scripts/isolation-check.sh`: 25 checks, all pass; CI run `48964687760` green.
+- Version 43.5, commit `63855f9`, four copies of `main`. IPA 2,220,969 bytes, md5
+  `8915184f911535aa907aa22d39e7a2cc`, on the Drive and in `artifacts/`; release `build-52` (id
+  `479390871`, asset `869701908`, downloaded back identical). Runtime unverified.
 
 ### 2026-12-12 — Cellu build #49: ten identity leaks between Cellus closed
 
