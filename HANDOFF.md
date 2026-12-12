@@ -590,6 +590,17 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #45 / 41.0: no Cellu is made by the app** (`716b452`): the owner asked that "no cellu
+  should be created on default when the cellu is new installed or clear all cellu". `SiloStore.init` no longer
+  seeds `Personal` and `Shopping` on an empty shelf — it only writes the hand-out start, so the first Cellu the
+  reader makes begins where this install begins. `apply(_:)` no longer makes a `Default` book when the account
+  holds an empty shelf. `removeAll()` already left the shelf empty, so clearing all now stays empty. The empty
+  shelf reads "No Cellu yet. Tap + to make one." The `Default` in `loadDefaultBookTemplate()` is a blueprint,
+  not a book on the shelf, and it stays. Built on `soryrdh` by the push (run `48931159339`, artifact
+  `16598681281`). IPA 2,175,336 bytes, md5 `5644fa683aa2a2e770edf540dd805677`, `CFBundleShortVersionString`
+  41.0 read from the plist inside the IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders.
+  Release `build-47` on `aloayeigueh-stack` carries it (id `479165610`, asset `868613571`, re-downloaded md5
+  identical). Runtime unverified.
 - **2026-12-12, build #44 / 40.5: the check can fix a repeat** (`cbf2c45`): the owner asked to "use it to
   ensure that cellu is a different cellu", so the reading gained the power to act. `SiloCheck` gained
   `Check every Cellu` (Settings → Privacy), which reads the whole shelf one Cellu at a time in
@@ -1241,7 +1252,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **40.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 41.0.** (rule 11)
+- Version: **41.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 41.5.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1767,6 +1778,23 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-12 — Build #45 / 41.0: no Cellu is made by the app
+
+Asked: "no cellu should be created on default when the cellu is new installed or clear all cellu".
+
+- A new install opens with an empty shelf. The two starter Cellus (`Personal`, `Shopping`) are gone from
+  `SiloStore.init`. Only the hand-out start is written, so the first Cellu the reader makes begins where this
+  install begins.
+- An account that holds an empty shelf no longer gets a `Default` book on pull: `apply(_:)` keeps it empty.
+- `removeAll()` already emptied the shelf and kept it empty, so **Delete all Cellus** now ends on an empty
+  shelf with no book coming back at the next launch.
+- The empty shelf reads "No Cellu yet. Tap + to make one."
+- The `Default` in `loadDefaultBookTemplate()` is the blueprint a tapped link is built from, not a Cellu on the
+  shelf. It stays.
+
+**Why it matters:** a Cellu the app made by itself is a device and a visitor nobody asked for, and it takes a
+phone and a variant out of the pool that a real Cellu then cannot wear.
 
 ### 2026-12-12 — Build #44 / 40.5: the check can fix a repeat
 
