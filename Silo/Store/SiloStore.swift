@@ -235,18 +235,14 @@ final class SiloStore: ObservableObject {
             silos.removeAll { $0.isTemporary }
             persist()
         }
+        // An empty shelf stays empty: a new install, and a shelf the reader
+        // emptied, hold no Cellu that the reader did not make. A Cellu the app
+        // made by itself would be a device and a visitor nobody asked for, and
+        // it would take a phone and a variant out of the pool that a real Cellu
+        // then cannot wear.
         if silos.isEmpty {
-            var personal = Silo(name: "Personal", colorHex: "#0091FF", homeURL: "https://fingerprint.com/")
-            var shopping = Silo(name: "Shopping", colorHex: "#FF9F0A", homeURL: "https://www.amazon.com")
-            // Two Cellus, two phones, and the pair starts where this install
-            // starts: the second sits half a pool away from the first, so the
-            // two are never the same phone, and another phone can land on
-            // either of them only by beginning exactly half a pool from here.
-            personal.userAgentIndex = poolStart
-            shopping.userAgentIndex = (poolStart + UserAgentPool.count / 2) % UserAgentPool.count
-            silos = [personal, shopping]
-            persist()
-            // A shelf born in the current hand-out order has nothing to move.
+            // The hand-out order still starts here, so the first Cellu the
+            // reader makes begins where this install begins.
             UserDefaults.standard.set(SiloStore.userAgentOrder, forKey: SiloStore.userAgentOrderKey)
         }
         usedUserAgentIndices = SiloStore.loadUsedUserAgents()
@@ -2549,9 +2545,8 @@ final class SiloStore: ObservableObject {
         let engine = SearchEngine(rawValue: snapshot.defaultSearchEngine) ?? .google
         defaultSearchEngine = engine
         UserDefaults.standard.set(engine.rawValue, forKey: SiloStore.engineKey)
-        if silos.isEmpty {
-            silos = [Silo(name: "Default", colorHex: "#5E5CE6", homeURL: "https://fingerprint.com/")]
-        }
+        // The account can hold an empty shelf, and an empty shelf is a shelf:
+        // no Cellu is made to fill it.
         if let book = snapshot.defaultBook {
             setDefaultBook(book)
         }

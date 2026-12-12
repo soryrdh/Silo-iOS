@@ -37,7 +37,7 @@ struct SiloListView: View {
                         header
 
                         if store.silos.isEmpty {
-                            Text("No Cellu yet.")
+                            Text("No Cellu yet. Tap + to make one.")
                                 .font(.subheadline)
                                 .foregroundStyle(.white.opacity(0.5))
                                 .padding(.top, 40)
