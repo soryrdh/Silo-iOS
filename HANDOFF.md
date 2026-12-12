@@ -590,6 +590,23 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #36 / 36.5: every new Cellu is a new visitor ID, device mode included** (`9aa25dc`):
+  the owner asked that each new Cellu always produce a new visitor ID. A new Cellu already took a phone
+  slot and a canvas/audio variant no other Cellu had worn, so it was already a new visitor in the default
+  mode. The gap was **device mode** ("Use this device, like a normal browser"): it left the canvas and the
+  audio exactly as WebKit built them, so every Cellu in that mode, and Safari itself, were one visitor —
+  and build #99 had declined to change that. The owner asked again, so that decision is reversed.
+  `Fingerprint.script` and `Fingerprint.agentScript` now add `canvasPatch` and `audioPatch` to a
+  device-mode book, seeded by its own variant. The agent, the screen, the GPU and the core count stay
+  this phone's own, so nothing about the phone is invented: only the noise every Cellu already carries.
+  The Cellu editor's Fingerprint section gains a **Visitor ID** row: `This Cellu's own`, `This iPhone's
+  own` when the privacy layer is off, or `Plain WebKit` in compatibility mode. A Cellu whose privacy
+  layer is off still shares the phone's visitor ID with Safari, because there is no noise to give it.
+  Compiled on `ALoayye` (run `48901891980`). IPA 2,064,617 bytes, md5
+  `cd821bf1ec5f75ff27fd044f9ed4470e`, `CFBundleShortVersionString` 36.5 read from the plist inside the
+  IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release `build-38` on
+  `aloayeigueh-stack` carries the IPA (asset `867836170`, re-downloaded md5 identical). Runtime
+  unverified.
 - **2026-12-11, build #35 / 36.0: each Cellu reports the time zone of the city its traffic leaves from**
   (`797957e`): the owner asked that every Cellu have its own time zone, matched to the detected connection
   or the proxy. The Cellu side already did that at browse time — `Silo.matched(to:directRegion:)` takes
@@ -1096,7 +1113,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **36.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 36.5.** (rule 11)
+- Version: **36.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 37.0.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1623,6 +1640,26 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-12 — Build #36 / 36.5: a new Cellu is a new visitor, in every mode
+
+Asked: "each new cellu should always produce a new visitor ID".
+
+- What already held: `SiloStore` hands a new book a phone slot no other book wears (`nextUserAgentIndex`)
+  and a canvas/audio variant no other book has worn (`claimVariant`, 5,000 per phone, 30,000 in all, and
+  the record lives until the app is deleted). So two books already hashed to two canvas/audio pairs.
+- What did not: device mode. `Fingerprint` gave that mode the engine's own canvas and audio, on purpose,
+  and build #99 wrote that down as a decline: "every Cellu in this mode, and Safari itself, share one
+  visitor ID". The owner asked for the other behaviour, so the decline is reversed.
+- Now: device mode keeps the phone's real agent, screen, GPU and core count, and takes this book's own
+  `canvasPatch` and `audioPatch`. `agentScript` carries the same pair, so a browser check sees the ID the
+  page sees.
+- Not changed, on purpose: compatibility mode stays plain WebKit, and a book with the privacy layer off
+  has no noise at all — both still report the phone's own visitor ID. The editor's new Visitor ID row says
+  which one a book is.
+
+**Next step:** open a fingerprinting page (e.g. a canvas or audio check) in two Cellus that both have
+**Use this device, like a normal browser** on, and compare the hashes: they must differ, and each must stay
+the same on a reload. Then do the same with two default Cellus.
 ### 2026-12-11 — Build #35 / 36.0: a Cellu's clock is its own city's clock
 
 Asked: "each cellu should have a different time zone settings that is matched to the detected device
