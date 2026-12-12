@@ -149,6 +149,18 @@ check "24d the shipped file stays inside its budget" \
 check "24e the rule self-test ships with the tools" \
   "test -f Tools/lists.test.mjs && grep -q 'Tools/lists.test.mjs' .github/workflows/ios.yml"
 
+# ---- Build #55: every variant answers with its own audio reading.
+check "25a the audio patch shapes the render a page hashes" \
+  "grep -q 'OfflineAudioContext' Silo/Web/Fingerprint.swift && grep -q 'startRendering' Silo/Web/Fingerprint.swift"
+check "25b the render is shaped however the page waits for it" \
+  "grep -q 'oncomplete' Silo/Web/Fingerprint.swift && grep -q 'type === \"complete\"' Silo/Web/Fingerprint.swift"
+check "25c every variant has its own audio gain" \
+  "grep -q '(id % slots) \* 240_000' Silo/Models/UserAgentPool.swift && grep -q 'audioGainMillionths' Silo/Models/UserAgentPool.swift"
+check "25d variants are far apart in the audio sequence" \
+  "grep -q 'id \* 14_287' Silo/Models/UserAgentPool.swift"
+check "25e the audio self-test ships and runs in CI" \
+  "test -f Tools/audio.test.mjs && grep -q 'Tools/audio.test.mjs' .github/workflows/ios.yml"
+
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
 exit "$fail"

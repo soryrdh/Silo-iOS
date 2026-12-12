@@ -76,6 +76,11 @@ enum UserAgentPool {
         let canvasStep: Int
         /// How far this unit's audio floats drift, in millionths.
         let audioDriftMillionths: Int
+        /// How much this unit's whole rendered audio is scaled, in millionths:
+        /// the compressor of one phone is a little louder than the next one's,
+        /// and a page's audio hash is read from the buffer it renders. Spread
+        /// over ±8% so no two variants of the pool share an audio reading.
+        let audioGainMillionths: Int
         /// How full this unit's disk was when its book was made, in whole
         /// gigabytes: the share taken off the space a page is told it may use.
         /// Two phones of one model differ here by how much their owner has put
@@ -338,6 +343,7 @@ enum UserAgentPool {
                              canvasDensityPercent: density(forVariant: id),
                              canvasStep: step(forVariant: id),
                              audioDriftMillionths: drift(forVariant: id),
+                             audioGainMillionths: audioGain(forVariantID: id),
                              storageOffsetGB: storageOffset(forVariant: id),
                              storageFillMegabytesPerDay: storageFill(forVariant: id),
                              gpu: base.gpu)
@@ -362,6 +368,18 @@ enum UserAgentPool {
     /// in place of a flat 2.
     private static func drift(forVariant id: Int) -> Int {
         4 + slot(ofVariantID: id)
+    }
+
+    /// How much this unit's rendered audio is scaled: −120,000 to +119,400
+    /// millionths, six hundredths of a percent for every number in the pool, so
+    /// no two variants share a gain. It is the strength a page actually reads,
+    /// because the audio hash comes from summing the whole rendered buffer: a
+    /// variant 12% louder sums 12% higher, and the hash of that sum is nowhere
+    /// near its neighbour's. Held as whole millionths, so no decimal separator
+    /// of a locale ever reaches a page.
+    private static func audioGain(forVariantID id: Int) -> Int {
+        let slots = max(totalVariants, 1)
+        return -120_000 + ((id % slots) * 240_000) / slots
     }
 
     /// How full this unit's disk reads: 4 GB to 42 GB, two more for every slot.
@@ -394,12 +412,19 @@ enum UserAgentPool {
     }
 
     /// Seeds inside the range the patches multiply exactly, and no two variants
-    /// share a pair: the canvas seed is 1,000 + the number, the audio seed
-    /// 4,000,000 + it. With 70,000 numbers the larger is 4,069,999, well under
-    /// the 8,000,003 limit, and each variant is its own pair.
+    /// share one: the canvas seed is 1,000 + the number, the audio seed a walk
+    /// over 4,000,000 numbers that starts at 4,000,000. The step, 14,287, is odd
+    /// and not a multiple of five, so it shares no factor with 4,000,000 and the
+    /// walk reaches every one of them before it repeats. Spreading it this way
+    /// matters more than the range: with `4,000,000 + id` two neighbouring
+    /// variants were neighbours in the same sequence, which is what made their
+    /// noise look alike. The largest seed is 7,999,999, so the first
+    /// multiplication stays under 2^53 and is exact.
     static func canvasSeed(forVariantID id: Int) -> Int { 1_000 + id }
 
-    static func audioSeed(forVariantID id: Int) -> Int { 4_000_000 + id }
+    static func audioSeed(forVariantID id: Int) -> Int {
+        4_000_000 + (id * 14_287) % 4_000_000
+    }
 
     /// "iPhone 17 Pro Max · 440×956": the model and the screen it reports.
     static func label(at index: Int) -> String {
@@ -489,6 +514,7 @@ enum UserAgentPool {
                                             canvasSeed: seed(agent, "canvas", 100_003),
                                             audioSeed: seed(agent, "audio", 100_003),
                                             canvasDensityPercent: 2, canvasStep: 1, audioDriftMillionths: 2,
+                                            audioGainMillionths: 0,
                                             storageOffsetGB: 0, storageFillMegabytesPerDay: 0,
                                             gpu: appleGPU))
     }

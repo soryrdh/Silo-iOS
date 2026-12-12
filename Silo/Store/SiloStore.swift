@@ -468,7 +468,12 @@ final class SiloStore: ObservableObject {
             if other.deviceNumber == silo.deviceNumber { shared.append("device number with \(other.name)") }
             if other.deviceIdentifier == device { shared.append("device ID with \(other.name)") }
             if worn.canvasSeed == profile.canvasSeed { shared.append("canvas with \(other.name)") }
-            if worn.audioSeed == profile.audioSeed { shared.append("audio with \(other.name)") }
+            // The audio reading is the seed and the gain together (build #55):
+            // the seed sets the drift laid on each float, the gain how loud the
+            // whole render is, and a page's audio hash comes from both.
+            if worn.audioSeed == profile.audioSeed && worn.audioGainMillionths == profile.audioGainMillionths {
+                shared.append("audio with \(other.name)")
+            }
         }
         for row in VisitorLedger.load() where row.siloID != silo.id.uuidString {
             if row.variantID == silo.variantID { shared.append("variant ID with \(row.name)") }

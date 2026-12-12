@@ -884,35 +884,51 @@ enum Fingerprint {
     /// float noise each one's hardware adds, so the offset is a seeded sequence
     /// restarted on every read: stable for the book, different between books.
     ///
-    /// The size of that offset is the unit's own, 4 to 20 millionths. The offset
+    /// The size of that offset is the unit's own, 4 to 23 millionths. The offset
     /// is spread over the array rather than laid on every 89th sample: a flat
     /// pattern of +1 and -1 on a fixed stride is a shape no microphone produces.
+    ///
+    /// The analyser is the small half of this. **The audio fingerprint every
+    /// library actually takes is one `OfflineAudioContext` render, summed**, and
+    /// until build #55 nothing touched it: every Cellu answered with WebKit's own
+    /// render, so all of them shared one audio hash whatever their variant. That
+    /// is the reading the check page has always shown, and it is what the owner
+    /// saw. The render is now scaled by this unit's gain — -8% to +8%, four
+    /// hundredths of a percent for every number in the pool — so two variants
+    /// never sum to the same value and the hash of that sum is nowhere near its
+    /// neighbour's. The gain is applied to the buffer itself, once, so
+    /// `oncomplete`, the `complete` event and the promise all hand the page the
+    /// same shaped buffer, and a page that renders twice in one visit reads the
+    /// same numbers both times.
     private static func audioPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         """
         (function () {
           try {
-            var seed = \(phone.audioSeed) + 1;
-            var state = seed;
+            var seed = \(phone.audioSeed);
             var drift = \(phone.audioDriftMillionths) / 1000000;
+            var gain = \(phone.audioGainMillionths) / 1000000;
+            var state = seed;
             var next = function () {
               state = (state * 1103515245 + 12345) % 2147483648;
               return state / 2147483648;
             };
-            if (!window.AnalyserNode || !AnalyserNode.prototype.getFloatFrequencyData) { return; }
-            var getFloatFrequencyData = AnalyserNode.prototype.getFloatFrequencyData;
-            tool.replace(AnalyserNode.prototype, "getFloatFrequencyData", function (array) {
-              getFloatFrequencyData.apply(this, arguments);
-              try {
-                state = seed;
-                for (var i = 0; i < array.length; i += 3) {
-                  array[i] = array[i] + (next() - 0.5) * drift;
-                }
-              } catch (e) {}
-            });
-            var getByteFrequencyData = AnalyserNode.prototype.getByteFrequencyData;
-            if (getByteFrequencyData) {
-              tool.replace(AnalyserNode.prototype, "getByteFrequencyData", function (array) {
-                getByteFrequencyData.apply(this, arguments);
+            var analyser = window.AnalyserNode && AnalyserNode.prototype;
+            if (analyser && analyser.getFloatFrequencyData) {
+              var floats = analyser.getFloatFrequencyData;
+              tool.replace(analyser, "getFloatFrequencyData", function (array) {
+                floats.apply(this, arguments);
+                try {
+                  state = seed;
+                  for (var i = 0; i < array.length; i += 3) {
+                    array[i] = array[i] + (next() - 0.5) * drift;
+                  }
+                } catch (e) {}
+              });
+            }
+            if (analyser && analyser.getByteFrequencyData) {
+              var bytes = analyser.getByteFrequencyData;
+              tool.replace(analyser, "getByteFrequencyData", function (array) {
+                bytes.apply(this, arguments);
                 try {
                   state = seed;
                   for (var i = 0; i < array.length; i += 3) {
@@ -920,6 +936,105 @@ enum Fingerprint {
                     array[i] = next() < 0.5 ? (value > 0 ? value - 1 : 0) : (value < 255 ? value + 1 : 255);
                   }
                 } catch (e) {}
+              });
+            }
+            var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+            if (!Ctx || !Ctx.prototype) { return; }
+            var proto = Ctx.prototype;
+            // One book, one render: the buffer is shaped once however the page
+            // waits for it. A WeakSet keeps the mark off the buffer itself, so a
+            // page that lists its properties finds nothing of ours.
+            var touched = null;
+            try { touched = new WeakSet(); } catch (e) { touched = null; }
+            var seen = [];
+            var fresh = function (buffer) {
+              if (!buffer) { return false; }
+              if (touched) {
+                if (touched.has(buffer)) { return false; }
+                touched.add(buffer);
+                return true;
+              }
+              for (var i = 0; i < seen.length; i += 1) {
+                if (seen[i] === buffer) { return false; }
+              }
+              seen.push(buffer);
+              return true;
+            };
+            var perturb = function (buffer) {
+              try {
+                if (!fresh(buffer)) { return buffer; }
+                var channels = buffer.numberOfChannels;
+                for (var c = 0; c < channels; c += 1) {
+                  var data = buffer.getChannelData(c);
+                  state = seed + c * 7919;
+                  for (var i = 0; i < data.length; i += 1) {
+                    data[i] = data[i] * (1 + gain) + (next() - 0.5) * drift;
+                  }
+                }
+              } catch (e) {}
+              return buffer;
+            };
+            var settle = function (event) {
+              try { perturb(event && event.renderedBuffer); } catch (e) {}
+            };
+            var handlers = null;
+            try { handlers = new WeakMap(); } catch (e) { handlers = null; }
+            var wrap = function (handler) {
+              if (typeof handler !== "function" || !handlers) { return handler; }
+              var wrapped = function (event) {
+                settle(event);
+                return handler.apply(this, arguments);
+              };
+              try { handlers.set(wrapped, handler); } catch (e) {}
+              return wrapped;
+            };
+            var unwrap = function (handler) {
+              try { return (handlers && handlers.get(handler)) || handler; } catch (e) { return handler; }
+            };
+            var start = proto.startRendering;
+            if (typeof start === "function") {
+              tool.replace(proto, "startRendering", function () {
+                var answer = start.apply(this, arguments);
+                try {
+                  if (answer && typeof answer.then === "function") {
+                    return answer.then(function (buffer) { return perturb(buffer); });
+                  }
+                } catch (e) {}
+                return answer;
+              });
+            }
+            var descriptor = null;
+            try {
+              var node = proto;
+              while (node && !descriptor) {
+                descriptor = Object.getOwnPropertyDescriptor(node, "oncomplete");
+                node = Object.getPrototypeOf(node);
+              }
+            } catch (e) { descriptor = null; }
+            if (descriptor && descriptor.get && descriptor.set) {
+              var getComplete = descriptor.get;
+              var setComplete = descriptor.set;
+              try {
+                Object.defineProperty(proto, "oncomplete", {
+                  configurable: true,
+                  enumerable: descriptor.enumerable,
+                  get: tool.mask(function () { return unwrap(getComplete.call(this)); }, "get oncomplete"),
+                  set: tool.mask(function (handler) { setComplete.call(this, wrap(handler)); }, "set oncomplete")
+                });
+              } catch (e) {}
+            }
+            var listen = proto.addEventListener;
+            if (typeof listen === "function") {
+              tool.replace(proto, "addEventListener", function (type, handler, options) {
+                if (type === "complete") { handler = wrap(handler); }
+                return listen.call(this, type, handler, options);
+              });
+            }
+            var unlisten = proto.removeEventListener;
+            if (typeof unlisten === "function") {
+              tool.replace(proto, "removeEventListener", function (type, handler, options) {
+                if (type === "complete") { handler = unwrap(handler); }
+                return unlisten.call(this, type, handler, options);
               });
             }
           } catch (e) {}

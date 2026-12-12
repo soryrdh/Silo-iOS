@@ -39,6 +39,14 @@ jobs:
       - name: Check the bundled rule list never widens a rule
         run: node Tools/lists.test.mjs
 
+      # Every Cellu must answer with its own audio reading. Until build #55 no
+      # patch touched the OfflineAudioContext render a page actually hashes, so
+      # every variant shared WebKit's own value. This runs the injected audio
+      # patch against a fake WebKit and refuses a pool where two variants sum to
+      # the same audio.
+      - name: Check no two variants share an audio reading
+        run: node Tools/audio.test.mjs
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
@@ -91,7 +99,10 @@ jobs:
           # A repo that carries a BUILD_NUMBER variable (the release number this
           # build belongs to) tags with it; one without keeps the run number.
           tag_name: build-${{ vars.BUILD_NUMBER || github.run_number }}
-          name: Silo build ${{ github.run_number }}
+          # The build number, not the run number: a mirror that has run a
+          # hundred jobs would otherwise label this build with an unrelated
+          # number (run #22 shipped build 56 on 2026-12-12).
+          name: Cellu ${{ vars.BUILD_NUMBER || github.run_number }}
           body: |
             Unsigned IPA for sideloading, built from commit ${{ github.sha }}.
             Install it with a signing tool on the device; it cannot be installed as-is.

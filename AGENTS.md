@@ -95,6 +95,26 @@ Before making a repository public, scan the history for credentials (`git log --
 the same for `sk-`, `PRIVATE KEY`, `.dev.vars`). The check on 2026-12-12 found none, only a D1
 database id in an old `wrangler.toml`.
 
+## Every variant answers with its own audio, and the render is where that is read
+
+The audio fingerprint a site actually takes is not the analyser: it is one
+`OfflineAudioContext` render, summed, and hashed. Until build #55 no patch
+touched it, so every Cellu answered with WebKit's own value and **all 400
+variants shared one audio hash** — the owner saw exactly that. `audioPatch` in
+`Silo/Web/Fingerprint.swift` now shapes the rendered buffer itself, once, and
+hands the same shaped buffer to `oncomplete`, the `complete` event and the
+promise. Never remove that, and never let a variant reuse a neighbour's numbers:
+
+- the seed walks 4,000,000 numbers by 14,287, so two variants are far apart in
+  the sequence rather than neighbours in it;
+- the gain spans ±12% in 400 steps, so no two variants sum to the same value;
+- both are whole numbers, never a decimal, so no locale's separator reaches a page.
+
+`Tools/audio.test.mjs` runs the real injected patch against a fake WebKit and
+refuses a pool where two variants share a seed, a gain, a sum or a sample
+pattern; CI runs it before XcodeGen, and `scripts/isolation-check.sh` has 25a–25e.
+Run it by hand with `node Tools/audio.test.mjs` after touching the patch.
+
 ## A filter rule is dropped, never widened
 
 The bundled rule file is generated, and the one translation that can hurt a page is the path. A
