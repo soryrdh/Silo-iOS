@@ -105,6 +105,24 @@ struct SelfCheckView: View {
                     }
                     .buttonStyle(.borderless)
                 }
+            } else if let retired = check.retiredVisitor {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Retired visitor ID", systemImage: "exclamationmark.octagon.fill")
+                        .foregroundStyle(.red)
+                        .font(.headline)
+                    Text("\(retired.name) wore this visitor ID before it took a new identity. The ID is retired, so a site counts it as the same visitor.")
+                        .font(.subheadline)
+                    Text(check.report?.visitorId ?? "")
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    Button {
+                        store.giveNewIdentity(to: silo)
+                        dismiss()
+                    } label: {
+                        Label("Give this Cellu a new identity", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .buttonStyle(.borderless)
+                }
             } else if let sameExit = check.sameExit, let address = check.exit?.ip {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("New visitor, same address", systemImage: "exclamationmark.triangle.fill")

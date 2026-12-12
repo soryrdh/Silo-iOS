@@ -26,7 +26,7 @@ struct ShelfCheckView: View {
                 } header: {
                     Text(check.finished ? summary : check.progress)
                 } footer: {
-                    Text("Each Cellu is read in its own web view with its own proxy, by the free FingerprintJS agent that is built into the app. Nothing leaves the phone.")
+                    Text("Each Cellu is read in its own web view with its own proxy, by the free FingerprintJS agent that is built into the app. Nothing leaves the phone. An identity a Cellu gives up is kept as retired, so it can never pass as new again.")
                 }
 
                 Section {
@@ -55,6 +55,14 @@ struct ShelfCheckView: View {
     }
 
     private var isRunning: Bool { check.rows.contains { $0.verdict == .checking } }
+
+    /// Both a live repeat and a retired identity need the same fix: another
+    /// identity for this Cellu.
+    private func needsFix(_ verdict: ShelfCheck.Row.Verdict) -> Bool {
+        if case .repeatVisitor = verdict { return true }
+        if case .retiredVisitor = verdict { return true }
+        return false
+    }
 
     private var summary: String {
         if check.repeats == 0 {
@@ -86,7 +94,7 @@ struct ShelfCheckView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if case .repeatVisitor = row.verdict {
+            if needsFix(row.verdict) {
                 Button {
                     fix(row)
                 } label: {
@@ -127,6 +135,8 @@ struct ShelfCheckView: View {
             Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
         case .repeatVisitor:
             Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(.red)
+        case .retiredVisitor:
+            Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(.red)
         case .sameAddress:
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         case .failed:
@@ -144,6 +154,8 @@ struct ShelfCheckView: View {
             return "New visitor. No other Cellu on this app has this ID."
         case .repeatVisitor(let name):
             return "Same visitor as \(name). A site counts them as one."
+        case .retiredVisitor(let name):
+            return "This ID was \(name)'s before it took a new identity. It is retired, so a site still counts them as one."
         case .sameAddress(let name):
             return "New visitor, but \(name) leaves from the same address. A site can join them by the address."
         case .failed(let message):

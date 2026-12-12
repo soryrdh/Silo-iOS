@@ -33,6 +33,12 @@ enum VisitorLedger {
         var visitorID: String
         var ip: String?
         var at: Date
+        /// True when the Cellu that wore this ID was given a new identity. The
+        /// row stays, because an ID that was handed out once is spent: the next
+        /// Cellu that lands on it must not pass as new.
+        var retired: Bool? = nil
+
+        var isRetired: Bool { retired == true }
     }
 
     private static let key = "silo.visitorLedger"
@@ -49,32 +55,55 @@ enum VisitorLedger {
     }
 
     /// Writes this Cellu's row and returns the rows it matches: another Cellu
-    /// wearing the same visitor identity, and a Cellu that leaves from the same
-    /// address without sharing the identity.
-    static func record(_ report: CheckReport, silo: Silo, ip: String?) -> (repeatVisitor: Entry?, sameExit: Entry?) {
-        var rows = load().filter { $0.siloID != silo.id.uuidString && $0.visitorID != "unavailable" }
-        let repeatVisitor = rows.first { $0.visitorID == report.visitorId }
-        let sameExit = ip.flatMap { address in
-            rows.first { $0.ip == address && $0.visitorID != report.visitorId }
+    /// wearing the same visitor identity, an ID this app has since retired, and
+    /// a Cellu that leaves from the same address without sharing the identity.
+    ///
+    /// A retired ID answers the same as a live one: a site that saw it once
+    /// counts it as the same visitor, whoever wears it now.
+    static func record(_ report: CheckReport, silo: Silo, ip: String?)
+        -> (repeatVisitor: Entry?, retiredVisitor: Entry?, sameExit: Entry?) {
+        // This Cellu's own live row is replaced by the new reading; its retired
+        // rows stay, because they are the record of identities it must not
+        // wear again.
+        let rows = load().filter { row in
+            row.visitorID != "unavailable"
+                && !(row.siloID == silo.id.uuidString && !row.isRetired)
         }
-        rows.append(Entry(siloID: silo.id.uuidString,
-                          name: silo.name,
-                          visitorID: report.visitorId,
-                          ip: ip,
-                          at: Date()))
-        save(rows)
-        return (repeatVisitor, sameExit)
+        let repeatVisitor = rows.first {
+            !$0.isRetired && $0.siloID != silo.id.uuidString && $0.visitorID == report.visitorId
+        }
+        let retiredVisitor = rows.first {
+            $0.isRetired && $0.visitorID == report.visitorId
+        }
+        // Only another Cellu's address counts: a Cellu keeps its proxy when it
+        // takes a new identity, and its own old row would match every time.
+        let sameExit = ip.flatMap { address in
+            rows.first {
+                !$0.isRetired && $0.siloID != silo.id.uuidString
+                    && $0.ip == address && $0.visitorID != report.visitorId
+            }
+        }
+        var saved = rows
+        saved.append(Entry(siloID: silo.id.uuidString,
+                           name: silo.name,
+                           visitorID: report.visitorId,
+                           ip: ip,
+                           at: Date()))
+        save(saved)
+        return (repeatVisitor, retiredVisitor, sameExit)
     }
 
-    /// Forgets one Cellu's row, for the day the Cellu is re-rolled and the old
-    /// reading no longer describes it.
-    static func forget(_ siloID: UUID) {
-        save(load().filter { $0.siloID != siloID.uuidString })
-    }
-
-    /// Forget everything, for the day the user wants a clean count.
-    static func clear() {
-        UserDefaults.standard.removeObject(forKey: key)
+    /// Marks every ID this Cellu wore as retired, for the day it is given a new
+    /// identity. Nothing is deleted: the point of the record is that an ID
+    /// handed out once can never pass as new again.
+    static func retire(_ siloID: UUID) {
+        var rows = load()
+        var changed = false
+        for index in rows.indices where rows[index].siloID == siloID.uuidString && !rows[index].isRetired {
+            rows[index].retired = true
+            changed = true
+        }
+        if changed { save(rows) }
     }
 }
 
@@ -94,6 +123,7 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
     @Published private(set) var phase: Phase = .reading
     @Published private(set) var report: CheckReport?
     @Published private(set) var repeatVisitor: VisitorLedger.Entry?
+    @Published private(set) var retiredVisitor: VisitorLedger.Entry?
     @Published private(set) var sameExit: VisitorLedger.Entry?
     @Published private(set) var exit: ProxyRegion?
     @Published private(set) var exitMessage: String?
@@ -213,6 +243,7 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
         if let report {
             let match = VisitorLedger.record(report, silo: silo, ip: exit?.ip)
             repeatVisitor = match.repeatVisitor
+            retiredVisitor = match.retiredVisitor
             sameExit = match.sameExit
         }
         isSettled = true
@@ -267,6 +298,7 @@ final class ShelfCheck: ObservableObject {
             case checking
             case new
             case repeatVisitor(String)
+            case retiredVisitor(String)
             case sameAddress(String)
             case failed(String)
         }
@@ -289,6 +321,7 @@ final class ShelfCheck: ObservableObject {
     var repeats: Int {
         rows.filter {
             if case .repeatVisitor = $0.verdict { return true }
+            if case .retiredVisitor = $0.verdict { return true }
             return false
         }.count
     }
@@ -334,6 +367,8 @@ final class ShelfCheck: ObservableObject {
         }
         if let repeatVisitor = check.repeatVisitor {
             rows[rowAt].verdict = .repeatVisitor(repeatVisitor.name)
+        } else if let retired = check.retiredVisitor {
+            rows[rowAt].verdict = .retiredVisitor(retired.name)
         } else if let sameExit = check.sameExit, check.exit?.ip != nil {
             rows[rowAt].verdict = .sameAddress(sameExit.name)
         } else {

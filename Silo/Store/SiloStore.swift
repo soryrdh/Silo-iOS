@@ -1171,7 +1171,9 @@ final class SiloStore: ObservableObject {
     @discardableResult
     func giveNewIdentity(to silo: Silo) -> Silo? {
         guard let index = silos.firstIndex(where: { $0.id == silo.id }) else { return nil }
-        VisitorLedger.forget(silo.id)
+        // The old ID is not thrown away: it is retired, so a later Cellu that
+        // lands on it is named a repeat instead of passing as new.
+        VisitorLedger.retire(silo.id)
         var copy = silos[index]
         copy.userAgentIndex = nextUserAgentIndex(avoiding: copy.userAgentIndex)
         assignVariant(to: &copy)
