@@ -5,6 +5,7 @@ struct SettingsView: View {
     @EnvironmentObject private var store: SiloStore
     @State private var showProxies = false
     @State private var showDefaultBook = false
+    @State private var showShelfCheck = false
 
     var body: some View {
         NavigationStack {
@@ -95,6 +96,19 @@ struct SettingsView: View {
                         Text("\(store.variantsUsed) of \(store.variantsTotal)")
                             .foregroundStyle(.secondary)
                     }
+                    // The proof: every Cellu is read the way a page reads it,
+                    // and a Cellu that matches another is fixed from there.
+                    Button {
+                        showShelfCheck = true
+                    } label: {
+                        HStack {
+                            Text("Check every Cellu")
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
                 } header: {
                     Text("Privacy")
                 }
@@ -145,6 +159,10 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showProxies) {
                 ProxyListView()
+                    .environmentObject(store)
+            }
+            .sheet(isPresented: $showShelfCheck) {
+                ShelfCheckView()
                     .environmentObject(store)
             }
             // The Default Book is set up exactly like a new book: the same

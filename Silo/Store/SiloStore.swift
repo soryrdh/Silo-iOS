@@ -1164,6 +1164,25 @@ final class SiloStore: ObservableObject {
         UserDefaults.standard.set(data, forKey: SiloStore.historyKey)
     }
 
+    /// Gives one Cellu a new identity: a phone no other Cellu wears when the
+    /// pool has one, and a fresh canvas and audio pair whatever happens.
+    ///
+    /// The self-check ends with this: a reading that matches another Cellu is a
+    /// repeat, and the only honest fix is to hand the Cellu another identity
+    /// instead of leaving two books a site counts as one. The Cellu keeps its
+    /// name, its colour, its cookies and its device number — only what a page
+    /// reads changes.
+    @discardableResult
+    func giveNewIdentity(to silo: Silo) -> Silo? {
+        guard let index = silos.firstIndex(where: { $0.id == silo.id }) else { return nil }
+        VisitorLedger.forget(silo.id)
+        var copy = silos[index]
+        copy.userAgentIndex = nextUserAgentIndex(avoiding: copy.userAgentIndex)
+        assignVariant(to: &copy)
+        update(copy)
+        return copy
+    }
+
     func update(_ silo: Silo) {
         guard let index = silos.firstIndex(where: { $0.id == silo.id }) else { return }
         // Settings are baked into a web view when it is made, so a changed book

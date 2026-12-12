@@ -1,0 +1,153 @@
+import SwiftUI
+
+/// "Check every Cellu": reads the whole shelf and says which Cellus a site
+/// would count as one visitor. A repeat can be fixed from here.
+struct ShelfCheckView: View {
+    @EnvironmentObject private var store: SiloStore
+    @Environment(\.dismiss) private var dismiss
+
+    @StateObject private var check = ShelfCheck()
+    @State private var fixing: UUID?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    if check.rows.isEmpty {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("Reading…")
+                        }
+                    } else {
+                        ForEach(check.rows) { row in
+                            rowView(row)
+                        }
+                    }
+                } header: {
+                    Text(check.finished ? summary : check.progress)
+                } footer: {
+                    Text("Each Cellu is read in its own web view with its own proxy, by the free FingerprintJS agent that is built into the app. Nothing leaves the phone.")
+                }
+
+                Section {
+                    Button {
+                        runCheck()
+                    } label: {
+                        Label(check.finished ? "Check again" : "Restart", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(isRunning)
+                } header: {
+                    Text("Again")
+                }
+            }
+            .navigationTitle("Every Cellu")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .onAppear {
+            guard check.rows.isEmpty else { return }
+            runCheck()
+        }
+    }
+
+    private var isRunning: Bool { check.rows.contains { $0.verdict == .checking } }
+
+    private var summary: String {
+        if check.repeats == 0 {
+            return "\(check.rows.count) Cellus, no repeat"
+        }
+        return "\(check.repeats) repeat\(check.repeats == 1 ? "" : "s") of \(check.rows.count)"
+    }
+
+    private func runCheck() {
+        check.run(store.silos.filter { !$0.isTemporary }) { store.proxy(for: $0) }
+    }
+
+    @ViewBuilder
+    private func rowView(_ row: ShelfCheck.Row) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                icon(for: row.verdict)
+                Text(row.name)
+                    .font(.headline)
+                Spacer()
+                if let id = row.visitorID, row.verdict != .checking {
+                    Text(String(id.prefix(8)))
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Text(text(for: row.verdict))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if case .repeatVisitor = row.verdict {
+                Button {
+                    fix(row)
+                } label: {
+                    if fixing == row.id {
+                        HStack(spacing: 6) {
+                            ProgressView()
+                            Text("Handing out a new identity…")
+                        }
+                    } else {
+                        Label("Give this Cellu a new identity", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                }
+                .buttonStyle(.borderless)
+                .disabled(fixing != nil)
+            }
+        }
+        .padding(.vertical, 3)
+    }
+
+    /// One fix, then the shelf is read again: a new identity can only be called
+    /// new once the same reading has said so.
+    private func fix(_ row: ShelfCheck.Row) {
+        guard let silo = store.silos.first(where: { $0.id == row.id }) else { return }
+        fixing = row.id
+        store.giveNewIdentity(to: silo)
+        fixing = nil
+        runCheck()
+    }
+
+    @ViewBuilder
+    private func icon(for verdict: ShelfCheck.Row.Verdict) -> some View {
+        switch verdict {
+        case .waiting:
+            Image(systemName: "circle.dotted").foregroundStyle(.secondary)
+        case .checking:
+            ProgressView()
+        case .new:
+            Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+        case .repeatVisitor:
+            Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(.red)
+        case .sameAddress:
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        case .failed:
+            Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange)
+        }
+    }
+
+    private func text(for verdict: ShelfCheck.Row.Verdict) -> String {
+        switch verdict {
+        case .waiting:
+            return "Waiting."
+        case .checking:
+            return "Reading…"
+        case .new:
+            return "New visitor. No other Cellu on this app has this ID."
+        case .repeatVisitor(let name):
+            return "Same visitor as \(name). A site counts them as one."
+        case .sameAddress(let name):
+            return "New visitor, but \(name) leaves from the same address. A site can join them by the address."
+        case .failed(let message):
+            return message
+        }
+    }
+}

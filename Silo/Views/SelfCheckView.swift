@@ -7,6 +7,7 @@ struct SelfCheckView: View {
     let proxy: ProxySettings?
 
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: SiloStore
     @StateObject private var check: CelluCheck
 
     init(silo: Silo, proxy: ProxySettings?) {
@@ -81,7 +82,12 @@ struct SelfCheckView: View {
             Label(message, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
         case .done:
-            if let repeatVisitor = check.repeatVisitor {
+            if !check.isSettled {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Finishing…")
+                }
+            } else if let repeatVisitor = check.repeatVisitor {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("Repeat visitor", systemImage: "exclamationmark.octagon.fill")
                         .foregroundStyle(.red)
@@ -91,6 +97,13 @@ struct SelfCheckView: View {
                     Text(check.report?.visitorId ?? "")
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
+                    Button {
+                        store.giveNewIdentity(to: silo)
+                        dismiss()
+                    } label: {
+                        Label("Give this Cellu a new identity", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .buttonStyle(.borderless)
                 }
             } else if let sameExit = check.sameExit, let address = check.exit?.ip {
                 VStack(alignment: .leading, spacing: 6) {
