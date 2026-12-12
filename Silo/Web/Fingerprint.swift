@@ -23,7 +23,10 @@ enum Fingerprint {
     static func script(for silo: Silo) -> String? {
         // A book whose privacy layer is off reports its own phone and rewrites
         // nothing, so it gets WebKit itself: no script, and nothing to notice.
-        guard silo.antiFingerprinting else { return nil }
+        // The exception is device mode: turning the agent off is what puts a
+        // book in that mode, and it still takes its own canvas and audio noise
+        // (`else if silo.deviceMode` below), so it always gets a script.
+        guard silo.antiFingerprinting || silo.deviceMode else { return nil }
 
         var parts: [String] = []
         // Every book, in every mode: iOS shows its paste prompt, and keeps the
@@ -130,7 +133,10 @@ enum Fingerprint {
     /// navigator.gpu on a page told iOS 18 must find the hole a real iPhone 18
     /// has, not this engine's own hardware behind the agent.
     static func agentScript(for silo: Silo) -> String? {
-        guard silo.antiFingerprinting else { return nil }
+        // Device mode has no privacy layer of its own — it is the mode that
+        // turns it off — but its canvas and audio are the book's, so a check is
+        // answered with the same script a page gets.
+        guard silo.antiFingerprinting || silo.deviceMode else { return nil }
         var parts = [clipboardLock(), pluginPatch()]
         if silo.reportsSpoofedUserAgent {
             parts.append(userAgentPatch(silo.userAgent))

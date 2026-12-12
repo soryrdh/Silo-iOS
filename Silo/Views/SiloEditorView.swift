@@ -219,8 +219,10 @@ struct SiloEditorView: View {
     /// What a fingerprinting service makes of this book, in the words the row
     /// has room for.
     private var visitorIDValue: String {
-        guard silo.antiFingerprinting else { return "This iPhone's own" }
-        return silo.compatibilityMode ? "Plain WebKit" : "This Cellu's own"
+        // Device mode turns the privacy layer off by design, and still takes the
+        // book's own canvas and audio noise, so it is checked before the layer.
+        guard !silo.compatibilityMode else { return "Plain WebKit" }
+        return silo.deviceMode || silo.antiFingerprinting ? "This Cellu's own" : "This iPhone's own"
     }
 
     /// What the Proxies row says without opening it.

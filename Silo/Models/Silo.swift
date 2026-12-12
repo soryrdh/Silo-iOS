@@ -131,12 +131,12 @@ struct Silo: Identifiable, Codable, Hashable {
     /// real user agent, screen, GPU and core count, and on the device's own
     /// connection the phone's own language and time zone. The canvas and the
     /// audio carry this Cellu's own noise, seeded by its variant, so every new
-    /// Cellu is a new visitor ID to a fingerprinting service while the privacy
-    /// layer is on. With that layer off, there is no noise and the visitor ID is
-    /// this iPhone's own, shared with Safari. (Build #36.5: this mode used to
-    /// leave the canvas and the audio as the engine built them, which made every
-    /// Cellu in the mode one visitor. The owner asked for a new visitor ID from
-    /// every new Cellu, so the noise is here now.)
+    /// Cellu is a new visitor ID to a fingerprinting service. Behind a proxy the
+    /// persona still follows the exit region. (Build #36.5 / 37.0: this mode
+    /// used to leave the canvas and the audio as the engine built them, so every
+    /// Cellu in it, and Safari, were one visitor. The owner asked for a new
+    /// visitor ID from every new Cellu, so the noise is here now. Only
+    /// compatibility mode, which asks for plain WebKit, is left without it.)
     var deviceMode: Bool {
         get { deviceModeFlag ?? false }
         set {
