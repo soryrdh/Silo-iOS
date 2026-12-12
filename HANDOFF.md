@@ -4243,6 +4243,9 @@ normal browser, but be able to generate different visitor ID".
   device-linkage evasion and is **not** in the build. Every Cellu in device mode shares the phone's
   fingerprint, and therefore its visitor ID; only cookies, history and sign-ins are its own. The editor
   footer says exactly that, so the app does not promise what it will not do.
+  **This half is reversed in build #36 / 36.5** (2026-12-12, `9aa25dc`): device mode now carries the
+  Cellu's own canvas and audio noise, so each new Cellu is a new visitor ID. The paragraph above is kept
+  as the record of build #99 and no longer describes the app.
 - Build #99 (`35e8636`, Actions run 47456668705, success): 1,866,183 bytes, md5
   `7c9fab028b2b9c48a2d1acbe32b7ed9f`, version 6.0 (plist reads 6.0, 1,602 bytes). Copied to
   `G:\My Drive\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical.
