@@ -87,7 +87,15 @@ An iOS custom keyboard plus a small host app, with an Android IME sibling in the
 saved text and box 5 is the clipboard itself; the keyboard types one of them into the focused field, so
 text arrives as typing rather than as a paste.
 
-- **Latest shipped build: `n82` / version 29.0** (commit `dbaab81`, built on the new `soryrdh/AutoTypist`
+- **Latest shipped build: `n83` / version 29.5** (commit `af32440`, built on `soryrdh/AutoTypist`, run
+  `48956108612`, artifact `16608339965`, IPA **1,120,456 bytes**, md5
+  `74c01da67f7b6c964192b087ca240afe`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, both
+  identical to the artifact, plist 29.5 on the app and the appex; published on `aloayeigueh-stack` as
+  release `ios-29.5` (id `479332179`, asset `869407692`, downloaded back and hashed to the same md5). n83
+  gives the five box keys on the alphabet page the size the same keys have on the NOOK page
+  (`Tuning.alphabetBoxHeight` 22 → 36, labels 13 → 16), so the letter rows under them give up about 7
+  points each. On `n2dckjj6nn-arch`, `ALoayye`, `aloayeigueh-stack` and `soryrdh`.
+- **Previous shipped build: `n82` / version 29.0** (commit `dbaab81`, built on `soryrdh/AutoTypist`
   box, run `48936353833`, artifact `16600817975`, IPA **1,120,459 bytes**, md5
   `7C5F5A961DDA2B0900A078B40F7958C0`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, both
   identical, appex binary carries `n82` and not `n81`, plist 29.0; published on `aloayeigueh-stack` as
@@ -1797,7 +1805,9 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for NOOK n82 device feedback** — the type boxes are a 22-point band with 13-point labels, the letters are 42-point keys with 28-point glyphs, return is the `↵` mark, and the digit and symbol pages are 42-point rows with an empty band under them; the open question is whether the smaller keys and that empty band look right (n82), and whether 0.045 s presses feel quick enough or too sharp: whether holding the space bar and sliding up or down moves the
+1. **Ask for NOOK n83 device feedback** — the type boxes on the alphabet page are now the size of the
+   NOOK page's own box row (36-point keys, 16-point labels, the same 6-point gap), so each letter row is
+   about 7 points shorter than in n82; the letters are 42-point keys with 28-point glyphs, return is the `↵` mark, and the digit and symbol pages are 42-point rows with an empty band under them; the open question is whether the smaller keys and that empty band look right (n82), and whether 0.045 s presses feel quick enough or too sharp: whether holding the space bar and sliding up or down moves the
    cursor by whole lines and left or right by characters at the new speed (4 points a character); whether
    the panel reads as three aligned columns — Force and
    the minutes readout the same width on the left, return, delete, Default and 123 the same width on the
@@ -1836,6 +1846,20 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-12 — NOOK n83: the alphabet page's box keys take the NOOK page's size
+
+Asked: "let the size of the type boxes 1,2,3,4 and the clipboard box in the alphabet section, match the
+one in the NOOK section."
+
+- `Tuning.alphabetBoxHeight` 22 → 36 and the alphabet strip's label 13 → 16 points — the height and label
+  size the NOOK page's own box row has, so a box looks the same on both pages. The letter rows under the
+  strip take the rest, so each is about 7 points shorter than n82.
+- Version 29.5, build tag `n83`, commit `af32440`, pushed to all four copies of `main`.
+- `soryrdh/AutoTypist` run `48956108612`, artifact `16608339965`, plist 29.5 (app and appex), IPA
+  1,120,456 bytes, md5 `74c01da67f7b6c964192b087ca240afe`, on `G:\My Drive\Nook.ipa` and
+  `ios/artifacts/`, published as `ios-29.5` on `aloayeigueh-stack` (id `479332179`, asset `869407692`,
+  downloaded back identical). Runtime unverified.
 
 ### 2026-12-12 — NOOK n82: smaller type boxes, bigger letters, the return mark
 
