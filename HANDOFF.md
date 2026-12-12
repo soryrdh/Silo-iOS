@@ -612,6 +612,22 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #52 / 44.5: the exit is read from this account's own server** (`4bbcc37`):
+  the proxy probe used to ask ipwho.is and ipapi.co where a Cellu leaves from, so every probe told a third
+  party an address and a country it had no reason to know. The Worker `silo-api` now answers `GET /v1/ip`
+  with the caller's own address, country, city, region, time zone, ASN and Cloudflare colo, read from
+  `request.cf` (`Backend/src/worker.js`, `exitEcho`), never cached and never logged. The answer uses
+  ipwho.is's keys, so the app's one parser reads it unchanged, and `ProxyProbe` asks
+  `https://silo-api.iadvocay.workers.dev/v1/ip` **first**, with the two third parties left as fallbacks for a
+  proxy that blocks that host. Deployed as `silo-api` version `bf22604a`; the live answer at 11:19 UTC was
+  `{"ip":"102.93.14.105","country_code":"NG","timezone":{"id":"Africa/Lagos"},"asn":29465,"colo":"AMS"}`.
+  `/v1/health`, `/admin` and `/v1/state` still answer as before (200, 200, 401). `scripts/isolation-check.sh`
+  now has 45 checks, all passing. IPA **2,223,810 bytes**, md5 **d92d146baccee0c10a25b0104c15424e**, plist
+  44.5, on `G:\My Drive\Cellu.ipa` and `artifacts/`; release `build-54` on `aloayeigueh-stack` (id
+  `479418029`, asset `869834914`, re-downloaded identical). **A Worker cannot replace a proxy**: Cloudflare
+  Workers answer HTTP only and accept no raw TCP, so SOCKS5 and CONNECT still need a server or the Mullvad
+  relays. What the Worker adds is the persona answer, a place for proxy health checks, and one fewer third
+  party. Runtime unverified.
 - **2026-12-12, build #51 / 44.0: the web view stops naming itself** (`34b333d`): a page could tell
   the app from Safari without reading one value about the phone, because every WKWebView carries
   `window.webkit.messageHandlers` and the APIs a Safari tab never has. `Silo/Web/Surface.swift` is a new
@@ -1373,7 +1389,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **44.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 44.5.** (rule 11)
+- Version: **44.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 45.0.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1860,7 +1876,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for Cellu 44.0 (build #53) device feedback** — open a fingerprint test page in two Cellus and
+1. **Ask for Cellu 44.5 (build #54) device feedback** — open a fingerprint test page in two Cellus and
    compare: the browser should read as Safari, with the same touch points, cameras and media queries on both,
    and different canvas, audio and colour on each. Then make a Cellu and watch it take a check by itself.
    `scripts/isolation-check.sh` re-checks the source in one second.
@@ -1905,6 +1921,26 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-12 — Cellu build #52: the exit comes from our own server
+
+Asked: "use the server on my cloudflare."
+
+- `silo-api` has a new route, `GET /v1/ip`: the caller's own address and country, from `request.cf`, in the
+  keys ipwho.is uses so the app reads it with no new parser. No cache, no log, no account.
+- `ProxyProbe` asks it first, then ipwho.is, then ipapi.co. A Cellu's address is no longer shown to a third
+  party just to learn its country.
+- Deployed with `bun x wrangler deploy --config Backend/wrangler.toml` (there is no node or npx on this
+  machine; `bun x` runs wrangler). Version `bf22604a`. Verified live: NG / Africa/Lagos / ASN 29465, and the
+  old routes still answer.
+- **Do not run `wrangler deploy` from `Backend/` without `--config`**: it found another config in the folder
+  tree and deployed the `tradedesk` Worker from `myapp/` instead. That Worker came back up from its own
+  config, but the pass was not intended.
+- **A Worker cannot be the proxy.** Workers accept HTTP only, no raw TCP, so SOCKS5 and CONNECT still need a
+  machine. The Worker gives the persona answer and a home for health checks.
+- Commit `4bbcc37`, four copies of `main`; 45 checks pass; CI run `48968159338`; IPA 2,223,810 bytes, md5
+  d92d146baccee0c10a25b0104c15424e; release `build-54` (id `479418029`, asset `869834914`). Version 44.5.
+  Runtime unverified.
 
 ### 2026-12-12 — Cellu build #51: the web view stops naming itself
 
