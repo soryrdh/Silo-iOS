@@ -78,6 +78,15 @@ struct SettingsView: View {
                                 .foregroundStyle(.tertiary)
                         }
                     }
+                    // How many device IDs this phone has handed out. Like the
+                    // variant count it only goes up, and only a reinstall sets
+                    // it back to none.
+                    HStack {
+                        Text("Device IDs used")
+                        Spacer()
+                        Text("\(store.deviceIDsUsed)")
+                            .foregroundStyle(.secondary)
+                    }
                     // How many of the pool's variants this phone has worn. It
                     // only goes up, and only a reinstall sets it back to none.
                     HStack {

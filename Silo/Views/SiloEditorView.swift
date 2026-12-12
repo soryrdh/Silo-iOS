@@ -131,7 +131,7 @@ struct SiloEditorView: View {
                         LabeledContent("Cores", value: "\(UserAgentPool.profile(at: silo.userAgentIndex).cores)")
                         LabeledContent("GPU", value: "Apple GPU")
                         LabeledContent("Device ID") {
-                            Text(silo.deviceIdentifier)
+                            Text(silo.deviceIDLabel)
                                 .font(.system(.body, design: .monospaced))
                                 .foregroundStyle(.secondary)
                         }

@@ -78,6 +78,10 @@ final class SiloStore: ObservableObject {
     /// An app-level key, so deleting a Cellu or clearing its data does not give
     /// its pair back. Deleting the app does, which is the reset asked for.
     private static let usedVariantsKey = "silo.usedVariants"
+    /// The device numbers this install has handed out. An app-level key, like
+    /// the variant record: deleting a Cellu does not give its number back, and
+    /// deleting the app does.
+    private static let usedDeviceIDsKey = "silo.usedDeviceIDs"
     private static let lastPagesKey = "silo.lastPages"
     private static let historyKey = "silo.history"
     /// How many pages one Cellu keeps. A long list is still a list a person can
@@ -128,6 +132,12 @@ final class SiloStore: ObservableObject {
 
     /// How many variants have been worn, for Settings and for the shelf.
     @Published private(set) var variantsUsed = 0
+
+    /// Device numbers this install has already handed out.
+    private var usedDeviceNumbers: Set<Int> = []
+
+    /// How many device IDs have been handed out, for Settings and the editor.
+    @Published private(set) var deviceIDsUsed = 0
 
     private let fileURL: URL
     private let proxiesURL: URL
@@ -238,6 +248,7 @@ final class SiloStore: ObservableObject {
         }
         usedUserAgentIndices = SiloStore.loadUsedUserAgents()
         usedVariantIDs = SiloStore.loadUsedVariants()
+        usedDeviceNumbers = SiloStore.loadUsedDeviceNumbers()
         recycledStores = SiloStore.loadRecycledStores()
         pendingWipes = SiloStore.loadPendingWipes()
         // Before anything reads or writes a position: saved ones were written
@@ -253,6 +264,7 @@ final class SiloStore: ObservableObject {
         }
         normalizeUserAgents()
         seedVariantsForExistingSilos()
+        seedDeviceNumbersForExistingSilos()
         // A book that arrived on a recycled store — restored from a backup,
         // synced from another phone, or saved by a build before handouts were
         // recorded — still has to be wiped before its first page, or it opens
@@ -362,6 +374,7 @@ final class SiloStore: ObservableObject {
         // A fresh canvas and audio slot whatever the phone is, so a new Cellu of
         // a pinned model is a new visitor of it and not a copy of the last one.
         assignVariant(to: &draft)
+        claimDeviceNumber(for: &draft)
         return draft
     }
 
@@ -417,6 +430,9 @@ final class SiloStore: ObservableObject {
         } else {
             assignVariant(to: &silo)
         }
+        // A device number of its own, whatever phone it reports: two books of
+        // one model are two devices, not one counted twice.
+        claimDeviceNumber(for: &silo)
         // A new book can wear the empty shell of a deleted one, so WebKit's
         // store count stays flat without ever deleting a store.
         // A temporary book keeps nothing on disk, so it has no use for a
@@ -893,6 +909,42 @@ final class SiloStore: ObservableObject {
 
     var variantsTotal: Int { UserAgentPool.totalVariants }
 
+    private static func loadUsedDeviceNumbers() -> Set<Int> {
+        Set(UserDefaults.standard.array(forKey: SiloStore.usedDeviceIDsKey) as? [Int] ?? [])
+    }
+
+    private func persistUsedDeviceNumbers() {
+        UserDefaults.standard.set(Array(usedDeviceNumbers).sorted(), forKey: SiloStore.usedDeviceIDsKey)
+        deviceIDsUsed = usedDeviceNumbers.count
+    }
+
+    /// The lowest device number no book has worn, marked used as it is handed
+    /// out. It only goes up, like the variant record, so two books never print
+    /// the same device ID — not even two books that report the same phone.
+    private func claimDeviceNumber(for silo: inout Silo) {
+        if let held = silo.deviceNumberFlag {
+            usedDeviceNumbers.insert(held)
+            persistUsedDeviceNumbers()
+            return
+        }
+        var number = 1
+        while usedDeviceNumbers.contains(number) { number += 1 }
+        usedDeviceNumbers.insert(number)
+        silo.deviceNumber = number
+        persistUsedDeviceNumbers()
+    }
+
+    /// A book saved before numbers existed gets one, so every book on the shelf
+    /// counts and no two of them print the same device ID.
+    private func seedDeviceNumbersForExistingSilos() {
+        var changed = false
+        for index in silos.indices where silos[index].deviceNumberFlag == nil {
+            claimDeviceNumber(for: &silos[index])
+            changed = true
+        }
+        if changed { persist() }
+    }
+
     /// The lowest slot of this entry that no Cellu has worn, marked used.
     private func claimVariant(forAgent index: Int) -> Int? {
         for slot in 0..<UserAgentPool.variantsPerEntry {
@@ -1259,6 +1311,7 @@ final class SiloStore: ObservableObject {
         copy.userAgentIndex = nextUserAgentIndex()
         copy.userAgentChosen = false
         assignVariant(to: &copy)
+        claimDeviceNumber(for: &copy)
         // A stored book can take the empty shell of a deleted one; a memory-only
         // one gets a plain new identifier, since it keeps nothing on disk.
         copy.storageID = silo.isEphemeral ? UUID() : takeRecycledStore()

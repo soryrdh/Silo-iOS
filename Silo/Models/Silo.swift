@@ -204,6 +204,25 @@ struct Silo: Identifiable, Codable, Hashable {
     /// country falls back to.
     var timeZoneIdentifier: String = TimeZone.current.identifier
 
+    /// This Cellu's number among the device IDs this install has handed out.
+    ///
+    /// The store gives one out when the book is made and never reuses it, the
+    /// way a variant slot is never reused, so two books that report the same
+    /// phone are still two devices and never print the same ID. A Cellu saved
+    /// before numbers existed has none until the store fills it in at launch.
+    private(set) var deviceNumberFlag: Int? = nil
+
+    var deviceNumber: Int {
+        get { deviceNumberFlag ?? 0 }
+        set { deviceNumberFlag = newValue }
+    }
+
+    /// The identity above with the book's number, which is what the editor
+    /// shows: `3F7A-91C2-0B44-D8E9 · no. 4`.
+    var deviceIDLabel: String {
+        deviceNumber > 0 ? "\(deviceIdentifier) · no. \(deviceNumber)" : deviceIdentifier
+    }
+
     /// This Cellu's own device identity: 64 bits derived from its identifier
     /// and the phone it reports. It is not a number iOS exposes to a page — no
     /// iPhone hands one out — so it is used where a device really does differ:
@@ -218,7 +237,7 @@ struct Silo: Identifiable, Codable, Hashable {
     var deviceIdentity: UInt64 {
         // FNV-1a over the Cellu's own id and the agent it reports.
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
-        for byte in (id.uuidString + "|" + userAgent).utf8 {
+        for byte in (id.uuidString + "|" + userAgent + "|" + String(deviceNumber)).utf8 {
             hash ^= UInt64(byte)
             hash &*= 0x0000_0100_0000_01b3
         }
