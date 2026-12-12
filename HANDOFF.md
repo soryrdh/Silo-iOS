@@ -590,6 +590,24 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-12, build #43 / 40.0: Test this Cellu, with the free FingerprintJS bundled** (`f7fc8f3`): the
+  owner asked for a repeated-Cellu detector and to "install Fingerprint". The published get-started page is
+  for a web project (`npx fingerprint`, a browser sign-in, an API key) and cannot run in a native app, so
+  the free open-source agent was bundled instead: `Silo/Resources/fingerprintjs-5.3.0.min.js` (MIT, 37 KB,
+  keyless, no network) with its `fingerprintjs-LICENSE.txt`. New `Silo/Resources/self-check.html` runs it and
+  posts the visitor ID and the signals a page reads; new `Silo/Web/SelfCheck.swift` (`CelluCheck`,
+  `CheckReport`, `VisitorLedger`) loads that page in a throwaway web view built like a book's — same proxy,
+  same agent in the request, same injected layer, so the reading is what a site would read. New
+  `Silo/Views/SelfCheckView.swift` is the sheet, opened from the page menu row **Test this Cellu**. A result
+  is kept per Cellu in `silo.visitorLedger`, so a second Cellu with one ID is named **Repeat visitor**, and a
+  Cellu that leaves from another Cellu's address is named **New visitor, same address**. `ProxyRegion`
+  gained `ip`, read by `ProxyProbeSession.parse` from `ipwho.is`/`ipapi.co`, so the sheet names the exit
+  address. The `.html`, `.js` and `.txt` land in the app bundle as resources (checked in the built IPA).
+  Built on `soryrdh` by the push (run `48928335887`, artifact `16596797811`). IPA 2,141,752 bytes, md5
+  `9fced2d701f1ecbccde19eacd571f792`, `CFBundleShortVersionString` 40.0 read from the plist inside the IPA,
+  copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release `build-45` on
+  `aloayeigueh-stack` carries it (id `479145799`, asset `868517968`, re-downloaded md5 identical). Runtime
+  unverified.
 - **2026-12-12, build #42 / 39.5: a new Cellu opens `https://fingerprint.com/`** (`eaa617e`): the owner
   named the default link. Google sat in five places and all five moved: `Silo.homeURL` (the struct
   default), `defaultBookTemplate` (the blueprint a link tapped in a note builds), `loadDefaultBookTemplate`'s
@@ -1209,7 +1227,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   run `47524361599`. The previous build was #111, 1,941,767 /
   `20af98cb292c6f6420b42b687eb928d7` (#110 was 1,936,640 / `cb93a9028081af8ec10433541dee1014`; #109 was
   1,936,775 / `e049c8a74e1937aad1694bc79c281f97`).
-- Version: **39.5** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 40.0.** (rule 11)
+- Version: **40.0** — Settings → About, read from `CFBundleShortVersionString`. **The next build is 40.5.** (rule 11)
 - **#116: the backup is automatic, and Settings has no backup row at all.** `SyncEngine.start` (launch and
   every return to the app) runs `backUpToAccount()` before `syncNow()`, pushing this iPhone's Cellu, notes
   and settings to the server stamped as the newest copy; an unchanged shelf is not re-sent. The #115
@@ -1735,6 +1753,31 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-12 — Build #43 / 40.0: Test this Cellu, with FingerprintJS bundled
+
+Asked: "i build a js that help me detect repeated cellu / install it / install this Fingerprint:
+https://fingerprint.com/get-started.md / and use it to fool proof cellu to make sure each cellu is a new
+visitor and device when i add different IP proxies".
+
+- The owner's own JS did not exist yet, and they said so, so there was nothing of theirs to install.
+- `fingerprint.com/get-started.md` is an agent onboarding file for a web project: `npx fingerprint`, a
+  browser sign-in, an API key, and the agent talking to their servers. None of it fits a native iOS app,
+  and the network part is the opposite of what Cellu is for. The free, MIT, keyless FingerprintJS 5.3.0
+  build is bundled instead, so the check runs offline.
+- What the check does: build a throwaway web view with this Cellu's proxy applied first, this Cellu's agent
+  in the request, and the same injected layer a page gets; load `self-check.html` from the bundle; the page
+  reads the canvas, the audio, the GPU, the screen, the clock and the rest, runs FingerprintJS, and posts
+  one JSON back. The sheet shows the visitor ID, the signals and the exit address.
+- The repeat test: every result is stored against its Cellu. Same visitor ID on another Cellu is a repeat;
+  a new ID from another Cellu's address is flagged as joinable by address. Two different proxies with one
+  visitor ID is exactly the case this catches.
+- Caveat to remember: the reading is a fingerprint of *this* engine with this Cellu's patches, which is what
+  a site sees, but FingerprintJS's own gallery and a site's own script can still rank two readings
+  differently. A pass here is strong evidence, not a guarantee.
+
+**Next step:** update over the old build, give two Cellus two different proxies, open each and run **Test
+this Cellu** from the page menu. The second one must not say **Repeat visitor**.
 
 ### 2026-12-12 — Build #42 / 39.5: every new Cellu opens fingerprint.com
 
