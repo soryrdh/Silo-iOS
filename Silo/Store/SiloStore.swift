@@ -327,14 +327,23 @@ final class SiloStore: ObservableObject {
     /// are two books that look like the same browser. This repairs a file
     /// written by an earlier build, or by a copy that landed on an agent
     /// another book already had, so no book shares a phone after a launch.
+    ///
+    /// The comparison is on the agent string, not on the pool position. Three
+    /// rows send one string — 27.2.1 ran on all three phones — so two books on
+    /// two positions were still one browser to a page. As of build #40 a free
+    /// position must also carry a string no other book wears, which is what
+    /// makes the second Cellu a second device.
     private func normalizeUserAgents() {
         guard silos.count > 1 else { return }
         var taken = Set<Int>()
+        var takenAgents = Set<String>()
         var changed = false
         for index in silos.indices {
-            let agent = silos[index].userAgentIndex
-            guard taken.contains(agent) else {
-                taken.insert(agent)
+            let position = silos[index].userAgentIndex
+            let agent = UserAgentPool.agent(at: position)
+            guard takenAgents.contains(agent) else {
+                taken.insert(position)
+                takenAgents.insert(agent)
                 continue
             }
             // A phone picked by hand is the user's choice, so it stays even
@@ -343,10 +352,13 @@ final class SiloStore: ObservableObject {
             if silos[index].userAgentChosen {
                 continue
             }
-            let free = UserAgentPool.allPositions.filter { !taken.contains($0) }
+            let free = UserAgentPool.allPositions.filter {
+                !taken.contains($0) && !takenAgents.contains(UserAgentPool.agent(at: $0))
+            }
             guard let pick = free.randomElement() else { continue }
             silos[index].userAgentIndex = pick
             taken.insert(pick)
+            takenAgents.insert(UserAgentPool.agent(at: pick))
             changed = true
         }
         if changed { persist() }
@@ -395,7 +407,13 @@ final class SiloStore: ObservableObject {
         // look like two units of it; their slots differ in any case.
         let held = Set(silos.map { UserAgentPool.agent(at: $0.userAgentIndex) })
         let fresh = rows.filter { !held.contains(UserAgentPool.agent(at: $0)) }
-        let pick = (fresh.isEmpty ? rows : fresh)[0]
+        // No unused release of this model is left, so the pin gives way: the
+        // new book takes an unused phone from the rest of the pool instead of
+        // a copy of a book already on the shelf. Until build #40 this returned
+        // `rows[0]` here, so every Cellu after the pinned model's fourth wore
+        // the same model and the same release as one already there — one
+        // browser twice, which is what the shelf must never hold.
+        guard let pick = fresh.first else { return nil }
         usedUserAgentIndices.insert(pick)
         persistUsedUserAgents()
         return pick
