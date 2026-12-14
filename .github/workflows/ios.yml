@@ -15,9 +15,13 @@ jobs:
   ipa:
     # macos-latest is arm64, and its runners were not handed out at all on
     # 2026-12-10: two jobs in a row ended with "The job was not acquired by
-    # Runner of type hosted even after multiple attempts". The Intel image gives
-    # the same arm64 device binary (-sdk iphoneos) and its pool does start.
-    runs-on: macos-15-intel
+    # Runner of type hosted even after multiple attempts". The Intel image gave
+    # the same arm64 device binary (-sdk iphoneos) and its pool started, so it
+    # carried every build until 2026-12-14, when four dispatches in a row were
+    # refused the same way and the Intel pool never handed out a machine. The
+    # build is arm64 either way (-sdk iphoneos), so the newest pool is tried
+    # first; if it is refused too, put macos-15-intel back.
+    runs-on: macos-26
     # Needed to create the release and upload the IPA to it.
     permissions:
       contents: write
