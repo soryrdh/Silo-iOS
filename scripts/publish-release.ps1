@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-59'
-$title = 'Cellu 47.0 (build 59)'
-$notes = 'Cellu 47.0, build 59. 650 variants instead of 400: five more real releases of the iPhone 16 Pro Max were added to the pool and each phone now carries 26 variants. Each new Cellu looks like a brand new phone. The canvas moves 45% to 90% of the pixels by six to eighteen steps, up or down, and adds its own tint to the green and blue channels, so two Cellus differ in colour as well as in brightness. The audio gain spans plus or minus 24%, a quarter of a percent between neighbours, and every variant has its own drift. Unsigned IPA for sideloading.'
+$tag = 'build-60'
+$title = 'Cellu 47.5 (build 60)'
+$notes = 'Cellu 47.5, build 60. 988 variants instead of 650. Eleven more real releases of the iPhone 17 Pro Max and two more of the iPhone 18 Pro Max are in the pool, so the three Phones Pro Max now carry 16, 15 and 7 releases at 26 variants each. The canvas moves 40% to 95% of the pixels by six to twenty-four steps, up or down, and adds one of six tints to the green and blue channels. The audio gain spans plus or minus 30% and every variant has its own drift. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

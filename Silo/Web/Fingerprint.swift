@@ -676,7 +676,7 @@ enum Fingerprint {
     /// the other would otherwise catch the difference.
     ///
     /// How much of the picture moves, and by how many steps, comes from the
-    /// unit too: 45% to 90% of the pixels, six to eighteen steps (build #57).
+    /// unit too: 40% to 95% of the pixels, six to twenty-four steps (build #58).
     /// Build #50 used 8% to 27% and one to three, which left the closest two
     /// variants agreeing on 93% of their pixels; build #56 used 55% to 65% and
     /// five to seven. The wider range is what makes one Cellu a light haze over
@@ -926,10 +926,10 @@ enum Fingerprint {
     /// until build #55 nothing touched it: every Cellu answered with WebKit's own
     /// render, so all of them shared one audio hash whatever their variant. That
     /// is the reading the check page has always shown, and it is what the owner
-    /// saw. The render is now scaled by this unit's gain — -24% to +23.9%, a
-    /// quarter of a percent for every number in the pool (build #57 widened it
-    /// from ±12%) — so two variants never sum to the same value and the hash of
-    /// that sum is nowhere near its neighbour's. The gain is applied to the buffer itself, once, so
+    /// saw. The render is now scaled by this unit's gain — -30% to +29.9%
+    /// (build #58 widened it from ±24%, which was widened from ±12%) — so two
+    /// variants never sum to the same value and the hash of that sum is nowhere
+    /// near its neighbour's. The gain is applied to the buffer itself, once, so
     /// `oncomplete`, the `complete` event and the promise all hand the page the
     /// same shaped buffer, and a page that renders twice in one visit reads the
     /// same numbers both times.

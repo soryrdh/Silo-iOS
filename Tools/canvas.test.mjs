@@ -8,7 +8,7 @@
 // window, and a toDataURL that is stable for the same pixels the way PNG is.
 //
 // It prints, for the pool:
-//   - how many variants give a distinct data URL            (must be all 650)
+//   - how many variants give a distinct data URL            (must be all 988)
 //   - the closest pair by mean absolute channel difference  (bigger is better)
 //   - how many pixels that pair differs in at all, and by 4 steps or more
 //
@@ -23,12 +23,12 @@ const lines = source.split('\n');
 
 // The pool, mirrored from UserAgentPool.swift.
 const slots = 26;
-const entries = 25;
+const entries = 38;
 const total = slots * entries;
 const seedOf = (id) => 1_000 + id;
-const densityOf = (id) => 45 + (id * 53) % 46;
-const stepOf = (id) => 6 + (id * 17) % 13;
-const tintOf = (id) => (id * 29) % 4;
+const densityOf = (id) => 40 + (id * 53) % 56;
+const stepOf = (id) => 6 + (id * 17) % 19;
+const tintOf = (id) => (id * 29) % 6;
 
 const failures = [];
 const fail = (m) => { failures.push(m); console.error('FAIL ' + m); };
@@ -37,9 +37,9 @@ const ok = (m) => console.log('ok   ' + m);
 const pool = fs.readFileSync('Silo/Models/UserAgentPool.swift', 'utf8');
 const expects = [
   ['canvas seed', /canvasSeed\(forVariantID id: Int\) -> Int \{ 1_000 \+ id \}/],
-  ['density', /45 \+ \(id \* 53\) % 46/],
-  ['step cycle', /6 \+ \(id \* 17\) % 13/],
-  ['tint cycle', /\(id \* 29\) % 4/],
+  ['density', /40 \+ \(id \* 53\) % 56/],
+  ['step cycle', /6 \+ \(id \* 17\) % 19/],
+  ['tint cycle', /\(id \* 29\) % 6/],
   ['variants per entry', /variantsPerEntry = 26/]
 ];
 for (const [name, pattern] of expects) {

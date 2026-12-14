@@ -155,6 +155,23 @@ enum UserAgentPool {
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_4", safari: "18.4"),
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_6_1", safari: "18.6"),
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_1", safari: "18.7"),
+
+        // Build #58: the 17 Pro Max and the 18 Pro Max get the same depth as the
+        // 16 Pro Max. Eleven more releases the 17 Pro Max ran, and the two the
+        // 18 Pro Max ran that were not here. Appended, so a saved position stays.
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_1", safari: "26.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_1_1", safari: "26.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_2_1", safari: "26.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_3", safari: "26.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_4", safari: "26.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_5", safari: "26.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_6", safari: "26.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_0", safari: "27.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_0_1", safari: "27.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_1", safari: "27.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_2", safari: "27.0"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0_2", safari: "27.0"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_1_1", safari: "27.0"),
     ]
 
     static var count: Int { entries.count }
@@ -321,12 +338,13 @@ enum UserAgentPool {
     /// Twenty-six, and every one is a different strength as well as a different
     /// seed: the owner asked for variants that are truly unlike each other, each
     /// one a brand new phone, not thousands that are nearly alike. Twenty-six
-    /// slots on twenty-five phones is **650 identities** (build #57), 250 more
-    /// than the 400 of build #56, with a shelf that holds at most 20 Cellus.
+    /// slots on **thirty-eight phones** is **988 identities** (build #58): the
+    /// 400 of build #56, plus 250, plus the 338 that the new releases of the 17
+    /// Pro Max and the 18 Pro Max add. A shelf holds at most 20 Cellus.
     static let variantsPerEntry = 26
 
-    /// Every variant of every entry: twenty-five phones at twenty-six each is
-    /// 650.
+    /// Every variant of every entry: thirty-eight phones at twenty-six each is
+    /// 988.
     static var totalVariants: Int { entries.count * variantsPerEntry }
 
     /// The whole-pool number a Cellu keeps: its entry's position times the slots
@@ -364,48 +382,51 @@ enum UserAgentPool {
                              gpu: base.gpu)
     }
 
-    /// How much of a readback this unit shifts: 45% to 90%, a different share
+    /// How much of a readback this unit shifts: **40% to 95%**, a different share
     /// for every number in the pool, not for every slot of a phone. Build #50
-    /// started at 8% to 27%; build #56 used 55% to 65% and measured the closest
-    /// two variants at half a picture apart. Build #57 widens the range to 45%
-    /// to 90%, so one Cellu paints a light haze and the next a heavy one.
+    /// started at 8% to 27%; build #56 used 55% to 65%; build #57 used 45% to
+    /// 90%. Build #58 opens it to 40% to 95%, so one Cellu paints a light haze
+    /// and the next a heavy one, and the pool can hold 988 variants without two
+    /// of them looking alike.
     private static func density(forVariant id: Int) -> Int {
-        45 + (id * 53) % 46
+        40 + (id * 53) % 56
     }
 
-    /// Six to eighteen steps, cycling with the number. They move up or down per
-    /// pixel and are clamped at 0 and 255 instead of wrapped, so a step can never
-    /// turn 254 into 257 or 3 into 250. Build #56 used five to seven; the wider
-    /// range makes one variant a gentle shift and the next a hard one.
+    /// **Six to twenty-four steps**, cycling with the number. They move up or
+    /// down per pixel and are clamped at 0 and 255 instead of wrapped, so a step
+    /// can never turn 254 into 257 or 3 into 250. Build #56 used five to seven,
+    /// #57 six to eighteen; the wider range makes one variant a gentle shift and
+    /// the next a hard one.
     private static func step(forVariant id: Int) -> Int {
-        6 + (id * 17) % 13
+        6 + (id * 17) % 19
     }
 
     /// How far the green and blue channels of a shifted pixel move past the red
-    /// one: 0 to 3 steps (build #57). A real panel is not neutral, so two Cellus
-    /// of one model differ in colour as well as in brightness, and a page that
-    /// kept the picture cannot line them up by a shade.
+    /// one: **0 to 5 steps** (build #58, was 0 to 3). A real panel is not
+    /// neutral, so two Cellus of one model differ in colour as well as in
+    /// brightness, and a page that kept the picture cannot line them up by a
+    /// shade.
     private static func tint(forVariant id: Int) -> Int {
-        (id * 29) % 4
+        (id * 29) % 6
     }
 
-    /// The audio drift: 4 to 31 millionths per sample, in twenty-eight steps
-    /// over the pool (build #57). It was one more per slot, so only twenty
-    /// values existed; the drift now follows the whole-pool number too.
+    /// The audio drift: 4 to 43 millionths per sample, in forty steps over the
+    /// pool (build #58, was twenty-eight). It was one more per slot, so only
+    /// twenty values existed; the drift now follows the whole-pool number too.
     private static func drift(forVariant id: Int) -> Int {
-        4 + (id * 7) % 28
+        4 + (id * 7) % 40
     }
 
-    /// How much this unit's rendered audio is scaled: −240,000 to +239,000
-    /// millionths, a quarter of one percent for every number in the pool, so no
-    /// two variants share a gain and neighbours are far apart. Build #57 widened
-    /// this from ±12% to ±24%: the audio hash comes from summing the whole
-    /// rendered buffer, so a variant 24% louder sums 24% higher, and the hash of
-    /// that sum is nowhere near its neighbour's. Held as whole millionths, so no
-    /// decimal separator of a locale ever reaches a page.
+    /// How much this unit's rendered audio is scaled: −300,000 to +299,000
+    /// millionths, so no two variants share a gain and neighbours are far apart.
+    /// Build #57 widened this from ±12% to ±24%; build #58 widens it again to
+    /// **±30%**: the audio hash comes from summing the whole rendered buffer, so
+    /// a variant 30% louder sums 30% higher, and the hash of that sum is nowhere
+    /// near its neighbour's. Held as whole millionths, so no decimal separator
+    /// of a locale ever reaches a page.
     private static func audioGain(forVariantID id: Int) -> Int {
         let slots = max(totalVariants, 1)
-        return -240_000 + ((id % slots) * 480_000) / slots
+        return -300_000 + ((id % slots) * 600_000) / slots
     }
 
     /// How full this unit's disk reads: 4 GB to 42 GB, two more for every slot.

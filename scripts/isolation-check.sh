@@ -35,7 +35,7 @@ check "5a strengths read the variant, not the slot" \
 check "5b the pool holds 26 variants per phone, each strength different" \
   "grep -q 'static let variantsPerEntry = 26' Silo/Models/UserAgentPool.swift && ! grep -q 'func mix' Silo/Models/UserAgentPool.swift"
 check "5c every variant has its own density and drift" \
-  "grep -qF '45 + (id * 53) % 46' Silo/Models/UserAgentPool.swift && grep -qF '(id * 7) % 28' Silo/Models/UserAgentPool.swift"
+  "grep -qF '40 + (id * 53) % 56' Silo/Models/UserAgentPool.swift && grep -qF '(id * 7) % 40' Silo/Models/UserAgentPool.swift"
 
 # 6. The phone record is never cleared.
 check "6  used phone record is never reset" \
@@ -155,7 +155,7 @@ check "25a the audio patch shapes the render a page hashes" \
 check "25b the render is shaped however the page waits for it" \
   "grep -q 'oncomplete' Silo/Web/Fingerprint.swift && grep -q 'type === \"complete\"' Silo/Web/Fingerprint.swift"
 check "25c every variant has its own audio gain" \
-  "grep -q '(id % slots) \* 480_000' Silo/Models/UserAgentPool.swift && grep -q 'audioGainMillionths' Silo/Models/UserAgentPool.swift"
+  "grep -q '(id % slots) \* 600_000' Silo/Models/UserAgentPool.swift && grep -q 'audioGainMillionths' Silo/Models/UserAgentPool.swift"
 check "25d variants are far apart in the audio sequence" \
   "grep -q 'id \* 14_287' Silo/Models/UserAgentPool.swift"
 check "25e the audio self-test ships and runs in CI" \
@@ -169,19 +169,31 @@ check "26b the old double-width linear step is gone" \
 check "26c a canvas step moves up or down, clamped at both ends" \
   "grep -q 'move = function (value, sign, amount)' Silo/Web/Fingerprint.swift && grep -q 'sign < 0 ? 255 - amount : 255' Silo/Web/Fingerprint.swift"
 check "26d every variant has its own density and step" \
-  "grep -qF '45 + (id * 53) % 46' Silo/Models/UserAgentPool.swift && grep -qF '6 + (id * 17) % 13' Silo/Models/UserAgentPool.swift"
+  "grep -qF '40 + (id * 53) % 56' Silo/Models/UserAgentPool.swift && grep -qF '6 + (id * 17) % 19' Silo/Models/UserAgentPool.swift"
 
 # ---- Build #57: 650 variants, each a brand new phone.
-check "27a the pool holds 25 phones at 26 variants, 650 in all" \
-  "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 25 && grep -q 'variantsPerEntry = 26' Silo/Models/UserAgentPool.swift"
+check "27a the pool holds 38 phones at 26 variants, 988 in all" \
+  "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 38 && grep -q 'variantsPerEntry = 26' Silo/Models/UserAgentPool.swift"
 check "27b one variant is a light haze and the next a heavy one" \
-  "grep -qF '45 + (id * 53) % 46' Silo/Models/UserAgentPool.swift && grep -qF '6 + (id * 17) % 13' Silo/Models/UserAgentPool.swift"
+  "grep -qF '40 + (id * 53) % 56' Silo/Models/UserAgentPool.swift && grep -qF '6 + (id * 17) % 19' Silo/Models/UserAgentPool.swift"
 check "27c every variant shifts colour by its own tint" \
-  "grep -qF '(id * 29) % 4' Silo/Models/UserAgentPool.swift && grep -q 'canvasTint' Silo/Web/Fingerprint.swift && grep -q 'delta + tint' Silo/Web/Fingerprint.swift"
-check "27d the audio gain spans a quarter either way" \
-  "grep -q '(id % slots) \* 480_000' Silo/Models/UserAgentPool.swift && grep -q -- '-240_000' Silo/Models/UserAgentPool.swift"
+  "grep -qF '(id * 29) % 6' Silo/Models/UserAgentPool.swift && grep -q 'canvasTint' Silo/Web/Fingerprint.swift && grep -q 'delta + tint' Silo/Web/Fingerprint.swift"
+check "27d the audio gain spans thirty percent either way" \
+  "grep -q '(id % slots) \* 600_000' Silo/Models/UserAgentPool.swift && grep -q -- '-300_000' Silo/Models/UserAgentPool.swift"
 check "27e the shared-detail check compares the tint too" \
   "grep -q 'worn.canvasTint == profile.canvasTint' Silo/Store/SiloStore.swift"
+
+# ---- Build #58: the 17 and the 18 Pro Max get the depth the 16 Pro Max has.
+check "28a the 17 Pro Max has fifteen releases" \
+  "test \$(grep -c 'entry(\"iPhone 17 Pro Max\"' Silo/Models/UserAgentPool.swift) -eq 15"
+check "28b the 18 Pro Max has seven releases" \
+  "test \$(grep -c 'entry(\"iPhone 18 Pro Max\"' Silo/Models/UserAgentPool.swift) -eq 7"
+check "28c the canvas step reaches twenty-four" \
+  "grep -qF '6 + (id * 17) % 19' Silo/Models/UserAgentPool.swift"
+check "28d every variant has one of six tints" \
+  "grep -qF '(id * 29) % 6' Silo/Models/UserAgentPool.swift"
+check "28e the self-tests agree on 988 variants" \
+  "grep -q 'const entries = 38' Tools/canvas.test.mjs && grep -q 'const entries = 38' Tools/audio.test.mjs"
 check "26e the canvas self-test ships and runs in CI" \
   "test -f Tools/canvas.test.mjs && grep -q 'Tools/canvas.test.mjs' .github/workflows/ios.yml"
 

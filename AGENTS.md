@@ -105,19 +105,19 @@ linear congruential generator on a double, `state * 1103515245 + 12345`. That
 product is 2.4e18, past the 9e15 a double holds exactly, so the low bits were
 rounded away and every seed fell onto one short cycle — two variants produced
 the same noise shifted by a pixel. `canvasPatch` now mixes the seed into a
-32-bit xorshift (`Math.imul`, `>>> 0`), and the step moves **up or down** on 45%
-to 90% of the pixels by six to eighteen steps, clamped at 0 and 255. Since build
-#57 every variant also adds its own **tint** of 0 to 3 steps to the green and
-blue channels, so two Cellus differ in colour as well as in brightness.
+32-bit xorshift (`Math.imul`, `>>> 0`), and the step moves **up or down** on 40%
+to 95% of the pixels by six to twenty-four steps, clamped at 0 and 255. Since
+build #58 every variant also adds its own **tint** of 0 to 5 steps to the green
+and blue channels, so two Cellus differ in colour as well as in brightness.
 
 `Tools/canvas.test.mjs` runs the real patch against a fake canvas and measures
 the closest pair in the pool: it fails below 2.0 mean absolute channel
-difference or below 40% of pixels differing. Measured now, at 650 variants:
-**2.764 and 46.6%**, all of them by four steps or more. It finds that pair
+difference or below 40% of pixels differing. Measured now, at 988 variants:
+**2.661 and 45.3%**, all of them by four steps or more. It finds that pair
 through each variant's nearest neighbours in mean luminance, 40 on each side,
 because all 210,925 pairs take minutes. Run it by hand with
 `node Tools/canvas.test.mjs`; CI runs it before XcodeGen and
-`scripts/isolation-check.sh` has 26a–26e and 27a–27e.
+`scripts/isolation-check.sh` has 26a–26e, 27a–27e and 28a–28e.
 
 Never reintroduce a floating-point LCG in either patch, and never judge this by
 the hash alone: two different hashes can be the same picture.
@@ -128,17 +128,17 @@ The audio fingerprint a site actually takes is not the analyser: it is one
 `OfflineAudioContext` render, summed, and hashed. Until build #55 no patch
 touched it, so every Cellu answered with WebKit's own value and **all 400
 variants shared one audio hash** — the owner saw exactly that. The pool holds
-650 variants since build #57 (25 phones at 26 each). `audioPatch` in
+988 variants since build #58 (38 phones at 26 each). `audioPatch` in
 `Silo/Web/Fingerprint.swift` now shapes the rendered buffer itself, once, and
 hands the same shaped buffer to `oncomplete`, the `complete` event and the
 promise. Never remove that, and never let a variant reuse a neighbour's numbers:
 
 - the seed walks 4,000,000 numbers by 14,287, so two variants are far apart in
   the sequence rather than neighbours in it;
-- the gain spans ±24% over 650 variants, a quarter of a percent between
-  neighbours, so no two variants sum to the same value (measured: the closest
-  two gains are 738 millionths apart, the closest two sums 0.003192);
-- the drift spans 28 values by `4 + (id * 7) % 28`;
+- the gain spans ±30% over 988 variants, so no two variants sum to the same
+  value (measured: the closest two gains are 607 millionths apart, the closest
+  two sums 0.001265);
+- the drift spans 40 values by `4 + (id * 7) % 40`;
 - both are whole numbers, never a decimal, so no locale's separator reaches a page.
 
 `Tools/audio.test.mjs` runs the real injected patch against a fake WebKit and
