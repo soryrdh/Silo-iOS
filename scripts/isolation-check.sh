@@ -60,6 +60,8 @@ check "9a clipboard reads stay refused" \
   "grep -q 'Read permission denied' Silo/Web/Fingerprint.swift"
 check "9b the clipboard channel is written down" \
   "grep -q 'clipboard-channel' ISOLATION-AUDIT.md"
+check "9c the clipboard is emptied when Cellu leaves" \
+  "grep -q 'ClipboardGuard.clearIfChanged' Silo/App/SiloApp.swift && grep -q 'board.items = \[\]' Silo/App/SiloApp.swift"
 check "10 the shared TLS stack is written down" \
   "grep -q 'TLS fingerprint' ISOLATION-AUDIT.md"
 

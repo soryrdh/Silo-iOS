@@ -176,8 +176,12 @@ checks each fix against the source, and CI compiles it.
 ## What the app cannot close
 
 - **clipboard-channel.** The system clipboard is one box for the phone: text copied in one Cellu and
-  pasted in another links the two at the site. The page side is already closed (reads are refused);
-  the thumb is not something the app can police.
+  pasted in another links the two at the site. The page side is closed (reads are refused), and the
+  copy-then-switch path is closed too since 49.0: `ClipboardGuard.clearIfChanged` empties the box as
+  the app leaves the screen, but only when it changed while Cellu was in front, so nothing copied in
+  Cellu is left for the next app or the next Cellu to paste. What stays open: a clipboard manager or
+  a third-party keyboard can read the copy before the clear runs, and text copied in another app and
+  pasted into Cellu still links the two. The thumb is not something the app can police.
 - **TLS fingerprint.** Every Cellu sends its requests through WebKit's own network stack, so the TLS
   fingerprint (JA3/JA4), the HTTP/2 settings and the header order are identical for all of them. A
   different proxy address does not change that, and no in-app patch can. Prefer a proxy that resolves
