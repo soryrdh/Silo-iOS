@@ -242,11 +242,14 @@ enum Fingerprint {
     /// The fetched script is read synchronously: a Worker must exist when the
     /// call returns, so an asynchronous fetch would change what the page sees.
     private static func workerPatch(source: String) -> String {
-        """
+        // Escaped before the literal, because the checker in Tools/ reads only a
+        // simple interpolation and a call with an argument is not one.
+        let escaped = jsString(source)
+        return """
         (function () {
           try {
             var W = window;
-            var source = "\(jsString(source))";
+            var source = "\(escaped)";
             // Only a script this page may read can be read: a worker already
             // has to be same-origin by the engine's own rule.
             var fetchable = function (url) {
