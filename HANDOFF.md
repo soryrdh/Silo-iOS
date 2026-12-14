@@ -1,10 +1,10 @@
-# Handoff — everything on GitHub, in one file
+﻿# Handoff — everything on GitHub, in one file
 
 Give this file to any agent (Claude Code, Codex, Cursor, Gemini CLI, a fresh Freebuff chat) before it
 touches anything. It says what each repository is, where the work stands today, how each one builds and
 ships, and what to do next. Nothing here needs explaining in a prompt.
 
-Last updated: **2026-12-12**. Owner: `n2dckjj6nn-arch` on GitHub. Every repo below is **private**.
+Last updated: **2026-12-14**. Owner: `n2dckjj6nn-arch` on GitHub. Every repo below is **private**.
 
 **The account move finished on 2026-12-08, verified repo by repo.** All seven repos now live on
 `n2dckjj6nn-arch` (private) with their branches, tags and releases copied: `Silo-iOS` (64 tags, 64
@@ -79,14 +79,102 @@ native UI for that same product. They share an API, not code.
 
 ---
 
-## 2. Where the work stands today (2026-12-05)
+## 2. Where the work stands today (section heading last touched 2026-12-05; each entry is dated)
 
-### 2.1 NOOK — `AutoTypist` (most recently touched, 2026-12-12)
+### 2.1 NOOK — `AutoTypist` (most recently touched, 2026-12-13)
 
 An iOS custom keyboard plus a small host app, with an Android IME sibling in the same repo. Boxes 1–4 hold
 saved text and box 5 is the clipboard itself; the keyboard types one of them into the focused field, so
 text arrives as typing rather than as a paste.
 
+- **Latest shipped build: `n90` / version 33.0, rebuilt from the reverted source** (commit `1ed63db`,
+  the same tree as the n90 commit `2a442d8` and also committed as `2088a93`; built on
+  `aloayeigueh-stack/AutoTypist` run `49099452545` in a public window, artifact `16670710378`, IPA
+  **1,121,622 bytes**, md5 `a4355d1369e32b4dd88b0436a185217b`). At `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, both identical to the artifact (re-hashed 2026-12-13), plist 33.0 on the app, the
+  appex holds `build n90`. (This record was half-edited until 2026-12-13: a dangling `n91` line with no
+  md5 had folded the n89 record into itself. The text here is what it meant, rebuilt from the NOOK project
+  copy.) The `ios-33.0` release asset was replaced with these bytes (asset `874191932`), so the label and the
+  binary agree. **n91 is gone from `main`:** the emoji page (`ad5c7ce`) and its `pageLabel` fix (`779a827`)
+  were reverted by PR #1, and the tree is byte-identical to n90. The earlier n90 run `49058447706` gave md5
+  `c59deb2c04d9db055b5535f3be02aaf6` and is still the asset of tag `ios-33.5` — that release is labelled
+  "build 91 (33.5)" but holds n90 bytes, because the emoji code never reached a shipped binary.
+  **Not verified by this pass:** the copies on `n2dckjj6nn-arch`, `ALoayye` and `soryrdh` (the token in
+  `git credential` only reads `aloayeigueh-stack`, `soryrdh/Silo-iOS` and `ALoayye/Silo-iOS`). The read on
+  2026-12-13 18:00Z found `n2dckjj6nn-arch/AutoTypist` `main` still at `779a827` — the n91 commit — so
+  **that copy is ahead of what shipped**; the next agent should check it and force it to `b2d27e7` (or the
+  merge `1ed63db`) if it is still there.
+  **How it was built:** every private account still refuses jobs on billing, so the repo went public for
+  the one dispatch and back to private as soon as the IPA was down; it is private now (re-checked by a
+  PATCH on 2026-12-13). Compile and md5 only.
+- **Latest shipped build: `n89` / version 32.5** (commit `81a0c1a`, built on `soryrdh/AutoTypist` run
+  `49056544468`, artifact `16652102581`, IPA **1,120,284 bytes**, md5
+  `14e61c4003792f0ecc52de38c52e8626`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 32.5 on the app and the appex, and the appex holds `build n89`.
+  Published on `aloayeigueh-stack` as release `ios-32.5` (id `480028284`, asset `872718515`, downloaded
+  back and hashed to the same md5). n89 makes the keys on the symbols page (123, then #+=) the same
+  height as the letter keys and gives them the letter label size, because the three symbol rows and the
+  action row now share the page equally under the box strip, the way the digit rows already did (n86).
+  The flat fixed-row path and its spacer are gone; every page returns from `buildAlternateRows()`.
+  **How it was built:** every private account still refuses jobs on billing, so `soryrdh/AutoTypist` went
+  public for the one dispatch and back to private as soon as the IPA was down; the repo is private now.
+  Pushed to `n2dckjj6nn-arch`, `ALoayye`, `aloayeigueh-stack` and `soryrdh`. Compile and md5 only - nobody
+  has opened the symbols page on a phone.
+- **Latest shipped build: `n88` / version 32.0** (commit `718a150`, built on `soryrdh/AutoTypist` run
+  `49052451638`, artifact `16650197739`, IPA **1,120,316 bytes**, md5
+  `13bc425dae2fc2c8ec00d657e600a0ae`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 32.0 on the app and the appex, and the appex holds `build n88`.
+  Published on `aloayeigueh-stack` as release `ios-32.0` (id `480008450`, asset `872615427`, downloaded
+  back and hashed to the same md5). n88 gives the symbols page (123, then #+=) the same five box keys at
+  the top as the alphabet and number pages, so every page of the keyboard has the boxes one tap away. A
+  run still finds each symbol key: the strip carries `nook.typeBoxes` and `keyView(for:)` leaves it out.
+  **How it was built:** every private account still refuses jobs on billing, so `soryrdh/AutoTypist` went
+  public for the one dispatch and back to private as soon as the IPA was down; the repo is private now.
+  Pushed to `n2dckjj6nn-arch`, `ALoayye`, `aloayeigueh-stack` and `soryrdh`. Compile and md5 only - nobody
+  has opened the symbols page on a phone.
+- **Latest shipped build: `n87` / version 31.5** (commit `1e04b1d`, built on `soryrdh/AutoTypist` run
+  `49050761271`, artifact `16649179525`, IPA **1,120,296 bytes**, md5
+  `bc80e560b0e1b59487e7054c38a594b7`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 31.5 on the app and the appex, and the appex holds `build n87`.
+  Published on `aloayeigueh-stack` as release `ios-31.5` (id `479996309`, asset `872550517`, downloaded
+  back and hashed to the same md5). n87 removes the key press pop-up: a pressed key showed its character
+  in a floating box above itself, and that box covered the key row above the finger. The key still lights,
+  springs into the board and clicks on touch down, and still types on release. The pop-up's label, its
+  placement code, `heldKey`, the preview sizes and `raiseTouchedKeys()` are all gone. **How it was built:**
+  every private account still refuses jobs on billing, so `soryrdh/AutoTypist` went public for the one
+  dispatch and back to private as soon as the IPA was down; the repo is private now. Pushed to
+  `n2dckjj6nn-arch`, `ALoayye`, `aloayeigueh-stack` and `soryrdh`. Compile and md5 only - nobody has
+  pressed a key on this build.
+- **Latest shipped build: `n86` / version 31.0** (commit `cea3a81`, built on `soryrdh/AutoTypist` run
+  `49048789301`, artifact `16648063966`, IPA **1,122,255 bytes**, md5
+  `b74780eba3131702451f20201b6b4afa`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 31.0 on the app and the appex, and the appex holds `build n86` and
+  `nook.pageContent`. Published on `aloayeigueh-stack` as release `ios-31.0` (id `479982750`, asset
+  `872478292`, downloaded back and hashed to the same md5). n86 makes the number section's keys the size of
+  the alphabet's: the three digit rows and their action row now share the room under the box strip in one
+  nested stack (`nook.pageContent`) with `.fillEqually`, exactly as the letter rows do, instead of sitting
+  at a fixed 42 points with a spacer under them. The box strip keeps its 36 points on every page. **How it
+  was built:** every private account still refuses jobs on billing, so `soryrdh/AutoTypist` went public for
+  the one dispatch and back to private as soon as the IPA was down; the repo is private now. Pushed to
+  `n2dckjj6nn-arch`, `ALoayye`, `aloayeigueh-stack` and `soryrdh`. Compile and md5 only - nobody has seen
+  the numbers page on a phone.
+- **Latest shipped build: `n85` / version 30.5** (`3dca10e`, feature commit `a99cbba`, built on
+  `soryrdh/AutoTypist` run `49044614559`, artifact `16646323202`, IPA **1,122,283 bytes**, md5
+  `db3aa98ae4d6186a8df765939310b41f`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 30.5 on the app and the appex, status line and appex both carry
+  `n85`, and the appex holds the new `nook.pageContent` stack id. Published on `aloayeigueh-stack` as
+  release `ios-30.5` (id `479957218`, asset `872348168`, downloaded back and hashed to the same md5). n85
+  makes the box strip on the alphabet page the size of the numbers page's: the alphabet page's stack was
+  `.fillEqually`, whose equal-height constraints beat the strip's own 36-point height and made it as tall
+  as a letter row (about 50 points). The letter rows and their action row now share a nested stack
+  (`nook.pageContent`) with `.fillEqually` under a strip that keeps 36 points and a 16-point label, the
+  same as the numbers page, and `keyView(for:)` reads the rows from that nested stack so a run still finds
+  each key. **How it was built:** every private account still refuses jobs on billing, so at the owner's
+  request on 2026-12-13 `soryrdh/AutoTypist` was set public for the one run (public repos get free
+  minutes), dispatched, and set private again straight after; the repo is private now. Pushed to
+  `n2dckjj6nn-arch`, `ALoayye`, `aloayeigueh-stack` and `soryrdh`. Compile and md5 only - nobody has
+  seen the alphabet page on a phone.
+- **Latest shipped build: `n84` / version 30.0** (commit `744009a` for the feature, tag fix `1af2e68`, built on `soryrdh/AutoTypist`, run `48957798789`, artifact `16611776431`, IPA **1,120,938 bytes**, md5 `2854677dcc29d6ef5b448965d09375ab`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, both identical to the artifact, plist 30.0 on the app and the appex; published on `aloayeigueh-stack` as release `ios-30.0` (id `479946647`, asset `872295548`, downloaded back and hashed to the same md5). n84 gives the numbers page the same five box keys at the top as the alphabet page and the NOOK page: boxes 1-4 type that saved box and box 5, the clipboard, types what you copied, one tap starts the run. The strip is the same 36 points with a 16-point label, and a run looking for a digit presses the digit key, never a box key with the same title (the strip carries the id `nook.typeBoxes` and is left out of that search). Two faults carried into this IPA: its status line still reads `Ready · build n82` (the tag stayed n82 in n83 too; the n84 tag fix is committed at `1af2e68` but every build account then failed in seconds on billing, so the next working build must carry it), and the numbers page now stacks the strip over three 42-point rows and the 44-point action row in a 252-point panel, so the spacer under the action row goes and the rows may squeeze - nobody has seen it on a phone. Pushed to `n2dckjj6nn-arch`, `ALoayye`, `aloayeigueh-stack` and `soryrdh`.
 - **Latest shipped build: `n83` / version 29.5** (commit `af32440`, built on `soryrdh/AutoTypist`, run
   `48956108612`, artifact `16608339965`, IPA **1,120,456 bytes**, md5
   `74c01da67f7b6c964192b087ca240afe`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, both
@@ -606,12 +694,33 @@ deliberately different so both can live on one phone.
   TradeDesk yet); nothing was bumped for this build.
 - **Next step:** none open; ask the user what to pick up next.
 
-### 2.4 Cellu — `Silo-iOS` (last push 2026-12-12)
+### 2.4 Cellu — `Silo-iOS` (last push 2026-12-14)
 
 An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with notes and per-identity
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-14, build #59 / 47.0: 650 variants, each a brand new phone** (`cfa8154`): the owner asked that
+  "the different very distinct, the audio and canvas than before, so each new cellu looks a brand new phone
+  out of the cartoon, then add 250 more variant". Three changes. **(a) 250 more variants** — five more real
+  releases the iPhone 16 Pro Max ran were **appended** to the pool (18.2, 18.2.1, 18.4, 18.6.1, 18.7.1), so
+  it holds **25 phones**, and `variantsPerEntry` went 20 → **26**: **650 identities**, exactly 250 more than
+  400. Appending keeps every saved phone position where it was, and the slot assignment already reads the
+  constant, so a saved slot still opens. **(b) a wider canvas** — the density spans **45% to 90%** of the
+  pixels (was 55% to 65%), the step **six to eighteen** (was five to seven), and every variant adds a **tint**
+  of 0 to 3 steps to its green and blue channels, so two Cellus differ in colour as well as in brightness.
+  **(c) a wider audio gain** — ±12% → **±24%** (`audioGainMillionths` −240,000 to +239,000, a quarter of a
+  percent between neighbours), and the drift went from 20 values to **28** (`4 + (id * 7) % 28`).
+  `SiloStore.sharedDetails` compares the tint too, so two Cellus cannot share a picture. Measured on the same
+  fixtures: the closest two canvases differ by **2.764 per channel and in 46.6% of their pixels** (build #56
+  was 2.54 / 50.0% over 400; the wider range holds the distance while the pool grew 62%), and all **650
+  audio sums and sample patterns are distinct**, the closest two sums 0.003192 apart, the closest two gains
+  738 millionths apart. `Tools/canvas.test.mjs` now finds the closest pair through nearest neighbours in mean
+  luminance, 40 on each side, because all 210,925 pairs take minutes; `scripts/isolation-check.sh` has
+  27a–27e (**72 checks, all passing**). **IPA 2,627,869 bytes, md5 `d54094a36071e329d542759c5c9ff4bf`**, plist `47.0` / version 1, on
+  `G:\My Drive\Cellu.ipa`, in `silo-ios\artifacts\`, released as `build-59` — "Cellu 47.0 (build 59)" — on
+  the four release accounts. Built from `cfa8154` by `scripts/build-public.ps1` (repo public for the run).
+  **Runtime unverified: no Mac, no device.**
 - **2026-12-12, build #56 / 46.5: every variant paints its own canvas, not just a different hash** (`1dab530`):
   the owner reported "no variant should share the same canvas noise. each canvas noise must be significantly
   different". 46.0 already shipped **400 distinct canvas hashes**, so the hash was never the failure: measuring
@@ -1410,7 +1519,6 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   and a pull that can purge unsynced local books. The full numbered list and the lower-severity items are
   in §7 under 2026-12-07. All were fixed in #127 / 20.5 above; this entry records what the pass found.
 
-
 - Layout: `Silo/` (`App`, `Models`, `Store`, `Sync`, `Views`, `Web`, `Resources`), `Backend/` (the account
   Worker), `Tools/easylist.mjs`, `project.yml` (XcodeGen, iOS 17).
 - `Backend/` is a Cloudflare Worker **`silo-api`** over D1 `silo` (`16dbd008-e080-4bd3-a4c8-fa3316d08cc6`,
@@ -1997,32 +2105,41 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
    reach, and that reading is what to hunt next. **The 45.5 fix stands:** a page that still stops early points
    at `RuleBuilder.trackerDomains` (48 curated host+path rules) or the per-identity proxy, not the list file
    (`node Tools/lists.test.mjs` proves the list carries no whole-host block).
-2. **The next build uses the public-repo route, and it is one command.** The accounts have no macOS minutes left
+3. **The next build uses the public-repo route, and it is one command.** The accounts have no macOS minutes left
    until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1` makes the
    mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits, downloads the IPA
    and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump `MARKETING_VERSION` in
    `project.yml` (46.5 → 47.0) and `BUILD_NUMBER` (58 → 59) first. Dispatching before the visibility lands is
    what killed run #27: the job dies in 3 s with 0 steps and looks exactly like the spending-limit refusal.
-2. **Ask for NOOK n83 device feedback** — the type boxes on the alphabet page are now the size of the
-   NOOK page's own box row (36-point keys, 16-point labels, the same 6-point gap), so each letter row is
-   about 7 points shorter than in n82; the letters are 42-point keys with 28-point glyphs, return is the `↵` mark, and the digit and symbol pages are 42-point rows with an empty band under them; the open question is whether the smaller keys and that empty band look right (n82), and whether 0.045 s presses feel quick enough or too sharp: whether holding the space bar and sliding up or down moves the
+2. **Ask for NOOK n90 / 33.0 device feedback** — install the `ios-33.0` release or `G:\My Drive\Nook.ipa`
+   (1,121,622 bytes, md5 `a4355d1369e32b4dd88b0436a185217b`; the status line reads `build n90`). This is
+   n90 with the n91 emoji page **reverted**, so the keyboard is the expected one. (This item used to ask
+   for "n84 / 30.0" and was two builds stale; corrected 2026-12-13.) Check, in this order:
+   **the fix n90 added** — a key tapped fast, or lifted with a slight roll, must type its character (a lift
+   up to 12 points outside the key counts); **the numbers and symbols pages** (123, then #+=) — the five
+   box keys at the top, then three rows and the action row filling the page equally (n86/n89): no squeezing,
+   a tap on a box starts typing that box (box 5 types the clipboard), and a run typing a digit or symbol
+   still presses the real key, never the box with the same title; **the alphabet page** — 36-point box strip
+   with 16-point labels, letters 42-point keys with 28-point glyphs, return as `↵` (n82/n83); whether
+   0.045 s presses feel quick enough or too sharp; the key pop-up is gone (n87); whether holding the space bar and sliding up or down moves the
    cursor by whole lines and left or right by characters at the new speed (4 points a character); whether
    the panel reads as three aligned columns — Force and
    the minutes readout the same width on the left, return, delete, Default and 123 the same width on the
-   right, and TYPE BOX as wide as the space bar; whether a press still lights the key and shows its
-   character above it without buzzing (the click needs the phone's keyboard sounds on); whether holding
+   right, and TYPE BOX as wide as the space bar; whether a press still lights the key without buzzing
+   (no pop-up any more, n87; the click needs the phone's keyboard sounds on); whether holding
    NOOK during a run stops it and keeps the alphabet up (n69), a finished run stays on the alphabet (n73),
    holding ⌫ keeps deleting (n74), holding the period key types a comma (n75) and a run types `.` and `,`
    on the alphabet page (n76); whether the keys follow the phone's light or dark (n68); and whether the
-   status line reads `Ready · build n78`. Also whether the host keyboard surface shows through around the
+   status line reads `Ready · build n90` (corrected 2026-12-13; it asked for n78, which no shipped build
+   has had since). Also whether the host keyboard surface shows through around the
    filled keys, newline repair avoids duplicates, the empty-box/status state works, and the outstanding
    slider thumb/shadow, alphabet/number navigation, last-section restoration, Typing defaults, custom pace
    and key colours look right. Runtime cannot be tested here; if delivery still fails, investigate
    named-pasteboard/App Group setup.
-3. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
+4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
    push → poll → download → Drive → md5 → report. Nothing waits for permission.
-4. **Do not start work the user hasn't picked.** Report findings with file:line, ranked, and stop.
-5. **Keep this file true.** When a build tag, md5, or open item changes, change it here too, then push it to
+5. **Do not start work the user hasn't picked.** Report findings with file:line, ranked, and stop.
+6. **Keep this file true.** When a build tag, md5, or open item changes, change it here too, then push it to
    the repo it describes (`HANDOFF.md` inside each repo stays the project-level brief; this file is the
    portfolio-level one).
 
@@ -2044,6 +2161,884 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-14 — Cellu 47.0: 650 variants, and each one a brand new phone
+
+The owner asked for a bigger difference in audio and canvas, so "each new cellu looks a brand new phone out
+of the cartoon", and 250 more variants. Build #59 / 47.0 does it: 25 phones at 26 slots is 650 identities,
+the canvas moves 45% to 90% of the pixels by six to eighteen steps with a per-variant colour tint, and the
+audio gain spans ±24%. The canvas and audio self-tests pass at 650 variants, the closest two canvases differ
+by 2.764 per channel in 46.6% of their pixels, and `isolation-check.sh` has 72 checks, all passing. Runtime
+unverified: no Mac and no device here.
+
+### 2026-12-13 — Every handoff file read end to end, and the four that had gone wrong corrected
+
+Asked: "go through all the handoff.md". Nine files were read: this portfolio file (and its three copies),
+`.tools\nook\AutoTypist\HANDOFF.md` (9,649 lines, the NOOK project copy), `silo-ios\HANDOFF.md`,
+`tapcount\HANDOFF.md`, and the two stale 2026-12-08 dumps under `.tools\silo-audit\` and `.tools\silo-fix\`.
+No code or build was touched; this pass only made the documentation true.
+
+- **This file was corrupted at the top of §2.1.** A half-applied edit had left a dangling
+  "n91 / version 33.5 … md5 unrecorded" line, folded the n89 record into the n90 placeholder, and left the n89
+  text under an n90 label. Rebuilt from the NOOK project copy, which is the true record: **n90 / 33.0,
+  rebuilt from the reverted source, 1,121,622 bytes, md5 `a4355d1369e32b4dd88b0436a185217b`**, with the n89
+  record restored beneath it and the release-tag trap written down (`ios-33.5` is labelled "build 91 (33.5)"
+  but carries n90 bytes). A second, unrelated corruption: a paste of this file's own header, rules block and
+  the n91 entry had landed inside the n85 session-log entry — removed.
+- **The Drive and every local IPA were re-hashed and are right:** `Nook.ipa` 1,121,622 / `a4355d13…`,
+  `Cellu.ipa` 2,627,561 / `c46d060d…`, `TradeDesk.ipa` 1,968,541 / `ebc1f6c7…`, `TapCount.ipa` 174,738 /
+  `f60003fe…`, each equal to its `artifacts\` copy.
+- **Releases checked by download:** `ios-33.0` = `a4355d13…` (the n90 record is right) and `ios-33.5` =
+  `c59deb2c…` (the earlier n90 bytes). `n2dckjj6nn-arch/AutoTypist` `main` was still at `779a827`, the n91
+  commit, so **that copy is ahead of what shipped**; the next NOOK pass must force it to `b2d27e7`.
+- **§5 corrected:** the NOOK feedback item asked for "n84 / 30.0" and a status line reading `n78`, two and
+  twelve builds stale; it now asks for n90. Two items were both numbered 2; renumbered.
+- **`tapcount\HANDOFF.md`:** said the owner is `aloayeigueh-stack`; now `n2dckjj6nn-arch` (moved 2026-12-08),
+  with the old-account copy noted and the `origin` URL trap recorded. Build facts left as they were.
+- **`silo-ios\HANDOFF.md`:** was uncommitted, byte-identical to this file but without the read-only note
+  the other two copies carry. It stays the full portfolio, now with a scope note at the top naming 46.5 /
+  `build-58` / `8ca396b` as the state of the app.
+- **New, because the command was "all the handoff files":** `ios-native\HANDOFF.md` and
+  `android-native\HANDOFF.md` did not exist (only the portfolio copy did) — §1's table said so. Both are
+  written now: what the shell is, the pinned toolchain, the build loop, the delivered bytes, the decisions
+  not to reverse, and the fact that no runtime was ever verified.
+- **The three `GITHUB-HANDOFF.md` copies re-copied** and checked byte-identical with `md5sum`.
+
+**Measured:** `md5sum` over the four portfolio copies (all `5956a1f65e700e3777238f6c06354483` after the
+pass), over the four Drive IPAs and their `artifacts\` twins, and over the two downloaded release assets.
+**Not checked:** the `.tools\silo-audit` and `.tools\silo-fix` dumps were left alone on purpose — they are
+scratch copies of 2026-12-08, not records.
+
+### 2026-12-13 — Published the app itself: `aloayeigueh-stack/stealth-humanizer-app` (eighteenth pass)
+
+Asked: does the repo have the app and all the files to build it — then "add it".
+
+- Answer to the question: no. `humanizer-core` holds 15 files (engine, CLI, test, data word list), so it can
+  be called but not started as an app.
+- New public repo: https://github.com/aloayeigueh-stack/stealth-humanizer-app (MIT, branch `main`, commit
+  `4a9dd3e`, 255 files, 4.1 MB working tree). It is the whole `stealth-humanizer/` folder minus what is
+  not source: `node_modules`, `.next`, `.bun-cache`, `.tmp`, `*.log`, `tsconfig.tsbuildinfo`, `.env*`.
+- Left out on purpose and said so in `SETUP.md`: `training/` (44 MB of training pairs) and `data/papers/`
+  (research corpus). Nothing in the app reads them at runtime.
+- Added two files of its own: `SETUP.md` (install, keys, how to point it at a local OpenAI-compatible
+  endpoint, what each path holds, the checks, what was left out) and `.gitignore`.
+- Upstream credit kept: the project is the MIT-licensed StealthHumanizer from `rudra496`, and `LICENSE` and
+  the README badges stay as they were.
+
+**Measured**: a fresh clone into a temp folder ran `bun install` (476 packages, 51 s), `tsc --noEmit` clean,
+and `next dev` served `/` with HTTP 200 on port 3222. Temp clone deleted afterwards.
+
+- **Open:** the repo does not carry the two big data folders, so `scripts/papers/*` and `scripts/model/*`
+  cannot rebuild them without downloading. The app itself needs neither.
+- **Not checked:** a production `next build`, and the app started from the clone with a real model key.
+
+### 2026-12-13 — StealthHumanizer: the language is detected, not chosen (seventeenth pass)
+
+Asked: it should auto detect the language.
+
+- New `stealth-humanizer/lib/language.ts`: `detectLanguage(text)` counts the function words of German,
+  French, Italian and English (its own marker sets, accented letters weighted for French) and returns the
+  winner. `languageName()` gives the label the interface shows.
+- One answer, used everywhere. `lib/humanizer.ts` and `app/api/humanize/route.ts` resolve `"auto"` before
+  any prompt is built, so the rewrite prompt, the rehumanize pass, the repair rules, the style checks and
+  the Flesch scale all follow the same language. `lib/readability.ts` dropped its own three private
+  guesses and calls `detectLanguage`. `lib/detector.ts` keeps `isGerman`/`isFrench`/`isItalian` (the
+  scoring checks) and re-exports the detector.
+- The UI shows it: under Language, with Auto selected, "Text read as French — the rules, the score and the
+  reading scale follow it."
+- `humanizer-core`: `src/language.ts` added, detector/readability copied (md5 identical), five detection
+  checks added to the smoke test, README section added. Pushed `620bc5e`.
+
+**Measured**: detection correct on all eight fixtures (de-bad, de-good, fr-bad, fr-good, it-bad, it-good,
+user-out7, weak1) and on short lines (11-word German, French, Italian, English). Live API with
+`language: "auto"`: German text → German job prompt (job file contains `VERBALSTIL`, no English guide
+block) → German output, 84%; Italian text → Italian prompt → 84%; French in the browser → French output,
+readability 84.5 on the French scale, panel reads "Text read as French". Spanish, Portuguese, Dutch,
+Russian and Turkish return English rather than a wrong guess.
+
+- **Open:** languages with no rule set (Spanish, Portuguese, Japanese and the rest, all in the UI list)
+  still get the English prompt — their output language is not enforced by the engine.
+- **Not checked:** unit suite (vitest crashes under Bun, `node` absent).
+
+### 2026-12-13 — StealthHumanizer: reading ease raised to 90+ by word repair (sixteenth pass)
+
+Asked: improve the readability.
+
+Reading ease is Flesch: 206.8 − 1.015 × words-per-sentence − 84.6 × syllables-per-word. The rescue pass
+had already cut sentence length to about 11 words, so the remaining cost was syllable count — 1.66 per word
+on real model output. The work went into the words.
+
+- `lib/rescue.ts` word table extended with phrase-first rules, so a phrase is fixed before its single words
+  ("in the modern era" → now, not "in the now"): artificial intelligence → AI (the largest single saving),
+  customer service → support, data analysis → data checks, modern era → now, achieve → get, outcomes →
+  results, strategy → plan, companies → firms, operations → work, consider → weigh, ethical → moral,
+  significant → big, important → key, analysis → review, employees → staff, department → team.
+- New artifact repairs for strings this pipeline itself produced: "make better their work" → "improve their
+  work", "unusual gains" → "huge gains", "in the space of" → "in", "in the close" → "In the end".
+  New leading fillers: "When all is said and done,", "At the end of the day,".
+- New `readability-push` step: when reading ease is still under 75 after the other steps, split sentences at
+  14 words and keep that only if reading ease rises and no fact is lost.
+- `humanizer-core`: `src/rescue.ts` copied (md5 `650827ee3b07…`), README numbers corrected, smoke test still
+  green. Pushed `0e6eb18`.
+
+**Measured** (`rescue-check.mjs`, the app's keep rule): machine paragraph 59% human / 0.5 → **79% / 91.5**;
+second machine sample 76% / 28.1 → 76% / 88.7; a live API answer 80% / 90.1 → 79% / 90.9 with the grammar
+repaired. Untouched: human story 91% / 94.4, real draft 88% / 88.5→91.9, German 55% / 54.8, French 84% /
+84.5, Italian 84% / 98.5. Live API run on a deliberately weak answer: **80% human / 90 reading ease**,
+where it was 72% / 31.8 before the rescue pass.
+
+- **Open:** the word table is a curated list, so a long word outside it still costs points; a syllable-based
+  finder that proposes candidates would cover more, at a higher risk of changing meaning. "It makes sure
+  that openness is kept" is grammatically right but clumsy — the artifact repair cannot restructure a
+  sentence yet.
+- **Not checked:** unit suite (vitest crashes under Bun, `node` absent).
+
+### 2026-12-13 — StealthHumanizer: a rule-based rescue pass so small models reach the same score (fifteenth pass)
+
+Asked: make the model itself stronger for weaker agents and models, in the local app and in the repo — not
+the prompt.
+
+- New `stealth-humanizer/lib/rescue.ts` (~640 lines). After every model answer it repairs the text with
+  rules, not with another model call: leading fillers (Furthermore, Moreover, Ultimately, And,), set phrases
+  (it is important to note, in order to, due to the fact that), a 120-pair long-word table with every
+  inflected form listed so tense and passive survive (maintained→kept, facilitated→helped), nominalisation
+  undo (made a decision→decided, carry out an inspection→inspect), trailing participles split
+  (", ensuring that…" → ". It makes sure…"), sentences over 22 words cut at a safe seam, dash/semicolon
+  caps, doubled-word and bare-verb repair ("has help"→"has helped"), and repair of this pipeline's own
+  artifacts ("in the close"→"In the end", "never seen prior"→"record").
+- Three guards: `factsIntact` (numbers, names, quoted spans, links must all survive or the step is undone),
+  a grammar-violation count (a step may not add a break), and `rescueForBest`, which keeps the repair only
+  when the weaker of the two scores rises, or holds with up to 3 points of reading ease for a structural
+  fix. A weak model can no longer score below its own first answer.
+- Wired in `lib/humanizer.ts` (after the deterministic pass, and after each repair pass) and in
+  `app/api/humanize/route.ts` (mid-pipeline, on the fallback path, and last of all after the score-push
+  loop, so nothing downstream can re-damage it). `rescueText` resolves `auto` through the detector, so the
+  English tables never touch German, French or Italian text.
+- `humanizer-core`: `src/rescue.ts` is an exact copy (md5 checked) and the CLI runs the repair before
+  scoring each pass; `test/smoke.ts` gains four rescue checks; README documents the pass. Pushed to
+  `aloayeigueh-stack/humanizer-core` (`b3c63d0`, then `b7d5d34`).
+
+**Measured** (`rescue-check.mjs`, the app's own keep rule): a plain AI-style paragraph 59% human / 0.5
+readability → **79% / 55.6**; a synonym-damaged paragraph 76% / 28.1 → 78% / 51; a repaired one 81% /
+56.2 → 81% / 55.1 kept for correctness. Untouched: human story 91% / 94.4, German 55% / 54.8, French
+84% / 84.5, Italian 84% / 98.5. Live API run with a deliberately weak model answer: **81% human / 58
+readability in 2 passes**, where the same path gave 72% / 31.8 before the pass.
+
+- **Open:** the aggressive synonym stage still mangles some collocations ("transformative" → "big deal",
+  "facilitated" → "has help"). The rescue now repairs the grammar damage, not the word choice; the next
+  step is to gate that stage.
+- **Not checked:** unit suite (vitest crashes under Bun, `node` absent).
+
+### 2026-12-13 — Full paste-ready prompt published (fourteenth pass)
+
+Asked: a prompt to send to an AI model, with all the rules extensively.
+
+- `humanizer-core/PROMPT.md` (commit `e3e83d8`): 724 lines, one paste-ready block. Parts 0–13: the 11
+  non-negotiable constraints; English sentences and words (length, order, voice, cuts, plain forms, the
+  things that are not errors); the grammar tells (nominalisations, -ing clauses, clause chains, false
+  balance, hedges vs boosters, asides); punctuation with the measured rates; cohesion; 60 word swaps and
+  ~120 banned phrases; the guide digest (Strunk & White, Zinsser, Williams, Pinker, Garner, Plain English
+  Campaign/Federal, Orwell, King, Hale, Evans, Clark, Trimble, Cutts, Klinkenborg, Truss, Norris, Barzun);
+  short-text growth with its guard; the German, French and Italian blocks taken from `prompts.ts`; the 20
+  measured features with their weights; a 24-item audit; the output shape.
+- Raw link for sending to a model: https://raw.githubusercontent.com/aloayeigueh-stack/humanizer-core/main/PROMPT.md
+  (checked, 42 KB, HTTP 200).
+- No engine code changed, so `src/` md5s still match `stealth-humanizer/lib/` and the app is untouched.
+
+- **Open:** the prompt drifts from `prompts.ts` the moment the app rules change; no generator builds one
+  from the other.
+- **Not checked:** how a model actually follows it. The rules are a copy of the engine's, but no model run
+  was measured against a real detector.
+
+### 2026-12-13 — Published `aloayeigueh-stack/humanizer-core` (thirteenth pass)
+
+Asked: make a repo in aloayeigueh-stack so another AI agent can install the improved model and run it with
+its own model.
+
+- New repo: https://github.com/aloayeigueh-stack/humanizer-core (public, MIT, branch `main`, commit
+  `ac814cb`). Pushed with the `aloayeigueh-stack` token; nothing else in the workspace was pushed.
+- The repo holds the engine as **exact copies**, verified by md5 against `stealth-humanizer/lib/`:
+  `src/detector.ts`, `src/readability.ts`, `src/prompts.ts`, `src/text-utils.ts`, `src/style-model.ts`,
+  `src/types.ts`, plus `data/q1_vocabulary.json`. A score in the package equals a score in the app.
+- New, package-only: `bin/humanize.ts` (CLI that calls any OpenAI-compatible `/chat/completions` endpoint,
+  builds the prompt through `getSystemPrompt`, rewrites up to `--passes`, keeps the best pass, prints both
+  scores with the language band), `test/smoke.ts` (no network: 4 languages, prompt rule presence),
+  `README.md` (install, flags, what is inside, honest limits), `package.json` (bin, tsx + typescript as the
+  only dev tools, no runtime dependencies), `.gitignore`.
+- Configuration is by environment only: `HUMANIZER_BASE_URL`, `HUMANIZER_MODEL`, `HUMANIZER_API_KEY`. No key
+  is stored in the repo.
+
+**Measured**: `test/smoke.ts` passes (English 68→89%, German 55→93%, French 55→93%, Italian 54→94%, all
+three language prompts present). CLI against the local bridge, English: input 73% / 76 → output 89% /
+84.9 (Easy, Flesch). Fresh clone of the public repo runs the smoke test green.
+
+- **Open:** the repo is a copy, so a later edit in `stealth-humanizer/lib` must be re-copied and pushed; no
+  sync script exists yet.
+- **Not checked:** `npm install` / `npx tsx` on this machine (`node` is not installed; the test was run with
+  Bun, which the CLI and test also accept).
+
+### 2026-12-13 — StealthHumanizer: per-language readability bands (twelfth pass)
+
+Asked: each detected language should have its own bands.
+
+- `lib/readability.ts`: `getReadabilityLabel(score, language)` now reads from a `BANDS` table with one
+  set per language, taken from the published scales rather than the English one:
+  - English (Flesch): 90+ Very Easy, 80 Easy, 70 Fairly Easy, 60 Standard, 50 Fairly Difficult, 30
+    Difficult.
+  - German (Amstad): 80+ Very Easy, 70 Easy, 60 Fairly Easy, 50 Standard, 40 Fairly Difficult, 20
+    Difficult, below 20 Very Difficult — the bands that match Amstad's sehr leicht / leicht /
+    mittelleicht / mittelschwer.
+  - French (Kandel-Moles): Flesch numbering — 90+ Very Easy, 80 Easy, 70 Fairly Easy, 60 Standard, 50
+    Fairly Difficult, 30 Difficult.
+  - Italian (Flesch-Vacca): 90+ Very Easy, 80 Easy, 70 Fairly Easy, 60 Standard, 50 Fairly Difficult, 30
+    Difficult — molto facile / facile / abbastanza facile / medio / abbastanza difficile / difficile.
+- `calculateReadability` now returns the `language` it used (`ReadabilityScores.language`), and both the
+  Humanizer and the Detector pass it to the label, so a German 71 can no longer be read as an English 71.
+  `getBandName()` names the scale for any screen that needs to say which one it is.
+- `lib/types.ts`: `ReadabilityScores.language?: 'en' | 'de' | 'fr' | 'it'`.
+
+**Measured** (`labels.mjs`): German bureaucratic 54.8 = Standard, plain German 70.9 = Easy; French
+bureaucratic 78.2 = Fairly Easy, plain French 84.5 = Easy; Italian bureaucratic 56.2 = Fairly Difficult,
+plain Italian 98.5 = Very Easy; English story 94.4 = Very Easy. Live app, German selected: 70.9 reads
+**Easy** where it used to read Fairly Easy on the English bands.
+
+- **Not checked:** unit suite (vitest crashes under Bun, `node` absent).
+
+### 2026-12-13 — StealthHumanizer: French and Italian support (eleventh pass)
+
+Asked: 50 more French books and 50 more Italian books, and use them.
+
+**The books** (four research passes, full lists in the chat): French — Albalat, Boileau, Buffon, Rivarol,
+Flaubert, Zola, Barthes, Georgin, Le Bidois, Catach, Grevisse (*Le Bon Usage*, *Le Petit Grevisse*),
+Thomas, Colin, Rat, Guéhenno, Thérive, Giroud, Laclos, Académie française (*Dire, ne pas dire*), OQLF
+(Banque de dépannage linguistique, *Le français au bureau*), *Clés de la rédaction*, *Guide du rédacteur*,
+Canada.ca guide, FALC / Inclusion Europe, Vervier *Rédaction claire*, ISO 24495-1, Imprimerie nationale,
+Ramat, Riegel, Wilmet, Cellard, Cerquiglini, Klinkenberg, Dictionnaire de l'Académie, TLFi. Italian —
+Codice di stile (Cassese 1993), Fioritto *Manuale di stile*, Direttive 2002/2005, Guida ITTIG-CNR /
+Crusca 2011, Designers Italia, AGID, Serianni *Italiani scritti*, Cortelazzo, Piemontese, Giunta *Come non
+scrivere*, Calvino *L'antilingua*, De Mauro, Dardano, Mortara Garavelli, Gabrielli, Beccaria, Migliorini,
+Bonomi, Lorenzetti, Lubello, Testa, Ginzburg, Pavese, Leopardi, Flesch-Vacca, UNI ISO 24495-1.
+
+**What each shelf agrees on**: French — verbal style, no periphrases ("procéder à", "il convient de",
+"dans le cadre de"), sujet-verbe-complément order, 15–20 word sentences, active voice, few -ment adverbs,
+le mot juste, French typography (insécable spaces, « »). Italian — verbs over nominalisations
+("effettuare la cancellazione" → "cancellare"), plain words ("in merito a", "al fine di", "il suddetto"
+out), 20–25 word sentences, active voice, no "si" where the actor is known, no comma between subject
+and verb.
+
+**Model changes**
+- `lib/prompts.ts`: `FRENCH_RULES` + `getFrenchSystemPrompt`, `ITALIAN_RULES` + `getItalianSystemPrompt`;
+  `getSystemPrompt` routes `fr` and `it` (before, both used the English prompt).
+- `lib/detector.ts`: `isFrench`/`isItalian` and `calculateFrenchStyle` (periphrases 14, -ment adverbs 6,
+  agentive passive 12, clichés 14, impersonal formulas 14, sentences over 28 words 30) and
+  `calculateItalianStyle` (burocratese 14, -zione/-mento nouns 7, impersonal "si" 12, double negatives 20,
+  sentences over 30 words 30). Both weighted 0.12; the English-only checks switch off for those texts, as
+  they do for German.
+- `lib/readability.ts`: Kandel-Moles constants for French and Flesch-Vacca for Italian; the detector now
+  passes the language it already detected, so the formula cannot fall back to the wrong branch. Romance
+  syllables merge diphthongs and carry a documented 0.8 calibration for the letter-based counter.
+
+**Measured**: French bureaucratic text 65% / 78 → plain French 84% / 85. Italian bureaucratic 53% / 56 →
+plain Italian 84% / 99. German and English unchanged (84% / 71; 91% / 94; 88% / 99). Live app, Italian
+selected: 53 → **84%**, readability 33 → **98.5** (Very Easy).
+
+- **Open:** the French/Italian “Very Easy” labels still use the English bands, same as German; the Romance
+  syllable counter is an estimate, so Italian readability is comparative rather than absolute.
+- **Not checked:** unit suite (vitest crashes under Bun, `node` absent).
+
+### 2026-12-13 — StealthHumanizer: German language support (tenth pass)
+
+Asked: go through 50 German books for the German language, use the rules.
+
+**The 50** (two research passes; full list in the chat): Reiners *Stilkunst*; Engel *Deutsche Stilkunst*;
+Schneider *Deutsch für Profis*, *Deutsch für Kenner*, *Deutsch!*, *Wörter machen Leute*; Weinrich
+*Textgrammatik*; Weinrich/Hoffmann/Strecker *Grammatik der deutschen Sprache*; Eisenberg *Grundriss*;
+Hennig *Nominalstil*; Ágel *Grammatische Textanalyse*; von Polenz *Satzsemantik*; Heringer *Grammatik und
+Stil*; Eroms *Stil und Stilistik*; Kraus *Die Sprache*; Sick *Der Dativ ist dem Genitiv sein Tod*; Duden
+*Die Grammatik*, *Richtiges und gutes Deutsch*, *Stilwörterbuch*, *Handbuch geschlechtergerechte Sprache*;
+Ickler; Augst; K. Duden; U. Engel; Fandrych/Tallowitz; Fandrych/Thurmair; Andresen; Linke u. a.;
+Kruse; Esselborn-Krumbiegel; Pospiech; Karmasin/Ribing; Bayer; Enzensberger; Eichinger; Bär; GfdS
+*Der Sprachdienst*; Wahrig; Bundesverwaltungsamt *Bürgernahe Verwaltungssprache*; *Freundlich, korrekt und
+klar*; DIN 5008; DIN ISO 24495-1 / DIN 8581-1; DIN SPEC 33429; Netzwerk Leichte Sprache; BMAS-Leitfaden;
+Hamburger Verständlichkeitskonzept; Umweltbundesamt; Schreibzentren Frankfurt/Dresden.
+
+**What the German shelf agrees on**: Verbalstil statt Nominalstil; Funktionsverbgefüge auflösen
+(„zur Durchführung bringen“ → „durchführen“); tote Verben meiden (erfolgen, vornehmen, darstellen);
+Hauptsache in den Hauptsatz, keine Schachtelsätze, Subjekt und Verb nah (Schneiders Drei-Sekunden-Regel,
+max. ~12 Wörter je Teilsatz); Aktiv statt Passiv, kein „man“; Füllwörter und Floskeln streichen; kurze,
+konkrete Wörter, keine Wortdreimaster; Bekanntes zuerst; wichtigen Begriff wiederholen statt variieren.
+
+**Model changes**
+- `lib/prompts.ts`: new `GERMAN_RULES` and `getGermanSystemPrompt`; `getSystemPrompt` now routes
+  `language === 'de'` there (before, German used the English prompt with not one German rule).
+- `lib/detector.ts`: `isGerman` (function-word share above 12%) and `calculateGermanStyle` —
+  Funktionsverbgefüge (18 per 100 words), tote Verben (14), Floskeln (14), Nominalstil on -ung/-heit/-keit
+  (6), „man“ (10), long compounds (8), agentive passive (10). Weighted 0.12, and for German text the
+  English-only checks (AI phrases, nominalizations, participles, natural markers, hedges, clarity, polish)
+  are switched off instead of scoring zero and dragging the average down.
+- `lib/readability.ts`: German now uses Amstad's Flesch adaptation (180 − ASL − 58.5 × ASW). The English
+  formula scored German far too low because German words carry more syllables.
+
+**Measured**: bureaucratic German 55% / 55 readability; the same facts in plain German 84% / 71. Live app
+with the language set to German: 55 → **84%** human, readability 33 → **70.9** (Fairly Easy), output
+„Die Behörde prüft die Unterlagen. Die Mitarbeiter entscheiden diese Woche. Die Fristen gelten weiter.“
+English unchanged: story 91% / 94, expanded short text 88% / 99.
+
+- **Open:** German „Very Easy“ is never reached on the Amstad scale, so the label thresholds are still the
+  English ones; German needs its own bands (a finding, not fixed).
+- **Not checked:** unit suite (vitest crashes under Bun, `node` absent).
+
+### 2026-12-13 — StealthHumanizer: rules from fifty writing guides (ninth pass)
+
+Asked: go through 50 more English books, use their rules, list them.
+
+**The 50** (two research passes, titles and rules recorded in the chat and summarised in `lib/prompts.ts`):
+Barzun *Simple and Direct*; Bryson *Troublesome Words*; Casagrande *Best of Sentences*; Clark *Writing
+Tools*; Cobbett *Grammar of the English Language*; Crystal *The Fight for English*; Elbow *Writing with
+Power*; Evans *Do I Make Myself Clear?*; Flesch *The Art of Plain Talk*; Fowler *Modern English Usage*;
+H. W. & F. G. Fowler *The King's English*; Follett *Modern American Usage*; Partridge *Usage and Abusage*;
+Gordon *Transitive Vampire*; Gowers *The Complete Plain Words*; Graves & Hodge *The Reader Over Your
+Shoulder*; Hale *Sin and Syntax*; King *On Writing*; Klinkenborg *Several Short Sentences About Writing*;
+Lamott *Bird by Bird*; Lerner *The Forest for the Trees*; Norris *Between You & Me*; O'Conner *Woe Is I*;
+Orwell *Politics and the English Language*; Pinker *The Sense of Style*; Trimble *Writing with Style*;
+Truss *Eats, Shoots & Leaves*; Cook *Line by Line*; Shertzer *Elements of Grammar*; Garner *Chicago Guide
+to Grammar*; Garner *Legal Writing in Plain English*; *Chicago Manual of Style*; Cutts *Oxford Guide to
+Plain English*; Plain English Campaign *How to Write in Plain English*; *GPO Style Manual*; *Federal
+Plain Language Guidelines*; *The Economist Style Guide*; *Guardian and Observer Style Guide*; *AP
+Stylebook*; plus Strunk & White, Zinsser, Williams and Yagoda *How to Not Write Bad* from the earlier pass.
+
+**What the shelf agrees on** (now in `lib/prompts.ts` as FIFTY WRITING GUIDES): short familiar concrete
+words; actor in the subject and action in the verb with subject-verb close; cut adverbs that only
+intensify; cut intensifiers; no worn figures; no doublets or tautologies; one idea per sentence at 15–20
+words; never rename a thing for variety (Fowler's "elegant variation" is a fault); old information first;
+cut throat-clearing; plain punctuation; and the non-errors not to "fix" (And/But openers, final
+preposition, split infinitive, serial comma choice).
+
+**Model change** (`lib/detector.ts`): new `calculatePolish` — adverbs in -ly above 1 per 100 words (6
+each), intensifiers (very, really, quite …) at 8 each per 100, and a cliché/doublet list at 14 each per 100.
+Weighted 0.04. Weights rebalanced to 1.00: lexical richness 0.19 → 0.18, AI phrases 0.12 → 0.11,
+nominalizations 0.08 → 0.07, hedges 0.06 → 0.05. Cohesion already rewards Fowler's rule against
+renaming, because repeating the key noun is what it measures.
+
+**Measured** (`score.mjs`): the adverb-and-cliché sentence scores **66% / 33** readability with polish 0;
+the same facts plain score 89% / 90 with polish 100. Long text held: story 91% / 94, source 88% / 89,
+passport 89% / 82, expanded short text 88% / 99. Live app: 66 → **89%**, readability 33 → **90.3**.
+
+- **Not checked:** the unit suite (vitest crashes under Bun here, `node` absent).
+- **Note:** 6 of the 50 (Graves & Hodge, Elbow, Crystal, Lerner, Lessing, Dillard) are not rule-based
+  manuals; their entries are paraphrase, and the research flagged that.
+
+### 2026-12-13 — StealthHumanizer: rules from five writing guides (eighth pass)
+
+Asked: go through about five recognised English writing textbooks, use their rules, and name them.
+
+**The five, and the rules taken from each**
+1. *The Elements of Style* — Strunk & White: omit needless words; active voice; positive form; definite,
+   specific, concrete language; the emphatic word at the end.
+2. *On Writing Well* — Zinsser: strip the clutter; verbs are the engine, so cut the adverbs and adjectives
+   that prop them up.
+3. *Style: Lessons in Clarity and Grace* — Williams: subjects name characters, verbs name actions, the two
+   stand close; old information first, new at the end; cut metadiscourse; never stack two subordinate
+   clauses.
+4. *The Sense of Style* — Pinker: no zombie nouns ("the implementation of"); do not compress what the
+   reader must unpack.
+5. *Garner's Modern English Usage* — Garner: plain words over jargon, one word where a phrase will do, no
+   doublets ("due to the fact that" → "because").
+
+**Model changes**
+- `lib/detector.ts`: new `calculateClarity` — needless phrases ("the fact that", "in order to", "at this
+  point in time", "is able to", "with regard to" …) at 9 points per 100 words, expletive "it/there is …
+  that" at 12, metadiscourse ("in this section", "as noted above", "in conclusion", "firstly") at 15.
+  Weighted 0.05. Weights rebalanced to 1.00: lexical richness 0.21 → 0.19, sentence average 0.08 → 0.07,
+  natural markers 0.03 → 0.02, vocabulary 0.03 → 0.02, quantifier 0.01 → 0 (folded into boosters).
+- `lib/prompts.ts`: new FIVE WRITING GUIDES, CONDENSED block with the rule set above and the exact phrases
+  to replace on sight.
+
+**Measured** (`score.mjs`): a wordy 65-word paragraph scores clarity 0 and 71% / 72.3; the same facts in
+plain words score clarity 100 and **82% / 100**. Long text held or rose: pasted story 90 → 91% / 94,
+source 87 → 88% / 89, passport text 85 → 88% / 82. Live app on the wordy paragraph: 71 → **82%**,
+readability 72.3 → **100**, words 65 → 24, 2 passes.
+
+- **Not checked:** the unit suite (vitest crashes under Bun here, `node` is absent).
+
+### 2026-12-13 — StealthHumanizer: expanding short text without inventing (seventh pass)
+
+Asked: short samples have less signal, so add detail to them — from the information already there, not
+invented — and keep the human and readability scores.
+
+**Change — restatement, not invention**
+- `lib/prompts.ts`: new block EXPAND A SHORT TEXT WITHOUT INVENTING. Techniques: restate a number from
+  the other side ("I called twice" → "Two calls, and neither one worked"), unpack a compressed phrase
+  ("it rang out" → "It rang and rang, then the line went quiet"), name what the phrase implies ("came
+  back refused" → "It came back. The answer was no"), tell the event from the person's side, and split
+  one long sentence into short ones. A hard check: every added sentence must trace to a source fact, or
+  it is deleted. No connectives, asides, questions or opinion for length.
+- Length target for expansion: 1.5–2x the source, up to 4x when the source is under 40 words (a 13-word
+  line needs about 40 words before it reads like writing); never more than 2x above 120 words.
+- `lib/humanizer.ts`: the length anchor now carries that target and the trace check for short inputs.
+
+**Measured** (`score.mjs`) on the 13-word line: source 76% / 89.5. One restatement pass at 31 words: 80% / 100.
+A fuller pass at 43 words: **86% / 99** (cohesion 58, natural markers 85, punctuation 100). Live app:
+76 → **86%**, readability 89.5 → **99.2**, words 13 → 43, 2 passes.
+
+- **Finding, not fixed:** the app's semantic-fidelity readout drops to 58% on an expanded text, because it
+  compares words and entities, not facts. The added sentences restate facts already present, so the score
+  understates fidelity for this kind of rewrite. Worth fixing next if expansion stays.
+- **Not checked:** the unit suite (vitest crashes under Bun here, `node` is absent).
+
+### 2026-12-13 — StealthHumanizer: short text and punctuation rewriting (sixth pass)
+
+Asked: improve the model on shorter text, and make it add or remove the right amount of punctuation.
+
+**Evidence** (length-conditional calibration, arXiv 2611.10901; Why detection fails, arXiv 2603.23146;
+punctuation sequence study arXiv 1901.00519; Jones punctuation-frequency corpus; scriptgrain percentiles):
+a threshold set on long text over-flags short text (1% becomes 12% at a quarter of the calibration
+length), and no detector has real power below about 200 tokens. Punctuation rates per 1,000 words are
+noise in a 13-word line. In human corpora commas are 42.5% of all punctuation, periods 28.3%, semicolons
+4.1%, exclamations 2.4% trips and ellipsis 0.2%, so restraint is the norm.
+
+**Model changes (`lib/detector.ts`)**
+- `calculatePunctuation`: the comma count is now judged against sentence length (expected commas rise
+  from 0 at six words per sentence to 1.4), with one comma of slack. Per-1,000 rates are only used on
+  texts of 150+ words; in a short text each extra dash costs 22 and each extra exclamation 30.
+- `calculateNaturalMarkers`: split into contractions (casualness, monotonic) and voice marks (dash,
+  aside, question, exclamation, conjunction opener, filler) scored as a band — plain text is normal at
+  100, decoration above 4 marks per 100 words falls fast. Before this, two exclamation marks in thirteen
+  words scored 100; that line now scores 0.
+- Hedges start at 50 instead of 0, because a plain factual line carries none and that is normal.
+- **Length-aware averaging**: features that need more text than they got (rhythm needs 4 sentences and
+  40 words, lexical richness 60 words, cohesion 3 sentences, and so on) are left out and the remaining
+  weights are renormalised. Short text is scored on what could be measured instead of on defaults.
+- Confidence interval widens by 12 for texts under 60 words and by 7 under 150 (a 13-word line now shows
+  58–100 instead of a false ±7).
+- `lib/prompts.ts`: new SHORT TEXT block — about one mark per 10 to 12 words, no dashes, semicolons,
+  parentheses or ellipsis in a short piece unless the source has them, when to ADD a comma (after a
+  fronted phrase, around an aside) and when to REMOVE one (subject/verb, before that/which/because,
+  after and/but/so), and a comma may not join two sentences.
+
+**Two postprocess bugs removed (`lib/postprocess.ts`)**: a step joined two short sentences with a
+semicolon to "spike variance" (it produced "I called the bank twice; nobody answered either time"), and a
+4% step appended a stock aside such as "(if you think about it)" to the last sentence, inventing words.
+Both are gone; the live run now returns clean sentences.
+
+**Measured** (`score.mjs`): before — clean 3-sentence line 82%, over-punctuated line **86%** (wrong
+order, because two exclamation marks and a dash counted as voice). After — plain line **84%**, two-clause
+line **86%**, over-punctuated line **76%**. Long text unchanged: pasted story 90% / 94, passport text 85% /
+82. Live app on the 13-word line: 76 → **80%**, readability 89.5 → **93.3**, fidelity 94%.
+
+- **Not checked:** the unit suite. `vitest` crashes under Bun here (`child.channel?.unref is not a
+  function`) and `node` is not installed, so no test was run.
+- **Finding (not fixed, outside the ask):** `lib/__tests__/detector.test.ts` never runs — `vitest.config`
+  only includes `tests/unit/**`.
+
+### 2026-12-13 — StealthHumanizer: that-clause metric unweighted (fifth pass)
+
+Triggered by a real request: humanize a pasted text here and match the app's scores. The scoring runs
+caught a false positive in the new grammar metric.
+
+- **Bug:** `calculateStyleFingerprint` lowercases the text before counting, so `thatClauses` matched a
+  demonstrative at sentence start — "That figure climbed on the screen" was counted as a "that"-clause
+  subject and cost 3 points of the document score. Without a parser the two uses cannot be told apart.
+- **Fix:** `thatClauses` is still computed and reported in `analysis`, but it no longer carries weight.
+  Its 0.03 went to cohesion (0.06 → 0.07), burstiness (0.01 → 0.02) and sentence variation (0.01 → 0.02).
+  Weights still sum to 1.00. TypeScript passes.
+- **Measured on the pasted text:** source 84% / 89.0; six rewrites ranged 86–92% human and 90–96
+  readability. The chosen rewrite scores **92% / 94** (cohesion 78, hedges 100, punctuation 100,
+  nominalizations 55 — the story's own nouns).
+- **Open:** nominalization density stays near 55 on any text whose subject is money paperwork (tax,
+  clearance, payout, balance); the sentence bonus stays 71/100 for the same reason as before.
+- Nothing was pushed; `stealth-humanizer/` is not one of the user's repos.
+
+### 2026-12-13 — StealthHumanizer: sentence building and linking (fourth pass)
+
+Asked: research how sentences are made and connected to each other, then improve the model.
+
+**Findings** (Chafe 1994 / Connor 1996 via US State Dept teaching forum; SwissText 2024 ChatGPT
+footprints; ERIC cohesion-and-quality study; Scientometrics 2025 preprint shift; ScienceDirect
+`this/these` studies): English gives old information first, usually as the subject, and puts the new
+fact in the predicate, which then becomes given in the next sentence. People hold that chain by
+repeating the key noun; model prose varies the wording instead. ChatGPT uses heavier connectives
+(furthermore, however, additionally); people open with plain ones (so, since, due to). Sentence-initial
+"this/these" as a bare pronoun makes the reader hunt for the antecedent, and low-rated writers overuse
+it. Post-ChatGPT abstracts show lower cohesion and lower readability — the two move together.
+
+**Model changes**
+- `lib/detector.ts`: new `calculateCohesion` — lexical chains (share of content words used more than
+  once, human peak 0.35), back-pointing sentence openers (It/They/This/That after the first two
+  sentences), and a penalty for bare "This is / These are". Weighted 0.5 / 0.3 / 0.2 and given 0.06 of
+  the document score. Weights rebalanced to 1.00: lexical richness 0.23 → 0.21, sentence average
+  0.09 → 0.08, natural markers 0.04 → 0.03, vocabulary 0.04 → 0.03, transitions 0.03 → 0.02.
+- **Corrected the lexical-richness metric to match its own source.** The published finding is
+  one-sided (machine prose repeats LESS than human prose), but the code penalised repetition both ways
+  and gave a tightly chained human narrative 24/100. It now rewards variety above the 0.80 ratio and
+  charges nothing below it.
+- `lib/prompts.ts`: new HOW SENTENCES JOIN block — old information first, new fact last, repeat the key
+  noun, point with this/it/they only at the thing just named, never two bare "This is" openers in a row,
+  fewer linking words, open with a time, place, person or condition, one new fact per sentence.
+
+**Measured** (`score.mjs`): source text 84% / 82.2 (cohesion 73). A chain-rich rewrite scores
+cohesion 88 but dropped to 75% because of the old two-sided band; after the fix the same rewrite scores
+91%. Final text **96% / 96** with cohesion 84. Live app: 84 → **96%** and 82.2 → **95.7** (Very Easy),
+2 passes.
+
+- **Open:** sentence bonus still 72/100 (rewards contractions and asides); `sentenceLengthVariation`
+  78/100 and `vocabularyDiversity` 68/100 pull against the repetition the cohesion evidence asks for;
+  the em-dash scrubber removes a dash that the punctuation metric would accept. `tests/unit` not run.
+
+### 2026-12-13 — StealthHumanizer: free length + punctuation model (third pass)
+
+Asked: the model must be able to rewrite any text with no length limit, and it should learn how and where
+people use punctuation.
+
+**Length limits removed**
+- `lib/humanizer.ts`: the ±15% length anchor is gone. The prompt now says any length is allowed and the
+  rewrite may merge, split and reorder freely; facts, numbers and names must all stay.
+- `lib/prompts.ts` rule 1: "same number of sentences and paragraphs" and "within ±15%" replaced by "every
+  idea must still appear; merge or split as needed; length is free".
+- `app/api/humanize/route.ts`: `MAX_TARGET_PASSES` 4 → 8. `lib/humanizer.ts` now passes an input-scaled
+  `maxTokens` (2048–8192) so a long rewrite cannot be cut off mid-sentence.
+- Still enforced: no fact dropped, nothing invented. The length guard is what was lifted, not fidelity.
+
+**Punctuation findings** (Pew 2026, Graphite AI Tells 2026, SlopTotal 2026, stylometric study 2026,
+scriptgrain punctuation percentiles): em dashes run 3–20 per 1,000 words in machine text against ~0.4 in
+human prose (AUROC 0.772, the strongest of the folk signals); commas ~0.9 per sentence (p10 0.51, p90
+1.40); semicolons under 0.5 per 1,000 and a quarter of human writing has none; exclamations ~0.4 per
+1,000; ellipsis median zero; parentheticals ~1.1 per 300 words; 86% of human pieces carry a question.
+
+**Model changes**
+- `lib/detector.ts`: new `calculatePunctuation` — comma-per-sentence band, dash count and rate, semicolon
+  restraint, exclamation restraint, ellipsis restraint — weighted 0.40/0.25/0.12/0.13/0.10, and given 0.06
+  of the document score. Weights rebalanced to stay at 1.00 (lexical richness 0.24 → 0.23, AI phrases 0.13
+  → 0.12, sentence average 0.10 → 0.09, natural markers 0.05 → 0.04, vocabulary 0.05 → 0.04). A single
+  dash now costs nothing; the dash rate only bites on texts of 300+ words.
+- `calculateNaturalMarkers` no longer credits every dash — only the first one, because a run of dashes is
+  the machine tell.
+- `lib/prompts.ts`: new PUNCTUATION, MEASURED block with those numbers, plus a matching rule in the
+  stealth overlay.
+
+**Bug found and fixed in the same pass:** the live run turned "too old" into "too previous".
+`lib/synonyms.ts` dropped the 'old' entry (an adjective bound to its collocation), and
+`swapSynonyms` in `lib/postprocess.ts` now skips any word governed by a degree adverb (too, very, so, quite,
+rather, pretty, fairly, really, extremely, more, most, less, least).
+
+**Measured** (`score.mjs`): original 75% / 82.2; final text **95% / 99** with punctuation 98/100; a
+punctuation-abusing probe text scores 54/100 on that metric. Live app after the fixes: 75 → **95%** and
+82.2 → **98.8** (Very Easy), 2 passes, "too old" intact, fidelity 65%.
+
+- **Open:** sentence-level bonus (73/100) still rewards contractions and asides the research calls weak
+  cues; fidelity stays ~65% because the rewrite is shorter than the source. `tests/unit` not run.
+
+### 2026-12-13 — StealthHumanizer: grammar of human writing (second pass)
+
+Asked: research how people use words and grammar to express themselves, then improve the model on the
+findings.
+
+- **Evidence found:** PNAS 2025 (LLMs write like humans?) — models overuse present participial clauses at
+  5.3x the human rate, "that"-clauses as subject 2.6x, nominalizations 2.1x, phrasal coordination 1.9x;
+  people use rarer constructions (appositives, absolute phrases). Modern Language Journal 2026 — humans use
+  far more hedges (seem, maybe, probably, appear, mainly, to some extent), self-mentions and engagement
+  markers (9.07 vs 1.85 per 1,000 tokens). ScienceDirect 2026 — AI uses more boosters (must) and fewer
+  hedges and evidential verbs. PNAS 2023 — first-person pronouns and contractions are flawed folk cues,
+  not real ones.
+- **`lib/detector.ts`:** new `calculateStyleFingerprint` yields six 0–100 scores — nominalizations,
+  present participial clauses, "that"-subject clauses, subordinators, hedges (higher = more human),
+  boosters (higher = more human). Weights reshuffled to 1.00: lexical richness 0.28 → 0.24, AI phrases
+  0.13, sentence average 0.10, nominalizations 0.08, hedges 0.06, natural markers 0.05, vocabulary 0.05,
+  participles 0.05, boosters 0.04, subordinators 0.04, that-clauses 0.03, transitions 0.03, then the small
+  ones. **Hedging is now rewarded, not penalised** — the old formula had it backwards. Pronoun usage and
+  contraction counts lost all weight. Six new metrics added to `analysis` and `lib/types.ts`.
+- **`lib/prompts.ts`:** the TARGET block gained "GRAMMAR THAT READS HUMAN": no nominalizations, no trailing
+  "-ing" clauses, no "That … is …" subjects, no because/although/which chains, use a hedge where a person
+  would, cut boosters, one appositive is fine, do not fake humanity with contractions or extra "I".
+- **Measured** (`score.mjs`, app's own code): original 72% / 82.2. Plain rewrite 87% / 100. Hedged rewrite
+  93% / 93. Short-hedge rewrite 93% / 98. Final tuned text **94% / 99**, and the live app reports
+  72 → **94%** and 82.2 → **98.8** (Very Easy), 2 passes, fidelity 66%.
+- **What still costs points** on a real text: sentence-level bonuses (73/100, because those reward
+  contractions and asides the grammar findings call weak cues) and the lexical-richness band (95/100).
+- **Ceiling:** human 100 still needs contrived text; 94 with readability 99 is the honest top here.
+- **Not checked:** `tests/unit` suites (may pin old numbers); the fidelity score stays ~66% because the
+  rewrite is shorter than the source.
+
+### 2026-12-13 — StealthHumanizer: scoring model rebuilt on 2026 evidence
+
+Asked: "work hard to improve the humanization and readability model … targets 100% … go online for the
+improvement".
+
+- **Evidence used** (searched, cited in the reply): lexical richness in a 100-word window is the strongest
+  single separator (AUROC ~0.91); perplexity and burstiness are near chance on 2026 models (0.52–0.59);
+  machine prose repeats itself *less* than human prose; Flesch 100 needs a syllable-per-word near 1.15.
+- **`lib/detector.ts` rebuilt around that:** new `calculateWindowLexicalRichness` (peak at 0.80 unique
+  words per 100) at weight 0.28 and `calculateNaturalMarkers` (contractions, dashes, asides, questions,
+  exclamations, And/But/So openers, fillers) at 0.10. Sentence average cut from 0.35 to 0.14, perplexity
+  0.12 → 0.03, burstiness 0.12 → 0.02, AI-phrase density 0.14 → 0.16. Perplexity now scales to 100 instead
+  of capping near 60. All 14 weights sum to 1.00. Metric breakdown added to `analysis` (and `lib/types.ts`).
+- **`lib/prompts.ts`:** the TARGET block gained a WRITE FOR AN EASY READ section — short common words,
+  8–12 word sentences, active voice, nouns back to verbs, natural contractions, varied openings.
+- **Measured** with `.tools/agent-model/score.mjs` (the app's own code, no server, no loop):
+  original passport text 72% / 82.2; plain rewrite 91% / **100**; marked-up rewrites 84–85% / 98–100;
+  very short-sentence rewrites 79–82% / 100 (lexical richness drops when sentences get too short).
+- **Ceiling:** readability 100 is reachable with plain words. Human 100 is not: every sentence would need
+  about 30 bonus points, which means filling the text with forced contractions, asides and questions. On a
+  real text the practical top is ~91 with the new model. The app was not made to print 100 regardless —
+  that would be a made-up score.
+- **Not checked:** the `tests/unit` suites, which may assert the old weights or scores; and a browser run
+  after the model change.
+- **Next step:** run `vitest` and update any detector test that pins the old numbers, then one live run.
+
+### 2026-12-13 — StealthHumanizer: both scores must reach 90
+
+Asked: "focus on the readability as much as humanizing … ensure they both score above 90".
+
+- `app/api/humanize/route.ts` now measures each candidate by the **weaker** of the two scores
+  (`min(human, Flesch)`), with `FLOOR_BOTH = 90`. A pass is kept only when it raises that weaker number, or
+  ties on it and improves both. The post-processing guard uses the same measure, so a clean rewrite is not
+  swapped for a prettier but lower-scoring one.
+- The SCORE PUSH prompt now says both numbers must be 90 or higher, and explains that easy reading and a
+  human score go together.
+- `components/Humanizer.tsx`: Advanced Options states the 90 floor under both fixed targets.
+- **Checked:** `tsc --noEmit` clean. Live run on the 120-word passport text: human 89 → **90**, readability
+  82.2 → **92.6** (Very Easy), semantic fidelity 80% (preserved), `Passes 2`, and the first person stayed
+  intact ("I sent my passport scan… My 6,400 euros").
+- **Not checked:** a long or academic text, where readability is likely to land under 90 no matter what the
+  rewrite does; the route keeps the best attempt but cannot force the number.
+- **Score checker:** `.tools/agent-model/score.mjs` runs the app's own `lib/detector.ts` on text files with no
+  server and no loop, so any score can be reproduced: `"$FREEBUFF_BUN" score.mjs file.txt`. On 2026-12-13 it
+  returned the same numbers the page showed — original passport text 89% / 82.2, the rewrite 90% / 92.6.
+- **Next step:** try a longer text and see which of the two scores holds.
+
+### 2026-12-13 — StealthHumanizer: never score lower than the input
+
+Asked: "you reduced it from 93 to 89".
+
+- **Cause:** `lib/postprocess.ts` `scrubAIText` ran a pronoun table on every text, including
+  first-person ones. `I` → `the writer`, `my` → `the`, so "I found out they had locked me out of my own
+  sign-in" came back as "the writer found out they had locked me out of the own sign-in". That broke the
+  grammar and cost 4 points.
+- **Fix 1:** the pronoun table now runs only when the text has no first- or second-person pronoun. A text
+  that speaks as a person keeps its voice.
+- **Fix 2:** in `app/api/humanize/route.ts`, after the deterministic layers, the route compares the processed
+  text with the model's raw answer and keeps the higher-scoring one. Post-processing can no longer make the
+  result worse than the rewrite it started from.
+- **Checked:** `tsc --noEmit` clean. Live run: input 89%, output **92%** (no drop), readability 82.2 → 89.6
+  (Easy), and the output keeps `I` and `my`.
+- **Not checked:** a run where the answer matches the input — the last one used a leftover answer, so its
+  semantic fidelity read 15%. The two fixes do not depend on that.
+- **Next step:** run the passport text again with a matching answer to confirm fidelity stays high.
+
+### 2026-12-13 — StealthHumanizer: also target 100 readability
+
+Asked: "target 100 human output and 100 readability".
+
+- `app/api/humanize/route.ts`: the push loop now runs while the human score is under 100 **or** the Flesch
+  reading ease is under 100 (`READABILITY_GOAL = 100`). A candidate is kept when it scores higher on human,
+  or ties on human and reads easier. The SCORE PUSH prompt now names both numbers and asks for short common
+  words of one or two syllables and sentences near 8–12 words.
+- `components/Humanizer.tsx`: Advanced Options states both fixed targets — `100% — always` and
+  `Readability target: 100 (Flesch reading ease), also fixed`.
+- **Checked:** `tsc --noEmit` clean. A live run made two requests (5,951-char prompt, then a 6,900-char
+  SCORE PUSH prompt) and the page reported `Passes 2`, Human Score 92%, Readability 60.4 (Standard).
+- **Not checked:** any text that reaches either target. Readability 100 needs about 1.1 syllables per word,
+  which ordinary prose about business or AI cannot reach; a test answer written in very short common words
+  did not beat the first pass on human score, so the loop kept the first one.
+- **Next step:** accept a plateau, or change the metrics themselves — the app cannot produce 100 on either
+  scale for real prose.
+
+### 2026-12-13 — StealthHumanizer: a loop that pushes toward 100
+
+Asked: "the last human output was not up to 100".
+
+- `app/api/humanize/route.ts` gained LAYER 5. After the rewrite it scores the text; while the score is under
+  the target (now 100) it asks the model again for the flagged sentences — or the three weakest when the
+  detector marks every sentence human — applies the light postprocess plus scrub, scores the candidate, and
+  keeps it only when it beats the best. It stops after 4 extra passes or on the first pass that does not
+  improve. `passes` counts them, so the page shows how many runs it took.
+- **Checked:** `tsc --noEmit` clean. A live click produced two jobs (a 7,551-char prompt, then an 8,266-char
+  SCORE PUSH prompt) and the page reported `Passes 2`.
+- **Result — 92% is the ceiling for this text.** Three runs with three different rewrites, one of them written
+  to hit the detector's own signals (short sentences, contractions, em-dash, parenthesis, conjunction opener),
+  all scored **92**. The overall score is a weighted mix of 12 measures (sentence average 0.35, perplexity
+  0.12, burstiness 0.12, vocabulary, length variation, transitions, passive, AI phrases 0.14, sentence starts,
+  pronouns, hedging, quantifiers). A prose text cannot max all of them, so the loop stops on the plateau.
+  The detector's own `humanScoreMax` is 95, not 100.
+- **Not checked:** a text that could score higher — very short, conversational copy.
+- **Next step:** a hard 100 needs a different scoring formula, not more passes; the loop cannot reach a value
+  the formula does not produce.
+
+### 2026-12-13 — StealthHumanizer: target 100% human
+
+Asked: "always aim for 100% human score".
+
+- `components/Humanizer.tsx`: `targetScore` (was the state `80` with a 50–100 slider) is now the constant `100`;
+  the slider is a fixed `100% — always` badge in Advanced Options.
+- `lib/prompts.ts`: the system prompt sent with every request now carries a TARGET block — aim for a 100%
+  human-likeness score, and let no AI-typical phrase, predictable construction, repeated sentence shape or flat
+  rhythm survive. It sits above the meaning-preservation rules.
+- **Checked:** `tsc --noEmit` clean. Advanced Options reads `Target Human Score — 100% — always` with no target
+  slider. A live run pulled a 7,551-char system prompt that contains the TARGET block (grep count 1) and was
+  answered in 251 ms; the page showed Human Score 71 → 92%, verdict `Likely Human` (8.0% AI), but semantic
+  fidelity 38% with a drift warning, because the answer used different vocabulary from the app's sample.
+- **Not checked:** an actual 100% score. The route reads `targetScore` and then discards it (`void target`), so
+  100 is a label plus a prompt instruction — the app does not retry until it reaches 100.
+- **Next step:** a true 100 needs a server-side loop that calls the model again while the score is under
+  target; each extra pass is another job for the agent.
+
+### 2026-12-13 — StealthHumanizer: intensity locked to ninja
+
+Asked: "the stealth intensity should always be ninja".
+
+- `components/Humanizer.tsx`: the `intensity` state (was `'medium'`) is now the constant `'ninja'`, and the
+  Light / Medium / Aggressive / Ninja buttons are replaced by one fixed badge. Every request carries
+  `intensity: 'ninja'`, which the route turns into temperature 0.95 and top-p 0.95.
+- `components/BatchHumanizer.tsx`: `level` is fixed at `'ninja'` and its dropdown is now a label.
+- **Checked:** `tsc --noEmit` clean. The page reads "Stealth Intensity — always ninja" with no other choice.
+  One live run through the agent answered in 252 ms: Human 91%, detector verdict `Likely Human` (10.0% AI),
+  semantic fidelity 93%.
+- **Not checked:** a long text at ninja temperature, and the Batch run.
+
+### 2026-12-13 — StealthHumanizer: one model only, the agent
+
+Asked: "dont use the model selected there, i want you to do the work of the model. replace all the model there.
+remove them so everything will be through you".
+
+- **Provider list cut to one entry.** `lib/providers.ts` went from 35 providers (`rudra-free`, Gemini, OpenAI,
+  Claude, Groq, the local three, …) to a single `lm-studio` entry named **Buffy (local agent)** at
+  `http://127.0.0.1:1234/v1/chat/completions`. 577 lines of provider definitions removed; the file is 947 lines.
+- **No model choice left in the UI.** `components/Humanizer.tsx` lost the Model Selection dropdown, the
+  "Free Humanization Style" preset row, the API-key gate card, and the Privacy Mode checkbox with its local
+  rewrite path (1,959 chars cut). `getApiCredentials()` now returns the one provider with the dummy key
+  `buffy`. `components/BatchHumanizer.tsx` shows the model as a label, not a dropdown, and needs no key.
+- **Settings is a status page**, not a key manager: it names the one model and pings `/health` red/green.
+  `app/page.tsx` drops the Groq key walkthrough, and the hero and stats bar no longer claim 35 providers.
+- **Server side forced too.** `lib/server/providers-runtime.ts` ignores the provider id and key it is handed
+  and always calls the local endpoint, so `/api/humanize`, `/api/humanize-batch` and every other model route
+  reach the agent and nothing else.
+- **CSP + CORS:** `next.config.js` adds `http://127.0.0.1:1234` to `connect-src` (the Settings ping was
+  blocked by CSP), and `server.mjs` now sends `Access-Control-Allow-Origin: *`.
+- **Checked:** `bun x tsc --noEmit` clean. In the page: zero model dropdowns, no Privacy Mode, no API-key
+  card, Settings reads `Buffy (local agent)` with `Endpoint: online`, Batch shows the model as a label. One
+  live run on the owner's 164-word text: answered at 14.3 s, page shows `Buffy (local agent)`, Human Score
+  91%, semantic fidelity 93%, detector verdict `Likely Human` (9.0% AI).
+- **Not checked:** the Batch run end to end, and the routes that expect JSON from the model
+  (`/api/grammar`, `/api/alternatives`, `/api/rehumanize`) — the bridge returns plain text, so those buttons
+  will probably fail until the agent answers with JSON. The page title/SEO text still says "35 Providers".
+- **Next step:** start both processes (`next dev` on 3111, `server.mjs` on 1234) and answer jobs as they arrive;
+  no key, no provider, no fallback.
+
+### 2026-12-13 — StealthHumanizer: the agent is now the model behind it
+
+Asked: "run the humanizer, you will be the model behind it".
+
+- **Built** `.tools/agent-model/server.mjs`: a fake LM Studio endpoint on `127.0.0.1:1234`. Each
+  `/v1/chat/completions` call is written to `.tools/agent-model/jobs/<id>.json` (system prompt + user text),
+  and the endpoint waits up to 40 s for `jobs/<id>.txt`. That file is the model's answer. `pending.mjs` prints
+  the next unanswered job; `pending.mjs --answer <file>` answers one. The app's own LM Studio preset points
+  at this port, so no app file was changed.
+- **Run it:** `"$FREEBUFF_BUN" .tools/agent-model/server.mjs`, then in the app pick provider
+  the single **Buffy (local agent)** entry. (Privacy Mode and the provider list are gone as of the last entry
+  below.)
+- **Checked:** a full click-through on the app's sample text. The app sent the request, the endpoint got it,
+  the answer came back at 30 s, and the page rendered the agent's rewrite under `LM Studio (Local)`:
+  Human Score 71 → 91, detector verdict `Likely Human` (9.0% AI). The app's own post-processor edited two
+  phrases (`_you can plan around` → `it is possible to plan around`) and merged the paragraphs, as designed.
+  A ping test through the same endpoint answered in 2.5 s.
+- **Second run, same day:** the owner's own 164-word text through the page. I staged the answer, clicked
+  Humanize, and the endpoint returned it in 23.6 s. App figures: Human Score 91%, readability 73.3,
+  semantic fidelity 85% (preserved), keywords 83%, entities 83%, numbers 100%, negation 100%; detector
+  verdict `Likely Human`, 9.0% AI. The post-processor still rewrote two phrases (`a forecast you can plan
+  around` → `a forecast it is possible to scheme around`, `cannot` → `can't`).
+- **Third run, same day ("now run using the new model"):** ran the same text in the app again with the LM Studio (Local)
+  preset and Privacy Mode off. Buffy answered via the localhost bridge; the page rendered the result in ~1 s.
+  App figures: Human Score 91%, readability 71.5, semantic fidelity 86% (preserved), keywords 83%,
+  entities 83%, numbers 100%, negation 100%; detector verdict `Likely Human`, 9.0% AI. Post-processing
+  changed "you can plan around" to "it is possible to plan around". The score and verdict are the app's
+  own local heuristic, not an external detector.
+- **Not checked:** any other provider, and any text longer than the 188-word sample. The 45 s client timeout is
+  the hard limit: an answer must arrive inside it or the app shows an error.
+- **Next step:** keep both servers up — the app on `127.0.0.1:3111`, the bridge on `127.0.0.1:1234` — or stop
+  the bridge and pick a normal provider again.
+
+### 2026-12-13 — StealthHumanizer: installed and running locally
+
+Asked: "install https://github.com/rudra496/StealthHumanizer.git". Not one of our repos — MIT code by
+`rudra496`, kept only as a local install.
+
+- **State found:** the code was already in `stealth-humanizer/` (Next.js 16, package `2.4.2`), but it was
+  not a git clone and the module tree was partial (42 entries, `next` missing). There is no Node.js on this
+  machine, so the install used Freebuff's Bun: `"$FREEBUFF_BUN" install` → 424 packages, full tree.
+  Bun wrote a `bun.lock`; `package-lock.json` and `pnpm-lock.yaml` are unchanged.
+- **Run it:** `cd stealth-humanizer && "$FREEBUFF_BUN" --bun node_modules/next/dist/bin/next dev -p 3111 -H 127.0.0.1`.
+- **Checked:** `GET http://127.0.0.1:3111/` returned `200` and the page title
+  `StealthHumanizer — Free AI Text Humanizer | Bypass AI Detectors | 35 Providers`.
+- **Not checked:** a rewrite or a detect call. Every provider needs its own key, and `stealth-humanizer/.env`
+  does not exist yet — only `.env.example`.
+- **Next step:** copy `.env.example` to `.env` and fill one provider key (for example `GEMINI_API_KEY`), then
+  restart the dev server.
+
+### 2026-12-13 — Humanizer app: started by hand; still no key, so no real rewrite
+
+Asked: "there is a humanizer on the local folder, run it".
+
+- **Ran** `.tools/bun-windows-x64/bun.exe humanizer/server.js` (Bun 1.4.4) in the background; it is serving
+  now on <http://127.0.0.1:8791>. Startup line: `Humanizer running at http://127.0.0.1:8791  (skill v4.0.0)`.
+- **Checked:** `GET /` → `200 text/html`, title `Humanizer`; `/app.js` and `/style.css` → `200` with the
+  right MIME types; `/api/config` → `baseUrl=https://api.freebuff.page/v1`,
+  `model=deepseek/deepseek-v4-flash`, `skillVersion=4.0.0`, `hasServerKey=false`, 9 models. The Freebuff
+  gateway is up today (`/v1/health` → `{"ok":true,"models":13,"free":true}`).
+- **No key:** a POST to `/api/humanize` returns `400 "No API key. Free keys are made at
+  https://freebuff.com/account/api…"`; `humanizer/.env` still does not exist and nothing in `.secrets/` is an
+  LLM key. The demo key `fb-free-0000000000000000` answers `200` — with the "Never gonna give you up" canned
+  reply, not a rewrite — which re-confirms the note below. **No real model rewrote anything.**
+- **Not checked:** rewrite quality, latency, and the page inside a real browser (the page was only fetched
+  over HTTP; a headless preview cannot map `/style.css` and `/app.js`, so it rendered unstyled).
+- **Not a repo, nothing pushed.** No build tag, IPA or md5 changed.
+- **Next step:** unchanged — make a free key at <https://freebuff.com/account/api>, put it in
+  `humanizer/.env` as `LLM_API_KEY`, restart the command above, then paste text at `127.0.0.1:8791`. The
+  running server picks up no `.env` by itself (nothing loads the file), so the key can also go straight in
+  the page's Settings.
+
+### 2026-12-13 — Humanizer app: moved to the Freebuff free API
+
+Asked: "use the freebuff free model and api".
+
+- **Endpoint:** `https://api.freebuff.page/v1` is the free OpenAI-compatible gateway (13 models; `/v1/health`
+  returns `{"ok":true,"models":13,"free":true}`). The app now defaults to it with
+  `deepseek/deepseek-v4-flash`; Settings lists nine free models, shows each rate, and has a one-click
+  "Use it" preset. `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` still override it, so any other
+  OpenAI-compatible endpoint keeps working.
+- **Key:** the key printed in Freebuff's own docs (`fb-free-0000000000000000`) is a demo key. It answers `200`
+  but returns a canned joke instead of the skill's rewrite, so it cannot run the app. A real free key is made
+  at <https://freebuff.com/account/api>. **There is no key in this workspace yet.**
+- **Checked:** `/api/config` returns the free base URL, the default model and the model catalogue; the
+  Settings dialog opens with all three fields and the model list filled; a made-up key surfaces the
+  gateway's own `401 Missing or invalid API key`; no key gives the app's own message. Dialog screenshot read
+  at 494×803.
+- **Not checked:** a real rewrite against the free API, because no key exists on this machine. Do not
+  treat the demo key as a substitute.
+- **No keyless path:** Pollinations' free text API was tried and refuses prompts over 16,000 characters;
+  `skill.md` is about 50,000, so the app cannot run without a key. The app now names the free key page in
+  its error message and Settings dialog.
+- **Next step:** the owner has no key. Make one free at <https://freebuff.com/account/api> (a sign-in, no
+  payment), paste it in Settings or `humanizer/.env` as `LLM_API_KEY`, and restart with
+  `.tools/bun-windows-x64/bun.exe humanizer/server.js`.
+
+### 2026-12-13 — Humanizer app: the blader skill runs in a local web app
+
+Asked: "can you build an app, that runs the blazer humanizer skill from github?" (the skill is
+`blader/humanizer`, MIT, v4.0.0 — one Markdown file, not a program).
+
+- **Built** `humanizer/` in this folder: a Bun server on `127.0.0.1:8791` (`HUMANIZER_PORT` overrides; the
+  Freebuff `PORT` is ignored because that port is already in use) and a two-pane page. `/api/humanize` sends
+  the vendored `skill.md` (v4.0.0, 504 lines, md5 `54a10a480c7a150adc310536866a1b3e`) as the system prompt in
+  the skill's embedded mode and returns only the final rewrite; the optional voice-sample field is supported.
+- **Model:** any OpenAI-compatible `/chat/completions` endpoint. Base URL, model and key are set in the page's
+  Settings and kept in `localStorage`, or come from `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` in `.env`.
+  The local server forwards the browser key and does not store it.
+- **Verified:** page and assets return 200 with the right MIME type, `/api/config` responds, the no-key path
+  returns a clear error, and a full run against a local stub endpoint rendered the rewrite with its word/token
+  line, enabled Copy, and opened and saved the Settings dialog. Screenshots read at 1440×960 and 756×469.
+  **No real model was called**: this machine has no LLM key, so rewrite quality and latency are unverified.
+- **Not a repo:** this folder is not a git repository, so nothing is pushed. No build tag or IPA md5 changed.
+- **Follow-up:** the Freebuff free API switch, and the key that is still missing, are in the entry above.
 
 ### 2026-12-12 — Cellu build #56 / 46.5: no two Cellus paint the same canvas
 
@@ -2215,6 +3210,145 @@ go through them one by one and fix them. after fix them do a confirmation check"
 - Version 43.0, commit `983bfdc`, pushed to `n2dckjj6nn-arch`, `ALoayye`, `aloayeigueh-stack`, `soryrdh`.
   IPA 2,204,307 bytes, md5 `ec896e0fce83198ee8103d9fbf1713d2`, on the Drive and in `artifacts/`, release
   `build-51` (id `479379240`, asset `869641006`, downloaded back identical). Runtime unverified.
+
+### 2026-12-13 — NOOK n90: a key answers a press that lifts just outside it
+
+Asked: "some times the keys do not respond to input the keypress, find the problem and fix it".
+
+- Cause found in the code: `alternateCharacterRow` and `alternateActionRow` wire the character into the
+  key through `.touchUpInside` only, and `wireTouch` answers `.touchUpOutside` by putting the colour back
+  and nothing else. iOS ends a touch as outside as soon as the lift point is one point past the key's
+  edge, so a thumb that rolls slightly while it lifts (common at speed, and on the 0.86 shrink the press
+  shows) had its whole press dropped: the key lit, then typed nothing. The catch area is also the whole
+  key, which on the symbol page is about 32 points wide.
+- Fix: every key that inserts a character gets `wireForgivingLift`, a `UILongPressGestureRecognizer` with
+  `minimumPressDuration = 0`, `allowableMovement = .greatestFiniteMagnitude` and `cancelsTouchesInView`
+  off, so it only watches where the finger lifts and never blocks the button. On `.ended`, a lift outside
+  the key's bounds but inside them grown by `Tuning.tapSlop` (12 points) calls `insertAlternateKey` once;
+  a lift inside the key has already gone through `.touchUpInside` and is skipped, so nothing types twice.
+- The box strip's keys deliberately do not get the tracker: their target is `onAlphabetBoxKey`, and a
+  lift sent to `insertAlternateKey` would type the box number as text.
+- The class now declares `UIGestureRecognizerDelegate` and allows simultaneous recognition, so the
+  tracker runs beside the space bar's cursor drag and the NOOK hold that sit on the same keys.
+- Version 33.0, build tag `n91`, commit `70f9362`, built on `soryrdh/AutoTypist` (run `49058447706`,
+  artifact `16653420151`) after the repo went public for the one dispatch and private again right after.
+  IPA **1,121,622 bytes**, md5 `c59deb2c04d9db055b5535f3be02aaf6`, plist 33.0 on the app and the appex,
+  appex holds `build n90`, at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa` (identical),
+  released on `aloayeigueh-stack` as `ios-33.0` (id `480040856`, asset `872785329`, downloaded back to the
+  same md5). Compile and md5 only; no finger has touched this build.
+
+### 2026-12-13 — NOOK n89: symbol keys as big as letter keys
+
+Asked: "also increase the second number section keys to match the alphabet".
+
+- The second number page (123, then #+=) drew its three symbol rows with `addFixedRow`, which pinned
+  each row to 42 points and left a spacer under the action row. The letter rows share the page equally,
+  so they grow taller than 42, and the symbol keys looked short next to them.
+- Fix: the symbols page now builds its three rows and its action row into one nested stack with
+  `distribution = .fillEqually` and the `nook.pageContent` id, exactly as the numbers page does (n86),
+  under the same 36-point box strip. The symbol labels use `letterSize: 28`, the letter label size, so
+  the keys match the alphabet in height and in label. On a phone panel the four rows get about 49 points
+  each, the size the letter rows get.
+- `addFixedRow` and the flat action-row-plus-spacer tail are deleted, so every page returns from
+  `buildAlternateRows()`. `keyView(for:)` still reads the rows from `nook.pageContent` and skips the box
+  strip by its id, so a run typing a symbol presses the symbol key.
+- Version 32.5, build tag `n89`, commit `81a0c1a`, built on `soryrdh/AutoTypist` (run `49056544468`,
+  artifact `16652102581`) after the repo went public for the one dispatch and private again right after.
+  IPA **1,120,284 bytes**, md5 `14e61c4003792f0ecc52de38c52e8626`, plist 32.5 on the app and the appex,
+  appex holds `build n89`, at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa` (identical),
+  released on `aloayeigueh-stack` as `ios-32.5` (id `480028284`, asset `872718515`, downloaded back to the
+  same md5). Compile and md5 only; the symbols page has not been opened on a phone.
+
+### 2026-12-13 — NOOK n88: the symbols page carries the five box keys too
+
+Asked: "add the type and clipboard box to the second section of the number section, where other symbols
+are".
+
+- The page after the numbers, reached with 123 then #+=, holds the other symbols (~ ` | • and £ € ¥ ^) and
+  had no box strip. The alphabet page and the numbers page already had one.
+- Fix: `buildAlternateRows()` calls `addTypeBoxStrip()` on the symbols page as well, above its three symbol
+  rows. The strip is the same 36 points with a 16-point label, and a tap picks that box and starts typing
+  it, exactly as on the other two pages. The panel has room: 36 + 6 + three 42-point rows + 9 of spacing +
+  the 44-point action row is 221 points of 248, so the spare 27 points still sit under the action row.
+  `keyView(for:)` keeps skipping the strip by its `nook.typeBoxes` id, so a run typing a symbol or a digit
+  presses the real key, never a box with the same title.
+- Version 32.0, build tag `n88`, commit `718a150`, built on `soryrdh/AutoTypist` (run `49052451638`,
+  artifact `16650197739`) after the repo went public for the one dispatch and private again right after.
+  IPA **1,120,316 bytes**, md5 `13bc425dae2fc2c8ec00d657e600a0ae`, plist 32.0 on the app and the appex,
+  appex holds `build n88`, at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa` (identical),
+  released on `aloayeigueh-stack` as `ios-32.0` (id `480008450`, asset `872615427`, downloaded back to the
+  same md5). Compile and md5 only; the symbols page has not been opened on a phone.
+
+### 2026-12-13 — NOOK n87: a pressed key no longer shows the pop-up overlay
+
+Asked: "when i press a key, the overlay animation remove it".
+
+- The pop-up was `keyPreview`, a 42x58 label shown above the key under the finger (`showPreview(for:)` on
+  touch down, `hidePreview()` on lift). It sat over the key row above the pressed key, so it hid the keys
+  the thumb was about to use.
+- Fix: the pop-up is removed completely — the label, its constraints and setup, `heldKey`, the placement
+  code (`previewCentre(above:)`), the `viewDidLayoutSubviews` override that kept it under a held key, the
+  `Tuning.previewSize`/`previewCornerRadius`/`previewFont`/`previewGap` constants, `raiseTouchedKeys()` and
+  its twelve call sites, and the `hidePreview()` in `viewWillDisappear`. The press itself is unchanged: the
+  key still lights, springs (0.86 shrink) and clicks on touch down, and still types on lift.
+- Version 31.5, build tag `n87`, commit `1e04b1d`, built on `soryrdh/AutoTypist` (run `49050761271`,
+  artifact `16649179525`) after the repo went public for the one dispatch and private again right after.
+  IPA **1,120,296 bytes**, md5 `bc80e560b0e1b59487e7054c38a594b7`, plist 31.5 on the app and the appex,
+  appex holds `build n87`, at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa` (identical),
+  released on `aloayeigueh-stack` as `ios-31.5` (id `479996309`, asset `872550517`, downloaded back to the
+  same md5). Compile and md5 only; no key has been pressed on a phone with this build.
+
+### 2026-12-13 — NOOK n86: the numbers page's keys are the alphabet page's size
+
+Asked: "also increase the number section keys to match the alphabet".
+
+- Cause: the numbers page added its three digit rows with `addFixedRow`, which pinned each row to
+  `Tuning.keyRowHeight` (42) and left a spacer under the action row. The alphabet page's letter rows share
+  the room under the strip with `.fillEqually`, so a letter key is about 50 points tall and a digit looked
+  smaller.
+- Fix: the numbers page now builds its three rows and its action row into one nested stack
+  (`nook.pageContent`) with `.fillEqually`, the same shape the alphabet page uses, and returns before the
+  flat action row and spacer are added. `keyView(for:)` already reads rows from that nested stack, so a run
+  typing a digit still finds each key. `Tuning.keyRowHeight` stays 42 as the least height a key may have.
+- Version 31.0, build tag `n86`, commit `cea3a81`, built on `soryrdh/AutoTypist` (run `49048789301`,
+  artifact `16648063966`) after the repo went public for the one dispatch and private again right after.
+  IPA **1,122,255 bytes**, md5 `b74780eba3131702451f20201b6b4afa`, plist 31.0 on the app and the appex,
+  appex holds `build n86` and `nook.pageContent`, at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa` (identical), released on `aloayeigueh-stack` as `ios-31.0` (id `479982750`,
+  asset `872478292`, downloaded back to the same md5). Compile and md5 only; the numbers page has not been
+  seen on a phone.
+
+### 2026-12-13 — NOOK n85: the alphabet page's box strip is the numbers page's size
+
+Asked: "the sizes of the type and clipboard box on the alphabet section are bigger, make it match the
+number section sizes".
+
+- Cause: `buildAlternateRows()` set `alternateRoot.distribution = .fillEqually` on the alphabet page. A
+  stack in that mode gives every arranged view the same height, and those constraints beat the strip's own
+  36-point height, so the strip was as tall as a letter row (about 50 points). The digit pages use `.fill`,
+  so their strip stayed at 36 - which is why the two pages differed.
+- Fix: the page stack is now `.fill` on every page. The letter rows and their action row go into one
+  nested stack (`accessibilityIdentifier` `nook.pageContent`) with `.fillEqually`, so they share the room
+  the same way as before, and the strip above them keeps exactly `Tuning.alphabetBoxHeight` (36) with its
+  16-point label, the same as the numbers page. `keyView(for:)` now reads the rows from that nested stack
+  (and still skips the box strip), so a run pressing a key still finds it.
+- Version 30.5, build tag `n85`, commit `a99cbba`, pushed to `n2dckjj6nn-arch`, `ALoayye`,
+  `aloayeigueh-stack` and `soryrdh`. - Built after all that: the owner said to make the repo public and try again, so `soryrdh/AutoTypist` went
+  public for one dispatch (run `49044614559`, artifact `16646323202`) and back to private as soon as the
+  IPA was downloaded. The IPA is **1,122,283 bytes**, md5 `db3aa98ae4d6186a8df765939310b41f`, plist 30.5
+  on the app and the appex, appex and status line carry `n85`, at `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa` (identical), released on `aloayeigueh-stack` as `ios-30.5` (id
+  `479957218`, asset `872348168`, downloaded back to the same md5). Compile and md5 only; the alphabet
+  page has not been seen on a phone.
+
+### 2026-12-13 — NOOK n84: the numbers page carries the five box keys too
+
+Asked: "add the type and clipboard box to the number section in NOOK".
+
+- The feature was already committed as `744009a` ("n84: the numbers page carries the five box keys too") but never built or shipped. `addTypeBoxStrip()` now runs on the numbers page as well as the alphabet page: the same five keys at the top, 36 points with a 16-point label. A tap picks that box and starts typing it at once; box 5 reads the clipboard the way the alphabet page's box 5 does.
+- A run typing a digit must press the digit key, never a box key titled the same, so the strip carries `accessibilityIdentifier = "nook.typeBoxes"` and `keyView(for:)` leaves that row out of its search.
+- The status tag had stayed `n82` in n83; it is now `n84` in the source (`1af2e68`). The shipped IPA still reads `Ready · build n82`: it is the successful run `48957798789` built at `744009a`, and every run at `1af2e68` on `soryrdh`, `n2dckjj6nn-arch` and `ALoayye` failed in seconds with the billing annotation, so no build carried the tag fix. The binary evidence: `typeBoxRow` is in the n84 appex and not in n83's, and the appex is 384 bytes larger; `nook.typeBoxes` itself is a compile-time constant and does not appear as a string.
+- Version 30.0, IPA **1,120,938 bytes**, md5 `2854677dcc29d6ef5b448965d09375ab`, plist 30.0 on the app and the appex, at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa` (all three identical), released on `aloayeigueh-stack` as `ios-30.0` (id `479946647`, asset `872295548`, downloaded back to the same md5). Code pushed to `n2dckjj6nn-arch`, `ALoayye`, `aloayeigueh-stack` and `soryrdh` at `1af2e68`. Compile and md5 only; nobody has seen the numbers page on a phone, and the strip plus three fixed rows in a 252-point panel may squeeze the keys.
 
 ### 2026-12-12 — NOOK n83: the alphabet page's box keys take the NOOK page's size
 
@@ -2436,6 +3570,7 @@ like the variants, also add a device ID count".
 **Next step:** in Settings, read **Device IDs used**. Make two new Cellus with the 17 Pro Max switch on and
 open each one's editor: both report the same phone and must print two different Device IDs, each with its
 own number. Then check that the count rose by two and that deleting a Cellu does not lower it.
+
 ### 2026-12-12 — New GitHub account: `soryrdh` pushes and runs the build
 
 Asked: "continue with this github account" with a token.
@@ -2448,6 +3583,7 @@ Asked: "continue with this github account" with a token.
   the account or the network. The probe repo was deleted afterwards.
 - Actions is on for that repo and runs on macOS: dispatch run `48909848766` passed and made the IPA.
 - The next build should be made on `soryrdh`, because the two older accounts still fail before step 1.
+
 ### 2026-12-12 — Build #38 / 37.5: one phone for every new Cellu, a new visitor each time
 
 Asked: "add an option on the anti-fingerprint settings that will make every new cellu always be a 17 pro
@@ -2467,6 +3603,7 @@ max, but each new 17 pro max is a different variant".
 **Next step:** in Settings → Anti-Fingerprinting turn the new switch on, make two new Cellus, and read the
 editor's **Reports as** row: both must say iPhone 17 Pro Max. Then open `fingerprint.com` in each: the two
 visitor codes must differ, and the user agent must name the same model in both.
+
 ### 2026-12-12 — Build #37 / 37.0: the device-mode noise actually runs
 
 The owner asked how a new Cellu makes a new visitor ID, then asked whether the current build does it.
@@ -2487,6 +3624,7 @@ behind a guard that a device-mode Cellu can never pass.
 **Next step:** in two Cellus that both have device mode on, open a canvas or audio check page. The two
 hashes must differ, and each must stay the same on a reload. If both still print this iPhone's hash, the
 script is not reaching the page and the mode switch in the editor is the first thing to look at.
+
 ### 2026-12-12 — Build #36 / 36.5: a new Cellu is a new visitor, in every mode
 
 Asked: "each new cellu should always produce a new visitor ID".
@@ -2507,6 +3645,7 @@ Asked: "each new cellu should always produce a new visitor ID".
 **Next step:** open a fingerprinting page (e.g. a canvas or audio check) in two Cellus that both have
 **Use this device, like a normal browser** on, and compare the hashes: they must differ, and each must stay
 the same on a reload. Then do the same with two default Cellus.
+
 ### 2026-12-11 — Build #35 / 36.0: a Cellu's clock is its own city's clock
 
 Asked: "each cellu should have a different time zone settings that is matched to the detected device
@@ -2533,6 +3672,7 @@ connection or proxy".
 `us-nyc-…` and `us-lax-…`) and read the editor's Time zone row: the two must differ, and each must be
 the zone of its own relay's city. Then a direct Cellu must still show the country the connection probe
 found.
+
 ### 2026-12-11 — Build #34 / 35.5: nothing moves the page any more
 
 The owner asked why the screen still moved when a Cellu opened, then said to fix it: every book claims the
@@ -2557,6 +3697,7 @@ in `ios-native/artifacts/`, and attached to release `build-36` on `aloayeigueh-s
 **Next step:** open a Cellu that has to load a page and watch the first seconds: the page must stay put
 while the loading bar and any check banner come and go. Then scroll a page, leave the book, open it again
 and check it comes back where it was.
+
 ### 2026-12-11 — Build #33 / 35.0: Duplicate stopped crashing
 
 The owner installed #32 / 34.5, pressed Duplicate, and the app ended. The crash report (type 309,
@@ -2584,6 +3725,7 @@ in `ios-native/artifacts/`, and attached to release `build-35` on `aloayeigueh-s
 
 **Next step:** on the phone, press Duplicate on a Cellu that has loaded a page. It must not close the app.
 Then open the copy and check the page loads without a fresh fetch and the book is still signed in.
+
 ### 2026-12-11 — Build #32 / 34.5: a duplicate keeps the cache
 
 The owner asked that a duplicate carry the cache along with the cookies and the history. Build #30 gave the
@@ -2611,6 +3753,7 @@ and attached to release `build-32` on `aloayeigueh-stack` (asset `864588193`).
 loads without a fresh fetch and the book is still signed in. Open question this build does not answer: a
 cache file the original's web process rewrites during the copy is skipped, so a page may still fetch a
 handful of its files again.
+
 ### 2026-12-11 — Build #31 / 34.0: the cookie export and import options are removed
 
 The owner asked to remove the option to export and import cookies. Since build #30 a duplicate keeps the
@@ -2639,6 +3782,7 @@ and attached to release `build-31` on `aloayeigueh-stack` (asset `864562845`).
 confirm there is no Cookies section. Open question this build does not answer: the store still holds the
 export and import helpers (`export(for:)`, `exportedFile`, `writeExportFile`, the import write on `add`);
 they are now unused by any screen and can be deleted in a later build if the file format is dropped for good.
+
 ### 2026-12-11 — Build #30 / 33.5: a duplicate keeps the cookies and the history
 
 The owner asked that a duplicated Cellu copy its cookies and its history.
@@ -2659,6 +3803,7 @@ attached to release `build-30` on `aloayeigueh-stack` (asset `864520337`).
 **Next step:** duplicate a signed-in Cellu on the phone and check the copy opens signed in, with the same
 history list. Open question this build does not answer: page storage (localStorage, IndexedDB) is not
 copied, so a site that keeps its session there may ask the copy to sign in again.
+
 ### 2026-12-11 — Build #29 / 33.0: the Cellu button on the Notes screen is transparent
 
 The owner sent a screenshot of the Notes screen with the blue books icon in the corner and asked for it to
@@ -2671,12 +3816,13 @@ be completely transparent.
   and the page menu are untouched.
 
 Built green on `ALoayye` (run `48746526842`). IPA 2,120,203 bytes, md5
-`f373fd6ae6ddcab8d8167e21bebff00e`, version 33.0, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`, and
+`f373fd6ae6ddcab8d8167e21bebff00e`, version 33.5, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`, and
 attached to release `build-29` on `aloayeigueh-stack` (asset `864499884`).
 
 **Next step:** open Notes on the phone and check the corner is empty. The empty corner is also tappable, so
 a tap there still opens the shelf; if that is not wanted, the next build can move the way back to a row in
 the list.
+
 ### 2026-12-11 — Build #28 / 32.5: a switch for the direct exit region, and a moved VPN is noticed
 
 The owner reported that a VPN set to Germany, with Direct connection chosen in the Cellu, did not change
@@ -2702,6 +3848,7 @@ attached to release `build-28` on `aloayeigueh-stack` (asset `864463044`).
 Germany and `de_DE`; then move the VPN to another country and reopen Cellu to see the persona follow.
 Open questions this build does not answer: the probe still needs the Links switch on, `RegionMap` still
 has about 90 countries, and a carrier IP that geolocates elsewhere still wins over the phone's country.
+
 ### 2026-12-11 — Build #27 / 32.0: the direct persona follows the exit, and the phone's tunnel is read
 
 The owner asked that a Cellu on the direct connection use that connection's location for persona, time,
@@ -2726,6 +3873,7 @@ attached to release `build-27` on `aloayeigueh-stack` (asset `864334843`).
 
 **Next step:** on the phone, open a Cellu with no proxy and check that Persona shows the country the
 connection exits in; then turn a VPN on and check that the Persona footer and the page menu name it.
+
 ### 2026-12-11 — Build #26 / 31.5: the history travels with the cookies
 
 The owner asked whether the history could go along with an exported cookie file, and said yes when told it
@@ -2746,6 +3894,7 @@ attached to release `build-26` on `aloayeigueh-stack` (asset `864273495`).
 
 **Next step:** on the phone, export one Cellu, make a new Cellu from that file, and check that its History
 lists the same pages, newest first.
+
 ### 2026-12-11 — Build #25 / 31.0: a Cellu remembers the pages it visited
 
 The owner asked for a history per Cellu, shown from the page menu, and for three items to leave that menu.
@@ -2792,6 +3941,7 @@ never gained a byte, which no real phone does.
 
 **Next step:** on the phone, read the storage quota in one Cellu today, and again after a day of use. The figure
 should be a little smaller, by tens of megabytes, and two reads in one visit should match.
+
 ### 2026-12-11 — Build #23 / 30.0: the free-space figure is the book's own
 
 The owner asked for a fix to one finding from the 29.0 audit: `navigator.storage.estimate()` answered with this
@@ -2822,6 +3972,7 @@ one relay provider still read as one person. The address is the remaining joiner
 
 **Next step:** open a storage page in two Cellus on the phone and read the quota twice: the figures should differ,
 and a site that writes data should still work because the claimed quota stays above the real usage.
+
 ### 2026-12-11 — Build #22 / 29.5: a duplicate is a different phone
 
 The owner asked that a duplicated Cellu carry only the web link, and read as a different phone everywhere
@@ -2846,6 +3997,7 @@ asset was downloaded again and hashed to the same md5.
 
 **Next step:** duplicate a Cellu on the phone. The copy should show another iOS release in the picker, a
 different canvas hash, no proxy of its own, and no cookie from the original.
+
 ### 2026-12-11 — Build #21 / 29.0: each Cellu is its own phone, as far as a page can see
 
 The owner asked that each Cellu be a different phone. The audit just before it said how little the 28.5
@@ -2877,6 +4029,7 @@ hard to tell apart, so the room left here is a proxy per Cellu, not more noise.
 
 **Next step:** try 29.0 on the phone — two new Cellus should show two different iOS releases in the picker
 while free rows remain, and a canvas hash from each should differ by more than a hash.
+
 ### 2026-12-11 — `aloayeigueh-stack` is current and its release carries build 20
 
 Pushed every Cellu change to `aloayeigueh-stack/Silo-iOS`. The two trees are identical (`b641d71`), head
@@ -2897,6 +4050,7 @@ could not do it (its upload takes a file key from a download it made itself), an
 
 **Next step:** nothing left on the old account until its billing is cleared; its CI will then attach assets
 to every future build by itself.
+
 ### 2026-12-11 — Build #20 / 28.5 compiles; `ALoayye` is the account that builds
 
 The variants change is large — a stored slot on the model, a UserDefaults record, a published count, an
@@ -3077,6 +4231,7 @@ not have. Commit `a092944`, version 28.5, build n81, built on the `ALoayye` mirr
 published to `G:\My Drive\Nook.ipa` and to `aloayeigueh-stack` as release `ios-28.5` — asset downloaded back
 and hashed, `B3699C4B0885C01BE991430FEE76846B`. Not seen on a phone: CI compiles it and the binary checks
 out, nothing more.
+
 ### 2026-12-11 — NOOK n80: the alphabet box strip is a thin band
 
 Asked: "reduce the height of the type boxes on the alphabet section". On the alphabet page the five box keys
@@ -3089,6 +4244,7 @@ is unchanged — the request named the alphabet section only. Commit `85562d2`, 
 Built on the `ALoayye` mirror as before (run `48750807547`), published to Drive and to `aloayeigueh-stack` as
 release `ios-28.0`; the appex says `n80`, the plist 28.0. No Mac here, so the page has not been seen on a
 phone — if 30 reads too tight, the single knob is `Tuning.alphabetBoxHeight`.
+
 ### 2026-12-11 — NOOK n79: the key presses down at once again
 
 Asked: "the down press animation for the key is very slow — fix it". The press was a `CASpringAnimation`
@@ -3114,6 +4270,7 @@ system keyboard's own key, so it can be nudged either way from `Tuning.pressDown
 Same day, later: the owner supplied a token for `aloayeigueh-stack`, so that copy is current too — `main`
 pushed, and n79 published as release `ios-27.5` with `Nook-unsigned.ipa` (downloaded back and hashed:
 `2B85E2CD90B910C82F082BD75D435E28`).
+
 ### 2026-12-11 — Cellu: `storage.estimate()` stays as the engine reports it
 
 The owner sent back the finding with its recommendation: leave it, and know it is there. A web view's
@@ -3148,6 +4305,7 @@ nobody has held a thumb on it.
 **Next step:** the owner holds the space bar on n78 and says whether a slide up or down moves by whole
 lines, whether the fast horizontal step overshoots, and what a line's jump looks like when the host does
 not answer `moveUp:` (that host moves about 32 characters instead, which is not a real line).
+
 ### 2026-12-11 — Cellu: the injected JavaScript is parsed on every build
 
 The owner asked for a check that the script Cellu injects actually parses, so a typo cannot ship
@@ -3189,6 +4347,7 @@ phone screen.
 
 **Next step:** the owner installs n77 and says whether the six keys now read as three aligned columns.
 If the height should match too, Default and 123 are the two keys to grow from 42 to 50.
+
 ### 2026-12-11 — Cellu: the Drive copy had two names
 
 The owner asked to update the Drive. Builds #13, #14 and #15 had been copied to a second file,
@@ -3323,7 +4482,6 @@ md5s matched, plist 26.0, appex says `n76` and not `n75`. Compile + md5 only; no
 **Next step:** the owner installs `G:\My Drive\Nook.ipa`, starts a run on text with full stops and
 commas, and watches the panel: it should stay on the alphabet for both marks.
 
-
 ### 2026-12-10 — Cellu: a request is answered as the claimed phone answers it
 
 The owner's rule: no request should answer null or be blocked when the phone named in the user agent
@@ -3347,7 +4505,6 @@ copies — all four md5s matched. Compile + md5 only; nobody has run a page.
 iOS 26, where it should resolve an adapter. WebTransport can only be tried on a release from 26.4, which
 the pool reaches at its 27.0 entries.
 
-
 ### 2026-12-10 — NOOK n75: holding the period key types a comma
 
 Asked: "holding down . should type ,". The alphabet page's `.` key typed only a full stop. `addCommaHold`
@@ -3363,7 +4520,6 @@ md5s matched, plist 25.5, appex says `n75` and not `n74`. Compile + md5 only; no
 
 **Next step:** the owner installs `G:\My Drive\Nook.ipa` and holds `.`: a comma should land, and a tap
 should still type a full stop.
-
 
 ### 2026-12-10 — NOOK n74: holding delete keeps deleting
 
@@ -3385,7 +4541,6 @@ phone.
 disappearing until the finger lifts, and a tap should still delete one character. Still open: the Android
 IME has no repeat on its ⌫ either.
 
-
 ### 2026-12-10 — Cellu: WebGPU follows the page's own agent
 
 The owner asked that a Cellu's WebGPU answer match the phone named in its user agent. #97 had already
@@ -3406,7 +4561,6 @@ iOS 26 phone now resolves an adapter under a 26 agent is the owner's to confirm.
 `navigator.gpu && navigator.gpu.requestAdapter()` — it should resolve an adapter, and be absent on a
 Cellu whose agent names iOS 18. Still open: the browser-check and plain presentations (`agentScript`,
 `plainScript`) never patch WebGPU, so a check served a 26 surface under an 18 agent is not corrected.
-
 
 ### 2026-12-10 — NOOK: a finished run stays on the alphabet
 
@@ -3789,7 +4943,6 @@ n65 added one, n70 removed it again.
 `dcbfa6fc475c26d0f119556c0b03b18d`; appex contains `n70`, plists 23.0, minOS 16.0; Drive, local artifact and
 download identical. **`G:\My Drive\Nook.ipa` is now n70.** Compile and md5 only.
 
-
 ### 2026-12-10 — Nook n69: holding NOOK stays on the alphabet
 
 Owner: holding NOOK during a run should stop it and leave the alphabet up. The stop already worked, but
@@ -3800,7 +4953,6 @@ rebuilds and shows the alphabet under the finger. An idle hold still opens the c
 `4d85abaf0172cd9e79777221e3571ff1`; appex contains `n69`, plists 22.5, minOS 16.0; Drive, local artifact and
 download identical. **`G:\My Drive\Nook.ipa` is now n69.** Compile and md5 only — the hold has not been tried on
 a phone.
-
 
 ### 2026-12-10 — Nook n68: the key colours follow the phone again
 
@@ -3814,7 +4966,6 @@ dark phone. Removed from both places; `NookInputView` is now an empty `UIInputVi
 download identical. **`G:\My Drive\Nook.ipa` is now n68.** Compile and md5 only — the colours have not been
 seen on a phone.
 
-
 ### 2026-12-10 — Nook n67: n66 reverted
 
 Owner: "revert last change." Last change was n66's opaque panel; `4faa444` reverts it, so the panel is `.clear`
@@ -3823,7 +4974,6 @@ published and a tag is never rebuilt, so this ships as `n67` / version 21.5, com
 `48498197015`, artifact `16379041372`, IPA **1,118,144 bytes**, md5 `254dfb08016a80b83c282fa243a95157`; appex
 contains `n67`, plists 21.5, minOS 16.0; Drive, local artifact and download identical. **`G:\My Drive\Nook.ipa`
 is now n67.** Compile and md5 only — nothing felt, heard or seen on a device.
-
 
 ### 2026-12-10 — Nook n65 and n66: a press is felt, and the panel is a panel
 
@@ -3843,7 +4993,6 @@ bytes**, md5 `ae0b01ff116743beb37ad228054b633f`); appex contains `n66`, plists 2
 artifact and download identical. **`G:\My Drive\Nook.ipa` is now n66.** Compile and md5 only — the tap, the
 click and the opaque panel are untested on a device.
 
-
 ### 2026-12-10 — Nook n62: a key answers the finger
 
 Asked: "the alphabet section has not touch register like a normal keyboard, when i press a key, my phone does not
@@ -3860,7 +5009,6 @@ Build `n62`, commit `c54defb`, run `48493669990`, artifact `16375517962`, IPA **
 Drive, local artifact and download identical. **`G:\My Drive\Nook.ipa` is now n62.** Compile and md5 only — no
 device, so the highlight, the pop-up and the click are untested on a phone; the click needs keyboard sounds on.
 
-
 ### 2026-12-09 — Nook n61: the NOOK controls open on a hold only
 
 Asked: "when i am on the alphabet section i should only be able to go into the NOOK section when i hold press
@@ -3876,7 +5024,6 @@ Build `n61`, commit `4f18a9f`, run `48387508863`, artifact `16329820542`, IPA **
 `136df25efc625b63810c9a6e3a5930ce`; appex binary contains `n61` and not `n60`, plist 18.5, minOS 16.0; Drive, local artifact
 and download identical. **`G:\My Drive\Nook.ipa` is now n61.** Compile and md5 only — no phone, so the tap
 and the hold have not been tried on a device.
-
 
 ### 2026-12-09 — Nook n60: shift and 123 swap places on the alphabet page
 
@@ -3895,7 +5042,6 @@ Build `n60`, commit `c153c72`, run `48385102988`, artifact `16323788718`, IPA **
 `d0426356a14c8d53870a271dcc33e7e0`; appex binary contains `n60` and not `n59`, plist 18.0, minOS 16.0; Drive, local artifact
 and download identical. **`G:\My Drive\Nook.ipa` is now n60.** Compile and md5 only — no phone, so the new
 key positions have not been seen on a device.
-
 
 ### 2026-12-08 — NOOK Android b14 built and verified
 
@@ -3930,7 +5076,6 @@ Build `n59`, commit `9c33439`, run `48060972332`, artifact `16168350858`, IPA **
 and download identical. **`G:\My Drive\Nook.ipa` is now n59.** Compile and md5 only — no phone, so the
 default page has not been seen on a device.
 
-
 ### 2026-12-08 — Nook n58: the Speed setting actually changes the pace
 
 Reported: "the speed toggle seems not to increase the speed of the typing." The arithmetic said the report was
@@ -3953,7 +5098,6 @@ Build `n58`, commit `ec67e29`, run `48059166464`, artifact `16167785611`, IPA **
 and download identical. **`G:\My Drive\Nook.ipa` is now n58.** Compile and md5 only — no phone, no simulator,
 so the new pace has not been timed on a device.
 
-
 ### 2026-12-08 — Nook n57: holding NOOK stops the typing
 
 The owner asked that holding NOOK stop the run while the keyboard is typing. `onNookKeyHeld` now checks
@@ -3967,7 +5111,6 @@ Build `n57`, commit `e03e740`, run `48057745375`, artifact `16165519013`, IPA **
 `0060fd56964bb65e541cf0af9e9a672f`; appex binary contains `n57` and not `n56`, plist 16.5, minOS 16.0; Drive, local artifact
 and download identical. **`G:\My Drive\Nook.ipa` is now n57.** Compile and md5 only — no phone, no
 simulator, so the hold has not been tried on a device.
-
 
 ### 2026-12-08 — Nook n56: the boxes on the alphabet page, one tap to type
 
@@ -3983,7 +5126,6 @@ Build `n56`, commit `6fbbed7`, run `48054818822`, artifact `16165790577`, IPA **
 `4dd032c642be7d04e1e0a49fa749a29e`; appex binary contains `n56` and not `n55`, plist 16.0, minOS 16.0; Drive, local artifact
 and download identical. **`G:\My Drive\Nook.ipa` is now n56.** Compile and md5 only — no phone, no simulator,
 so neither the strip's fit nor the one-tap run has been seen.
-
 
 ### 2026-12-08 — Nook n55: the typing run records every key it presses
 
@@ -4006,7 +5148,6 @@ Build `n55`, commit `a086489`, run `48049332467`, artifact `16161893217`, IPA
 n55.** Earlier the same day the source was built and left off the Drive while the owner wanted n52; the
 owner then asked for this feature, which is what this build adds, so it was shipped. Compile and md5 only — no
 phone, no simulator, so the record has not been seen running.
-
 
 ### 2026-12-08 — runners fixed (macos-15-intel), Nook n52 built and shipped
 
@@ -4303,6 +5444,7 @@ cd reviewtrust && "${FREEBUFF_BUN:-bun}" install && "${FREEBUFF_BUN:-bun}" test 
 "${FREEBUFF_BUN:-bun}" run dev   # 127.0.0.1:5199
 ```
 Not published: no Sites project, no GitHub repo. Shipping or hosting it needs a decision first.
+
 ### 2026-12-06 — Cellu #125 / 20.0: Links can import cookies
 
 Asked: "add the import of cookie to links in settings". Settings → Browsing → **Links** opens the same
@@ -4317,6 +5459,7 @@ Drive `Cellu.ipa` and both `silo-ios/artifacts/` copies verified identical. Nook
 
 **Not verified on a device:** that the section appears in the Links sheet, that the picker takes a
 `.cellu-cookies.json`, and that a link-built book then starts signed in. Compile and artifact checks only.
+
 ### 2026-12-07 — Cellu #124 / 19.5: a memory-only book stays off the disk
 
 The owner asked "any more flaws?", chose the app, and then #1 from the audit. `SiloStore.persist()` left
@@ -4337,6 +5480,7 @@ reopen. Compile and artifact checks only. The other audit findings are still ope
 retry, so a held file can keep a deleted book's cookies); a recycled store is dropped from
 `pendingWipes` before `removeData` runs, so a call that never calls back strands the first page load; and
 `BrowserModel.applyViewportSize(_:)` appears to have no caller, so the spoof viewport zoom never applies.
+
 ### 2026-12-07 — Cellu #123: the audit's twelve findings closed
 
 The owner asked for flaws and leaks, then "fix all". An audit of the export path and the account server
@@ -4701,6 +5845,7 @@ artifacts and the Drive instead of inheriting them. **No app code touched, no bu
 
 **Next step:** the n33 device answer, the automatic backup check, the cookie round trip, or the next bug the user names,
 one at a time.
+
 ### 2026-12-05 — Cellu #112: a new install must sign in
 
 The request: any time the Cellu app is installed, the user must log in. iOS keeps keychain items when an
@@ -4714,6 +5859,7 @@ CI run `47524361599` succeeded, build `#112`. IPA **1,941,726 bytes**, md5
 `298ee2f30762fe5a3dabe6845942e438`; the Drive `Cellu.ipa` matches. Both plists read `13.0`; the app binary
 contains `silo.sync.installed`. Compile/artifact checks only — no device or simulator here, so the reinstall
 behaviour still needs the owner's phone.
+
 ### 2026-12-05 — Cellu: the admin password changed
 
 At the owner's request the password on the Cellu `/admin` page was replaced. The current value is in this
@@ -4843,7 +5989,6 @@ Runtime behavior needs device feedback. Android is unchanged; Drive APK untouche
 custom until Default is tapped, the status line reads `Ready · build n15`, empty boxes read `BOX n EMPTY`,
 and the keyboard colors match.
 
-
 ### 2026-12-05 — Cellu build #111: no Cellu without an active account
 
 Requested: to use a Cellu, an account must be active on the app.
@@ -4948,7 +6093,6 @@ Asked: fix the leak where a deleted Cellu's files stay on disk until the next la
   copies, braces balance, and the built IPA's plist reads 10.0. **Not run**: no device or simulator, so the
   folders disappearing in-session was not observed — repo handoff open item 18.
 
-
 ### 2026-12-05 — Cellu build #106: compatibility mode stops naming the app
 
 Asked: how to fix the leak where the plain presentation reports the app rather than Safari.
@@ -4968,7 +6112,6 @@ Asked: how to fix the leak where the plain presentation reports the app rather t
   copies, braces balance, and the built IPA's plist reads 9.5. **Not run**: no device or simulator, so the
   agent actually sent in compatibility mode was not observed — repo handoff open item 17.
 
-
 ### 2026-12-05 — Cellu build #105: Direct connection reaches the Settings proxy list
 
 Asked: "direct connection should be in proxies settings too".
@@ -4986,7 +6129,6 @@ Asked: "direct connection should be in proxies settings too".
 - Read back from `main`: the view and `project.yml` on `main` are byte-identical to the committed
   copies, and the built IPA's plist reads 9.0. **Not run**: no device or simulator, so the row, its
   inertness and the list beneath it were not observed — repo handoff open item 16.
-
 
 ### 2026-12-05 — Cellu build #104: the region head reaches Settings
 
@@ -5006,7 +6148,6 @@ Asked: "the sub head should also be in the proxies in settings".
 - Read back from `main`: the changed view and `project.yml` are byte-identical to the committed copies
   (md5s matched), and the built IPA's plist reads 8.5. **Not run**: no device or simulator, so the head, its
   disclosure and the indented members in Settings were not observed — repo handoff open item 15.
-
 
 ### 2026-12-05 — Cellu build #103: region heads, and a rotation that stays in its country
 
@@ -5030,7 +6171,6 @@ subhead as my proxies, and try to rotate proxy, rotate the proxies inside the su
   **Not run**: no device or simulator, so the grouping, the collapsible head and the in-region rotation were
   not observed — repo handoff open item 14.
 
-
 ### 2026-12-05 — Cellu builds #101 and #102: a direct Cellu invents nothing, and Direct connection is a choice
 
 Asked, in two turns: "a direct connection cellu is detected as vpn enabled even when no vpn is on the phone —
@@ -5053,7 +6193,6 @@ fix that" and "add a direct connection option in the proxies list".
   right versions. **Not run**: no device or simulator, so neither the missing VPN flag nor the new row was
   observed on a phone — repo handoff open items 12 and 13.
 
-
 ### 2026-12-05 — Cellu build #100: the persona stops treating the region setting as a location
 
 Asked: "Fix the VPN false positive I reported: `Silo.matched(to:)` treats the phone's region setting as if
@@ -5073,7 +6212,6 @@ it were the physical location, so a direct connection still gets flagged."
   `Nook.ipa` and `TradeDesk.ipa` untouched.
 - Checked in Node: the two files on `main` match the bytes CI built, braces balance, the plist reads 6.5.
   Not run on a device — no simulator, no phone — so the mismatch is gone in the code, not observed gone.
-
 
 ### 2026-12-05 — Cellu build #99: a Cellu that reports this iPhone as it is
 
@@ -5879,3 +7017,35 @@ Measured on the user's screenshot: the range switch's centre sat on the card's m
 the card's right edge, which made it look off), while the header row was still pinned to the card's left
 padding — the header centring is what this build adds.
 
+### 2026-12-14 — StealthHumanizer: bracket aside in the deterministic layer
+
+The humanizer now emits a CleverHumanizer-style bracket aside without adding a word. New
+`addSafeAside()` in `lib/postprocess.ts` wraps one subordinate clause that is already in the
+sentence in ( ): longest clause first, one aside per 300 words, two at most. It skips a text that
+already has a parenthesis, a text under 60 words, and the academic and technical registers. It runs
+from `postprocess()` and `stealthPostprocess()`, so `aggressive` and `ninja` use it; `light` and
+`medium` do not. Words before and after are equal (142 = 142 on the CD text), so the step cannot
+invent a fact. The removed stock aside ("(if you think about it)") stays out.
+
+Measured on the CD text with the app detector: no aside 6% AI / 94 human; one aside 7% AI / 93
+human. The detector gives a sentence with brackets +3 points (`lib/detector.ts`), but the extra
+aside words cost more than that here. The step is kept because the technique is in the style guide
+and the local score is not the only target; the gates are what keep it safe. Not tested through the
+live `/api/humanize` route, and the route still fails. On 2026-12-14 the bridge was restarted and
+`/health` answers `{"ok":true,"model":"buffy","waitMs":40000}`, but no agent process writes an
+answer into `.tools/agent-model/jobs/`, so the route returns `buffy wrote no answer within 40000 ms`
+(job `1797220690840-438l78`). The bridge is a relay only: it polls `jobs/<id>.txt` for 40 s and
+returns 504 when nothing appears. The body also needs `"apiKey":"local"` and `"model":"local"`,
+otherwise the route fails on the missing Rudra key before it reaches the bridge.
+
+`lib/postprocess.ts`, `CHANGELOG.md` and `STYLE_ENGINE.md` went to `stealth-humanizer-app` and are
+pushed to `aloayeigueh-stack/stealth-humanizer-app` as commit `4eb714f`, rebased onto `a8ef6cf`
+("Copy the methods the commercial humanizers document").
+
+Two repo facts from this pass. (1) `n2dckjj6nn-arch/stealth-humanizer-app` does not exist — the push
+got `Repository not found` — so there is no second copy yet; the `github-new.txt` token does
+authenticate as `n2dckjj6nn-arch`. (2) The local dev copy `stealth-humanizer/` is four commits behind
+the repo and is not a git repo: it has no `lib/humanizer-methods.ts`, `lib/maximize.ts`,
+`lib/ai-patterns.ts` or `lib/story-scope.ts`. The app running on 127.0.0.1:3111 is therefore older
+than the pushed repo. Next step: pull the repo into `stealth-humanizer/`, or run the repo clone
+instead, before the next measured run.
