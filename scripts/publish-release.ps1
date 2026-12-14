@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-69'
-$title = 'Cellu 49.0 (build 69)'
-$notes = 'Cellu 49.0, build 69. The clipboard is emptied when Cellu leaves the screen. Text copied in one Cellu and pasted in another used to link the two at the site, because the phone has one clipboard. Cellu now watches the clipboard while it is open and clears it as the app goes to the background, but only when the box changed while Cellu was in front, so a copy from another app is left alone. A clipboard manager or a third-party keyboard can still read a copy before the clear runs. Unsigned IPA for sideloading.'
+$tag = 'build-72'
+$title = 'Cellu 49.5 (build 72)'
+$notes = 'Cellu 49.5, build 72. A page cannot read the clipboard at all. Until now a page got back the text it wrote itself; that answer is gone. Every read is refused, execCommand("paste") stays refused, and the clipboard-read permission always answers denied. Copy, cut and write are unchanged, and text you paste into a field with your own finger still goes in. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
