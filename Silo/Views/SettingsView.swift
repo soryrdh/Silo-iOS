@@ -177,7 +177,8 @@ struct SettingsView: View {
                                                     set: { store.setLinksDeleteWhenClosed($0) }),
                                matchConnection: Binding(get: { store.matchConnectionToProbe },
                                                         set: { store.setMatchConnectionToProbe($0) }),
-                               detectExit: { store.detectDirectRegion(force: true) }) { book in
+                               detectExit: { store.detectDirectRegion(force: true) },
+                               onProxyDetected: { store.updateProxy($0) }) { book in
                     store.setDefaultBook(book)
                 }
             }

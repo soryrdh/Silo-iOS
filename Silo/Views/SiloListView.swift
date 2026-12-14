@@ -132,7 +132,8 @@ struct SiloListView: View {
                 SiloEditorView(title: "New Cellu", silo: draft, proxies: store.proxies,
                                directRegion: store.directRegion,
                                phoneTunnel: store.phoneTunnel,
-                               detectExit: { store.detectDirectRegion(force: true) }) { saved in
+                               detectExit: { store.detectDirectRegion(force: true) },
+                               onProxyDetected: { store.updateProxy($0) }) { saved in
                     store.add(saved)
                 }
             }
@@ -140,7 +141,8 @@ struct SiloListView: View {
                 SiloEditorView(title: "Edit Cellu", silo: draft, proxies: store.proxies,
                                directRegion: store.directRegion,
                                phoneTunnel: store.phoneTunnel,
-                               detectExit: { store.detectDirectRegion(force: true) }) { saved in
+                               detectExit: { store.detectDirectRegion(force: true) },
+                               onProxyDetected: { store.updateProxy($0) }) { saved in
                     store.update(saved)
                 }
             }
