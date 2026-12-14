@@ -458,52 +458,21 @@ enum Fingerprint {
         """
     }
 
-    /// A page reads only the text it put on the clipboard itself. iOS shows its
-    /// paste prompt, and keeps the name of the app the text came from, only for
-    /// a read, so every other read is refused with the error Safari raises when
-    /// a read is not permitted. A page that wrote the text under a tap can read
-    /// it back in Safari without a prompt, so that one read is served; refusing
-    /// it was the plainest difference between this browser and the one it
-    /// claims to be. Copy and cut stay exactly as WebKit built them.
+    /// A page cannot read the clipboard at all. The owner turned the reads off
+    /// outright in 49.5: every read is refused with the error Safari raises when
+    /// a read is not permitted, even when the page wrote that same text under a
+    /// tap in this Cellu. Copy, cut and write are untouched, and text the user
+    /// pastes with their own finger into a field still goes in — that is the
+    /// user handing the text over, not a read by the app.
     private static func clipboardLock() -> String {
         """
         (function () {
           try {
-            var written = null;
-            var record = function (text) {
-              try { written = String(text); } catch (e) { written = null; }
-            };
-            var wrapWrite = function (target) {
-              if (!target || !target.writeText) { return; }
-              var writeText = target.writeText;
-              tool.replace(target, "writeText", function (text) {
-                var answer = writeText.apply(this, arguments);
-                try {
-                  if (answer && answer.then) { answer.then(function () { record(text); }, function () {}); }
-                  else { record(text); }
-                } catch (e) {}
-                return answer;
-              });
-            };
-            wrapWrite(window.Clipboard && Clipboard.prototype);
-            wrapWrite(navigator.clipboard);
             var deny = function () {
               return Promise.reject(new DOMException("Read permission denied.", "NotAllowedError"));
             };
-            var readText = function () {
-              if (written === null) { return deny(); }
-              return Promise.resolve(written);
-            };
-            var read = function () {
-              if (written === null) { return deny(); }
-              try {
-                if (window.ClipboardItem) {
-                  var item = new ClipboardItem({ "text/plain": new Blob([written], { type: "text/plain" }) });
-                  return Promise.resolve([item]);
-                }
-              } catch (e) {}
-              return deny();
-            };
+            var readText = deny;
+            var read = deny;
             if (window.Clipboard && Clipboard.prototype) {
               tool.replace(Clipboard.prototype, "read", read);
               tool.replace(Clipboard.prototype, "readText", readText);
@@ -523,9 +492,10 @@ enum Fingerprint {
                   if (descriptor && descriptor.name === "clipboard-read") {
                     // A real answer is a PermissionStatus: a plain object reads
                     // as [object Object] where Safari reads
-                    // [object PermissionStatus]. The state follows whether this
-                    // page has text of its own on the clipboard.
-                    var state = written === null ? "denied" : "granted";
+                    // [object PermissionStatus]. The read is closed here, so the
+                    // answer is always denied, and a feature test and a real
+                    // read agree with each other.
+                    var state = "denied";
                     var status = null;
                     try {
                       if (window.PermissionStatus && PermissionStatus.prototype) {

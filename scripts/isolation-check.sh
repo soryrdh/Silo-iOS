@@ -62,6 +62,8 @@ check "9b the clipboard channel is written down" \
   "grep -q 'clipboard-channel' ISOLATION-AUDIT.md"
 check "9c the clipboard is emptied when Cellu leaves" \
   "grep -q 'ClipboardGuard.clearIfChanged' Silo/App/SiloApp.swift && grep -q 'board.items = \[\]' Silo/App/SiloApp.swift"
+check "9d no clipboard read is ever served" \
+  "! grep -q 'var written = null' Silo/Web/Fingerprint.swift && grep -q 'var readText = deny' Silo/Web/Fingerprint.swift && grep -q 'if (String(command).toLowerCase() === \"paste\") { return false; }' Silo/Web/Fingerprint.swift"
 check "10 the shared TLS stack is written down" \
   "grep -q 'TLS fingerprint' ISOLATION-AUDIT.md"
 
