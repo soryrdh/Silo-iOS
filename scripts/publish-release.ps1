@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-62'
-$title = 'Cellu 48.5 (build 62)'
-$notes = 'Cellu 48.5, build 62. Five fixes from the fingerprint.com reading. (1) A proxy probe now keeps the exit city as well as the country, and the Cellu clock follows that city: a probe that names a town but no zone is answered from the town name, so an address in Los Angeles is no longer given New York time. (2) Apple Pay: constructing an ApplePaySession succeeds and only begin() is refused, so a page that builds one in a feature test meets a cardless phone instead of a constructor that throws. (3) Workers and SharedWorkers get the same persona script, so a site cannot read this app agent, core count, language and clock out of a worker. (4) A memory-only Cellu no longer answers the free-space question with a quota of zero, the number every incognito detector reads. (5) The Reports as picker offers no iOS release newer than the one this phone really runs. Unsigned IPA for sideloading.'
+$tag = 'build-69'
+$title = 'Cellu 49.0 (build 69)'
+$notes = 'Cellu 49.0, build 69. The clipboard is emptied when Cellu leaves the screen. Text copied in one Cellu and pasted in another used to link the two at the site, because the phone has one clipboard. Cellu now watches the clipboard while it is open and clears it as the app goes to the background, but only when the box changed while Cellu was in front, so a copy from another app is left alone. A clipboard manager or a third-party keyboard can still read a copy before the clear runs. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
@@ -23,6 +23,17 @@ foreach ($a in $accounts) {
     try {
         $existing = Invoke-RestMethod -Uri "https://api.github.com/repos/$owner/$repoName/releases/tags/$tag" -Headers $hdr
         "  release $tag already exists (id $($existing.id)), reusing"
+        # The tag can be left from an older build, so the title and the notes are
+        # written again: a release whose name says another version is a lie.
+        $patch = @{ name = $title; body = $notes } | ConvertTo-Json -Compress
+        $tmpPatch = Join-Path $env:TEMP "relpatch-$owner.json"
+        [IO.File]::WriteAllText($tmpPatch, $patch, [Text.Encoding]::ASCII)
+        try {
+            $existing = Invoke-RestMethod -Uri "https://api.github.com/repos/$owner/$repoName/releases/$($existing.id)" -Method Patch -Headers $hdr -ContentType 'application/json' -InFile $tmpPatch
+            "  title set to $($existing.name)"
+        } finally {
+            Remove-Item $tmpPatch -ErrorAction SilentlyContinue
+        }
     } catch { }
 
     if (-not $existing) {
