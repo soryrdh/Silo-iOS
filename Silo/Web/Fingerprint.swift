@@ -676,19 +676,21 @@ enum Fingerprint {
     /// the other would otherwise catch the difference.
     ///
     /// How much of the picture moves, and by how many steps, comes from the
-    /// unit too: 55% to 65% of the pixels, five to seven steps. Build #50 used
-    /// 8% to 27% and one to three, which left the closest two variants agreeing
-    /// on 93% of their pixels — different hashes, nearly the same picture, and a
-    /// page that kept the picture could still match them.
+    /// unit too: 45% to 90% of the pixels, six to eighteen steps (build #57).
+    /// Build #50 used 8% to 27% and one to three, which left the closest two
+    /// variants agreeing on 93% of their pixels; build #56 used 55% to 65% and
+    /// five to seven. The wider range is what makes one Cellu a light haze over
+    /// the picture and the next a heavy one.
     ///
     /// Two things make the distance real. The step moves **up or down** per
     /// pixel instead of only up: with an upward-only step every variant walked
     /// white to 254 and stopped, so all of them agreed on every bright pixel,
     /// while a signed step keeps one variant at 255 and takes the other to
     /// 255−n. And the sequence is a 32-bit xorshift, not the linear one it used
-    /// to be — see the note in the literal. All three colours still move
-    /// together on the same pixel: a GPU differs from another GPU by a shade,
-    /// not by one channel.
+    /// to be — see the note in the literal. All three channels move on the same
+    /// pixel, but not by the same amount: the green and blue ones add the unit's
+    /// own tint (build #57), so two Cellus of one model differ in colour as well
+    /// as in brightness, the way two real panels do.
     private static func canvasPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         """
         (function () {
@@ -713,6 +715,7 @@ enum Fingerprint {
             var state = start;
             var density = \(phone.canvasDensityPercent) / 100;
             var delta = \(phone.canvasStep);
+            var tint = \(phone.canvasTint);
             var next = function () {
               state ^= state << 13;
               state >>>= 0;
@@ -737,8 +740,8 @@ enum Fingerprint {
                   if (next() < density) {
                     var sign = next() < 0.5 ? -1 : 1;
                     data[i] = move(data[i], sign, delta);
-                    data[i + 1] = move(data[i + 1], sign, delta);
-                    data[i + 2] = move(data[i + 2], sign, delta);
+                    data[i + 1] = move(data[i + 1], sign, delta + tint);
+                    data[i + 2] = move(data[i + 2], sign, delta + tint + tint);
                   }
                 }
               } catch (e) {}
@@ -752,7 +755,7 @@ enum Fingerprint {
                 for (var i = 0; i + channels <= data.length; i += stride) {
                   if (next() < density) {
                     var sign = next() < 0.5 ? -1 : 1;
-                    for (var c = 0; c < channels; c += 1) { data[i + c] = move(data[i + c], sign, delta); }
+                    for (var c = 0; c < channels; c += 1) { data[i + c] = move(data[i + c], sign, delta + tint * c); }
                   }
                 }
               } catch (e) {}
@@ -923,10 +926,10 @@ enum Fingerprint {
     /// until build #55 nothing touched it: every Cellu answered with WebKit's own
     /// render, so all of them shared one audio hash whatever their variant. That
     /// is the reading the check page has always shown, and it is what the owner
-    /// saw. The render is now scaled by this unit's gain — -8% to +8%, four
-    /// hundredths of a percent for every number in the pool — so two variants
-    /// never sum to the same value and the hash of that sum is nowhere near its
-    /// neighbour's. The gain is applied to the buffer itself, once, so
+    /// saw. The render is now scaled by this unit's gain — -24% to +23.9%, a
+    /// quarter of a percent for every number in the pool (build #57 widened it
+    /// from ±12%) — so two variants never sum to the same value and the hash of
+    /// that sum is nowhere near its neighbour's. The gain is applied to the buffer itself, once, so
     /// `oncomplete`, the `complete` event and the promise all hand the page the
     /// same shaped buffer, and a page that renders twice in one visit reads the
     /// same numbers both times.

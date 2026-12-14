@@ -32,10 +32,10 @@ check "4c new books take freshStore()" \
 # 5. Canvas and audio strengths follow the variant.
 check "5a strengths read the variant, not the slot" \
   "grep -q 'canvasDensityPercent: density(forVariant: id)' Silo/Models/UserAgentPool.swift && ! grep -q 'forSlot:' Silo/Models/UserAgentPool.swift"
-check "5b the pool holds 20 variants per phone, each strength different" \
-  "grep -q 'static let variantsPerEntry = 20' Silo/Models/UserAgentPool.swift && ! grep -q 'func mix' Silo/Models/UserAgentPool.swift"
-check "5c every variant has its own density, and every slot its own drift" \
-  "grep -qF '55 + (id * 37) % 11' Silo/Models/UserAgentPool.swift && grep -q '4 + slot(ofVariantID: id)' Silo/Models/UserAgentPool.swift"
+check "5b the pool holds 26 variants per phone, each strength different" \
+  "grep -q 'static let variantsPerEntry = 26' Silo/Models/UserAgentPool.swift && ! grep -q 'func mix' Silo/Models/UserAgentPool.swift"
+check "5c every variant has its own density and drift" \
+  "grep -qF '45 + (id * 53) % 46' Silo/Models/UserAgentPool.swift && grep -qF '(id * 7) % 28' Silo/Models/UserAgentPool.swift"
 
 # 6. The phone record is never cleared.
 check "6  used phone record is never reset" \
@@ -155,7 +155,7 @@ check "25a the audio patch shapes the render a page hashes" \
 check "25b the render is shaped however the page waits for it" \
   "grep -q 'oncomplete' Silo/Web/Fingerprint.swift && grep -q 'type === \"complete\"' Silo/Web/Fingerprint.swift"
 check "25c every variant has its own audio gain" \
-  "grep -q '(id % slots) \* 240_000' Silo/Models/UserAgentPool.swift && grep -q 'audioGainMillionths' Silo/Models/UserAgentPool.swift"
+  "grep -q '(id % slots) \* 480_000' Silo/Models/UserAgentPool.swift && grep -q 'audioGainMillionths' Silo/Models/UserAgentPool.swift"
 check "25d variants are far apart in the audio sequence" \
   "grep -q 'id \* 14_287' Silo/Models/UserAgentPool.swift"
 check "25e the audio self-test ships and runs in CI" \
@@ -169,7 +169,19 @@ check "26b the old double-width linear step is gone" \
 check "26c a canvas step moves up or down, clamped at both ends" \
   "grep -q 'move = function (value, sign, amount)' Silo/Web/Fingerprint.swift && grep -q 'sign < 0 ? 255 - amount : 255' Silo/Web/Fingerprint.swift"
 check "26d every variant has its own density and step" \
-  "grep -qF '55 + (id * 37) % 11' Silo/Models/UserAgentPool.swift && grep -qF '5 + (id * 11) % 3' Silo/Models/UserAgentPool.swift"
+  "grep -qF '45 + (id * 53) % 46' Silo/Models/UserAgentPool.swift && grep -qF '6 + (id * 17) % 13' Silo/Models/UserAgentPool.swift"
+
+# ---- Build #57: 650 variants, each a brand new phone.
+check "27a the pool holds 25 phones at 26 variants, 650 in all" \
+  "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 25 && grep -q 'variantsPerEntry = 26' Silo/Models/UserAgentPool.swift"
+check "27b one variant is a light haze and the next a heavy one" \
+  "grep -qF '45 + (id * 53) % 46' Silo/Models/UserAgentPool.swift && grep -qF '6 + (id * 17) % 13' Silo/Models/UserAgentPool.swift"
+check "27c every variant shifts colour by its own tint" \
+  "grep -qF '(id * 29) % 4' Silo/Models/UserAgentPool.swift && grep -q 'canvasTint' Silo/Web/Fingerprint.swift && grep -q 'delta + tint' Silo/Web/Fingerprint.swift"
+check "27d the audio gain spans a quarter either way" \
+  "grep -q '(id % slots) \* 480_000' Silo/Models/UserAgentPool.swift && grep -q -- '-240_000' Silo/Models/UserAgentPool.swift"
+check "27e the shared-detail check compares the tint too" \
+  "grep -q 'worn.canvasTint == profile.canvasTint' Silo/Store/SiloStore.swift"
 check "26e the canvas self-test ships and runs in CI" \
   "test -f Tools/canvas.test.mjs && grep -q 'Tools/canvas.test.mjs' .github/workflows/ios.yml"
 

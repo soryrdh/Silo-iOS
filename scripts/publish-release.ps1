@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-58'
-$title = 'Cellu 46.5 (build 58)'
-$notes = 'Cellu 46.5, build 58. No two variants paint the same canvas. The canvas noise was a linear step on a double, whose rounded low bits dropped every seed onto one short cycle: 400 distinct hashes, but the closest two variants agreed on 96% of their pixels. It is now a 32-bit xorshift, seeded through a mixing step, moving 55% to 65% of the pixels by five to seven steps up or down: the closest two variants differ in half the picture, every pixel by four steps or more. The same fix went into the audio dither. Unsigned IPA for sideloading.'
+$tag = 'build-59'
+$title = 'Cellu 47.0 (build 59)'
+$notes = 'Cellu 47.0, build 59. 650 variants instead of 400: five more real releases of the iPhone 16 Pro Max were added to the pool and each phone now carries 26 variants. Each new Cellu looks like a brand new phone. The canvas moves 45% to 90% of the pixels by six to eighteen steps, up or down, and adds its own tint to the green and blue channels, so two Cellus differ in colour as well as in brightness. The audio gain spans plus or minus 24%, a quarter of a percent between neighbours, and every variant has its own drift. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

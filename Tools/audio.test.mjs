@@ -15,7 +15,7 @@
 //      value move between two reads);
 //   3. `oncomplete`, `addEventListener("complete")` and the promise all hand out
 //      the same shaped buffer;
-//   4. all 400 variants sum to a different value, and their samples differ, so
+//   4. all 650 variants sum to a different value, and their samples differ, so
 //      no two Cellsus share an audio fingerprint.
 //
 //   node Tools/audio.test.mjs [path-to-Fingerprint.swift]
@@ -31,12 +31,12 @@ const lines = source.split('\n');
 // The pool, mirrored from UserAgentPool.swift. The constants are asserted
 // against the Swift below, so a change there fails this test rather than
 // silently leaving it checking a formula the app no longer uses.
-const slots = 20;
-const entries = 20;
+const slots = 26;
+const entries = 25;
 const total = slots * entries;
 const seedOf = (id) => 4_000_000 + ((id * 14_287) % 4_000_000);
-const gainOf = (id) => -120_000 + (Math.floor(((id % total) * 240_000) / total));
-const driftOf = (id) => 4 + (id % slots);
+const gainOf = (id) => -240_000 + (Math.floor(((id % total) * 480_000) / total));
+const driftOf = (id) => 4 + ((id * 7) % 28);
 
 const failures = [];
 const fail = (message) => { failures.push(message); console.error('FAIL ' + message); };
@@ -46,9 +46,10 @@ const ok = (message) => console.log('ok   ' + message);
 const pool = fs.readFileSync('Silo/Models/UserAgentPool.swift', 'utf8');
 const expects = [
   ['seed walk', /\(id \* 14_287\) % 4_000_000/],
-  ['gain spread', /\(\(id % slots\) \* 240_000\) \/ slots/],
-  ['gain range', /-120_000 \+/],
-  ['variants per entry', /variantsPerEntry = 20/]
+  ['gain spread', /\(\(id % slots\) \* 480_000\) \/ slots/],
+  ['gain range', /-240_000 \+/],
+  ['drift steps', /\(id \* 7\) % 28/],
+  ['variants per entry', /variantsPerEntry = 26/]
 ];
 for (const [name, pattern] of expects) {
   if (!pattern.test(pool)) { fail('UserAgentPool.swift no longer matches the ' + name + ' this test checks'); }

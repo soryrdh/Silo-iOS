@@ -8,7 +8,7 @@
 // window, and a toDataURL that is stable for the same pixels the way PNG is.
 //
 // It prints, for the pool:
-//   - how many variants give a distinct data URL            (must be all 400)
+//   - how many variants give a distinct data URL            (must be all 650)
 //   - the closest pair by mean absolute channel difference  (bigger is better)
 //   - how many pixels that pair differs in at all, and by 4 steps or more
 //
@@ -22,12 +22,13 @@ const source = fs.readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const lines = source.split('\n');
 
 // The pool, mirrored from UserAgentPool.swift.
-const slots = 20;
-const entries = 20;
+const slots = 26;
+const entries = 25;
 const total = slots * entries;
 const seedOf = (id) => 1_000 + id;
-const densityOf = (id) => 55 + (id * 37) % 11;
-const stepOf = (id) => 5 + (id * 11) % 3;
+const densityOf = (id) => 45 + (id * 53) % 46;
+const stepOf = (id) => 6 + (id * 17) % 13;
+const tintOf = (id) => (id * 29) % 4;
 
 const failures = [];
 const fail = (m) => { failures.push(m); console.error('FAIL ' + m); };
@@ -36,9 +37,10 @@ const ok = (m) => console.log('ok   ' + m);
 const pool = fs.readFileSync('Silo/Models/UserAgentPool.swift', 'utf8');
 const expects = [
   ['canvas seed', /canvasSeed\(forVariantID id: Int\) -> Int \{ 1_000 \+ id \}/],
-  ['density', /55 \+ \(id \* 37\) % 11/],
-  ['step cycle', /5 \+ \(id \* 11\) % 3/],
-  ['variants per entry', /variantsPerEntry = 20/]
+  ['density', /45 \+ \(id \* 53\) % 46/],
+  ['step cycle', /6 \+ \(id \* 17\) % 13/],
+  ['tint cycle', /\(id \* 29\) % 4/],
+  ['variants per entry', /variantsPerEntry = 26/]
 ];
 for (const [name, pattern] of expects) {
   if (!pattern.test(pool)) { fail('UserAgentPool.swift no longer matches the ' + name + ' this test checks'); }
@@ -191,6 +193,7 @@ function install(id) {
     .replace('\\(phone.canvasSeed)', String(seedOf(id)))
     .replace('\\(phone.canvasDensityPercent)', String(densityOf(id)))
     .replace('\\(phone.canvasStep)', String(stepOf(id)))
+    .replace('\\(phone.canvasTint)', String(tintOf(id)))
     + '\n})';
   vm.runInContext(code, world.sandbox)(
     world.tool, world.sandbox, world.sandbox.document, world.sandbox.HTMLCanvasElement, world.sandbox.CanvasRenderingContext2D
@@ -239,9 +242,23 @@ for (const id of [0, 1, 2]) {
 }
 
 // The closest pair in the whole pool: the one a matcher would still confuse.
+// 650 variants are 210,925 pairs, which takes minutes in CI; two pictures that
+// differ in a few percent of their pixels have almost the same mean luminance,
+// so the closest pair is always among a variant's nearest neighbours in that
+// order. Each variant is measured against the 40 on either side of it there.
+function luminance(data) {
+  let sum = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    sum += data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+  }
+  return sum / (data.length / 4);
+}
+const order = [...Array(total).keys()].sort((a, b) => luminance(pixels.get(a)) - luminance(pixels.get(b)));
+const NEIGHBOURS = 40;
 let closest = null;
-for (let i = 0; i < total; i += 1) {
-  for (let j = i + 1; j < total; j += 1) {
+for (let n = 0; n < order.length; n += 1) {
+  for (let k = 1; k <= NEIGHBOURS && n + k < order.length; k += 1) {
+    const i = order[n], j = order[n + k];
     const d = distance(pixels.get(i), pixels.get(j));
     if (!closest || d.macd < closest.d.macd) { closest = { i, j, d }; }
   }

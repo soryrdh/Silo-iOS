@@ -467,13 +467,15 @@ final class SiloStore: ObservableObject {
             if other.variantID == silo.variantID { shared.append("variant with \(other.name)") }
             if other.deviceNumber == silo.deviceNumber { shared.append("device number with \(other.name)") }
             if other.deviceIdentifier == device { shared.append("device ID with \(other.name)") }
-            // The canvas reading is the seed and the two strengths together
-            // (build #56): the seed picks the pixel pattern, the density how
-            // much of the picture it covers and the step how far it moves, and
-            // two Cellus that agree on all three are the same picture.
+            // The canvas reading is the seed and the three strengths together
+            // (build #57): the seed picks the pixel pattern, the density how
+            // much of the picture it covers, the step how far it moves and the
+            // tint how the colour of it shifts, and two Cellus that agree on all
+            // four are the same picture.
             if worn.canvasSeed == profile.canvasSeed
                 && worn.canvasDensityPercent == profile.canvasDensityPercent
-                && worn.canvasStep == profile.canvasStep {
+                && worn.canvasStep == profile.canvasStep
+                && worn.canvasTint == profile.canvasTint {
                 shared.append("canvas with \(other.name)")
             }
             // The audio reading is the seed and the gain together (build #55):
