@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-72'
-$title = 'Cellu 49.5 (build 72)'
-$notes = 'Cellu 49.5, build 72. A page cannot read the clipboard at all. Until now a page got back the text it wrote itself; that answer is gone. Every read is refused, execCommand("paste") stays refused, and the clipboard-read permission always answers denied. Copy, cut and write are unchanged, and text you paste into a field with your own finger still goes in. Unsigned IPA for sideloading.'
+$tag = 'build-73'
+$title = 'Cellu 50.0 (build 73)'
+$notes = 'Cellu 50.0, build 73. The clock follows the persona on every path a page can read. The local getters used to answer from the phone zone while the offset gave the persona one; Date() without new printed the phone zone; a date-time string without a zone was parsed in the phone zone; and Temporal, where WebKit has it, named the phone zone. All four now answer from the silo zone, and the check page has a Clock row that reads all five clocks at once. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

@@ -26,7 +26,11 @@ enum Fingerprint {
         // The exception is device mode: turning the agent off is what puts a
         // book in that mode, and it still takes its own canvas and audio noise
         // (`else if silo.deviceMode` below), so it always gets a script.
-        guard silo.antiFingerprinting || silo.deviceMode else { return nil }
+        // A Cellu with its privacy layer off still browses through whatever
+        // proxy it was given, so its clock must still follow that connection
+        // (build #104, `clockScript`). The layer being off does not make the
+        // phone's real time zone true of a foreign address.
+        guard silo.antiFingerprinting || silo.deviceMode else { return clockScript(for: silo) }
 
         var parts: [String] = []
         // Every book, in every mode: iOS shows its paste prompt, and keeps the
@@ -35,10 +39,12 @@ enum Fingerprint {
         parts.append(clipboardLock())
         parts.append(pluginPatch())
         // A book in device mode reports this phone as it is, language and clock
-        // included, so there is nothing here to rewrite. A direct book on a
-        // detected connection gets the exit country's persona instead, so its
-        // locale and clock are rewritten like a proxied book's.
-        if !silo.deviceMode && !reportsPhoneItself(silo) {
+        // included, so a direct one has nothing here to rewrite. A direct book
+        // on a detected connection gets the exit country's persona instead, so
+        // its locale and clock are rewritten like a proxied book's - and so is
+        // a device-mode book behind a proxy (build #104): one country's clock
+        // behind another country's address is the tell this layer exists for.
+        if !reportsPhoneItself(silo) {
             parts.append(localePatch(silo.localeIdentifier))
             parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
         }
@@ -120,7 +126,7 @@ enum Fingerprint {
         // worker script, which is what `workerPatch` wraps.
         var workerParts: [String] = []
         if reportsPhone { workerParts.append(userAgentPatch(silo.userAgent)) }
-        if !silo.deviceMode && !reportsPhoneItself(silo) {
+        if !reportsPhoneItself(silo) {
             workerParts.append(localePatch(silo.localeIdentifier))
             workerParts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
         }
@@ -143,7 +149,7 @@ enum Fingerprint {
     /// agent, so the page and the request carry one agent that names Safari on
     /// this device instead of the app's web view.
     static func plainScript(for silo: Silo) -> String? {
-        guard silo.antiFingerprinting else { return nil }
+        guard silo.antiFingerprinting || silo.deviceMode else { return clockScript(for: silo) }
         // A plain page still carries this book's own canvas and audio noise
         // (build #49). Without it, every Cellu that met a bot wall answered with
         // WebKit's own canvas and audio - one device for all of them, whatever
@@ -155,7 +161,7 @@ enum Fingerprint {
         // free-space question with a quota of zero unless the answer is patched
         // (build #62). Nothing about the phone is claimed here: only the disk.
         if silo.isEphemeral { parts.append(storagePatch(phone, created: silo.createdAt)) }
-        if !silo.deviceMode && !reportsPhoneItself(silo) {
+        if !reportsPhoneItself(silo) {
             parts.append(localePatch(silo.localeIdentifier))
             parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
         }
@@ -191,12 +197,12 @@ enum Fingerprint {
         // Device mode has no privacy layer of its own — it is the mode that
         // turns it off — but its canvas and audio are the book's, so a check is
         // answered with the same script a page gets.
-        guard silo.antiFingerprinting || silo.deviceMode else { return nil }
+        guard silo.antiFingerprinting || silo.deviceMode else { return clockScript(for: silo) }
         var parts = [clipboardLock(), pluginPatch()]
         if silo.reportsSpoofedUserAgent {
             parts.append(userAgentPatch(silo.userAgent))
         }
-        if !silo.deviceMode && !reportsPhoneItself(silo) {
+        if !reportsPhoneItself(silo) {
             parts.append(localePatch(silo.localeIdentifier))
             parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
         }
@@ -344,6 +350,25 @@ enum Fingerprint {
     /// already returns. A direct Cellu resolves to this only while no exit
     /// region has been detected (see `Silo.matched(to:directRegion:)`); once one
     /// is, its persona is the exit country's and the patches do the work.
+    /// The clock and the language, and nothing else (build #104).
+    ///
+    /// A Cellu whose privacy layer is off still browses through whatever proxy
+    /// it was given. The address a page reads is the exit's, so the clock and
+    /// the language must be the exit's too. Without this such a Cellu reported
+    /// this phone's real time zone beside a foreign address — the exact pair
+    /// that says "tunnelled", and the phone's own place, to any site that looks.
+    ///
+    /// It invents nothing: it makes the clock agree with the connection the app
+    /// really uses, which is what Safari on that connection would report. It is
+    /// the whole script for a Cellu with the layer off, and no script at all
+    /// when the persona is the phone's own, so a direct Cellu still reports its
+    /// real zone with nothing of Cellu's in it.
+    static func clockScript(for silo: Silo) -> String? {
+        guard !reportsPhoneItself(silo) else { return nil }
+        return assemble([localePatch(silo.localeIdentifier),
+                         timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier)])
+    }
+
     private static func reportsPhoneItself(_ silo: Silo) -> Bool {
         guard silo.timeZoneIdentifier == TimeZone.current.identifier else { return false }
         let phone = RegionMap.devicePersona
@@ -610,6 +635,11 @@ enum Fingerprint {
           try {
             var zone = "\(zone)";
             var tag = "\(tag)";
+            // A worker has no `window`: the global object is `self`. Everything
+            // here that installs on the global goes through `scope`, so the
+            // clock a worker reports is the same clock the page reports.
+            var scope = (typeof window !== "undefined" && window) ? window
+                      : (typeof self !== "undefined" && self) ? self : this;
             var nativeOffset = Date.prototype.getTimezoneOffset;
             function zoneOffset(date) {
               try {
@@ -663,6 +693,20 @@ enum Fingerprint {
               var mine = zoneOffset(this);
               return mine === null ? nativeOffset.call(this) : mine;
             });
+            // The local getters read the same instant in the phone's zone, so
+            // they were the last way a page could ask what time it is here.
+            // Each one answers from the shifted instant `wall` already makes,
+            // so a page that asks the hour gets the hour `toString` shows.
+            var getters = ["getHours", "getMinutes", "getSeconds", "getDay",
+                           "getDate", "getMonth", "getFullYear", "getYear"];
+            getters.forEach(function (name) {
+              var nativeGet = Date.prototype[name];
+              if (typeof nativeGet !== "function") { return; }
+              tool.replace(Date.prototype, name, function () {
+                var moved = wall(this) || this;
+                return nativeGet.call(moved);
+              });
+            });
             var nativeToString = Date.prototype.toString;
             tool.replace(Date.prototype, "toString", function () {
               // Same offset as the device: the wall clock is already right and
@@ -713,7 +757,7 @@ enum Fingerprint {
             });
             // A formatter asks the phone for its zone when the page does not name
             // one, so the default answer is the silo's zone too.
-            if (window.Intl && Intl.DateTimeFormat) {
+            if (typeof Intl !== "undefined" && Intl.DateTimeFormat) {
               var NativeFormat = Intl.DateTimeFormat;
               var ZonedFormat = function (locales, options) {
                 var shape = {};
@@ -742,7 +786,7 @@ enum Fingerprint {
                 } catch (error) {}
               }
             }
-            if (window.Intl && Intl.DateTimeFormat && Intl.DateTimeFormat.prototype.resolvedOptions) {
+            if (typeof Intl !== "undefined" && Intl.DateTimeFormat && Intl.DateTimeFormat.prototype.resolvedOptions) {
               var resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
               tool.replace(Intl.DateTimeFormat.prototype, "resolvedOptions", function () {
                 var options = resolved.apply(this, arguments);
@@ -750,6 +794,93 @@ enum Fingerprint {
                 return options;
               });
             }
+            // Two holes were left by the surface above. `Date()` with no `new`
+            // formats the current time itself, and every string that names no
+            // zone is read as the phone's wall clock. Both are answered from
+            // the silo's zone here, and so is Temporal, which reads the zone
+            // from the engine and is reached by nothing else in this patch.
+            var NativeDate = Date;
+            var nativeParse = NativeDate.parse;
+            var shift = function (date) {
+              var real = null;
+              try { real = nativeOffset.call(date); } catch (e) {}
+              var mine = zoneOffset(date);
+              if (real === null || mine === null) { return 0; }
+              return (real - mine) * 60000;
+            };
+            // A string that names no zone is the local wall clock, which is what
+            // WebKit reads it as. A date alone is UTC by the language rule, and a
+            // string that names a zone is already an instant.
+            var isLocalText = function (text) {
+              if (typeof text !== "string") { return false; }
+              var trimmed = text.replace(/^\\s+|\\s+$/g, "");
+              if (/^\\d{4}-\\d{2}-\\d{2}$/.test(trimmed)) { return false; }
+              if (/(Z|GMT|UTC)$/i.test(trimmed)) { return false; }
+              if (/[+-]\\d{2}:?\\d{2}$/.test(trimmed)) { return false; }
+              if (/ [A-Z]{3,5}$/.test(trimmed)) { return false; }
+              return true;
+            };
+            var personaParse = function (text) {
+              var value = nativeParse.call(NativeDate, text);
+              if (value !== value || !isLocalText(text)) { return value; }
+              return value - shift(new NativeDate(value));
+            };
+            // `new Date(year, month, ...)` is a wall clock too, and moves the
+            // same way: the persona's clock for that hour, not the phone's.
+            var personaInstant = function (args) {
+              var made = new NativeDate(args[0], args[1],
+                args.length > 2 ? args[2] : 1,
+                args.length > 3 ? args[3] : 0,
+                args.length > 4 ? args[4] : 0,
+                args.length > 5 ? args[5] : 0,
+                args.length > 6 ? args[6] : 0);
+              return made.getTime() - shift(made);
+            };
+            // A Proxy keeps the engine's own constructor behind it, so `new
+            // Date`, `instanceof Date`, `Date.now` and `Date.UTC` are untouched
+            // and the function still prints as native code; only the calls that
+            // read the zone are answered differently.
+            var DateProxy = new Proxy(NativeDate, {
+              apply: function () {
+                return String(new NativeDate());
+              },
+              construct: function (target, args, newTarget) {
+                if (args.length === 1 && typeof args[0] === "string") {
+                  return Reflect.construct(NativeDate, [personaParse(args[0])], newTarget);
+                }
+                if (args.length > 1) {
+                  var moved = personaInstant(args);
+                  if (moved === moved) { return Reflect.construct(NativeDate, [moved], newTarget); }
+                }
+                return Reflect.construct(NativeDate, args, newTarget);
+              }
+            });
+            tool.replace(NativeDate, "parse", function (text) {
+              return personaParse(text);
+            });
+            try {
+              Object.defineProperty(NativeDate.prototype, "constructor",
+                { value: DateProxy, writable: true, configurable: true });
+            } catch (e) {}
+            try { scope.Date = DateProxy; } catch (e) {
+              try {
+                Object.defineProperty(scope, "Date",
+                  { value: DateProxy, writable: true, configurable: true });
+              } catch (error) {}
+            }
+            try {
+              if (typeof Temporal === "object" && Temporal && Temporal.Now) {
+                tool.replace(Temporal.Now, "timeZoneId", function () { return zone; });
+                ["zonedDateTimeISO", "plainDateTimeISO", "plainDateISO",
+                 "plainTimeISO"].forEach(function (name) {
+                  var nativeNow = Temporal.Now[name];
+                  if (typeof nativeNow !== "function") { return; }
+                  tool.replace(Temporal.Now, name, function (given) {
+                    return nativeNow.call(Temporal.Now, given === undefined ? zone : given);
+                  });
+                });
+              }
+            } catch (e) {}
           } catch (e) {}
         })();
         """

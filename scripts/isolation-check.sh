@@ -201,6 +201,12 @@ check "28e the self-tests agree on 988 variants" \
 check "26e the canvas self-test ships and runs in CI" \
   "test -f Tools/canvas.test.mjs && grep -q 'Tools/canvas.test.mjs' .github/workflows/ios.yml"
 
+# ---- Build #73: the clock follows the persona through every clock a page can read.
+check "9e the local getters, the constructor, the parser and Temporal follow it" \
+  "grep -q 'var getters = ' Silo/Web/Fingerprint.swift && grep -q 'var moved = wall(this) || this' Silo/Web/Fingerprint.swift && grep -q 'new Proxy(NativeDate' Silo/Web/Fingerprint.swift && grep -q 'isLocalText' Silo/Web/Fingerprint.swift && grep -q 'Temporal.Now' Silo/Web/Fingerprint.swift"
+check "9f the check page reads every clock in one row" \
+  "grep -q 'function clockText' Silo/Resources/self-check.html && grep -q 'add(.Clock., clockText())' Silo/Resources/self-check.html"
+
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
 exit "$fail"

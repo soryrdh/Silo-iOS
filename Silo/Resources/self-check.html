@@ -126,6 +126,25 @@
     }).catch(function () { return 'not reported'; });
   }
 
+  // Every clock a page can read, in one line: the wall clock from the local
+  // getters, the same clock from Intl, the zone Date() prints when it is called
+  // without `new`, the offset a local-time string parses to, and the zone
+  // Temporal names. On a persona all five agree; a split means the clock a page
+  // reads is still the phone's.
+  function clockText() {
+    var now = new Date();
+    var pad = function (n) { return ('0' + n).slice(-2); };
+    var getter = pad(now.getHours()) + ':' + pad(now.getMinutes());
+    var intl = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
+    var called = String(Date()).match(/GMT[+-]\d{4}/);
+    var probe = '2026-06-01T12:00:00';
+    var parsed = (Date.parse(probe + 'Z') - new Date(probe).getTime()) / 60000;
+    var temporal = (typeof Temporal === 'object' && Temporal.Now) ? Temporal.Now.timeZoneId() : 'none';
+    return getter + ' getter, ' + intl + ' Intl' + (getter === intl ? ' (same)' : ' (SPLIT)') +
+      ', ' + (called ? called[0] : 'no zone') + ' Date()' +
+      ', ' + parsed + ' min parse, Temporal ' + temporal;
+  }
+
   function signalList(audio, storage) {
     var list = [];
     function add(key, value) { list.push({ k: key, v: String(value) }); }
@@ -145,6 +164,7 @@
     add('Time zone', Intl.DateTimeFormat().resolvedOptions().timeZone);
     add('Locale', Intl.DateTimeFormat().resolvedOptions().locale);
     add('Clock offset', new Date().getTimezoneOffset() + ' minutes');
+    add('Clock', clockText());
     add('Storage', storage);
     add('Plugins', navigator.plugins ? navigator.plugins.length : 'none');
     add('WebGPU', ('gpu' in navigator) ? 'yes' : 'no');

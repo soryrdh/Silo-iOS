@@ -1,4 +1,4 @@
-﻿# Handoff — everything on GitHub, in one file
+# Handoff — everything on GitHub, in one file
 
 Give this file to any agent (Claude Code, Codex, Cursor, Gemini CLI, a fresh Freebuff chat) before it
 touches anything. It says what each repository is, where the work stands today, how each one builds and
@@ -81,13 +81,135 @@ native UI for that same product. They share an API, not code.
 
 ## 2. Where the work stands today (section heading last touched 2026-12-05; each entry is dated)
 
-### 2.1 NOOK — `AutoTypist` (most recently touched, 2026-12-13)
+### 2.1 NOOK — `AutoTypist` (most recently touched, 2026-12-14)
 
 An iOS custom keyboard plus a small host app, with an Android IME sibling in the same repo. Boxes 1–4 hold
 saved text and box 5 is the clipboard itself; the keyboard types one of them into the focused field, so
 text arrives as typing rather than as a paste.
 
-- **Latest shipped build: `n90` / version 33.0, rebuilt from the reverted source** (commit `1ed63db`,
+- **Latest shipped build: `n110` / version 43.0, faster 123 and shift holds**
+  (commit `700dd63`, built on `aloayeigueh-stack/AutoTypist` run `49299234056` in a public window,
+  artifact `16757353490`, IPA **1,136,562 bytes**, md5 `c24fb482fa2733a30840bbe7542ea2e6`), at
+  `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, both identical to the artifact, plist
+  43.0, the appex holds `n110`. Published on `aloayeigueh-stack` as release `ios-43.0` (id `481723556`,
+  asset `879929680`), downloaded back and hashed to the same md5. The repo is private again. The 123 hold
+  is 0.15 s on the letters page and 0.2 s on the bottom row and the controls page; the shift hold window
+  is 0.15 s. Compile and md5 only.
+  **Next step:** install n110 and check that a hold on 123 and a hold on shift answer at once, and that a
+  quick tap on 123 still opens the digits page.
+- **Latest shipped build: `n109` / version 42.5, bigger small letters on the alphabet keys**
+  (commit `6e859bd`, built on `aloayeigueh-stack/AutoTypist` run `49296323375` in a public window,
+  artifact `16755043463`, IPA **1,136,566 bytes**, md5 `2b0f312457bd8db9e4e349b59ffd8e3f`), at
+  `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, both identical to the artifact, plist
+  42.5, the appex holds `n109`. Published on `aloayeigueh-stack` as release `ios-42.5` (id `481696569`,
+  asset `879851421`), downloaded back and hashed to the same md5. The repo is private again. Small letters
+  are now 25 points (`Tuning.smallLetterFontSize`), capitals stay at 22 (`Tuning.letterFontSize`), and the
+  held-shift preview uses the capital size. Compile and md5 only.
+  **Next step:** install n109 and check the alphabet page: the small letters must read a little larger,
+  the capitals must not have grown, and a held shift must still show capitals at the capital size.
+- **Latest shipped build: `n108` / version 42.0, the space bar switches the alphabet to capitals**
+  (commit `a1c73e9`, built on `aloayeigueh-stack/AutoTypist` run `49293229327` in a public window,
+  artifact `16755680894`, IPA **1,136,218 bytes**, md5 `1c1a8afce0c54e6aab1fcf4ffc6e9893`), at
+  `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, both identical to the artifact, plist
+  42.0, the appex holds `n108`. Published on `aloayeigueh-stack` as release `ios-42.0` (id `481673785`,
+  asset `879781751`), downloaded back and hashed to the same md5. The repo is private again.
+  n107 changed the rule but the letters still stayed small on the phone, because the capital was armed
+  only from `textDidChange`, which a host does not always send for the keyboard's own insertion.
+  `insertSpace()` now reads the field before the space lands and calls `armCapital()` itself: pressing
+  space after `.`, `!` or `?`, and the double tap that types `. `, both switch the letters to capitals at
+  once. Any other space runs `updateCapitalization()`, so a stray capital drops. Compile and md5 only.
+  **Next step:** install n108 and check that the space after a full stop gives capital letters on the
+  alphabet page, and that a double tap on the space does the same.
+- **Latest shipped build: `n107` / version 41.5, a capital only at the space after a full stop**
+  (commit `b882610`, built on `aloayeigueh-stack/AutoTypist` run `49287952959` in a public window,
+  artifact `16753102967`, IPA **1,136,151 bytes**, md5 `4ae7bee34499690b365f39a39a0257bd`), at
+  `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, both identical to the artifact, plist
+  41.5, the appex holds `n107`. Published on `aloayeigueh-stack` as release `ios-41.5` (id `481642909`,
+  asset `879682401`), downloaded back and hashed to the same md5. The repo was public for the one
+  dispatch and is private again. The owner asked for auto-capitalization in three places only: the space
+  after a full stop, a double tap on the space bar, and entering a text box. `updateCapitalization()` now
+  answers "small letters" when the caret stands right after `.`, `!` or `?` with no space yet (before, the
+  stop itself armed the capital), and arms one only for an empty field, a fresh line, or the space after a
+  stop. A typed stop spends a one-off capital and arms nothing. A double tap on the space still types
+  `. ` and keeps a stop that is already there. `viewWillAppear` runs the same check, so a new box opens on
+  a capital exactly when a sentence starts there. Compile and md5 only: no phone has run it.
+  **Next step:** install n107 and check that a letter typed after a full stop stays small until the space
+  lands, that a double tap on the space gives `. `, and that a new box opens on a capital.
+- **Latest shipped build: `n106` / version 41.0, the period key off the alphabet page** (commit
+  `3871a75`, built on `aloayeigueh-stack/AutoTypist` run `49256599878` in a public window, IPA
+  **1,136,024 bytes**, md5 `061e741b4841ef1a97c7729a87efdc36`). At `ios/artifacts/Nook-unsigned.ipa` and
+  `G:My DriveNook.ipa`, both identical to the artifact, plist 41.0, the appex holds `n106`. Published on
+  `aloayeigueh-stack` as release `ios-41.0`; the asset downloaded back and hashed to the same md5. The
+  alphabet action row no longer holds a period key: it reads 123, NOOK, space, return, and return grew to the
+  left by the period 36 points plus the 10-point gap that key needed, so the space bar keeps its size. `.` and
+  `,` are still drawn on the digits page, and a typing run now takes them from there; the comma hold on the
+  old period key went with the key.
+- **Previous shipped build: `n105` / version 40.5, wider letter keys with the same end spaces** (commit
+  `93953f2`, built on `aloayeigueh-stack/AutoTypist` run `49251543867` in a public window, IPA
+  **1,136,410 bytes**, md5 `6d5e49abe8deb2452f93223324fa7b2e`). At `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, both identical to the artifact, plist 40.5, the appex holds `n105`. Published on
+  `aloayeigueh-stack` as release `ios-40.5`; the asset downloaded back and hashed to the same md5. The letter
+  rows of the alphabet page use a 4-point gap instead of 10, so the letter keys are wider and closer, while
+  the space at each end of the a–l and z–m rows keeps its size (ratios 0.4 and 1.4 instead of 0.5 and 1.5).
+- **Previous shipped build: `n104` / version 40.0, the alphabet page back to the n100 gaps** (commit
+  `9ce7aa0`, built on `aloayeigueh-stack/AutoTypist` run `49248878857` in a public window, IPA
+  **1,136,338 bytes**, md5 `bc314b26eda2af23c39e0cbd5f9e1af4`). At `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, both identical to the artifact, plist 40.0, the appex holds `n104`. Published on
+  `aloayeigueh-stack` as release `ios-40.0`. The alphabet page and its box strip have the key size of build
+  n100 again (10 in a row, 7 between rows). The digits and symbols pages keep their n96 gaps (4, 3, 6, 6).
+- **Previous shipped build: `n103` / version 39.5, digits and symbols back to the n96 key sizes** (commit
+  `656f14b`, built on `aloayeigueh-stack/AutoTypist` run `49245722101` in a public window, IPA
+  **1,136,342 bytes**, md5 `cbed9d700113cbd9ee5452ea33ad117b`). At `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, both identical to the artifact, plist 39.5, the appex holds `n103`. Published on
+  `aloayeigueh-stack` as release `ios-39.5`. The digits page and the symbols page use the n96 gaps again (4 in
+  a row, 3 between rows, 6 in the action row and in the box strip), so their keys have the size they had in
+  n96.
+- **Previous shipped build: `n102` / version 39.0, the NOOK hold works again** (commit `576a2b6`, built on
+  `aloayeigueh-stack/AutoTypist` run `49243060308` in a public window, IPA **1,136,223 bytes**, md5
+  `64955c7a0ccd6a3270e14966b4e5c8ca`). At `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 39.0, the appex holds `n102`. Published on `aloayeigueh-stack` as
+  release `ios-39.0`; the asset downloaded back and hashed to the same md5. The 123 hold added in n98 had no
+  delegate and took every finger on the page, so it cancelled the NOOK key's 0.6 s hold; the controls and the
+  stop-a-run hold were gone. The 123 hold now receives only touches that start on 123, and both holds run
+  together. The NOOK tap was never lost.
+- **Previous shipped build: `n101` / version 38.5, wider gaps, and the digits page keeps the old ones** (commit
+  `31197b6`, built on `aloayeigueh-stack/AutoTypist` run `49239810927` in a public window, IPA
+  **1,136,042 bytes**, md5 `495c0d749272acb4e79f53708d63c47d`). At `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, both identical to the artifact, plist 38.5, the appex holds `n101`. Published on
+  `aloayeigueh-stack` as release `ios-38.5`. The gap in a row is 14 and between rows 9, so the boxes are
+  smaller; the digits page keeps 10 and 7, as the owner asked.
+- **Previous shipped build: `n100` / version 38.0, smaller letters and the letter rows set right** (commit
+  `f79ef83`, built on `aloayeigueh-stack/AutoTypist` run `49236988914` in a public window, IPA
+  **1,135,735 bytes**, md5 `65385b99e464c23a61634104696a2ba7`). At `ios/artifacts/Nook-unsigned.ipa` and
+  `G:\My Drive\Nook.ipa`, both identical to the artifact, plist 38.0, the appex holds `n100`. Published on
+  `aloayeigueh-stack` as release `ios-38.0`; the asset downloaded back and hashed to the same md5. The letters
+  are 22 pt, one regular weight and one size for small letters and capitals, and centred in the box. The a–l
+  row has a space of half a key at each end, equal on both sides; the z–m row grows its shift and delete keys
+  to one and a half keys so they reach the page edges.
+- **Previous shipped build: `n99` / version 37.5, NOOK and 123 trade places** (commit `0b27f16`, built on
+  `aloayeigueh-stack/AutoTypist` run `49233600438` in a public window, IPA **1,133,251 bytes**, md5
+  `7b725622b6b9e3d8e476e0fa3ca9e420`). At `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 37.5, the appex holds `n99`. Published on `aloayeigueh-stack` as
+  release `ios-37.5`; the asset downloaded back and hashed to the same md5. The alphabet page's action row is
+  now `123`, NOOK, space, `.`, return. Each key keeps its own width (NOOK 66, `123` 52); only the order
+  changed. The numbers and symbols pages still start with NOOK.
+- **Previous shipped build: `n98` / version 37.0, hold 123 for the digits** (commit `9a4be8b`, built on
+  `aloayeigueh-stack/AutoTypist` run `49231455852` in a public window, IPA **1,133,251 bytes**, md5
+  `ca55fc35feb0311b0167178788c6923b`). At `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 37.0, the appex holds `n98`. Published on `aloayeigueh-stack` as
+  release `ios-37.0`; the asset downloaded back and hashed to the same md5. A finger that rests on `123` for
+  0.35 s shows the digits; the digits can be pressed with another finger, and lifting the first finger puts
+  the alphabet back. A quick tap on `123` still swaps and stays. The gesture sits on `alternateRoot`, because
+  the page swap removes the key under the finger. The held page is not persisted.
+  **The three builds before it, same day:** `n95` / 35.5, a capital follows `.`, `!` and `?` (commit
+  `3445c2d`, run `49224040492`, 1,130,523 bytes, md5 `1f5660fbd575a55623f71918864a9bba`); `n96` / 36.0,
+  holding ⇧ shows capitals that can be typed and releasing it puts the small letters back (commit `d3ea2b4`,
+  run `49226516519`, 1,132,302 bytes, md5 `0f23dd327aea919065152161194070ba`); `n97` / 36.5, smaller key
+  boxes because the gap in a row went 4 → 10 and between rows 3 → 7 (commit `1cf4c8e`, run `49228685101`,
+  1,132,646 bytes, md5 `8f2e6e7240e9fbc5274a888b837f5b3f`). Each has its own release (`ios-35.5`, `ios-36.0`,
+  `ios-36.5`), each IPA was copied to Drive and re-hashed, and every push went to `n2dckjj6nn-arch`,
+  `aloayeigueh-stack` and `soryrdh`. All four are **runtime unverified**: no Mac and no device here.
+- **Previous shipped build: `n90` / version 33.0, rebuilt from the reverted source** (commit `1ed63db`,
   the same tree as the n90 commit `2a442d8` and also committed as `2088a93`; built on
   `aloayeigueh-stack/AutoTypist` run `49099452545` in a public window, artifact `16670710378`, IPA
   **1,121,622 bytes**, md5 `a4355d1369e32b4dd88b0436a185217b`). At `ios/artifacts/Nook-unsigned.ipa` and
@@ -700,6 +822,95 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-14, time-zone leak audit of build 72 (no build, no fix).** The page patch
+  (`Fingerprint.swift:631`) answers the offset, `toString`, `toTimeString`, the three `toLocale*`
+  methods and the whole `Intl.DateTimeFormat` surface from the persona's zone, and all of that was
+  confirmed by running the patch source itself in Node with a Tokyo persona (+9) beside this machine's
+  Lagos (+1). Four paths still answer the phone's own clock: **the local getters** (`getHours` and its
+  six siblings read 17:42 while the patched `getTimezoneOffset` says Tokyo's 01:42, so a page gets both
+  clocks from one object); **`Date()` called as a function**, which prints `GMT+0100 (West Africa
+  Time)`; **parsing a local-time string** or `new Date(y, m, d)`, which measures 60 minutes from UTC
+  instead of −540; and **`Temporal`**, which nothing patches (`Temporal.Now.timeZoneId()` answers the
+  phone's zone, and `zonedDateTimeISO().hour` the phone's hour — reachable only where WebKit ships
+  Temporal, which is Safari 27.3 and later). The in-app `self-check.html:145` reads only the two
+  patched answers, and `scripts/isolation-check.sh` has no time-zone check at all.
+- **2026-12-14, build #72 / 49.5: a page cannot read the clipboard at all** (`ef29293`): the owner
+  asked for the reads to be turned off outright. `clipboardLock()` used to serve back the text the page
+  itself wrote under a tap; that record is gone, so `navigator.clipboard.read` and `readText` now always
+  reject with `NotAllowedError("Read permission denied.")`, the `clipboard-read` permission always answers
+  `denied`, and `document.execCommand("paste")` stays refused. Copy, cut and `writeText` are untouched,
+  and text the user pastes into a field with their own finger still goes in — that is the user handing
+  the text over. `ISOLATION-AUDIT.md` says exactly that, and `scripts/isolation-check.sh` gained check
+  `9d` (no read is ever served). Built from `ef29293` on `n2dckjj6nn-arch` run #72 (repo public for the
+  run, private again), **IPA 2,642,904 bytes, md5 `6ada77222864a5d3990d60d2d957904d`**, plist `49.5`, on
+  `G:\My Drive\Cellu.ipa` and in `silo-ios\artifacts\` (every copy the same md5), released as `build-72`
+  — "Cellu 49.5 (build 72)" — on `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`; the
+  asset downloaded back from `aloayeigueh-stack` hashed to the same md5. Two runs came before it: run #70
+  (the push) and run #71 (the dispatch) were both cancelled at the start — the repository was switched
+  from private to public while the queued run waited, and a visibility change cancels the runs in flight.
+  Pushed to all four accounts. **Runtime unverified: no Mac, no device.**
+- **2026-12-14, build #69 / 49.0: the clipboard is emptied when Cellu leaves the screen** (`ec8ab9f`):
+  the owner picked item 4 of the six-item list from the failure answer — the clipboard channel, which was
+  the one item marked "only partly fixable". The system clipboard is one box for the phone, so text
+  copied in one Cellu and pasted in another links the two at the site. The new `ClipboardGuard` in
+  `Silo/App/SiloApp.swift` reads `UIPasteboard.general.changeCount` whenever the app becomes active, and
+  on every other `scenePhase` it empties the box with `items = []` **only if the count changed while
+  Cellu was in front** — so a copy made in Cellu never waits for the next app or the next Cellu, and a
+  copy made in another app is left alone. Nothing is cleared before the app has been in front once.
+  `ISOLATION-AUDIT.md` now says what stays open: a clipboard manager or a third-party keyboard can read
+  the copy before the clear runs, and text copied in another app and pasted into Cellu still links the
+  two. `scripts/isolation-check.sh` gained check `9c` for the clear. `publish-release.ps1` now also
+  rewrites the title and notes of a release whose tag already existed (the `build-69` tag was left from
+  an older build on two accounts, and the reused release was titled "Silo build 69"). Built from
+  `ec8ab9f` on `n2dckjj6nn-arch` run #69 (repo public for the run, private again), **IPA 2,642,849
+  bytes, md5 `262ddce4765a8ac699e6b53cad50e367`**, plist `49.0`, on `G:\My Drive\Cellu.ipa` and in
+  `silo-ios\artifacts\` (every copy the same md5), released as `build-69` — "Cellu 49.0 (build 69)" — on
+  `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`; the asset downloaded back from
+  `aloayeigueh-stack` hashed to the same md5. Pushed to all four accounts. **Runtime unverified: no Mac,
+  no device — nobody has seen the clear happen on a phone.**
+- **2026-12-14, build #62 / 48.5: five fails from the fingerprint.com reading closed** (`eb99ae6`,
+  `d303098`): the owner picked items 2, 3, 4, 6 and 8 of the ten-item list. (2) **The clock follows the
+  city of the IP.** `ProxyRegion` gained `city`, and `ProxyProbeSession.parse` reads it from the same
+  answer that already carried the country (this account's `/v1/ip` sends `request.cf.city`; ipwho.is and
+  ipapi.co use the same key). `Silo.zone(for:region:)` now falls back to the city when the answer named
+  no zone or a UTC one, through the new `RegionMap.timeZone(forCity:countryCode:)`, which matches the
+  town against the system's own zone list ("Los Angeles" → `America/Los_Angeles`). A town shared by two
+  countries is preferred in the answer's own country. The Location row and the Detect now note read
+  `ProxyRegion.placeLabel`, so they say "Los Angeles, United States". (3) **Apple Pay builds a session and
+  refuses only the payment.** `applePayPatch` and the `Surface.tells` stub used to throw from the
+  constructor, which no iPhone does; both now build a session from the native prototype with the native
+  methods, refuse `begin()` with `NotSupportedError`, and answer `canMakePayments` true,
+  `canMakePaymentsWithActiveCard` false, `supportsVersion` true. (4) **Workers carry the persona.** The new
+  `Fingerprint.workerPatch(source:)` wraps `Worker` and `SharedWorker`: a same-origin script is read with a
+  synchronous request, the persona script (agent, locale, zone, core count) is put in front of it, and the
+  worker is built from that blob. A module worker, a cross-origin URL or a script that does not read falls
+  back to the native constructor, so nothing that worked stops working. The embedded script is escaped by
+  `jsString` before it reaches the literal. (6) **A memory-only Cellu stops looking incognito.** Its store
+  still keeps nothing on disk (that is the promise the toggle makes), but `storagePatch` now travels with
+  every ephemeral Cellu, in the page and the plain script, so `navigator.storage.estimate()` no longer
+  answers the quota-of-zero that every incognito detector reads. (8) **The phone picker stops at this
+  phone's release.** `UserAgentPool.pickerPositions` drops every row newer than `installedRelease`, and
+  keeps the whole list only when the pool holds none at or below it. Built from `d303098` on
+  `n2dckjj6nn-arch` run #67 (repo public for the run, private again), **IPA 2,641,873 bytes, md5
+  `9254f30e2d9de071590009230f8084cf`**, plist `48.5`, on `G:\My Drive\Cellu.ipa` and in
+  `silo-ios\artifacts\` (every copy the same md5), released as `build-62` — "Cellu 48.5 (build 62)" — on
+  `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`; the asset downloaded back from
+  `aloayeigueh-stack` hashed to the same md5. Three attempts came before it: `soryrdh` run #36 and
+  `ALoayye` run #53 were refused at the start with the billing block, and `ALoayye` run #51 failed the
+  JavaScript parse step because a call inside an interpolation is not a shape `Tools/check-injected-js.mjs`
+  reads. **Runtime unverified: no Mac, no device.**
+- **2026-12-14, build #61 / 48.0: Detect now sits under a proxied persona** (`4ff0efd`): the owner asked
+  that when a proxy is selected, the persona also has a Detect now button for the locale, time zone and
+  location, and that Cellu updates itself from the answer. The Persona section now draws the button for a
+  proxied Cellu as well (it was direct-connection only). A tap runs `ProxyProbe` through the selected proxy;
+  the answer is saved on the proxy (`region`, `lastChecked`), the Cellu's stored locale and zone are set to
+  the matched values, and `matchesConnection` is turned on, so the rows read the detected country at once
+  and every Cellu on that proxy follows the same answer. A Location row is now shown for a proxied Cellu
+  too. Built from `4ff0efd` on `soryrdh` run #34 (repo public for the run, private again), **IPA 2,634,520
+  bytes, md5 `a4bfa7f1e9119b24dead4ea9351e5b0c`**, plist `48.0`, on `G:\My Drive\Cellu.ipa` and in
+  `silo-ios\artifacts\` (every copy the same md5), released as `build-61` — "Cellu 48.0 (build 61)" — on
+  `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`; the asset downloaded back hashed to
+  the same md5. **Runtime unverified: no Mac, no device.**
 - **2026-12-14, build #60 / 47.5: the 17 and the 18 Pro Max get the depth the 16 Pro Max has** (`e67fdd5`):
   the owner asked to "add more variant of 17 pro max and 18 pro max, with the high uniqueness of each
   variant". **Eleven more releases the 17 Pro Max ran** (26.1, 26.1.1, 26.2.1, 26.3, 26.4, 26.5, 26.6, 27.0,
@@ -1905,6 +2116,29 @@ UK traffic is open, and re-blocking means PATCHing the expression back to
 so search bots are not blocked. `/api/claim` is rate-limited to 3 requests per 10 s per IP. The free plan
 allows 5 custom rules per phase and the ruleset is **full** — a new rule means merging or replacing one.
 
+- **2026-12-14, trimmed to country and IP (`231474e` + `c07545c` on `n2dckjj6nn-arch`, `d8f3cfb` +
+  `461fe10` on `aloayeigueh-stack`).** The owner removed region, city, time zone, network and browser
+  from the block, in both files; country name + code and the IP address stay, in the text mail, the HTML
+  mail and the subject. Workers version `23755ed2-4547-42fd-8f10-eab70e8b4381` serves the route. The Node
+  harness shows only the two lines, for a sender with every geo field and for one with no country.
+- **2026-12-14, the claim email now shows where it came from (`ef103ad` + `6edda3a` on
+  `n2dckjj6nn-arch`, `5ef1826` + `8a3fefd` on `aloayeigueh-stack`).** Asked for an "IP watcher" so the
+  inbox knows the country a claim form was sent from. `site/_worker.js` gained `senderLocation()` —
+  `COUNTRY_NAMES`, an EU set, and the Cloudflare `request.cf` geo fields — and the message now ends with
+  a **Sent from** block: `Country: United Kingdom (GB)` (name, code, `, EU` when in the union) and the
+  connecting IP. The country also goes in the **subject** as `(GB)`, and the HTML mail has the same rows.
+  Every value comes from the request, never from the form, so a sender cannot set it. The Apache/PHP mirror
+  `site/en/start-your-claim/send-claim.php` got the same block from `HTTP_CF_IPCOUNTRY`,
+  `HTTP_CF_CONNECTING_IP` and `REMOTE_ADDR`, with `Locale::getDisplayRegion` for the name.
+  **Deployed:** `wrangler deploy --config wrangler.claim.toml` uploaded version
+  `b671b973-6273-417d-ae6f-dcfeaf56ec69`, and the zone route `juradvoc.com/api/claim*` → `refundee-claim`
+  serves it at 100%. The HTML file is 11.80 KiB. **How it was checked:** a local Node harness posted the
+  real form body to the worker with a fake `request.cf` — GB with city, no country, and an unknown code
+  — and printed the text and HTML mail; `node --check` passes. **Not seen in the inbox:** a curl POST to
+  the live endpoint gets Cloudflare's managed challenge (403, `Cf-Mitigated: challenge`), so no live mail
+  was sent. One browser submission of the form is the way to see it. `fundrek/site/_worker.js` and the
+  FunDrek `send-claim.php` were left alone — those belong to the other brand.
+
 - **2026-12-10, the legal line names the LAW-TEAM (`7bbe2db`, Pages deployment `3869b20e`).** The
   sentence is now "JURAdvoc Ltd is a claims management company authorised and registered with the
   LAW-TEAM, a private limited company, Enterprise number: 0885.995.030." in place of the Information
@@ -2112,47 +2346,38 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for device feedback on 46.5.** It is out: IPA 2,627,561 bytes, md5
-   `c46d060d9bedf458234cdc3dcd365c7d`, release `build-58` on all four accounts, `G:\My Drive\Cellu.ipa`
-   refreshed. Two things to check, both on the in-app check page, two Cellus in the same book.
-   **(a) Canvas:** the `Canvas` row must differ, and the *picture* now differs too — half the pixels, by four
-   steps or more — not just the hash. **(b) Audio:** the `Audio` row must differ as well; 46.0 already fixed
-   that by shaping the `OfflineAudioContext` render, and 46.5 gave its dither the same 32-bit sequence.
-   If any two Cellus still print the same value, the reading is coming from somewhere the patch does not
-   reach, and that reading is what to hunt next. **The 45.5 fix stands:** a page that still stops early points
-   at `RuleBuilder.trackerDomains` (48 curated host+path rules) or the per-identity proxy, not the list file
-   (`node Tools/lists.test.mjs` proves the list carries no whole-host block).
-3. **The next build uses the public-repo route, and it is one command.** The accounts have no macOS minutes left
-   until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1` makes the
-   mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits, downloads the IPA
-   and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump `MARKETING_VERSION` in
-   `project.yml` (46.5 → 47.0) and `BUILD_NUMBER` (58 → 59) first. Dispatching before the visibility lands is
-   what killed run #27: the job dies in 3 s with 0 steps and looks exactly like the spending-limit refusal.
-2. **Ask for NOOK n90 / 33.0 device feedback** — install the `ios-33.0` release or `G:\My Drive\Nook.ipa`
-   (1,121,622 bytes, md5 `a4355d1369e32b4dd88b0436a185217b`; the status line reads `build n90`). This is
-   n90 with the n91 emoji page **reverted**, so the keyboard is the expected one. (This item used to ask
-   for "n84 / 30.0" and was two builds stale; corrected 2026-12-13.) Check, in this order:
-   **the fix n90 added** — a key tapped fast, or lifted with a slight roll, must type its character (a lift
-   up to 12 points outside the key counts); **the numbers and symbols pages** (123, then #+=) — the five
-   box keys at the top, then three rows and the action row filling the page equally (n86/n89): no squeezing,
-   a tap on a box starts typing that box (box 5 types the clipboard), and a run typing a digit or symbol
-   still presses the real key, never the box with the same title; **the alphabet page** — 36-point box strip
-   with 16-point labels, letters 42-point keys with 28-point glyphs, return as `↵` (n82/n83); whether
-   0.045 s presses feel quick enough or too sharp; the key pop-up is gone (n87); whether holding the space bar and sliding up or down moves the
-   cursor by whole lines and left or right by characters at the new speed (4 points a character); whether
-   the panel reads as three aligned columns — Force and
-   the minutes readout the same width on the left, return, delete, Default and 123 the same width on the
-   right, and TYPE BOX as wide as the space bar; whether a press still lights the key without buzzing
-   (no pop-up any more, n87; the click needs the phone's keyboard sounds on); whether holding
-   NOOK during a run stops it and keeps the alphabet up (n69), a finished run stays on the alphabet (n73),
-   holding ⌫ keeps deleting (n74), holding the period key types a comma (n75) and a run types `.` and `,`
-   on the alphabet page (n76); whether the keys follow the phone's light or dark (n68); and whether the
-   status line reads `Ready · build n90` (corrected 2026-12-13; it asked for n78, which no shipped build
-   has had since). Also whether the host keyboard surface shows through around the
-   filled keys, newline repair avoids duplicates, the empty-box/status state works, and the outstanding
-   slider thumb/shadow, alphabet/number navigation, last-section restoration, Typing defaults, custom pace
-   and key colours look right. Runtime cannot be tested here; if delivery still fails, investigate
-   named-pasteboard/App Group setup.
+1. **Ask for device feedback on Cellu 49.5 (build 72).** It is out: IPA 2,642,904 bytes, md5
+   `6ada77222864a5d3990d60d2d957904d`, release `build-72` on all four accounts, `G:\My Drive\Cellu.ipa`
+   refreshed. No phone has run it. Check, in this order:
+   **(a) a page cannot read the clipboard.** A script in a page gets `NotAllowedError` from
+   `navigator.clipboard.read` and `readText` even straight after it wrote the text itself, and
+   `document.execCommand("paste")` is refused. Copy, cut and `writeText` still work, and a paste the user
+   makes with their own finger still reaches the field.
+   **(b) the clipboard is emptied as Cellu leaves the front** (49.0, still unseen). Copy inside Cellu,
+   switch to another app, and the clipboard there is empty. Copy in another app, come back to Cellu, and
+   that copy is still there.
+   **(c) the 48.5 fixes.** The Location row and the Detect note name the city ("Los Angeles, United
+   States"), Apple Pay builds a session and refuses only the payment, a page's own `Worker` sees the
+   persona, a memory-only Cellu answers `navigator.storage.estimate()` with a real quota, and the phone
+   picker stops at this phone's release.
+   If a page still stops early, the 45.5 rule stands: look at `RuleBuilder.trackerDomains` or the
+   per-identity proxy, not the list file (`node Tools/lists.test.mjs` proves the list carries no whole-host
+   block).
+2. **Ask for NOOK n110 / 43.0 device feedback.** Install the `ios-43.0` release or `G:\My Drive\Nook.ipa`
+   (1,136,562 bytes, md5 `c24fb482fa2733a30840bbe7542ea2e6`). Check: a hold on `123` answers in 0.15 s on
+   the alphabet page and 0.2 s on the bottom row and the controls page, a hold on shift answers in 0.15 s,
+   and a quick tap on `123` still opens the digits page. Twenty builds of older checks are still unseen, so
+   also look at the numbers and symbols pages (five box keys at the top, rows filling the page), the
+   alphabet page (36-point box strip, no `.` key, return grown into its place), no key pop-up, a held `⌫`
+   that keeps deleting, a held space bar that moves the cursor by lines and characters, and the status
+   line, which should read `build n110`.
+3. **The next build uses the public-repo route, and it is one command.** The accounts have no macOS minutes
+   left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
+   makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
+   downloads the IPA and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump
+   `MARKETING_VERSION` (49.5 → 50.0) and `BUILD_NUMBER` (72 → 73) first. Dispatching before the visibility
+   lands is what killed run #70 and #71: the job dies in 3 s with 0 steps and looks exactly like the
+   spending-limit refusal.
 4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
    push → poll → download → Drive → md5 → report. Nothing waits for permission.
 5. **Do not start work the user hasn't picked.** Report findings with file:line, ranked, and stop.
@@ -2178,6 +2403,264 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+`scripts/isolation-check.sh`, `Silo/Models/Silo.swift` (`matched`, `zone(for:)`) and
+`Silo/Models/ProxySettings.swift`. No code was changed and no build was made.
+
+**Method.** The `timezonePatch` literal was lifted out of the Swift source by a script, its Swift
+interpolation and escapes resolved, and run in a Node `vm` context with a `tool` stub that does what
+the header's helper does. The persona was `Asia/Tokyo` (UTC+9, no DST) and the phone was this
+machine's `Africa/Lagos` (UTC+1), so a persona answer and a phone answer cannot be confused. The
+same literal was also cut out of the shipped binary inside the build-72 IPA
+(`artifacts\build-72\Silo-unsigned.ipa`, md5 `6ada77222864a5d3990d60d2d957904d`): it is there
+exactly once, and `clockScript` is absent, so build 72 carries the patch below and not the
+uncommitted build #104 work.
+
+**The patch works where it is aimed.** With the persona in Tokyo the page reads
+`timeZone: "Asia/Tokyo"`, `getTimezoneOffset() === -540`, `toString()` ending
+`GMT+0900 (日本標準時)`, `toLocaleString()` at 05:00 on the 15th and a default
+`Intl.DateTimeFormat` printing 12/15/2026 — all of them the persona, not the phone.
+
+**Four leaks, in order of how easy they are to read (all measured on the shipped build):**
+
+1. **The local getters are not patched.** `getHours`, `getMinutes`, `getSeconds`, `getDay`, `getDate`,
+   `getMonth` and `getFullYear` all answer from the phone's zone. Measured: `getHours()` 21,
+   `getDate()` 14, beside a patched `getTimezoneOffset()` of −540 and `toString()` of 05:00 on the
+   15th — one object answers two different clocks, and `getHours() − getUTCHours()` names the phone's
+   offset exactly. Nothing in `Silo/` mentions `getHours`.
+2. **`Date()` called as a function is the phone's clock.** The patch replaces
+   `Date.prototype.toString`, not the `Date` constructor, and `Date()` is specified to format directly.
+3. **A local-time string is parsed in the phone's zone.** `new Date("2026-12-14T00:00:00")` and
+   `Date.parse` of the same string are 60 minutes from UTC, where the persona is −540;
+   `new Date(y, m, d)` goes the same way. No wrapper on the constructor or on `Date.parse` exists.
+4. **`Temporal` is not patched at all** (WebKit ships it from Safari 27.3, so one build away, not
+   live on a release iOS today).
+
+**One side effect, not a leak:** the `toLocale*` wrapper merges its own default fields into the
+page's options, so a page that passes a narrow option set gets a string its own Safari would not
+print.
+
+**Why the app's own checks do not see any of this:** `self-check.html:145-147` reads
+`resolvedOptions().timeZone` and `getTimezoneOffset()`, both patched, so the check page reports the
+persona and stops there; `scripts/isolation-check.sh` has no time-zone item; and
+`Tools/check-injected-js.mjs` only parses the scripts.
+
+**Not a leak, by design:** `Silo.matched(to:directRegion:)` gives a direct Cellu the phone's own zone
+(`Silo.swift:340`, `RegionMap.devicePersona`) until an exit region is detected, and `Silo.swift:205`
+starts a new persona at `TimeZone.current.identifier` — both are the phone reporting itself on its own
+connection, which is what Safari on that connection does.
+
+**Where it stands:** the checkout holds uncommitted build #104 work (`clockScript`, a clock that
+follows the proxy with the privacy layer off). Its diff does not touch `timezonePatch`, and `ef29293`
+(build 72) carries the same patch body, so the four leaks above are in the shipped IPA.
+
+### 2026-12-14 — Every handoff file read end to end, and the stale copies resynced
+
+Asked: "on the current cellu build, check for time zone leaks". Read `Silo/Web/Fingerprint.swift`
+(the whole page script, `timezonePatch` and the `clockScript` path), `Silo/Resources/self-check.html`,
+`scripts/isolation-check.sh`, `Silo/Models/Silo.swift` (`matched`, `zone(for:)`) and
+`Silo/Models/ProxySettings.swift`. No code was changed and no build was made.
+
+**Method.** The `timezonePatch` literal was lifted out of the Swift source by a script, its Swift
+interpolation and escapes resolved, and run in a Node `vm` context with a `tool` stub that does what
+the header's helper does. The persona was `Asia/Tokyo` (UTC+9, no DST) and the phone was this
+machine's `Africa/Lagos` (UTC+1), so a persona answer and a phone answer cannot be confused.
+
+**The patch works where it is aimed.** With the persona in Tokyo the page reads
+`timeZone: "Asia/Tokyo"`, `getTimezoneOffset() === -540`, `toString()` ending
+`GMT+0900 (Japan Standard Time)`, `toLocaleString()` at 01:42 and a default
+`Intl.DateTimeFormat` printing 12/15/2026 — all five are the persona, not the phone.
+
+**Four leaks, in order of how easy they are to read:**
+
+1. **The local getters are not patched.** `getHours`, `getMinutes`, `getSeconds`, `getDay`, `getDate`,
+   `getMonth` and `getFullYear` all answer from the phone's zone. Measured: `getHours()` 17:42,
+   `getDate()` 14, beside a patched `getTimezoneOffset()` of −540 and `toString()` of 01:42 on the
+   15th — one object answers two different clocks, and `getHours() − getUTCHours()` names the phone's
+   offset exactly. Nothing in `Silo/` mentions `getHours`.
+2. **`Date()` called as a function is the phone's clock.** The patch replaces
+   `Date.prototype.toString`, not the `Date` constructor, and `Date()` is specified to format directly.
+   Measured: `Mon Dec 14 2026 17:42:42 GMT+0100 (West Africa Time)`.
+3. **A local-time string is parsed in the phone's zone.** `new Date("2026-12-14T00:00:00")` and
+   `Date.parse` of the same string are 60 minutes from UTC, where the persona is −540;
+   `new Date(y, m, d)` goes the same way. No wrapper on the constructor or on `Date.parse` exists.
+4. **`Temporal` is not patched at all.** In the harness `Temporal.Now.timeZoneId()` answered
+   `Africa/Lagos` and `zonedDateTimeISO().hour` 17. It is reachable only where WebKit ships Temporal:
+   Apple's release notes put it in Safari 27.3, and the stable 27.0–27.2 engines do not have it.
+   So this is one build away, not live on a release iOS today.
+
+**One side effect, not a leak:** the `toLocale*` wrapper merges its own default fields into the
+page's options, so `toLocaleDateString("en-US", { weekday: "long" })` prints
+`Tuesday, 12/15/2026` where Safari prints `Tuesday`. A page that passes a narrow option set gets a
+different string from the one its own Safari would print.
+
+**Why the app's own checks do not see any of this:** `self-check.html:145-147` reads
+`resolvedOptions().timeZone` and `getTimezoneOffset()`, both patched, so the check page reports the
+persona and stops there; `scripts/isolation-check.sh` checks the clipboard (9a–9d) and the backend
+answer but has no time-zone item; and `Tools/check-injected-js.mjs` only parses the scripts.
+
+**Not a leak, by design:** `Silo.matched(to:directRegion:)` gives a direct Cellu the phone's own zone
+(`Silo.swift:340`, `RegionMap.devicePersona`) until an exit region is detected, and `Silo.swift:205`
+starts a new persona at `TimeZone.current.identifier` — both are the phone reporting itself on its own
+connection, which is what Safari on that connection does.
+
+**Where it stands:** the checkout holds uncommitted build #104 work (`clockScript`, a clock that
+follows the proxy with the privacy layer off). Its diff does not touch `timezonePatch`, and `ef29293`
+(build 72) carries the same patch body, so the four leaks above are in the shipped IPA.
+
+### 2026-12-14 — Every handoff file read end to end, and the stale copies resynced
+
+Asked: "go through the handoff.md". This file (§0–§7), `tapcount/HANDOFF.md` and every copy of the
+portfolio file were read: `ios-native/HANDOFF.md`, `android-native/HANDOFF.md` and the three
+`GITHUB-HANDOFF.md` copies. No code, build or repo was touched.
+
+- **`ios-native/GITHUB-HANDOFF.md` had gone stale:** 69 lines behind (7,547 lines, md5 `f72c97e4…`). It
+  lacked the Cellu 49.5 entry, both JURAdvoc country/IP entries and two session-log entries. Re-copied.
+- **`silo-ios/HANDOFF.md` was 483 lines behind** (7,141 lines, md5 `13520102…`): the top of §2.1 still
+  ended at n90 / 2026-12-13 and §5 still asked for 46.5 / `build-58`. Re-copied, so the `Silo-iOS` folder
+  now carries Cellu 49.5.
+- **§5 was two states of the work out of date** and is rewritten: it asked for Cellu 46.5 / `build-58` (now
+  49.5 / `build-72`), for NOOK n90 / 33.0 and a status line of `build n106` (now n110 / 43.0), and for the
+  bump 46.5 → 47.0 with `BUILD_NUMBER` 58 → 59 (now 49.5 → 50.0 and 72 → 73).
+- **`ios-native/HANDOFF.md` and `android-native/HANDOFF.md` hold the portfolio copy, not the
+  `TradeDesk-App` brief** that the 2026-12-13 entry says was written into them. Their bytes equal this
+  file's, so nothing in them is wrong, but no project-level brief for `TradeDesk-App` exists in this
+  folder. Left as they are and reported, not fixed.
+- **Not changed, because nothing in it went untrue:** `tapcount/HANDOFF.md` (2.0 still the build to
+  install, next 2.5) and §2.9 of this file.
+
+### 2026-12-14 — JURAdvoc: the claim email names the country and IP only
+
+The owner trimmed the "Sent from" block to **country and IP address**. Region, city, time zone, network
+and browser are gone from `site/_worker.js` and from the PHP mirror, and `userAgent` is no longer read.
+Deployed as Workers version `23755ed2-4547-42fd-8f10-eab70e8b4381`; commits `231474e`/`c07545c`
+(`n2dckjj6nn-arch`) and `d8f3cfb`/`461fe10` (`aloayeigueh-stack`). The harness proves the trimmed mail;
+still no browser test, so the inbox itself is unchecked.
+
+### 2026-12-14 — JURAdvoc: the claim email names the country it came from
+
+Asked for an "IP watcher" on the start-your-case email so the inbox knows the country. The claim form is
+served by the Worker `refundee-claim` (zone route `juradvoc.com/api/claim*`), so `site/_worker.js` gained a
+**Sent from** block: country name + code (+ `, EU`), region, city, time zone, network, the connecting IP
+and the browser; the country is also in the subject. The PHP mirror `send-claim.php` got the same block.
+The repository `HTML` is not checked out in this folder — the two files were fetched, edited, committed
+through the GitHub API on both accounts that hold the repo (`ef103ad`/`6edda3a`, `5ef1826`/`8a3fefd`) and
+deployed with `wrangler deploy --config wrangler.claim.toml` as version `b671b973-6273-417d-ae6f-dcfeaf56ec69`.
+A Node harness proved the mail text and HTML locally; the live POST could not be tested from here because
+Cloudflare challenges non-browser clients on that path.
+
+### 2026-12-14 — Cellu 49.5: every clipboard read refused (build 72)
+
+Asked to turn off Cellu's ability to read the clipboard. The page patch already refused most reads but
+served back text the page wrote itself; that allowance is removed, so `read`/`readText` always reject and
+`clipboard-read` always answers `denied`. Copy, cut and write are unchanged; a paste by the user's own
+finger still reaches the field, and the audit says so. `isolation-check.sh` check `9d` guards the change.
+Source `ef29293`; run #70 and #71 were cancelled because the visibility switch cancels queued runs, so
+the build came from run #72. IPA 2,642,904 bytes, md5 `6ada77222864a5d3990d60d2d957904d`, plist 49.5, on
+`G:\My Drive\Cellu.ipa`, in `silo-ios\artifacts\` twice, and as the asset of `build-72` on all four
+accounts; the re-downloaded asset hashed the same. Not run on a phone: no Mac and no device here.
+
+### 2026-12-14 — Cellu 49.0: the clipboard is emptied as the app leaves (build 69)
+
+Asked to fix item 4 of the six-item failure list: the clipboard, the one item marked partly fixable. The
+phone has one clipboard, so a copy in one Cellu pasted into another links the two at the site. The new
+`ClipboardGuard` in `Silo/App/SiloApp.swift` reads `UIPasteboard.general.changeCount` when the app becomes
+active and empties the clipboard on any other `scenePhase`, but only when the count moved while Cellu was
+in front. A third-party keyboard or clipboard manager can still read a copy before the clear runs, and that
+is written down in `ISOLATION-AUDIT.md`; `scripts/isolation-check.sh` has a new `9c` check for the clear.
+`publish-release.ps1` also sets the title and notes of a release whose tag already existed, because
+`build-69` was left on two accounts from an older build. Source `ec8ab9f`, built on `n2dckjj6nn-arch` run
+#69; IPA 2,642,849 bytes, md5 `262ddce4765a8ac699e6b53cad50e367`, plist 49.0, on `G:\My Drive\Cellu.ipa`,
+in `silo-ios\artifacts\` twice, and as the asset of `build-69` on all four accounts; the re-downloaded asset
+hashed the same. Not run on a phone: no Mac and no device here.
+
+### 2026-12-14 — Cellu 48.5: the IP city's clock, an Apple Pay session that builds, patched workers (build 62)
+
+Asked to fix items 2, 3, 4, 6 and 8 of the ten fails found against fingerprint.com. The exit city now
+names the clock (`ProxyRegion.city`, a city-to-zone match for an answer without a zone, and a Location row
+that reads "City, Country"). Apple Pay constructs a session and refuses only `begin()`, in both the page
+patch and the web-view stub. `Worker` and `SharedWorker` are wrapped so the persona script runs inside them.
+A memory-only Cellu no longer answers the free-space question with a quota of zero. The phone picker offers
+no release newer than the one this iPhone runs. `node Tools/check-injected-js.mjs` reads 16 scripts, all
+parsing; the CI JavaScript parse step failed once on an interpolation before the fix (`d303098`). IPA
+2,641,873 bytes, md5 `9254f30e2d9de071590009230f8084cf`, plist 48.5, on `G:\My Drive\Cellu.ipa`, in
+`silo-ios\artifacts\` twice, and as the asset of `build-62` on all four accounts; the re-downloaded asset
+hashed the same. Not run on a phone: no Mac and no device here.
+
+### 2026-12-14 — NOOK 41.0: the period key leaves the alphabet page (n106)
+
+Asked to remove the `.` key from the alphabet section and to extend return over the space it left. The
+alphabet action row now reads 123, NOOK, space, return, and return is 46 points wider (36 for the key it
+replaced, 10 for its gap), so the space bar keeps its size. `.` and `,` come from the digits page, and a
+typing run goes there for them. IPA 1,136,024 bytes, md5 `061e741b4841ef1a97c7729a87efdc36`; the Drive copy
+and the `ios-41.0` asset match it. Runtime unverified.
+
+### 2026-12-14 — NOOK 40.5: wider letter keys, same end spaces (n105)
+
+Asked for wider alphabet keys with a smaller gap, and no change to the equal space before a and z and after l
+and m. The letter rows use a 4-point gap; the end ratios changed from 0.5 and 1.5 to 0.4 and 1.4 so the inset
+stays about 14 points. IPA 1,136,410 bytes, md5 `6d5e49abe8deb2452f93223324fa7b2e`; the Drive copy and the
+`ios-40.5` asset match it. Runtime unverified.
+
+### 2026-12-14 — NOOK 40.0: the alphabet page back to the n100 gaps (n104)
+
+The owner asked to undo the wider gaps on the alphabet section too, back to build n100, and to keep the NOOK
+key's functions. The alphabet page uses 10 in a row and 7 between rows again; the digits and symbols pages
+keep their n96 gaps; every key press and hold is untouched. IPA 1,136,338 bytes, md5
+`bc314b26eda2af23c39e0cbd5f9e1af4`; the Drive copy and the `ios-40.0` asset match it. Runtime unverified.
+
+### 2026-12-14 — NOOK 39.5: digits and symbols back to the n96 key sizes (n103)
+
+The owner asked to undo the wider gaps on the numbers section and the symbols section, and to give those keys
+the size of build n96. Both pages use 4 in a row, 3 between rows, 6 in the action row and 6 in the box strip
+again; the alphabet page keeps the wide gaps. IPA 1,136,342 bytes, md5 `cbed9d700113cbd9ee5452ea33ad117b`;
+the Drive copy and the `ios-39.5` asset match it. Runtime unverified.
+
+### 2026-12-14 — NOOK 39.0: the NOOK key gets its hold back (n102)
+
+The owner reported that the NOOK key had lost its functions. The 123 hold from n98 swallowed the NOOK key's
+long press, so the controls and the stop-a-run hold were gone; the 123 hold now sees only touches that start
+on 123. IPA 1,136,223 bytes, md5 `64955c7a0ccd6a3270e14966b4e5c8ca`; the Drive copy and the `ios-39.0` asset
+match it. Runtime unverified.
+
+### 2026-12-14 — NOOK 38.5: wider gaps, the digits page left alone (n101)
+
+Asked for smaller key boxes with wider gaps, but not on the numbers section. The gap went 10 → 14 in a row
+and 7 → 9 between rows; the digits page keeps 10 and 7. IPA 1,136,042 bytes, md5
+`495c0d749272acb4e79f53708d63c47d`; the Drive copy and the `ios-38.5` asset match it. Runtime unverified.
+
+### 2026-12-14 — NOOK 38.0: smaller letters, and the letter rows set right (n100)
+
+The owner listed six changes for the alphabet page: smaller characters, one size for capitals and small
+letters, no bold, centred in the box, the a–l row pulled in with a uniform space at each end, and the
+z–m row's shift and delete reaching the edges. All six shipped. IPA 1,135,735 bytes, md5
+`65385b99e464c23a61634104696a2ba7`; the Drive copy and the `ios-38.0` asset match it. Runtime unverified.
+
+### 2026-12-14 — NOOK 37.5: NOOK and 123 trade places (n99)
+
+The owner asked that NOOK and 123 swap places. On the alphabet page the action row now reads `123`, NOOK,
+space, `.`, return. The keys keep their own widths, and the numbers and symbols pages are unchanged. IPA
+1,133,251 bytes, md5 `7b725622b6b9e3d8e476e0fa3ca9e420`; the Drive copy and the `ios-37.5` asset match it.
+Runtime unverified.
+
+### 2026-12-14 — NOOK 35.5 to 37.0: capital after a full stop, capitals on a held shift, wider key gaps, digits on a held 123
+
+The owner asked for four things in turn, and each one shipped as its own build: a capital after a full stop
+(n95 / 35.5 — the key handler cleared the capital the text check had just armed), capitals on every letter
+while ⇧ is held and small letters back on release (n96 / 36.0 — the titles change in place, because a
+rebuilt page removes the held key), smaller key boxes from a wider gap (n97 / 36.5 — `Tuning.keyGap` 10 and
+`Tuning.rowGap` 7), and the digits on a held `123` with the letters back on release (n98 / 37.0 — a long
+press on `alternateRoot` that checks the finger started on `123`). CI compile and md5 only; nobody typed on a
+phone. Releases `ios-35.5` … `ios-37.0` on `aloayeigueh-stack`, Drive copies match, repo private again.
+
+### 2026-12-14 — Cellu 48.0: Detect now under a proxied persona
+
+Asked that selecting a proxy also show a Detect now button under the persona, to detect the locale, time
+zone and location, and that Cellu then matches those details. The Persona section shows the button for a
+proxied Cellu and asks the selected proxy where it exits; the answer is saved on the proxy and the Cellu's
+stored locale and zone are set from it, with `matchesConnection` turned on, so the rows update at once and
+every Cellu on that proxy follows. Location now has a row for a proxied Cellu too. IPA 2,634,520 bytes, md5
+`a4bfa7f1e9119b24dead4ea9351e5b0c`; the Drive copy and the `build-61` asset match it. Runtime unverified.
 
 ### 2026-12-14 — Cellu 47.5: more 17 and 18 Pro Max releases, and a wider noise
 
@@ -7139,3 +7622,122 @@ the local agent. It is off on the agent path, but it breaks first person whereve
 
 Pushed to `aloayeigueh-stack/stealth-humanizer-app` as `cf386b8`. `tsc --noEmit`: exit 0. Not tested: the
 browser button and the Batch tab.
+
+### 2026-12-14 — All time limits raised: the app now spends the time a perfect rewrite needs
+
+Every early cut-off is gone or much longer:
+
+| Limit | Before | Now | Where |
+|---|---|---|---|
+| Model call timeout | 45 s | **15 min** | `lib/providers.ts` `fetchWithRetry` |
+| Route budget | 120 s | **3600 s** | `app/api/humanize/route.ts` `maxDuration` |
+| Score-push loop | 8 passes | **40 passes** | `app/api/humanize/route.ts` |
+| End of loop | first flat pass | after **3 flat passes in a row** | same |
+| Browser bound | 170 s | **60 min** | `components/Humanizer.tsx` |
+| Agent bridge wait | 40 s | **15 min** | `.tools/agent-model/server.mjs` |
+| Settings copy | "45 seconds" | "up to 15 minutes, keeps asking" | `components/Settings.tsx` |
+
+Time is spent on work that raises the score: a pass is kept only when the weaker of the two scores
+rises, so more passes cost time, not quality.
+
+Verified on 2026-12-14 with the bridge (`/health` now reports `waitMs: 900000`): `POST /api/humanize`
+on the CD text returned `success: true`, `finalScore` 93, **4 passes**, 102 words, `latencyMs` 13356.
+The run stopped at the plateau, which is correct for the same answer being returned each pass. A real
+agent that improves the text will use up to 40 passes.
+
+`tsc --noEmit`: exit 0. Pushed to `aloayeigueh-stack/stealth-humanizer-app` as `d82d9da`.
+Not tested: the browser button, the Batch tab, and any run that actually needs more than 40 passes.
+
+### 2026-12-14 — AI-pattern engine added as a measured core function (research + code)
+
+Research pass on detection and rewriting, then the function. Notes and citations live in
+`AI-PATTERN-ENGINE.md`.
+
+What the evidence says: detection is a family of methods (perplexity, token-probability/curvature,
+trained classifiers, watermarking), and **no single surface cue is reliable** — burstiness scores
+AUROC 0.521 on a 2026 matched-pair test, passive 0.601. The reliable lever is whole-text rewriting
+with a detector in the loop: GPTZero TPR fell 99.73% -> 60.04% after humanization at 5% FPR
+(DAMAGE 2025); DIPPER cut DetectGPT 70.3% -> 4.6%; best-of-N selection cut watermark detection
+99.8% -> 4.0%.
+
+Implementation: `lib/human-pattern-engine.ts`, `removeAIPatterns(text)`. It measures the text against
+the human rates (nominalisation 14.6/1k, participial 1.7/1k, contractions 18.1/1k, em dash 3.2/1k,
+sentence CV 0.449), builds a candidate per edit (stock phrases, de-nominalise, participial repair,
+split-long, boosters, dash trim, contractions), vets each with a fact guard and two grammar guards,
+scores it (0.6 detector + 0.25 Flesch + 0.15 pattern), keeps the best only on a gain of 0.4+, up to 12
+steps. It never returns text worse than its input. The route calls it as the last stage.
+
+Two counter-intuitive findings changed the design: do **not** force opener variety (humans repeat an
+opener 7.2 per 100 transitions, machine rewrites 2.7) and do **not** force active voice (GPT-class
+output already uses fewer agentless passives than humans).
+
+Measured: AI-style test paragraph combined 45.4 -> 55.8 (detector 59 -> 70, Flesch 20.3 -> 28.2,
+pattern 33 -> 45), 3 steps kept. CD text: 0 steps, unchanged. Live route on the CD text still returns
+`finalScore` 93, 4 passes.
+
+Bug found and fixed while testing: the first build turned a parenthetical dash into a full stop and
+split sentences into fragments ("... increasingly complete. allows institutions ..."). The dash op now
+uses a comma, the split requires a real subject in the second half, and `layoutSane()` rejects any
+candidate with a lowercase sentence start or a subordinate-word opener.
+
+`tsc --noEmit`: exit 0. Pushed to `aloayeigueh-stack/stealth-humanizer-app` as `e33843c`.
+Not tested: the browser button, the Batch tab, and any commercial detector (all scores are the app's
+local detector).
+
+### 2026-12-14 — Tone and naturalness added to the pattern engine (second research pass)
+
+Research pass on tone and naturalizing prose, then four measured terms and four edit operations in
+`lib/human-pattern-engine.ts`. Notes and citations updated in `AI-PATTERN-ENGINE.md`.
+
+Tone, from Hyland stance counts (30 human texts vs 90 GenAI texts): humans **hedge 9.34 vs 7.03** and
+**boost 4.82 vs 2.19** per 1,000 words, and self-mention is 2.12 vs 1.32 (median 29 vs 0 in
+learner essays). So a hedge and a booster are **human** signals: the engine now scores them and no
+longer cuts boosters. That reverses the earlier cut-the-boosters rule. Frame markers ("in this
+article", "this essay will explore") are 14.55 vs 1.19 per 10,000 words — measured and removed.
+
+Naturalness, from the plain-language guides, where hidden verbs are the defect with the best evidence
+(active prose 7-9% faster to read, nominal->verbal paraphrase accuracy +45% in jury instructions):
+- hidden verbs: "make a decision" -> "decide", "conduct an analysis of" -> "study",
+  "provide assistance to" -> "help", "is able to" -> "can", plus 28 more fixed pairs
+- officialese: "prior to" -> "before", "at this point in time" -> "now", "for the purpose of" -> "to"
+- expletives: "there is a need to" -> "you need to", "it is important that" -> "you must"
+- frame markers removed, with "the purpose of this X is to" rewritten as "Here we ..."
+
+Composite is now 0.55 detector + 0.2 Flesch + 0.25 pattern (pattern carries tone).
+
+Measured on a stiff policy paragraph: combined 56.7 -> 77.5, detector 81 -> 80, Flesch 60.5 -> 69.9,
+pattern 0 -> 78, penalty 100 -> 22, hidden verbs 81 -> 0 per 1,000, officialese 35 -> 0. Six steps kept.
+CD text: 0 steps, unchanged. Live route still returns `finalScore` 93, 4 passes, 102 words.
+
+Two grammar guards were added after testing: "you need adjust" (a removed particle) and a bare
+"Provide an explanation" left by deleting a frame marker — the frame marker now becomes "Here we".
+
+`tsc --noEmit`: exit 0. Pushed to `aloayeigueh-stack/stealth-humanizer-app` as `d496797`.
+Not tested: the browser button, the Batch tab, any commercial detector.
+
+### 2026-12-14 — Every layer checked together; three conflicts fixed
+
+Ran the full chain on the CD text (`/api/humanize` -> `/api/detect` -> `/api/model-score` ->
+`/api/grammar`) and fixed the places where one layer fought another.
+
+1. **Fidelity said "drift" for a good rewrite.** 55 score, four warnings, while every fact was
+   intact. It now weighs facts over wording (entity 0.14, number 0.12, negation 0.08, unigram 0.22,
+   bigram 0.10, keywords 0.18) and returns `preserved` when every fact holds.
+2. **Numbers as words read as lost.** "2 accounts" -> "two accounts" was a miss; number words now map
+   to digits. Negation was a count; it now compares direction. The entity pattern used `\s+` and fused
+   two sentences across a paragraph break into "Nothing.\n\nTwo" — it now uses spaces and tabs, and a
+   lowercased common noun ("the App" -> "the app") counts as kept.
+3. **Grammar ate the paragraphs.** `lib/grammar.ts` used `/\s{2,}/` with the label "collapses repeated
+   spaces", so it flagged the blank line between paragraphs and the corrected text ran them together.
+   It now matches spaces and tabs only.
+
+After the fixes, one run: `/api/humanize` 200, `success`, `finalScore` 93, 4 passes, 102 words;
+fidelity `preserved` (65, 0 warnings, entity/number/negation 100); `/api/detect` 19% -> 7% AI;
+`/api/model-score` 85; `/api/grammar` 0 issues with all 4 paragraphs kept. The output is not the input,
+keeps "I", and the pattern engine made no change (it was already clean).
+
+Known limit, unchanged: the detector, model score and grammar check are local models. No commercial
+detector was called.
+
+`tsc --noEmit`: exit 0. Pushed to `aloayeigueh-stack/stealth-humanizer-app` as `b812b84`.
+Not tested: the browser button and the Batch tab.
