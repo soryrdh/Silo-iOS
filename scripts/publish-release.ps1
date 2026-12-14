@@ -2,14 +2,15 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-60'
-$title = 'Cellu 47.5 (build 60)'
-$notes = 'Cellu 47.5, build 60. 988 variants instead of 650. Eleven more real releases of the iPhone 17 Pro Max and two more of the iPhone 18 Pro Max are in the pool, so the three Phones Pro Max now carry 16, 15 and 7 releases at 26 variants each. The canvas moves 40% to 95% of the pixels by six to twenty-four steps, up or down, and adds one of six tints to the green and blue channels. The audio gain spans plus or minus 30% and every variant has its own drift. Unsigned IPA for sideloading.'
+$tag = 'build-61'
+$title = 'Cellu 48.0 (build 61)'
+$notes = 'Cellu 48.0, build 61. The Persona section now has a Detect now button when the Cellu has a proxy. Detect now asks the selected proxy where it exits, and the answer sets the locale, time zone and location of the Cellu to match, so the persona and the address a page reads agree. The proxy keeps the detected region, so every Cellu on it follows the same answer. A Cellu with no proxy still has the button for its own connection. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
     @('n2dckjj6nn-arch',   'github-new.txt'),
-    @('ALoayyeee',         'github-chat-3-2026-12-12.txt')
+    @('ALoayyeee',         'github-chat-3-2026-12-12.txt'),
+    @('soryrdh',           'github-soryrdh.txt')
 )
 
 foreach ($a in $accounts) {
