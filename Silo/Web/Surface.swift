@@ -100,8 +100,32 @@ enum Surface {
             // the presence, and the bundled FingerprintJS agent decides a browser
             // is Safari from exactly these names.
             if (__APPLEPAY__) {
+              // A cardless iPhone still builds a session: the constructor
+              // succeeds and the payment is what is refused, so a feature test
+              // that runs `new ApplePaySession(...)` meets a phone instead of
+              // an edited browser (build #62).
+              var applePaySession = function ApplePaySession(version, request) {
+                try {
+                  Object.defineProperty(this, 'sessionVersion',
+                    { value: version, writable: true, configurable: true, enumerable: false });
+                  this.onerror = null;
+                  this.oncancel = null;
+                  this.onpaymentauthorized = null;
+                  this.onshippingcontactselected = null;
+                  this.onshippingmethodselected = null;
+                  this.begin = mask(function () {
+                    throw new DOMException('Apple Pay is not available.', 'NotSupportedError');
+                  }, 'begin');
+                  this.abort = mask(function () {}, 'abort');
+                  this.completeMerchantValidation = mask(function () {}, 'completeMerchantValidation');
+                  this.completePayment = mask(function () {}, 'completePayment');
+                  this.completePaymentMethodSelection = mask(function () {}, 'completePaymentMethodSelection');
+                  this.completeShippingContactSelection = mask(function () {}, 'completeShippingContactSelection');
+                  this.completeShippingMethodSelection = mask(function () {}, 'completeShippingMethodSelection');
+                } catch (e) {}
+              };
               var globals = [
-                ['ApplePaySession', function ApplePaySession() { throw new TypeError('Illegal constructor'); }],
+                ['ApplePaySession', applePaySession],
                 ['ApplePayError', function ApplePayError() {}],
                 ['CSSPrimitiveValue', function CSSPrimitiveValue() {}],
                 ['Counter', function Counter() {}],
@@ -113,6 +137,24 @@ enum Surface {
                   try { W[globals[i][0]] = mask(globals[i][1], globals[i][0]); } catch (e) {}
                 }
               }
+              // The questions a page asks before it builds a session: the
+              // hardware supports Apple Pay and there is just no card.
+              try {
+                var wallet = W.ApplePaySession;
+                if (wallet) {
+                  if (typeof wallet.canMakePayments !== 'function') {
+                    wallet.canMakePayments = mask(function () { return true; }, 'canMakePayments');
+                  }
+                  if (typeof wallet.canMakePaymentsWithActiveCard !== 'function') {
+                    wallet.canMakePaymentsWithActiveCard = mask(function () {
+                      return Promise.resolve(false);
+                    }, 'canMakePaymentsWithActiveCard');
+                  }
+                  if (typeof wallet.supportsVersion !== 'function') {
+                    wallet.supportsVersion = mask(function () { return true; }, 'supportsVersion');
+                  }
+                }
+              } catch (e) {}
             }
 
             // A tab, not an installed app.

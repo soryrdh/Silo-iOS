@@ -208,8 +208,13 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
         // one read covers both endpoints.
         let address = (object["ip"] as? String)?.trimmingCharacters(in: .whitespaces)
 
+        // Both endpoints, and this account's own server, name the town the
+        // address sits in as "city". The Cellu's clock follows it (build #62).
+        var town = (object["city"] as? String)?.trimmingCharacters(in: .whitespaces)
+        if town?.isEmpty == true { town = nil }
+
         return ProxyRegion(countryCode: code.uppercased(), countryName: name,
-                           timeZoneIdentifier: zone,
+                           timeZoneIdentifier: zone, city: town,
                            ip: (address?.isEmpty == false) ? address : nil)
     }
 }

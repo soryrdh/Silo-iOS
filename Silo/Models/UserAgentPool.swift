@@ -519,8 +519,14 @@ enum UserAgentPool {
     static var pickerPositions: [Int] {
         let rank = Dictionary(pickerModels.enumerated().map { ($0.element, $0.offset) },
                               uniquingKeysWith: { first, _ in first })
-        return entries.indices
+        let offered = entries.indices
             .filter { rank[entries[$0].device] != nil && matchesThisScreen($0) }
+        // No row is offered past the release this phone runs (build #62). A
+        // pool that holds none at or below it — a phone older than the pool —
+        // keeps the whole list rather than an empty one: an empty picker is a
+        // screen the reader cannot use.
+        let reachable = offered.filter { release(at: $0) <= installedRelease }
+        return (reachable.isEmpty ? offered : reachable)
             .sorted { left, right in
                 let leftRank = rank[entries[left].device] ?? 0
                 let rightRank = rank[entries[right].device] ?? 0
@@ -529,6 +535,16 @@ enum UserAgentPool {
                 if leftRelease != rightRelease { return leftRelease < rightRelease }
                 return left < right
             }
+    }
+
+    /// The release this phone really runs, in the same number `release(at:)`
+    /// gives (build #62). The picker never offers a newer one: a browser told
+    /// iOS 27.2 on a phone that runs 18 is the plainest edited-release tell
+    /// there is, and a page reads the release from the agent, from the feature
+    /// holes and from the request itself.
+    static var installedRelease: Int {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        return version.majorVersion * 10_000 + version.minorVersion * 100 + version.patchVersion
     }
 
     /// The release an entry names, as major·10,000 + minor·100 + patch, so the

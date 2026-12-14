@@ -343,7 +343,7 @@ struct SiloEditorView: View {
                 silo.localeIdentifier = matched.localeIdentifier
                 silo.timeZoneIdentifier = matched.timeZoneIdentifier
                 onProxyDetected?(updated)
-                let place = region.countryName ?? region.countryCode
+                let place = region.placeLabel
                 proxyDetectNote = "Detected \(place). The locale, time zone and location now match this proxy's exit."
             case .failure(let error):
                 proxyDetectNote = error.message
@@ -356,7 +356,7 @@ struct SiloEditorView: View {
     private var exitLocationValue: String {
         guard silo.matchesConnection else { return "Not used" }
         guard let region = directRegion else { return "Not detected yet" }
-        return region.countryName ?? region.countryCode
+        return region.placeLabel
     }
 
     /// Why that country may not be the one the reader is standing in, and what

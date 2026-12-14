@@ -87,6 +87,16 @@ enum Fingerprint {
             // that phone's Safari would have served it: the surface stays
             // exactly as WebKit built it. Only a release that never had the API
             // loses it, which is what a real Safari of that release looks like.
+            // A Cellu that keeps nothing on disk is a memory-only store, and a
+            // memory-only store answers the free-space question with a quota of
+            // zero - the one number every incognito detector reads (build #62).
+            // Its own share is taken off a real figure instead, so the space a
+            // page is told it may use is a phone's.
+            if silo.isEphemeral && !reportsPhone {
+                parts.append(storagePatch(UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant),
+                                          created: silo.createdAt))
+            }
+
             let claimed = claimedRelease(for: silo)
             if silo.disableWebGPU { parts.append(webGPUPatch(claimedIOS: claimed.major)) }
             if silo.disableWebTransport { parts.append(webTransportPatch(claimedIOS: claimed)) }
@@ -101,6 +111,24 @@ enum Fingerprint {
         if !silo.compatibilityMode {
             parts.append(Surface.tells(darkScheme: silo.variant % 2 == 0,
                                        applePay: !silo.disableApplePay))
+        }
+
+        // A page's workers are a page too (build #62). Before this, a Worker
+        // built a global of its own with WebKit's agent, core count, language
+        // and clock, so a site that hashed a worker saw this app where the top
+        // frame showed a phone. The same persona goes into every same-origin
+        // worker script, which is what `workerPatch` wraps.
+        var workerParts: [String] = []
+        if reportsPhone { workerParts.append(userAgentPatch(silo.userAgent)) }
+        if !silo.deviceMode && !reportsPhoneItself(silo) {
+            workerParts.append(localePatch(silo.localeIdentifier))
+            workerParts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
+        }
+        if !silo.compatibilityMode && reportsPhone {
+            workerParts.append(hardwarePatch(UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)))
+        }
+        if let workerScript = assemble(workerParts) {
+            parts.append(workerPatch(source: workerScript))
         }
 
         return assemble(parts)
@@ -123,6 +151,10 @@ enum Fingerprint {
         // WebKit's own, which is what a check compares.
         let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
         var parts = [clipboardLock(), pluginPatch(), canvasPatch(phone), audioPatch(phone)]
+        // A memory-only Cellu meets a bot wall too, and its store answers the
+        // free-space question with a quota of zero unless the answer is patched
+        // (build #62). Nothing about the phone is claimed here: only the disk.
+        if silo.isEphemeral { parts.append(storagePatch(phone, created: silo.createdAt)) }
         if !silo.deviceMode && !reportsPhoneItself(silo) {
             parts.append(localePatch(silo.localeIdentifier))
             parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
@@ -196,6 +228,103 @@ enum Fingerprint {
         parts.append(Surface.tells(darkScheme: silo.variant % 2 == 0,
                                    applePay: !silo.disableApplePay))
         return assemble(parts)
+    }
+
+    /// Makes every same-origin worker run the persona script first (build #62).
+    ///
+    /// A worker is a second global with its own `navigator`, so leaving it alone
+    /// let a page read this app's agent, cores, language and clock out of a
+    /// worker while the top frame showed the phone. The wrapper fetches the
+    /// worker's script, puts `source` in front of it, and builds the worker from
+    /// that blob. A cross-origin or unreachable script falls back to the native
+    /// constructor, so nothing that worked before stops working.
+    ///
+    /// The fetched script is read synchronously: a Worker must exist when the
+    /// call returns, so an asynchronous fetch would change what the page sees.
+    private static func workerPatch(source: String) -> String {
+        """
+        (function () {
+          try {
+            var W = window;
+            var source = "\(jsString(source))";
+            // Only a script this page may read can be read: a worker already
+            // has to be same-origin by the engine's own rule.
+            var fetchable = function (url) {
+              try {
+                var resolved = new URL(String(url && url.href ? url.href : url), location.href);
+                if (resolved.protocol !== "http:" && resolved.protocol !== "https:") { return null; }
+                if (resolved.origin !== location.origin) { return null; }
+                return resolved.href;
+              } catch (e) { return null; }
+            };
+            var patched = function (url) {
+              try {
+                var request = new XMLHttpRequest();
+                request.open("GET", url, false);
+                request.send(null);
+                if (request.status < 200 || request.status >= 300) { return null; }
+                var body = request.responseText || "";
+                if (!body) { return null; }
+                // `window` is the worker's own global here, so every reference
+                // in the persona script reaches it without one being added to
+                // the worker's scope for a page to find later.
+                var text = "(function (window) { " + source + " })(self); " + body;
+                return URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
+              } catch (e) { return null; }
+            };
+            var wrap = function (Native, name) {
+              if (typeof Native !== "function") { return; }
+              var Patched = function (url, options) {
+                // A module worker's script may hold import statements, which a
+                // wrapper cannot be put in front of, so it is left alone.
+                try {
+                  if (options && options.type === "module") { return new Native(url, options); }
+                } catch (e) {}
+                var target = fetchable(url);
+                if (target) {
+                  var blob = patched(target);
+                  if (blob) {
+                    try { return new Native(blob, options); } catch (e) {}
+                  }
+                }
+                return new Native(url, options);
+              };
+              try { Object.defineProperty(Patched, "name", { value: name, configurable: true }); } catch (e) {}
+              try { Object.defineProperty(Patched, "length", { value: Native.length, configurable: true }); } catch (e) {}
+              // The native prototype, so a worker is still an instance of the
+              // constructor the page reads, and the class it says it is.
+              try {
+                Object.defineProperty(Patched, "prototype",
+                  { value: Native.prototype, writable: false, enumerable: false, configurable: false });
+              } catch (e) {}
+              try { fakes.set(Patched, "function " + name + "() { [native code] }"); } catch (e) {}
+              try { W[name] = Patched; } catch (e) {}
+            };
+            wrap(W.Worker, "Worker");
+            wrap(W.SharedWorker, "SharedWorker");
+          } catch (e) {}
+        })();
+        """
+    }
+
+    /// A Swift string as a JavaScript string literal: a script embedded in a
+    /// script has to survive its own quotes, backslashes and line breaks.
+    private static func jsString(_ text: String) -> String {
+        var out = ""
+        out.reserveCapacity(text.count + text.count / 4)
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\\": out += "\\\\"
+            case "\"": out += "\\\""
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            case "\u{2028}": out += "\\u2028"
+            case "\u{2029}": out += "\\u2029"
+            default: out.unicodeScalars.append(scalar)
+            }
+        }
+        return out
     }
 
     /// Joins the parts into one script: the helper function first, every part
@@ -1357,9 +1486,34 @@ enum Fingerprint {
             if (Native.canMakePaymentsWithActiveCard) {
               tool.replace(Native, "canMakePaymentsWithActiveCard", function () { return Promise.resolve(false); });
             }
-            var Refused = function () {
-              throw new DOMException("Apple Pay is not available.", "NotSupportedError");
+            // Constructing a session is not what a phone with no card in
+            // Wallet refuses: the constructor succeeds and the payment does
+            // not, so a page that runs `new ApplePaySession(...)` in a feature
+            // test meets a phone instead of an edited browser (build #62).
+            var Refused = function (version, request) {
+              var session = null;
+              try { session = Object.create(Native.prototype); } catch (e) { session = {}; }
+              try {
+                Object.defineProperty(session, "sessionVersion",
+                  { value: version, writable: true, configurable: true, enumerable: false });
+              } catch (e) {}
+              session.begin = function () {
+                throw new DOMException("Apple Pay is not available.", "NotSupportedError");
+              };
+              session.abort = function () {};
+              session.completeMerchantValidation = function () {};
+              session.completePayment = function () {};
+              session.completePaymentMethodSelection = function () {};
+              session.completeShippingContactSelection = function () {};
+              session.completeShippingMethodSelection = function () {};
+              session.onerror = null;
+              session.oncancel = null;
+              session.onpaymentauthorized = null;
+              session.onshippingcontactselected = null;
+              session.onshippingmethodselected = null;
+              return session;
             };
+            try { fakes.set(Refused, "function ApplePaySession() { [native code] }"); } catch (e) {}
             // A constructor keeps its prototype, fixed to the native one.
             tool.keepConstructor(Refused, "ApplePaySession", Native.prototype);
             // The version helpers stay where a page expects them, so a feature

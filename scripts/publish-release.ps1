@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-61'
-$title = 'Cellu 48.0 (build 61)'
-$notes = 'Cellu 48.0, build 61. The Persona section now has a Detect now button when the Cellu has a proxy. Detect now asks the selected proxy where it exits, and the answer sets the locale, time zone and location of the Cellu to match, so the persona and the address a page reads agree. The proxy keeps the detected region, so every Cellu on it follows the same answer. A Cellu with no proxy still has the button for its own connection. Unsigned IPA for sideloading.'
+$tag = 'build-62'
+$title = 'Cellu 48.5 (build 62)'
+$notes = 'Cellu 48.5, build 62. Five fixes from the fingerprint.com reading. (1) A proxy probe now keeps the exit city as well as the country, and the Cellu clock follows that city: a probe that names a town but no zone is answered from the town name, so an address in Los Angeles is no longer given New York time. (2) Apple Pay: constructing an ApplePaySession succeeds and only begin() is refused, so a page that builds one in a feature test meets a cardless phone instead of a constructor that throws. (3) Workers and SharedWorkers get the same persona script, so a site cannot read this app agent, core count, language and clock out of a worker. (4) A memory-only Cellu no longer answers the free-space question with a quota of zero, the number every incognito detector reads. (5) The Reports as picker offers no iOS release newer than the one this phone really runs. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

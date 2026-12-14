@@ -27,10 +27,23 @@ struct ProxyRegion: Codable, Hashable {
     var countryCode: String
     var countryName: String?
     var timeZoneIdentifier: String?
+    /// The town the exit address sits in. Added in build #62: the clock a page
+    /// reads has to be the clock of the city the IP names, not of the country's
+    /// busiest one. A saved probe answer from an earlier build decodes without
+    /// one, and the country's zone is used as before.
+    var city: String? = nil
     /// The address the probe answered from: the proxy's own exit, or this
     /// phone's own when a book browses direct. Added in build #43 for the
     /// self-check, which has to say which address a Cellu leaves from.
     var ip: String? = nil
+
+    /// "Los Angeles, United States", or the country alone when the answer named
+    /// no city.
+    var placeLabel: String {
+        let country = (countryName?.isEmpty == false ? countryName : nil) ?? countryCode
+        guard let city, !city.isEmpty else { return country }
+        return "\(city), \(country)"
+    }
 }
 
 struct ProxySettings: Identifiable, Codable, Hashable {
@@ -77,10 +90,7 @@ struct ProxySettings: Identifiable, Codable, Hashable {
 
     var regionLabel: String {
         guard let region else { return "Exit region not detected" }
-        if let name = region.countryName, !name.isEmpty {
-            return name
-        }
-        return region.countryCode
+        return region.placeLabel
     }
 }
 
@@ -112,6 +122,41 @@ enum RegionMap {
     /// known from its address before anything has been dialled.
     static func timeZone(for countryCode: String) -> String? {
         table[countryCode.uppercased()]?.zone
+    }
+
+    /// The zone a city keeps, read from the system's own zone list: "Los
+    /// Angeles" matches `America/Los_Angeles`. Used when a probe named the city
+    /// but no zone, so the clock still follows the address the page reads
+    /// (build #62). A city two countries share (Springfield, say) is far less
+    /// common than the tell this replaces: a country's biggest city's clock.
+    static func timeZone(forCity city: String, countryCode: String? = nil) -> String? {
+        let wanted = normalizedPlace(city)
+        guard wanted.count > 2 else { return nil }
+        var match: String?
+        for identifier in TimeZone.knownTimeZoneIdentifiers {
+            guard let last = identifier.split(separator: "/").last.map(String.init),
+                  normalizedPlace(last) == wanted else { continue }
+            if match == nil { match = identifier }
+            // A zone names its country in the first part, so a city the answer's
+            // own country also has wins over one that merely shares its name.
+            if let code = countryCode, let found = match,
+               timeZone(found, isIn: code) { return found }
+        }
+        return match
+    }
+
+    /// True when the zone sits in this country, judged from the phone's own
+    /// table of city codes: the zone's first part is not a country, so the
+    /// capital city of the country is the one honest probe of it.
+    private static func timeZone(_ identifier: String, isIn countryCode: String) -> Bool {
+        guard let capital = table[countryCode.uppercased()]?.zone else { return false }
+        let left = identifier.split(separator: "/").first.map(String.init) ?? ""
+        let right = capital.split(separator: "/").first.map(String.init) ?? ""
+        return !left.isEmpty && left == right
+    }
+
+    private static func normalizedPlace(_ text: String) -> String {
+        text.lowercased().filter { $0.isLetter }
     }
 
     /// The country this device is set to, as far as its own settings tell us.

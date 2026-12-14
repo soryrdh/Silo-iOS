@@ -343,13 +343,20 @@ struct Silo: Identifiable, Codable, Hashable {
 
     /// The zone the persona reports. The probe's own zone wins, unless it is
     /// UTC/GMT: that is the value being removed, not a country's zone.
+    ///
+    /// When the answer named a city but no usable zone, the city's own zone is
+    /// used (build #62): an address in Los Angeles with New York's clock was the
+    /// one thing a page could still set against the IP it read.
     private static func zone(for persona: RegionMap.Persona, region: ProxyRegion) -> String {
+        let fromCity = region.city.flatMap {
+            RegionMap.timeZone(forCity: $0, countryCode: region.countryCode)
+        }
         guard let zone = region.timeZoneIdentifier, !zone.isEmpty else {
-            return persona.timeZone
+            return fromCity ?? persona.timeZone
         }
         let lowered = zone.lowercased()
         if lowered == "utc" || lowered == "gmt" || lowered == "etc/utc" || lowered == "etc/gmt" {
-            return persona.timeZone
+            return fromCity ?? persona.timeZone
         }
         return zone
     }
