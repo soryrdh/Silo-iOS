@@ -5,15 +5,19 @@ import SwiftUI
 struct SelfCheckView: View {
     let silo: Silo
     let proxy: ProxySettings?
+    /// Where this phone's own connection exits, so a book without a proxy is
+    /// read with the persona its pages get.
+    let directRegion: ProxyRegion?
 
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: SiloStore
     @StateObject private var check: CelluCheck
 
-    init(silo: Silo, proxy: ProxySettings?) {
+    init(silo: Silo, proxy: ProxySettings?, directRegion: ProxyRegion? = nil) {
         self.silo = silo
         self.proxy = proxy
-        _check = StateObject(wrappedValue: CelluCheck(silo: silo, proxy: proxy))
+        self.directRegion = directRegion
+        _check = StateObject(wrappedValue: CelluCheck(silo: silo, proxy: proxy, directRegion: directRegion))
     }
 
     var body: some View {

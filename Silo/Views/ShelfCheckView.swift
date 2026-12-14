@@ -73,7 +73,9 @@ struct ShelfCheckView: View {
     }
 
     private func runCheck() {
-        check.run(store.silos.filter { !$0.isTemporary }) { store.proxy(for: $0) }
+        check.run(store.silos.filter { !$0.isTemporary },
+                  proxyFor: { store.proxy(for: $0) },
+                  directRegion: store.directRegion)
     }
 
     @ViewBuilder

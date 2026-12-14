@@ -308,11 +308,19 @@ struct Silo: Identifiable, Codable, Hashable {
         }
 
         // Where the traffic leaves from: the proxy's detected exit region. A
-        // proxy whose exit has not been detected yet cannot supply one, so it
-        // borrows the device's own connection's region — a real country and
-        // zone, never the old en_US/UTC placeholder that a wall reads as an
-        // edited clock.
-        if let proxy = proxy, let exit = proxy.region ?? directRegion {
+        // proxy that has not answered yet supplies nothing, and the phone's own
+        // connection is not its exit: borrowing that country put the phone's
+        // clock behind the proxy's address, which is the mismatch this method
+        // exists to prevent (build #74). The page opens on the phone's own
+        // persona, `SiloStore.detectRegion` asks the proxy as the page opens,
+        // and the page is rebuilt when the answer lands.
+        if let proxy = proxy {
+            guard let exit = proxy.region else {
+                let fallback = RegionMap.devicePersona
+                copy.localeIdentifier = fallback.locale
+                copy.timeZoneIdentifier = fallback.timeZone
+                return copy
+            }
             let persona = RegionMap.persona(for: exit.countryCode) ?? RegionMap.devicePersona
             copy.localeIdentifier = persona.locale
             copy.timeZoneIdentifier = Silo.zone(for: persona, region: exit)

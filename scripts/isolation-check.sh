@@ -207,6 +207,18 @@ check "9e the local getters, the constructor, the parser and Temporal follow it"
 check "9f the check page reads every clock in one row" \
   "grep -q 'function clockText' Silo/Resources/self-check.html && grep -q 'add(.Clock., clockText())' Silo/Resources/self-check.html"
 
+# ---- Build #74: the clock follows the exit through a proxy or a VPN too.
+check "9g a proxied Cellu never borrows the phone's own region" \
+  "grep -q 'if let proxy = proxy {' Silo/Models/Silo.swift && ! grep -q 'proxy.region ?? directRegion' Silo/Models/Silo.swift"
+check "9h a proxy that never answered is asked as a page opens" \
+  "grep -q 'func detectRegion(for proxyID: UUID)' Silo/Store/SiloStore.swift && grep -q 'store.detectRegion(for: proxy.id)' Silo/Views/BrowserScreen.swift"
+check "9i the open page is built again when the persona moves" \
+  "grep -q 'onChange(of: persona)' Silo/Views/BrowserScreen.swift"
+check "9j a changed tunnel beats the trust window" \
+  "grep -q '!tunnelChanged, directRegion != nil' Silo/Store/SiloStore.swift"
+check "9k the check reads the persona, not the stored book" \
+  "grep -q 'silo.matched(to: proxy, directRegion: directRegion)' Silo/Web/SelfCheck.swift"
+
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
 exit "$fail"

@@ -31,6 +31,14 @@ struct BrowserScreen: View {
         silo.matched(to: store.proxy(for: silo), directRegion: store.directRegion)
     }
 
+    /// The clock and language the pages are built with. When these move — a
+    /// proxy answered where it exits, or a VPN came on — the open page is built
+    /// again with the new persona instead of keeping the old clock until the
+    /// Cellu is reopened (build #74).
+    private var persona: String {
+        resolved.timeZoneIdentifier + "|" + resolved.localeIdentifier
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if let key = active, let model = models[key] {
@@ -52,8 +60,13 @@ struct BrowserScreen: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             store.markOpened(silo)
+            // The phone's VPN may have moved since the app was last looked at,
+            // so where this connection exits is asked again here. A fresh
+            // answer costs nothing; a stale one names another country.
+            store.detectDirectRegion()
             restore()
         }
+        .onChange(of: persona) { _, _ in rebuild() }
         .onDisappear {
             // Leaving the screen keeps the sessions alive; the page is written
             // down for the tab that was on screen, so the Cellu also comes back
@@ -89,6 +102,13 @@ struct BrowserScreen: View {
     /// that was opened before is left alone, so it comes back where it was.
     private func activate(_ tab: BrowserTabs.Tab) {
         if models[tab.id] == nil {
+            // A proxy that has never answered cannot name its exit, so the page
+            // would open on the phone's clock behind the proxy's address. It is
+            // asked as the page opens, and the page is built again when the
+            // answer lands.
+            if let proxy = store.proxy(for: silo), proxy.region == nil {
+                store.detectRegion(for: proxy.id)
+            }
             models[tab.id] = store.sessions.model(for: resolved, tab: tab.id, startURL: tab.url)
         }
         active = tab.id
@@ -275,7 +295,7 @@ struct BrowserPane: View {
             }
         }
         .sheet(isPresented: $showCheck) {
-            SelfCheckView(silo: silo, proxy: store.proxy(for: silo))
+            SelfCheckView(silo: silo, proxy: store.proxy(for: silo), directRegion: store.directRegion)
                 .environmentObject(store)
         }
         .sheet(isPresented: $showHistory) {

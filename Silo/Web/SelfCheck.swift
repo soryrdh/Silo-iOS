@@ -214,8 +214,11 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
     private var exited = false
     private var finished = false
 
-    init(silo: Silo, proxy: ProxySettings?) {
-        self.silo = silo
+    init(silo: Silo, proxy: ProxySettings?, directRegion: ProxyRegion? = nil) {
+        // The reading is the persona the pages are built with, not the book's
+        // stored values. A check run through a proxy used to report the phone's
+        // own clock, which read as a mismatch against the exit (build #74).
+        self.silo = silo.matched(to: proxy, directRegion: directRegion)
         self.proxy = proxy
         super.init()
     }
@@ -387,6 +390,8 @@ final class ShelfCheck: ObservableObject {
 
     private var queue: [Silo] = []
     private var proxyFor: (Silo) -> ProxySettings? = { _ in nil }
+    /// Where this phone's own connection exits, for the books without a proxy.
+    private var directRegion: ProxyRegion? = nil
     private var index = 0
     private var checks: [CelluCheck] = []
 
@@ -399,8 +404,11 @@ final class ShelfCheck: ObservableObject {
         }.count
     }
 
-    func run(_ silos: [Silo], proxyFor: @escaping (Silo) -> ProxySettings?) {
+    func run(_ silos: [Silo],
+             proxyFor: @escaping (Silo) -> ProxySettings?,
+             directRegion: ProxyRegion? = nil) {
         self.proxyFor = proxyFor
+        self.directRegion = directRegion
         queue = silos
         rows = silos.map { Row(id: $0.id, name: $0.name, visitorID: nil, verdict: .waiting) }
         checks.removeAll()
@@ -419,7 +427,7 @@ final class ShelfCheck: ObservableObject {
         let silo = queue[index]
         rows[index].verdict = .checking
         progress = "\(index + 1) of \(queue.count)"
-        let check = CelluCheck(silo: silo, proxy: proxyFor(silo))
+        let check = CelluCheck(silo: silo, proxy: proxyFor(silo), directRegion: directRegion)
         checks.append(check)
         let rowAt = index
         check.onFinish = { [weak self, weak check] in

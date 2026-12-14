@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-73'
-$title = 'Cellu 50.0 (build 73)'
-$notes = 'Cellu 50.0, build 73. The clock follows the persona on every path a page can read. The local getters used to answer from the phone zone while the offset gave the persona one; Date() without new printed the phone zone; a date-time string without a zone was parsed in the phone zone; and Temporal, where WebKit has it, named the phone zone. All four now answer from the silo zone, and the check page has a Clock row that reads all five clocks at once. Unsigned IPA for sideloading.'
+$tag = 'build-74'
+$title = 'Cellu 50.5 (build 74)'
+$notes = 'Cellu 50.5, build 74. The clock now follows the exit when a proxy or a VPN moves it. A Cellu with a proxy that had never answered used the phone own country, which put the phone clock behind the proxy address; such a proxy is now asked as the page opens. A page already open is built again when the exit moves, so a VPN turned on mid-visit is followed at once. A tunnel that came on or went away is no longer trusted for fifteen minutes, and Test this Cellu reads the persona its pages get instead of the stored book. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

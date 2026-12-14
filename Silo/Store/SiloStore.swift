@@ -59,6 +59,10 @@ final class SiloStore: ObservableObject {
     /// it for the same saved answer.
     private var exitProbeRunning = false
 
+    /// Proxies whose exit region is being asked for right now, so a page that
+    /// opens twice does not send the same probe twice.
+    private var proxyProbes: Set<UUID> = []
+
     /// The pages each Cellu has visited, newest first, keyed by the Cellu's id.
     /// A Cellu's list is its own: it is never shown in another Cellu, and it
     /// goes when the Cellu goes.
@@ -499,7 +503,7 @@ final class SiloStore: ObservableObject {
     /// this Cellu's own agent, proxy and injected layer, thrown away when it
     /// answers; the record keeps the row.
     private func checkNewCellu(_ silo: Silo) {
-        let check = CelluCheck(silo: silo, proxy: proxy(for: silo))
+        let check = CelluCheck(silo: silo, proxy: proxy(for: silo), directRegion: directRegion)
         newCelluChecks.append(check)
         check.onFinish = { [weak self, weak check] in
             guard let self, let check else { return }
@@ -1768,7 +1772,10 @@ final class SiloStore: ObservableObject {
         if tunnelChanged { phoneTunnel = tunnel }
         let last = UserDefaults.standard.object(forKey: SiloStore.directRegionCheckedKey) as? Date
         let trustWindow: TimeInterval = tunnel.isActive ? 15 * 60 : 6 * 3600
-        if !force, directRegion != nil, let last,
+        // A tunnel that came on or went away since the last answer makes that
+        // answer describe a connection the phone no longer has, so it is not
+        // trusted for even the fifteen minutes a tunnel gets (build #74).
+        if !force, !tunnelChanged, directRegion != nil, let last,
            Date().timeIntervalSince(last) < trustWindow {
             return
         }
@@ -1802,6 +1809,30 @@ final class SiloStore: ObservableObject {
                 case .failure:
                     break
                 }
+            }
+        }
+    }
+
+    /// Asks a proxy that has never answered where it exits, so a Cellu that
+    /// browses through it does not report the phone's clock behind the proxy's
+    /// address (build #74). Called as a page opens through that proxy; the
+    /// answer is saved, and the books using the proxy get a fresh view, so the
+    /// page is rebuilt with the exit's own clock.
+    func detectRegion(for proxyID: UUID) {
+        guard let index = proxies.firstIndex(where: { $0.id == proxyID }),
+              proxies[index].region == nil,
+              !proxyProbes.contains(proxyID) else { return }
+        proxyProbes.insert(proxyID)
+        let proxy = proxies[index]
+        ProxyProbe.detect(proxy) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.proxyProbes.remove(proxyID)
+                guard case .success(let region) = result,
+                      let at = self.proxies.firstIndex(where: { $0.id == proxyID }) else { return }
+                self.proxies[at].region = region
+                self.persist()
+                self.refreshSilosUsing(self.proxies[at])
             }
         }
     }
