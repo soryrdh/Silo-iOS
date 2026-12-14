@@ -13,15 +13,20 @@ on:
 
 jobs:
   ipa:
-    # macos-latest is arm64, and its runners were not handed out at all on
-    # 2026-12-10: two jobs in a row ended with "The job was not acquired by
-    # Runner of type hosted even after multiple attempts". The Intel image gave
-    # the same arm64 device binary (-sdk iphoneos) and its pool started, so it
-    # carried every build until 2026-12-14, when four dispatches in a row were
-    # refused the same way and the Intel pool never handed out a machine. The
-    # build is arm64 either way (-sdk iphoneos), so the newest pool is tried
-    # first; if it is refused too, put macos-15-intel back.
-    runs-on: macos-26
+    # Two pools, one build. On 2026-12-14 GitHub answered every dispatch with
+    # "The job was not acquired by Runner of type hosted even after multiple
+    # attempts" and its own annotation named the reason: "Due to capacity
+    # constraints, jobs targeting macOS arm64 runners may experience longer
+    # queue times." The Intel pool was refused the same way four times in a
+    # row. Both legs queue at once, so whichever pool hands out a machine first
+    # makes the IPA; the other leg is cancelled and the run reads as failed,
+    # which is why the artifact is taken from the leg that finished. The device
+    # binary is arm64 either way (-sdk iphoneos).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-26]
+    runs-on: ${{ matrix.os }}
     # Needed to create the release and upload the IPA to it.
     permissions:
       contents: write
@@ -104,7 +109,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Silo-unsigned-ipa
+          name: Silo-unsigned-ipa-${{ matrix.os }}
           path: Silo-unsigned.ipa
           if-no-files-found: error
 
@@ -113,6 +118,8 @@ jobs:
       # so this URL never changes:
       #   https://github.com/aloayeigueh-stack/Silo-iOS/releases/latest/download/Silo-unsigned.ipa
       - name: Publish the IPA as a release
+        # One leg publishes, so two machines cannot race for the same tag.
+        if: matrix.os == 'macos-15-intel'
         uses: softprops/action-gh-release@v2
         with:
           # A repository counts its own runs from 1, so a fresh or mirrored repo
