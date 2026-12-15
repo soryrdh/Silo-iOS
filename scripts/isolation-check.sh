@@ -219,6 +219,12 @@ check "9j a changed tunnel beats the trust window" \
 check "9k the check reads the persona, not the stored book" \
   "grep -q 'silo.matched(to: proxy, directRegion: directRegion)' Silo/Web/SelfCheck.swift"
 
+# ---- Build #75: the check page names a clock that disagrees with the exit.
+check "9l the check compares the clock zone with the exit country" \
+  "grep -q 'struct ClockExitComparison' Silo/Web/SelfCheck.swift && grep -q 'MISMATCH: the clock says' Silo/Web/SelfCheck.swift"
+check "9m both check screens show the MISMATCH flag" \
+  "grep -q 'clockVsExitRow(comparison)' Silo/Views/SelfCheckView.swift && grep -q 'Clock vs exit' Silo/Views/ShelfCheckView.swift && grep -q 'MISMATCH' Silo/Views/SelfCheckView.swift"
+
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
 exit "$fail"

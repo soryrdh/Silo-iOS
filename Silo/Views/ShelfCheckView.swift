@@ -82,7 +82,7 @@ struct ShelfCheckView: View {
     private func rowView(_ row: ShelfCheck.Row) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                icon(for: row.verdict)
+                icon(for: row)
                 Text(row.name)
                     .font(.headline)
                 Spacer()
@@ -96,6 +96,23 @@ struct ShelfCheckView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+
+            // The clock a page read against the country it leaves from. A
+            // mismatch is a red MISMATCH flag with both sides named, so it is
+            // seen here without opening the Cellu (build #75).
+            if let clock = row.clock {
+                if clock.agrees {
+                    Text("Clock vs exit: \(clock.summary)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Label(clock.summary, systemImage: "exclamationmark.octagon.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
 
             if needsFix(row.verdict) {
                 Button {
@@ -125,6 +142,18 @@ struct ShelfCheckView: View {
         store.giveNewIdentity(to: silo)
         fixing = nil
         runCheck()
+    }
+
+    /// The row's icon. A green "new visitor" that also carries a clock
+    /// mismatch is shown as a red flag instead: the verdict is about the
+    /// visitor ID, the mismatch is about the exit, and both are read here.
+    @ViewBuilder
+    private func icon(for row: ShelfCheck.Row) -> some View {
+        if row.clock?.agrees == false, row.verdict == .new {
+            Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(.red)
+        } else {
+            icon(for: row.verdict)
+        }
     }
 
     @ViewBuilder

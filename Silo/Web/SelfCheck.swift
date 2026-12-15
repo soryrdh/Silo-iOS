@@ -177,6 +177,54 @@ enum VisitorLedger {
     }
 }
 
+/// Compares the zone a page read for its clock with the country the exit
+/// address sits in. A clock in another country is a tell a page can set against
+/// the IP it read, so both check screens name it in one line (build #75).
+struct ClockExitComparison: Equatable {
+    let clockZone: String
+    let exit: ProxyRegion
+
+    /// True when the clock's zone is one this exit may legitimately keep: the
+    /// zone the probe named, the zone of the city it named, or the country's
+    /// own zone.
+    var agrees: Bool { allowed.contains(clockZone) }
+
+    var exitLabel: String {
+        exit.countryName.map { "\($0) (\(exit.countryCode))" } ?? exit.countryCode
+    }
+
+    /// One line for a screen. The mismatch names both sides, so the reader can
+    /// see which clock and which country disagree.
+    var summary: String {
+        if agrees { return "Matches: \(clockZone) belongs to \(exitLabel)." }
+        let expected = allowed.first ?? "no zone"
+        return "MISMATCH: the clock says \(clockZone), the exit is \(exitLabel) — expected \(expected)."
+    }
+
+    /// The zones the exit's clock may be in. UTC is never one of them: it is
+    /// the value being removed, not a country's clock.
+    private var allowed: [String] {
+        var zones: [String] = []
+        if let zone = exit.timeZoneIdentifier, !zone.isEmpty, !ClockExitComparison.isUTC(zone) {
+            zones.append(zone)
+        }
+        if let city = exit.city,
+           let zone = RegionMap.timeZone(forCity: city, countryCode: exit.countryCode),
+           !zones.contains(zone) {
+            zones.append(zone)
+        }
+        if let zone = RegionMap.persona(for: exit.countryCode)?.timeZone, !zones.contains(zone) {
+            zones.append(zone)
+        }
+        return zones
+    }
+
+    private static func isUTC(_ zone: String) -> Bool {
+        let upper = zone.uppercased()
+        return upper == "UTC" || upper == "GMT" || upper == "ETC/UTC" || upper == "ETC/GMT"
+    }
+}
+
 /// Runs the check: one throwaway web view, the Cellu's own proxy and agent, the
 /// app's check page, and the JSON the page posts back.
 ///
@@ -200,6 +248,14 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
     var sameExit: VisitorLedger.Entry? { matches.sameExit }
     @Published private(set) var exit: ProxyRegion?
     @Published private(set) var exitMessage: String?
+
+    /// The clock a page read against the country the exit address sits in, or
+    /// nil until the reading has a zone and the exit has an address.
+    var clockVsExit: ClockExitComparison? {
+        guard let report, let exit,
+              let zone = report.signal("Time zone"), !zone.isEmpty else { return nil }
+        return ClockExitComparison(clockZone: zone, exit: exit)
+    }
     /// True once the reading, the address and the ledger row are all settled.
     @Published private(set) var isSettled = false
 
@@ -382,6 +438,8 @@ final class ShelfCheck: ObservableObject {
         var name: String
         var visitorID: String?
         var verdict: Verdict
+        /// The clock against the exit, when both were read.
+        var clock: ClockExitComparison? = nil
     }
 
     @Published private(set) var rows: [Row] = []
@@ -442,6 +500,7 @@ final class ShelfCheck: ObservableObject {
     private func fill(rowAt: Int, from check: CelluCheck) {
         guard rows.indices.contains(rowAt) else { return }
         rows[rowAt].visitorID = check.report?.visitorId
+        rows[rowAt].clock = check.clockVsExit
         if case .failed(let message) = check.phase {
             rows[rowAt].verdict = .failed(message)
             return

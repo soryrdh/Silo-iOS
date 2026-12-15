@@ -36,6 +36,11 @@ struct SelfCheckView: View {
                     if let exit = check.exit {
                         row("Address", exit.ip ?? "not reported")
                         row("Country", exit.countryName.map { "\($0) (\(exit.countryCode))" } ?? exit.countryCode)
+                        if let comparison = check.clockVsExit {
+                            clockVsExitRow(comparison)
+                        } else if check.report != nil {
+                            row("Clock vs exit", "Not compared: the page did not report a time zone.")
+                        }
                     } else if let message = check.exitMessage {
                         row("Address", message)
                     } else {
@@ -164,6 +169,32 @@ struct SelfCheckView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// The clock against the exit, in one line: a green Matches, or a red
+    /// MISMATCH with both sides named. A mismatch is the one thing a page can
+    /// set against the IP it read, so it is a flag and not a footnote (build
+    /// #75).
+    @ViewBuilder
+    private func clockVsExitRow(_ comparison: ClockExitComparison) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Clock vs exit")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if comparison.agrees {
+                Label("Matches", systemImage: "checkmark.circle.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.green)
+            } else {
+                Label("MISMATCH", systemImage: "exclamationmark.octagon.fill")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(.red)
+            }
+            Text(comparison.summary)
+                .font(.system(.footnote, design: .monospaced))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
