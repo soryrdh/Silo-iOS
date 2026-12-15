@@ -822,6 +822,28 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-15, build #76 / 51.5: a moved exit is followed, the first page waits for a new proxy's exit, and the check compares the language too**
+  (`04478d4`, compile fix `2c2e945`, run `49446935060` on `aloayeigueh-stack`, artifact `16836263048`,
+  built commit `8ba90710`): the owner asked to fix the five gaps from the review, and all five are in. (1) A
+  proxy whose saved exit is old is asked again on page open (`SiloStore.proxyTrustWindow`, 6 h;
+  `ProxySettings.lastProbed` records an attempt so a failing probe is not retried on every open; the answer
+  is now saved with `persistProxies()` — the old code called `persist()`, which writes only the silos), and a
+  check whose clock or language disagrees with the exit saves the exit it measured (`adoptMeasuredExit` /
+  `CelluCheck.onDisagreement`) and the open page is rebuilt. (2) The first page behind a proxy with no exit
+  waits up to 2 s for the probe answer (`waitingForExit` in `BrowserScreen`, `proxyProbeWaiters` in the
+  store) with a spinner, instead of opening on the phone's clock. (3) A plain connection is trusted for 1
+  hour (was 6); an `NWPathMonitor` asks again at once when the network path changes, and a changed direct
+  region discards the direct books' views (`refreshDirectSilos`). (4) Both check screens show a
+  `Language vs exit` line beside the clock line (`LanguageExitComparison`; `RegionMap.secondaryLanguages`
+  accepts a bilingual country's other language), and the shelf row's red flag reads both lines. (5) A Cellu
+  card whose usable proxy has no exit shows an orange triangle and `Exit not detected` instead of the proxy
+  name. Checks 9n–9s in `isolation-check.sh`. The first run (`49444449901`) failed to compile (`= []` for a
+  dictionary) and `2c2e945` fixed it. **IPA 2,681,304 bytes, md5 `abbf920311d8a18e202b0cab58f06b23`**, plist
+  `51.5`, on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and
+  `silo-ios\artifacts\build-76\`; the asset downloaded back from all four accounts hashed the same;
+  released as `build-76` — "Cellu 51.5 (build 76)" — on `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee`
+  and `soryrdh`. The ten changed files went into `aloayeigueh-stack` through the contents API; `04478d4` and
+  `2c2e945` were pushed to `soryrdh` and `n2dckjj6nn-arch`. **Runtime unverified: no Mac, no device.**
 - **2026-12-14, build #75 / 51.0: the check screens name a clock that disagrees with the exit**
   (`ecb730f`, run `49437090792` on `aloayeigueh-stack`, artifact `16831048632`): the owner asked for
   the mismatch to be visible on the phone. `ClockExitComparison` in `Silo/Web/SelfCheck.swift`
@@ -2411,33 +2433,26 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for device feedback on Cellu 51.0 (build 75).** It is out: IPA 2,660,313 bytes, md5
-   `4bb82a88f117fed9ba0815261269e400`, release `build-75` on all four accounts, `G:\My Drive\Cellu.ipa`
+1. **Ask for device feedback on Cellu 51.5 (build 76).** It is out: IPA 2,681,304 bytes, md5
+   `abbf920311d8a18e202b0cab58f06b23`, release `build-76` on all four accounts, `G:\My Drive\Cellu.ipa`
    refreshed. No phone has run it. Check, in this order:
-   **(a) the Clock vs exit line on both check screens, and the clock following the exit.** In Test
-   this Cellu, the Exit section now has a `Clock vs exit` row: green `Matches: <zone> belongs to
-   <country>` when the clock zone is in the exit country, or a red `MISMATCH: the clock says <zone>,
-   the exit is <country> — expected <zone>` when they disagree. Check every Cellu shows the same line
-   under each Cellu, and a new Cellu with a mismatch gets a red flag icon. A mismatch with a proxy or
-   VPN on is the tell to report; a Cellu with no proxy on a phone set to another zone will also show
-   a mismatch, which is true. Behind a proxy whose region was never detected, the page is asked about
-   its exit as it opens, so the Exit row and the Clock row name one country. Turn the phone's VPN on
-   with Cellu open: the open page is built again and the clock moves to the tunnel's country; turn it
-   off and it moves back. The `Clock` row must say `(same)`, not `(SPLIT)`, and a page's own script
-   that reads `new Date().getHours()`, `Date()`, `new Date("2026-06-01T12:00:00")` or
-   `Temporal.Now.timeZoneId()` must get that same zone.
-   **(b) the clipboard cannot be read by a page** (49.5, still unseen). A script gets `NotAllowedError`
-   from `navigator.clipboard.read` and `readText`, `execCommand("paste")` is refused, copy, cut and
-   `writeText` still work, and a paste the user makes with their own finger still reaches the field.
-   **(c) the clipboard is emptied as Cellu leaves the front** (49.0, still unseen). Copy inside Cellu,
-   switch to another app, and the clipboard there is empty; copy in another app, come back, and that
-   copy is still there.
-   **(d) the 48.5 fixes.** The Location row names the city, Apple Pay builds a session and refuses only
-   the payment, a page's own `Worker` sees the persona, a memory-only Cellu answers
-   `navigator.storage.estimate()` with a real quota, and the phone picker stops at this phone's release.
-   If a page still stops early, the 45.5 rule stands: look at `RuleBuilder.trackerDomains` or the
-   per-identity proxy, not the list file (`node Tools/lists.test.mjs` proves the list carries no
-   whole-host block).
+   **(a) a moved exit is followed and corrected.** With a proxy whose exit region is old or has changed (a
+   rotating IP proxy is the case to try), opening the Cellu asks again and the page moves to the new
+   country and clock. If a check still reports a clock or language `MISMATCH`, the exit it measured is
+   saved and the open page is rebuilt with that clock.
+   **(b) a brand-new proxy waits for its exit.** With a proxy that has never answered, opening the Cellu
+   shows a spinner for a moment, then the page already on the exit's clock and never on the phone's.
+   **(c) a new network path asks again.** On the phone's own connection, switch between Wi-Fi and cellular
+   while a direct Cellu is open: the clock follows the new path. A plain connection's answer is now trusted
+   for one hour instead of six.
+   **(d) Language vs exit on both check screens.** Test this Cellu shows a `Language vs exit` row under
+   `Clock vs exit`, green `Matches` or red `MISMATCH`; Check every Cellu shows the same line under each
+   Cellu and turns the row's icon red when either line mismatches. A bilingual exit (Canada with French,
+   for one) must not be flagged for its other language.
+   **(e) the Cellu card mark.** A Cellu whose usable proxy has no exit shows an orange triangle and
+   `Exit not detected` on its card until its exit is known.
+   The build 75 checks still apply: the `Clock vs exit` line, the `Clock` row saying `(same)` and not
+   `(SPLIT)`, and the clock following a VPN or proxy on and off with a page open.
 2. **Ask for NOOK n110 / 43.0 device feedback.** Install the `ios-43.0` release or `G:\My Drive\Nook.ipa`
    (1,136,562 bytes, md5 `c24fb482fa2733a30840bbe7542ea2e6`). Check: a hold on `123` answers in 0.15 s on
    the alphabet page and 0.2 s on the bottom row and the controls page, a hold on shift answers in 0.15 s,
@@ -2478,6 +2493,24 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-15 — Cellu 51.5 / build 76: follow a moved exit, wait for a new proxy's exit, compare the language
+
+The owner asked to fix the five gaps from the review. Code `04478d4` (compile fix `2c2e945`): a proxy's
+saved exit is asked again after 6 h, and when a check disagrees the measured exit is adopted
+(`adoptMeasuredExit`); the first page behind an unanswered proxy waits up to 2 s for the probe; a plain
+connection's direct region is trusted for 1 h and an `NWPathMonitor` asks again on a path change;
+`LanguageExitComparison` adds a `Language vs exit` line to both check screens; a Cellu card whose proxy has
+no exit says `Exit not detected`. `detectRegion` now also saves the proxy list with `persistProxies()`
+(it called `persist()`, which writes only the silos). Checks 9n–9s pass. Run `49444449901` failed to
+compile (`= []` for a dictionary) and was fixed in `2c2e945`; run `49446935060` on `aloayeigueh-stack`
+succeeded (artifact `16836263048`, built commit `8ba90710`). The ten files went into `aloayeigueh-stack`
+through the contents API; both commits were pushed to `soryrdh` and `n2dckjj6nn-arch`.
+
+**Shipped.** IPA 2,681,304 bytes, md5 `abbf920311d8a18e202b0cab58f06b23`, plist 51.5; on
+`G:\My Drive\Cellu.ipa`, in `silo-ios\artifacts\Silo-unsigned.ipa` and `silo-ios\artifacts\build-76\`; the
+asset downloaded back from all four accounts hashed the same. Release `build-76`, "Cellu 51.5 (build 76)",
+on the four accounts. **Not run on a phone: no Mac and no device here.**
 
 ### 2026-12-14 — Cellu 51.0 / build 75: a Clock vs exit line with a MISMATCH flag
 
