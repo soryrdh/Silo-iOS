@@ -64,7 +64,7 @@ final class SiloStore: ObservableObject {
     /// opens twice does not send the same probe twice.
     private var proxyProbes: Set<UUID> = []
     /// Screens waiting for one proxy's probe to settle, told when it does.
-    private var proxyProbeWaiters: [UUID: [() -> Void]] = []
+    private var proxyProbeWaiters: [UUID: [() -> Void]] = [:]
 
     /// How long a proxy's saved exit is trusted before a page opening through
     /// it asks again. A rotating proxy can move to another country at any time,
