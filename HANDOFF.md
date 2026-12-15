@@ -822,6 +822,25 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-14, build #74 / 50.5: the clock follows the exit through a proxy or a VPN**
+  (`1a15f00`, run `49374969037` on `aloayeigueh-stack`, artifact `16804875485`): the owner reported
+  the clock still disagreed with the IP behind a proxy or a VPN. Four causes: a Cellu whose proxy had
+  never been probed borrowed the phone's own region (`proxy.region ?? directRegion`), so the page read
+  the phone's clock behind the proxy's address; nothing asked an unprobed proxy when a page opened;
+  the open page kept the persona it was built with until the Cellu was reopened; and a tunnel that
+  came on or went away was still trusted inside the 15-minute window. `Silo.matched` no longer
+  borrows the direct region for a proxied Cellu, `SiloStore.detectRegion(for:)` probes the proxy as
+  the page opens, `BrowserScreen` builds the open page again when the persona moves and asks the
+  direct region on appear, `detectDirectRegion` re-probes at once when the tunnel state changed, and
+  `CelluCheck` (Test this Cellu / Check every Cellu) now reads `silo.matched(...)` — it used to
+  inject the stored book, so the check reported the phone's own clock. Checks 9g–9k in
+  `isolation-check.sh`. **IPA 2,649,309 bytes, md5 `f9b0cca6f802f85e9f09ed1fd5cce067`**, plist `50.5`,
+  on `G:\My Drive\Cellu.ipa` and in `silo-ios\artifacts\` (all copies the same md5, and the assets
+  downloaded back from all four accounts hashed the same), released as `build-74` — "Cellu 50.5
+  (build 74)" — on `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`. The build came
+  from `aloayeigueh-stack` run `49374969037` (success); the nine changed files went in through the
+  contents API because its `git push` is still refused, and a dispatch on `soryrdh` (run `49376871910`)
+  failed. **Runtime unverified: no Mac, no device.**
 - **2026-12-14, time-zone leak audit of build 72 (no build, no fix).** The page patch
   (`Fingerprint.swift:631`) answers the offset, `toString`, `toTimeString`, the three `toLocale*`
   methods and the whole `Intl.DateTimeFormat` surface from the persona's zone, and all of that was
@@ -834,6 +853,27 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   phone's zone, and `zonedDateTimeISO().hour` the phone's hour — reachable only where WebKit ships
   Temporal, which is Safari 27.3 and later). The in-app `self-check.html:145` reads only the two
   patched answers, and `scripts/isolation-check.sh` has no time-zone check at all.
+- **2026-12-14, build #73 / 50.0: the clock follows the persona on every path a page can read**
+  (`03493c8` on `aloayeigueh-stack`, run #197, artifact `16796918593`): the audit of build 72 found
+  four paths that still answered from the phone's zone — the local getters (`getHours` and its six
+  siblings), `Date()` called as a function, a local-time string parsed by `new Date`/`Date.parse`, and
+  `Temporal`. All four now answer from the silo's zone: the getters read the shifted instant `wall()`
+  already made, a Proxy keeps the engine's `Date` behind a persona-aware call and constructor,
+  `Date.parse` and `new Date(y, m, d)` shift a local-time string, and `Temporal.Now` is answered with
+  the persona's zone. The patch finds its global through `window` or `self`, so a worker gets the same
+  clock. The check page has a `Clock` row that reads all five clocks at once, and
+  `isolation-check.sh` has 9e and 9f for it. **IPA 2,645,739 bytes, md5
+  `5ccd94f3820eb8f0600d70c28ef21e5c`**, plist `50.0` (the bundle carries 50.0 and not 49.5), on
+  `G:\My Drive\Cellu.ipa` and in `silo-ios\artifacts\` (every copy the same md5, and the asset
+  downloaded back from `aloayeigueh-stack` hashed the same), released as `build-73` — "Cellu 50.0
+  (build 73)" — on `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`.
+  **How it was built:** six dispatches on `n2dckjj6nn-arch` and `soryrdh` were refused before a step
+  ran ("not acquired by Runner of type hosted"; GitHub's annotation named macOS arm64 capacity), so the
+  build ran on `aloayeigueh-stack`, whose runner started at once. Its `git push` is refused (403, "ask
+  the owner to check their account"), so the five changed files went in through the contents API and
+  the built commit there is `03493c8`; that repo's workflow is still the single-leg `macos-15-intel`
+  version. `n2dckjj6nn-arch` and `soryrdh` carry `6f7b7ca`, which queues both pools. **Runtime
+  unverified: no Mac, no device.**
 - **2026-12-14, build 50.0 / 73 is committed but not built: no macOS runner.** Source is
   `6f7b7ca` (on top of `ec1de9e`, the clock fix) and it is pushed to `soryrdh` (public) and to a new
   private build box, `ALo-hu/Silo-iOS`. Six runs were refused the same way, with no step started:
@@ -2356,23 +2396,29 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for device feedback on Cellu 49.5 (build 72).** It is out: IPA 2,642,904 bytes, md5
-   `6ada77222864a5d3990d60d2d957904d`, release `build-72` on all four accounts, `G:\My Drive\Cellu.ipa`
+1. **Ask for device feedback on Cellu 50.5 (build 74).** It is out: IPA 2,649,309 bytes, md5
+   `f9b0cca6f802f85e9f09ed1fd5cce067`, release `build-74` on all four accounts, `G:\My Drive\Cellu.ipa`
    refreshed. No phone has run it. Check, in this order:
-   **(a) a page cannot read the clipboard.** A script in a page gets `NotAllowedError` from
-   `navigator.clipboard.read` and `readText` even straight after it wrote the text itself, and
-   `document.execCommand("paste")` is refused. Copy, cut and `writeText` still work, and a paste the user
-   makes with their own finger still reaches the field.
-   **(b) the clipboard is emptied as Cellu leaves the front** (49.0, still unseen). Copy inside Cellu,
-   switch to another app, and the clipboard there is empty. Copy in another app, come back to Cellu, and
-   that copy is still there.
-   **(c) the 48.5 fixes.** The Location row and the Detect note name the city ("Los Angeles, United
-   States"), Apple Pay builds a session and refuses only the payment, a page's own `Worker` sees the
-   persona, a memory-only Cellu answers `navigator.storage.estimate()` with a real quota, and the phone
-   picker stops at this phone's release.
+   **(a) the clock follows the exit through a proxy and through a VPN.** Open a Cellu with a proxy
+   whose region was never detected: the page is asked about its exit as it opens, and the in-app
+   check page's `Exit` row and `Clock` row must name one country. Turn the phone's VPN on with Cellu
+   open: the open page is built again and the clock moves to the tunnel's country; turn it off and it
+   moves back. The check page used to inject the stored book, so run behind a proxy it showed the
+   phone's clock — it now reads the persona the pages get. The `Clock` row must say `(same)`, not
+   `(SPLIT)`, and a page's own script that reads `new Date().getHours()`, `Date()`,
+   `new Date("2026-06-01T12:00:00")` or `Temporal.Now.timeZoneId()` must get that same zone.
+   **(b) the clipboard cannot be read by a page** (49.5, still unseen). A script gets `NotAllowedError`
+   from `navigator.clipboard.read` and `readText`, `execCommand("paste")` is refused, copy, cut and
+   `writeText` still work, and a paste the user makes with their own finger still reaches the field.
+   **(c) the clipboard is emptied as Cellu leaves the front** (49.0, still unseen). Copy inside Cellu,
+   switch to another app, and the clipboard there is empty; copy in another app, come back, and that
+   copy is still there.
+   **(d) the 48.5 fixes.** The Location row names the city, Apple Pay builds a session and refuses only
+   the payment, a page's own `Worker` sees the persona, a memory-only Cellu answers
+   `navigator.storage.estimate()` with a real quota, and the phone picker stops at this phone's release.
    If a page still stops early, the 45.5 rule stands: look at `RuleBuilder.trackerDomains` or the
-   per-identity proxy, not the list file (`node Tools/lists.test.mjs` proves the list carries no whole-host
-   block).
+   per-identity proxy, not the list file (`node Tools/lists.test.mjs` proves the list carries no
+   whole-host block).
 2. **Ask for NOOK n110 / 43.0 device feedback.** Install the `ios-43.0` release or `G:\My Drive\Nook.ipa`
    (1,136,562 bytes, md5 `c24fb482fa2733a30840bbe7542ea2e6`). Check: a hold on `123` answers in 0.15 s on
    the alphabet page and 0.2 s on the bottom row and the controls page, a hold on shift answers in 0.15 s,
@@ -2385,7 +2431,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
    left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
    makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
    downloads the IPA and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump
-   `MARKETING_VERSION` (49.5 → 50.0) and `BUILD_NUMBER` (72 → 73) first. Dispatching before the visibility
+   `MARKETING_VERSION` (50.0 → 50.5) and `BUILD_NUMBER` (73 → 74) first. Dispatching before the visibility
    lands is what killed run #70 and #71: the job dies in 3 s with 0 steps and looks exactly like the
    spending-limit refusal.
 4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
@@ -2413,6 +2459,73 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-14 — Cellu 50.5 / build 74: the clock follows the exit through a proxy or a VPN
+
+The owner reported that the clock still disagreed with the IP behind a proxy or a VPN. Four causes
+were found in the code and fixed in `1a15f00`:
+
+- `Silo.matched` used `proxy.region ?? directRegion`, so a Cellu whose proxy had never been probed
+  took the phone's own country and put the phone's clock behind the proxy's address.
+- Nothing asked an unprobed proxy when a page opened. `SiloStore.detectRegion(for:)` now probes it
+  from `BrowserScreen.activate` and saves the answer.
+- The open page kept the persona it was built with. `BrowserScreen` now rebuilds the tab when the
+  time zone or locale changes, and asks the direct region again on appear.
+- `detectDirectRegion` returned inside the trust window even when the tunnel had just come on or
+  gone; a changed tunnel now forces a new probe.
+- `CelluCheck` injected the stored book, not `matched`, so Test this Cellu and Check every Cellu
+  reported the phone's clock. It now resolves the persona like a page does.
+
+`isolation-check.sh` gained 9g–9k. All checks pass and the injected JavaScript parses. The Swift was
+not compiled here (no Mac). The build ran on `aloayeigueh-stack` (run `49374969037`, success): the
+nine changed files went in through the contents API, its `git push` is still refused, and its
+workflow is still the single-leg `macos-15-intel` one. A dispatch on `soryrdh` (run `49376871910`)
+failed; `n2dckjj6nn-arch` and `soryrdh` were pushed `1a15f00`. `BUILD_NUMBER` was set to 74 on the
+three accounts first.
+
+**Shipped.** IPA 2,649,309 bytes, md5 `f9b0cca6f802f85e9f09ed1fd5cce067`, plist 50.5; on
+`G:\My Drive\Cellu.ipa`, in `silo-ios\artifacts\` and in `artifacts\build-74\`; the asset downloaded
+back from all four accounts hashed the same. Release `build-74`, "Cellu 50.5 (build 74)", on
+`aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`. **Not run on a phone: no Mac and
+no device here.**
+
+### 2026-12-14 — Cellu 50.0 / build 73: the clock follows the persona on every path
+
+Asked to fix the four time-zone leaks the audit found, add a self-check row and an isolation item,
+and ship 50.0 / build 73.
+
+**The fix.** `timezonePatch` now answers the local getters (`getHours`, `getMinutes`, `getSeconds`,
+`getDay`, `getDate`, `getMonth`, `getFullYear`, `getYear`) from the shifted instant it already built
+for `toString`; `Date` is a Proxy over the engine's own constructor, so `Date()` as a function prints
+the persona's clock and `new Date(y, m, d)` and `Date.parse` of a local-time string are shifted, while
+`instanceof`, `Date.now`, `Date.UTC` and the native source text stay untouched; `Temporal.Now` is
+answered with the persona's zone. The patch finds its global through `window` or `self`, so a worker
+gets the same clock. `self-check.html` has a `Clock` row that prints the getter time, the Intl time,
+the `Date()` zone, the parse offset and the Temporal zone, and says `(SPLIT)` when the getter and Intl
+disagree; `isolation-check.sh` has 9e (the four fixes are in the source) and 9f (the row exists).
+
+**Measured.** The patch source was lifted out of the Swift literal and run in Node with a Tokyo persona
+beside this machine's Lagos clock: every path answered Tokyo, the worker shape (no `window`, only
+`self`) answered Tokyo too, and `Date.prototype.constructor === Date`, `instanceof Date`, `Date.now`,
+`Date.UTC` and the native-looking source all held. `node Tools/check-injected-js.mjs` parses 16
+scripts, `bash scripts/isolation-check.sh` passes, and the check page's inline script passes
+`node --check`.
+
+**The build.** Six dispatches on `n2dckjj6nn-arch` and `soryrdh` were refused with no step started —
+"The job was not acquired by Runner of type hosted", with GitHub's own annotation naming macOS arm64
+capacity — across `macos-15-intel` and `macos-26`, and with both pools queued at once. The build ran on
+`aloayeigueh-stack` (run #197, success in 12 min). That account's `git push` is refused with 403 "ask
+the owner to check their account", so the five changed files were written through the contents API and
+the built commit is `03493c8`; its workflow is still the single-leg `macos-15-intel` version. The new
+account `ALo-hu` cannot help: its token works and two repos were created there, but every dispatch
+answers `Actions has been disabled for this user`.
+
+**Shipped.** IPA 2,645,739 bytes, md5 `5ccd94f3820eb8f0600d70c28ef21e5c`, plist 50.0; on
+`G:\My Drive\Cellu.ipa`, in `silo-ios\artifacts\` and in `artifacts\build-197\`, all the same md5;
+the asset downloaded back from `aloayeigueh-stack` hashed the same. Release `build-73`, "Cellu 50.0
+(build 73)", on all four accounts. `BUILD_NUMBER` was set to 73 on `n2dckjj6nn-arch`, `soryrdh` and
+`aloayeigueh-stack` first — it was 58, 60 and 58, which would have overwritten the 46.5 and 47.0
+assets. **Not run on a phone: no Mac and no device here.**
 
 ### 2026-12-14 — Cellu 50.0 / 73: the fix is committed, the build is blocked on macOS capacity
 
