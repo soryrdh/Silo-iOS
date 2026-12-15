@@ -75,7 +75,8 @@ struct ShelfCheckView: View {
     private func runCheck() {
         check.run(store.silos.filter { !$0.isTemporary },
                   proxyFor: { store.proxy(for: $0) },
-                  directRegion: store.directRegion)
+                  directRegion: store.directRegion,
+                  adopt: { silo, region in store.adoptMeasuredExit(region, for: silo) })
     }
 
     @ViewBuilder
@@ -108,6 +109,22 @@ struct ShelfCheckView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Label(clock.summary, systemImage: "exclamationmark.octagon.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            // The language a page read against the country it leaves from
+            // (build #76).
+            if let language = row.language {
+                if language.agrees {
+                    Text("Language vs exit: \(language.summary)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Label(language.summary, systemImage: "exclamationmark.octagon.fill")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
@@ -149,7 +166,7 @@ struct ShelfCheckView: View {
     /// visitor ID, the mismatch is about the exit, and both are read here.
     @ViewBuilder
     private func icon(for row: ShelfCheck.Row) -> some View {
-        if row.clock?.agrees == false, row.verdict == .new {
+        if row.clock?.agrees == false || row.language?.agrees == false, row.verdict == .new {
             Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(.red)
         } else {
             icon(for: row.verdict)

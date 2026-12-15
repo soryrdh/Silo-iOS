@@ -355,7 +355,7 @@ struct SiloCard: View {
                 Spacer(minLength: 2)
                 Text(connectionLabel)
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(exitNotDetected ? Color.orange : Color.white.opacity(0.4))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
@@ -399,6 +399,10 @@ struct SiloCard: View {
         if let emoji = flagEmoji {
             Text(emoji)
                 .font(.system(size: 14))
+        } else if exitNotDetected {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.orange)
         } else {
             Image(systemName: "wifi")
                 .font(.system(size: 13, weight: .semibold))
@@ -411,7 +415,16 @@ struct SiloCard: View {
     /// card must never read as if the traffic went somewhere it does not.
     private var connectionLabel: String {
         guard let proxy, proxy.isUsable else { return "Local" }
-        return proxy.name
+        return exitNotDetected ? "Exit not detected" : proxy.name
+    }
+
+    /// A usable proxy that has not answered yet cannot say where this Cellu
+    /// leaves from, so the page would report the phone's clock behind the
+    /// proxy's address. The card says so instead of reading as if all were
+    /// known (build #76).
+    private var exitNotDetected: Bool {
+        guard let proxy, proxy.isUsable else { return false }
+        return proxy.region == nil
     }
 
     private var flagEmoji: String? {

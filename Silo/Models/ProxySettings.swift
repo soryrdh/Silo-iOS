@@ -65,6 +65,10 @@ struct ProxySettings: Identifiable, Codable, Hashable {
     /// Detected once, cached, refreshed on demand.
     var region: ProxyRegion?
     var lastChecked: Date?
+    /// When the proxy was last asked where it exits, whether or not the answer
+    /// came. `lastChecked` is the last answer that arrived; this keeps a failing
+    /// probe from being sent again on every page open (build #76).
+    var lastProbed: Date? = nil
 
     var trimmedHost: String {
         host.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -192,6 +196,23 @@ enum RegionMap {
         let language = Locale.current.language.languageCode?.identifier ?? "en"
         return Locale.current.localizedString(forIdentifier: language) ?? language
     }
+
+    /// Other languages a country uses besides the persona's. A check that
+    /// compares the language a page read with the exit country accepts these
+    /// too, so a country with two national languages is not flagged for its
+    /// second one (build #76).
+    static func secondaryLanguages(for countryCode: String) -> [String] {
+        secondaryLanguageTable[countryCode.uppercased()] ?? []
+    }
+
+    private static let secondaryLanguageTable: [String: [String]] = [
+        "CA": ["fr"], "BE": ["nl"], "CH": ["fr", "it"], "FI": ["sv"],
+        "IE": ["ga"], "LU": ["de"], "MT": ["en"], "SG": ["zh", "ms"],
+        "MY": ["en", "zh"], "HK": ["en"], "AE": ["en"], "IL": ["en"],
+        "ZA": ["af"], "IN": ["hi"], "PH": ["tl"], "AF": ["ps"],
+        "PK": ["ur"], "BD": ["en"], "LK": ["ta", "en"], "MU": ["fr"],
+        "NZ": ["mi"], "NO": ["nn"], "BA": ["hr", "sr"]
+    ]
 
     private static let table: [String: (locale: String, zone: String, keyboard: String)] = [
         "US": ("en_US", "America/New_York", "English (US)"),

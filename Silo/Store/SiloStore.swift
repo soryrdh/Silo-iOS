@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import UIKit
 import WebKit
 
@@ -62,6 +63,21 @@ final class SiloStore: ObservableObject {
     /// Proxies whose exit region is being asked for right now, so a page that
     /// opens twice does not send the same probe twice.
     private var proxyProbes: Set<UUID> = []
+    /// Screens waiting for one proxy's probe to settle, told when it does.
+    private var proxyProbeWaiters: [UUID: [() -> Void]] = []
+
+    /// How long a proxy's saved exit is trusted before a page opening through
+    /// it asks again. A rotating proxy can move to another country at any time,
+    /// and its saved region would otherwise keep the old clock for good
+    /// (build #76).
+    private static let proxyTrustWindow: TimeInterval = 6 * 3600
+
+    /// Reads the phone's own network path and asks where the connection exits
+    /// again when the path changes (build #76).
+    private let pathMonitor = NWPathMonitor()
+    /// The path the last reading named, and whether it has moved since.
+    private var networkPath: String? = nil
+    private var pathMoved = false
 
     /// The pages each Cellu has visited, newest first, keyed by the Cellu's id.
     /// A Cellu's list is its own: it is never shown in another Cellu, and it
@@ -313,7 +329,41 @@ final class SiloStore: ObservableObject {
         // waits for the shelf, in `startPostLaunchWork`.
         launchAttempts = UserDefaults.standard.integer(forKey: SiloStore.launchAttemptKey)
         UserDefaults.standard.set(launchAttempts + 1, forKey: SiloStore.launchAttemptKey)
+        startPathMonitor()
         syncReady = true
+    }
+
+    /// Watches the phone's own network path and asks where it exits again when
+    /// the path changes: a plain connection's country was otherwise trusted for
+    /// the whole window, so a move from Wi-Fi to cellular, or onto another
+    /// country's network, kept the old clock (build #76). The first reading is
+    /// the state at launch, which the launch probe already covers, so only a
+    /// later change asks again.
+    private func startPathMonitor() {
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let signature = SiloStore.pathSignature(path)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let previous = self.networkPath
+                self.networkPath = signature
+                guard let previous, previous != signature else { return }
+                self.pathMoved = true
+                self.detectDirectRegion()
+            }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "silo.network.path"))
+    }
+
+    /// One word for the kind of path the phone is on. A path that is down says
+    /// nothing about the country, so only the interface kinds are kept.
+    private static func pathSignature(_ path: NWPath) -> String {
+        guard path.status == .satisfied else { return "offline" }
+        var kinds: [String] = []
+        if path.usesInterfaceType(.wifi) { kinds.append("wifi") }
+        if path.usesInterfaceType(.cellular) { kinds.append("cellular") }
+        if path.usesInterfaceType(.wiredEthernet) { kinds.append("wired") }
+        if path.usesInterfaceType(.other) { kinds.append("other") }
+        return kinds.isEmpty ? "online" : kinds.joined(separator: "+")
     }
 
     /// Gives every book a store of its own. Returns true when anything changed.
@@ -1759,10 +1809,13 @@ final class SiloStore: ObservableObject {
     }
 
     /// Refreshes where the device's own connection exits. The answer is trusted
-    /// for six hours on a plain connection; while the phone has a tunnel or a
+    /// for an hour on a plain connection; while the phone has a tunnel or a
     /// system proxy it is trusted for fifteen minutes, because the reader can
     /// move a VPN to another country and its interface name does not change.
-    /// A stale region is better than delaying the first page load.
+    /// A changed tunnel or a changed network path makes the saved answer
+    /// describe a connection the phone no longer has, so it is asked again at
+    /// once (builds #74, #76). A stale region is better than delaying the first
+    /// page load.
     func detectDirectRegion(force: Bool = false) {
         // The phone's own tunnel state costs nothing to read and changes when the
         // reader turns a VPN on or off, so it is refreshed on every call, before
@@ -1770,12 +1823,15 @@ final class SiloStore: ObservableObject {
         let tunnel = PhoneTunnel.detect()
         let tunnelChanged = tunnel != phoneTunnel
         if tunnelChanged { phoneTunnel = tunnel }
+        let pathChanged = pathMoved
+        pathMoved = false
         let last = UserDefaults.standard.object(forKey: SiloStore.directRegionCheckedKey) as? Date
-        let trustWindow: TimeInterval = tunnel.isActive ? 15 * 60 : 6 * 3600
-        // A tunnel that came on or went away since the last answer makes that
-        // answer describe a connection the phone no longer has, so it is not
-        // trusted for even the fifteen minutes a tunnel gets (build #74).
-        if !force, !tunnelChanged, directRegion != nil, let last,
+        let trustWindow: TimeInterval = tunnel.isActive ? 15 * 60 : 3600
+        // A tunnel that came on or went away, or a network path that changed,
+        // makes the last answer describe a connection the phone no longer has,
+        // so it is not trusted for even the fifteen minutes a tunnel gets
+        // (builds #74, #76).
+        if !force, !tunnelChanged, !pathChanged, directRegion != nil, let last,
            Date().timeIntervalSince(last) < trustWindow {
             return
         }
@@ -1794,18 +1850,25 @@ final class SiloStore: ObservableObject {
                 self.exitProbeRunning = false
                 switch result {
                 case .success(let region):
+                    let old = self.directRegion
                     self.directRegion = region
                     if let data = try? JSONEncoder().encode(region) {
                         UserDefaults.standard.set(data, forKey: SiloStore.directRegionKey)
                     }
                     UserDefaults.standard.set(Date(), forKey: SiloStore.directRegionCheckedKey)
-                case .failure where tunnelChanged:
+                    // The country moved: the books on the phone's own
+                    // connection get a fresh view, so the open page is built
+                    // again with the exit's own clock (build #76).
+                    if old != region { self.refreshDirectSilos() }
+                case .failure where tunnelChanged || pathChanged:
                     // The country Cellu held was the exit of a tunnel that has
-                    // gone, or of the connection a tunnel now replaces, so it
-                    // goes too instead of outliving what answered it.
+                    // gone, or of the connection a tunnel or a new network path
+                    // now replaces, so it goes too instead of outliving what
+                    // answered it.
                     self.directRegion = nil
                     UserDefaults.standard.removeObject(forKey: SiloStore.directRegionKey)
                     UserDefaults.standard.removeObject(forKey: SiloStore.directRegionCheckedKey)
+                    self.refreshDirectSilos()
                 case .failure:
                     break
                 }
@@ -1813,27 +1876,84 @@ final class SiloStore: ObservableObject {
         }
     }
 
-    /// Asks a proxy that has never answered where it exits, so a Cellu that
-    /// browses through it does not report the phone's clock behind the proxy's
-    /// address (build #74). Called as a page opens through that proxy; the
-    /// answer is saved, and the books using the proxy get a fresh view, so the
-    /// page is rebuilt with the exit's own clock.
-    func detectRegion(for proxyID: UUID) {
-        guard let index = proxies.firstIndex(where: { $0.id == proxyID }),
-              proxies[index].region == nil,
-              !proxyProbes.contains(proxyID) else { return }
-        proxyProbes.insert(proxyID)
+    /// Asks a proxy where it exits, and saves the answer. Called as a page
+    /// opens through that proxy (build #74). A proxy that has never answered is
+    /// asked at once; one that answered before is asked again once its answer
+    /// is old, because a rotating exit moves to another country and the saved
+    /// region would keep the old clock for good (build #76). The answer goes to
+    /// the proxy list, and the books using that proxy get a fresh view, so the
+    /// page is rebuilt with the exit's own clock. `completion` is called when
+    /// the probe settles, so a page can wait for it before its first load.
+    func detectRegion(for proxyID: UUID, completion: (() -> Void)? = nil) {
+        guard let index = proxies.firstIndex(where: { $0.id == proxyID }) else {
+            completion?()
+            return
+        }
         let proxy = proxies[index]
+        // A proxy asked within the trust window is not asked again: the page
+        // opens on the saved answer. A failing probe still records when it was
+        // tried, so it is not sent on every page open.
+        if let last = proxy.lastProbed ?? proxy.lastChecked,
+           Date().timeIntervalSince(last) < SiloStore.proxyTrustWindow {
+            completion?()
+            return
+        }
+        if let completion { proxyProbeWaiters[proxyID, default: []].append(completion) }
+        guard !proxyProbes.contains(proxyID) else { return }
+        proxyProbes.insert(proxyID)
         ProxyProbe.detect(proxy) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.proxyProbes.remove(proxyID)
-                guard case .success(let region) = result,
-                      let at = self.proxies.firstIndex(where: { $0.id == proxyID }) else { return }
-                self.proxies[at].region = region
-                self.persist()
-                self.refreshSilosUsing(self.proxies[at])
+                let waiters = self.proxyProbeWaiters.removeValue(forKey: proxyID) ?? []
+                if let at = self.proxies.firstIndex(where: { $0.id == proxyID }) {
+                    self.proxies[at].lastProbed = Date()
+                    switch result {
+                    case .success(let region):
+                        let old = self.proxies[at].region
+                        self.proxies[at].region = region
+                        self.proxies[at].lastChecked = Date()
+                        self.persistProxies()
+                        if old != region { self.refreshSilosUsing(self.proxies[at]) }
+                    case .failure:
+                        self.persistProxies()
+                    }
+                }
+                for waiter in waiters { waiter() }
             }
+        }
+    }
+
+    /// Saves an exit address a check measured when the clock or the language a
+    /// page read did not belong to it. A proxy whose exit moved takes its new
+    /// region; a Cellu on the phone's own connection takes a new direct region.
+    /// Both then get a fresh view, so the open page is built again with the
+    /// exit's own clock (build #76).
+    func adoptMeasuredExit(_ region: ProxyRegion, for silo: Silo) {
+        if let id = silo.activeProxyID, let at = proxies.firstIndex(where: { $0.id == id }) {
+            let old = proxies[at].region
+            proxies[at].region = region
+            proxies[at].lastChecked = Date()
+            proxies[at].lastProbed = Date()
+            persistProxies()
+            if old != region { refreshSilosUsing(proxies[at]) }
+            return
+        }
+        guard directRegion != region else { return }
+        directRegion = region
+        if let data = try? JSONEncoder().encode(region) {
+            UserDefaults.standard.set(data, forKey: SiloStore.directRegionKey)
+        }
+        UserDefaults.standard.set(Date(), forKey: SiloStore.directRegionCheckedKey)
+        refreshDirectSilos()
+    }
+
+    /// A book that browses on the phone's own connection gets a fresh view when
+    /// that connection's exit moves, so a page on screen is built again with
+    /// the exit's own clock (build #76).
+    private func refreshDirectSilos() {
+        for silo in silos where proxy(for: silo) == nil && !silo.isTemporary && silo.matchesConnection {
+            sessions.discard(silo.id)
         }
     }
 

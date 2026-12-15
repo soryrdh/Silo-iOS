@@ -17,6 +17,10 @@ struct BrowserScreen: View {
     /// The live view of every tab opened in this visit. A tab that is not on
     /// screen keeps its web view, and so its page.
     @State private var models: [UUID: BrowserModel] = [:]
+    /// The proxy whose exit the first page is waiting for: while a proxy that
+    /// has never answered is being asked, no page is built on the phone's
+    /// clock behind its address (build #76).
+    @State private var waitingForExit: UUID? = nil
 
     private let initialURL: String?
 
@@ -49,8 +53,14 @@ struct BrowserScreen: View {
                             onRebuild: { rebuild() })
                     .id(key)
             } else {
-                Color(.systemBackground)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ZStack {
+                    Color(.systemBackground)
+                    if waitingForExit != nil {
+                        // The page waits for its proxy's exit for a moment.
+                        ProgressView()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
             if !tabs.isEmpty {
@@ -101,18 +111,46 @@ struct BrowserScreen: View {
     /// Puts one tab on screen, making its view the first time it is shown. A tab
     /// that was opened before is left alone, so it comes back where it was.
     private func activate(_ tab: BrowserTabs.Tab) {
-        if models[tab.id] == nil {
-            // A proxy that has never answered cannot name its exit, so the page
-            // would open on the phone's clock behind the proxy's address. It is
-            // asked as the page opens, and the page is built again when the
-            // answer lands.
-            if let proxy = store.proxy(for: silo), proxy.region == nil {
-                store.detectRegion(for: proxy.id)
-            }
-            models[tab.id] = store.sessions.model(for: resolved, tab: tab.id, startURL: tab.url)
-        }
         active = tab.id
         save()
+        guard models[tab.id] == nil else { return }
+        // A proxy that has never answered cannot name its exit, so the page
+        // would open on the phone's clock behind the proxy's address. The first
+        // page waits for the answer, but not long: after two seconds it is
+        // built anyway, and an answer that lands later still rebuilds it
+        // through `onChange(of: persona)` (build #76).
+        if let proxy = store.proxy(for: silo), proxy.region == nil {
+            guard waitingForExit != proxy.id else { return }
+            waitingForExit = proxy.id
+            var settled = false
+            let finish: () -> Void = { [self] in
+                guard !settled else { return }
+                settled = true
+                self.waitingForExit = nil
+                self.openActiveTabIfNeeded()
+            }
+            store.detectRegion(for: proxy.id) { finish() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { finish() }
+            return
+        }
+        open(tab)
+    }
+
+    /// Builds one tab's view with the persona this Cellu has now. A proxy whose
+    /// saved exit is old is asked again in the background; the page opens on
+    /// the saved answer and is rebuilt if the exit moved (build #76).
+    private func open(_ tab: BrowserTabs.Tab) {
+        if let proxy = store.proxy(for: silo) {
+            store.detectRegion(for: proxy.id)
+        }
+        models[tab.id] = store.sessions.model(for: resolved, tab: tab.id, startURL: tab.url)
+    }
+
+    /// Builds the tab on screen when it has no view yet.
+    private func openActiveTabIfNeeded() {
+        guard let key = active, models[key] == nil,
+              let current = tabs.first(where: { $0.id == key }) else { return }
+        open(current)
     }
 
     private func addTab() {

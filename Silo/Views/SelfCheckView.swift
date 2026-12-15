@@ -41,6 +41,11 @@ struct SelfCheckView: View {
                         } else if check.report != nil {
                             row("Clock vs exit", "Not compared: the page did not report a time zone.")
                         }
+                        if let comparison = check.languageVsExit {
+                            languageVsExitRow(comparison)
+                        } else if check.report != nil {
+                            row("Language vs exit", "Not compared: the exit country has no language set.")
+                        }
                     } else if let message = check.exitMessage {
                         row("Address", message)
                     } else {
@@ -76,7 +81,13 @@ struct SelfCheckView: View {
                 }
             }
         }
-        .onAppear { check.start() }
+        .onAppear {
+            let silo = self.silo
+            check.onDisagreement = { [weak store = self.store] exit in
+                store?.adoptMeasuredExit(exit, for: silo)
+            }
+            check.start()
+        }
     }
 
     @ViewBuilder
@@ -180,6 +191,30 @@ struct SelfCheckView: View {
     private func clockVsExitRow(_ comparison: ClockExitComparison) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Clock vs exit")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if comparison.agrees {
+                Label("Matches", systemImage: "checkmark.circle.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.green)
+            } else {
+                Label("MISMATCH", systemImage: "exclamationmark.octagon.fill")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(.red)
+            }
+            Text(comparison.summary)
+                .font(.system(.footnote, design: .monospaced))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// The language against the exit, in one line: a green Matches, or a red
+    /// MISMATCH with both sides named (build #76).
+    @ViewBuilder
+    private func languageVsExitRow(_ comparison: LanguageExitComparison) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Language vs exit")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if comparison.agrees {

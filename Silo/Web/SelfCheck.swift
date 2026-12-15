@@ -225,6 +225,40 @@ struct ClockExitComparison: Equatable {
     }
 }
 
+/// Compares the language a page read with the country the exit address sits
+/// in. A Japanese exit with an English page is a tell a page can set against
+/// the IP it read, so both check screens name it in one line (build #76).
+struct LanguageExitComparison: Equatable {
+    let locale: String
+    let exit: ProxyRegion
+    /// The language the exit country's persona speaks.
+    let expected: String
+
+    /// The language a page reports, lower-cased, without the region: "en-US"
+    /// and "en_US" both give "en".
+    var language: String {
+        let primary = locale.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? locale
+        return primary.lowercased()
+    }
+
+    /// True when the language is one this exit may legitimately speak: the
+    /// country's own, or one of its other national languages.
+    var agrees: Bool { allowed.contains(language) }
+
+    var exitLabel: String {
+        exit.countryName.map { "\($0) (\(exit.countryCode))" } ?? exit.countryCode
+    }
+
+    var summary: String {
+        if agrees { return "Matches: \(language) belongs to \(exitLabel)." }
+        return "MISMATCH: the language says \(language), the exit is \(exitLabel) — expected \(expected)."
+    }
+
+    private var allowed: [String] {
+        [expected] + RegionMap.secondaryLanguages(for: exit.countryCode)
+    }
+}
+
 /// Runs the check: one throwaway web view, the Cellu's own proxy and agent, the
 /// app's check page, and the JSON the page posts back.
 ///
@@ -256,11 +290,31 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
               let zone = report.signal("Time zone"), !zone.isEmpty else { return nil }
         return ClockExitComparison(clockZone: zone, exit: exit)
     }
+    /// The language a page read against the exit country, or nil when the
+    /// country has no persona of its own.
+    var languageVsExit: LanguageExitComparison? {
+        guard let report, let exit,
+              let locale = report.signal("Locale"), !locale.isEmpty,
+              let expected = RegionMap.persona(for: exit.countryCode)?.language else { return nil }
+        return LanguageExitComparison(locale: locale, exit: exit, expected: expected)
+    }
+
+    /// True when the clock or the language a page read does not belong to the
+    /// exit country. A saved exit that no longer answers for its address shows
+    /// up here first (build #76).
+    var disagreesWithExit: Bool {
+        clockVsExit?.agrees == false || languageVsExit?.agrees == false
+    }
+
     /// True once the reading, the address and the ledger row are all settled.
     @Published private(set) var isSettled = false
 
     /// Called once, when the reading and the address are both settled.
     var onFinish: (() -> Void)?
+
+    /// Called with the measured exit when the clock or the language disagrees
+    /// with it, so the screen can save the exit that really answered (#76).
+    var onDisagreement: ((ProxyRegion) -> Void)?
 
     private let silo: Silo
     private let proxy: ProxySettings?
@@ -375,6 +429,7 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
         if let report {
             matches = VisitorLedger.record(report, silo: silo, ip: exit?.ip)
         }
+        if let exit, disagreesWithExit { onDisagreement?(exit) }
         isSettled = true
         webView?.stopLoading()
         webView?.navigationDelegate = nil
@@ -440,6 +495,8 @@ final class ShelfCheck: ObservableObject {
         var verdict: Verdict
         /// The clock against the exit, when both were read.
         var clock: ClockExitComparison? = nil
+        /// The language against the exit, when both were read (build #76).
+        var language: LanguageExitComparison? = nil
     }
 
     @Published private(set) var rows: [Row] = []
@@ -450,6 +507,8 @@ final class ShelfCheck: ObservableObject {
     private var proxyFor: (Silo) -> ProxySettings? = { _ in nil }
     /// Where this phone's own connection exits, for the books without a proxy.
     private var directRegion: ProxyRegion? = nil
+    /// Saves an exit a check measured when it disagrees with its page (#76).
+    private var adopt: ((Silo, ProxyRegion) -> Void)? = nil
     private var index = 0
     private var checks: [CelluCheck] = []
 
@@ -464,9 +523,11 @@ final class ShelfCheck: ObservableObject {
 
     func run(_ silos: [Silo],
              proxyFor: @escaping (Silo) -> ProxySettings?,
-             directRegion: ProxyRegion? = nil) {
+             directRegion: ProxyRegion? = nil,
+             adopt: ((Silo, ProxyRegion) -> Void)? = nil) {
         self.proxyFor = proxyFor
         self.directRegion = directRegion
+        self.adopt = adopt
         queue = silos
         rows = silos.map { Row(id: $0.id, name: $0.name, visitorID: nil, verdict: .waiting) }
         checks.removeAll()
@@ -488,6 +549,12 @@ final class ShelfCheck: ObservableObject {
         let check = CelluCheck(silo: silo, proxy: proxyFor(silo), directRegion: directRegion)
         checks.append(check)
         let rowAt = index
+        check.onDisagreement = { [weak self] region in
+            guard let self else { return }
+            // A direct Cellu reads the rest of the shelf with the new country.
+            if self.proxyFor(silo) == nil { self.directRegion = region }
+            self.adopt?(silo, region)
+        }
         check.onFinish = { [weak self, weak check] in
             guard let self, let check else { return }
             self.fill(rowAt: rowAt, from: check)
@@ -501,6 +568,7 @@ final class ShelfCheck: ObservableObject {
         guard rows.indices.contains(rowAt) else { return }
         rows[rowAt].visitorID = check.report?.visitorId
         rows[rowAt].clock = check.clockVsExit
+        rows[rowAt].language = check.languageVsExit
         if case .failed(let message) = check.phase {
             rows[rowAt].verdict = .failed(message)
             return

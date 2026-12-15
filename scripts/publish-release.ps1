@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-75'
-$title = 'Cellu 51.0 (build 75)'
-$notes = 'Cellu 51.0, build 75. The check screens now compare the clock a page read with the country its exit address sits in. Test this Cellu and Check every Cellu each show a Clock vs exit line: a green Matches when the clock zone belongs to the exit country, or a red MISMATCH that names the clock zone and the exit country when they disagree. Unsigned IPA for sideloading.'
+$tag = 'build-76'
+$title = 'Cellu 51.5 (build 76)'
+$notes = 'Cellu 51.5, build 76. A moved exit is now followed and corrected. A proxy whose saved exit is older than six hours is asked again when a page opens, and a check whose clock or language disagrees with the exit saves the exit it measured. The first page behind a new proxy waits up to two seconds for the exit instead of opening on the phone clock. A plain connection is trusted for one hour and asked again when the network path changes. Both check screens now show a Language vs exit line beside Clock vs exit, and a Cellu card says Exit not detected while its proxy has no exit. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

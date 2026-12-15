@@ -211,11 +211,11 @@ check "9f the check page reads every clock in one row" \
 check "9g a proxied Cellu never borrows the phone's own region" \
   "grep -q 'if let proxy = proxy {' Silo/Models/Silo.swift && ! grep -q 'proxy.region ?? directRegion' Silo/Models/Silo.swift"
 check "9h a proxy that never answered is asked as a page opens" \
-  "grep -q 'func detectRegion(for proxyID: UUID)' Silo/Store/SiloStore.swift && grep -q 'store.detectRegion(for: proxy.id)' Silo/Views/BrowserScreen.swift"
+  "grep -q 'func detectRegion(for proxyID: UUID, completion' Silo/Store/SiloStore.swift && grep -q 'store.detectRegion(for: proxy.id)' Silo/Views/BrowserScreen.swift"
 check "9i the open page is built again when the persona moves" \
   "grep -q 'onChange(of: persona)' Silo/Views/BrowserScreen.swift"
 check "9j a changed tunnel beats the trust window" \
-  "grep -q '!tunnelChanged, directRegion != nil' Silo/Store/SiloStore.swift"
+  "grep -q '!tunnelChanged, !pathChanged, directRegion != nil' Silo/Store/SiloStore.swift"
 check "9k the check reads the persona, not the stored book" \
   "grep -q 'silo.matched(to: proxy, directRegion: directRegion)' Silo/Web/SelfCheck.swift"
 
@@ -224,6 +224,20 @@ check "9l the check compares the clock zone with the exit country" \
   "grep -q 'struct ClockExitComparison' Silo/Web/SelfCheck.swift && grep -q 'MISMATCH: the clock says' Silo/Web/SelfCheck.swift"
 check "9m both check screens show the MISMATCH flag" \
   "grep -q 'clockVsExitRow(comparison)' Silo/Views/SelfCheckView.swift && grep -q 'Clock vs exit' Silo/Views/ShelfCheckView.swift && grep -q 'MISMATCH' Silo/Views/SelfCheckView.swift"
+
+# ---- Build #76: a moved exit, a waiting first page, and the language line.
+check "9n a moved proxy exit is asked again and saved to its own file" \
+  "grep -q 'proxyTrustWindow' Silo/Store/SiloStore.swift && grep -q 'lastProbed' Silo/Models/ProxySettings.swift && grep -q 'self.persistProxies()' Silo/Store/SiloStore.swift"
+check "9o a check that disagrees saves the exit it measured" \
+  "grep -q 'func adoptMeasuredExit' Silo/Store/SiloStore.swift && grep -q 'onDisagreement' Silo/Web/SelfCheck.swift && grep -q 'adoptMeasuredExit' Silo/Views/SelfCheckView.swift && grep -q 'adoptMeasuredExit' Silo/Views/ShelfCheckView.swift"
+check "9p the first page waits for a proxy's exit" \
+  "grep -q 'waitingForExit' Silo/Views/BrowserScreen.swift && grep -q 'proxyProbeWaiters' Silo/Store/SiloStore.swift"
+check "9q a plain connection is trusted for an hour and a path change asks again" \
+  "grep -q 'tunnel.isActive ? 15 \* 60 : 3600' Silo/Store/SiloStore.swift && grep -q 'NWPathMonitor' Silo/Store/SiloStore.swift && grep -q 'refreshDirectSilos' Silo/Store/SiloStore.swift"
+check "9r the check compares the language with the exit country" \
+  "grep -q 'struct LanguageExitComparison' Silo/Web/SelfCheck.swift && grep -q 'Language vs exit' Silo/Views/SelfCheckView.swift && grep -q 'Language vs exit' Silo/Views/ShelfCheckView.swift"
+check "9s a Card says when its proxy's exit is not known" \
+  "grep -q 'Exit not detected' Silo/Views/SiloListView.swift && grep -q 'secondaryLanguages' Silo/Models/ProxySettings.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
