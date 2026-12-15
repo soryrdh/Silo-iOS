@@ -822,6 +822,21 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-14, build #75 / 51.0: the check screens name a clock that disagrees with the exit**
+  (`ecb730f`, run `49437090792` on `aloayeigueh-stack`, artifact `16831048632`): the owner asked for
+  the mismatch to be visible on the phone. `ClockExitComparison` in `Silo/Web/SelfCheck.swift`
+  compares the zone the check page read (`Time zone` signal) with the country the exit probe named:
+  the clock agrees when its zone is the zone the probe named, the zone of the city it named, or the
+  country's own zone, and disagrees otherwise. Test this Cellu shows a `Clock vs exit` row under Exit
+  — a green `Matches`, or a red `MISMATCH` that names the clock zone, the exit country and the
+  expected zone. Check every Cellu shows the same line under each Cellu, and a Cellu that is
+  otherwise new gets a red flag icon when its clock mismatches. Checks 9l and 9m in
+  `isolation-check.sh`. **IPA 2,660,313 bytes, md5 `4bb82a88f117fed9ba0815261269e400`**, plist `51.0`,
+  on `G:\My Drive\Cellu.ipa` and in `silo-ios\artifacts\` (all copies the same md5, and the assets
+  downloaded back from all four accounts hashed the same), released as `build-75` — "Cellu 51.0
+  (build 75)" — on `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`. Built on
+  `aloayeigueh-stack` run `49437090792`; the six changed files went in through the contents API
+  because its `git push` is still refused. **Runtime unverified: no Mac, no device.**
 - **2026-12-14, build #74 / 50.5: the clock follows the exit through a proxy or a VPN**
   (`1a15f00`, run `49374969037` on `aloayeigueh-stack`, artifact `16804875485`): the owner reported
   the clock still disagreed with the IP behind a proxy or a VPN. Four causes: a Cellu whose proxy had
@@ -2396,17 +2411,21 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for device feedback on Cellu 50.5 (build 74).** It is out: IPA 2,649,309 bytes, md5
-   `f9b0cca6f802f85e9f09ed1fd5cce067`, release `build-74` on all four accounts, `G:\My Drive\Cellu.ipa`
+1. **Ask for device feedback on Cellu 51.0 (build 75).** It is out: IPA 2,660,313 bytes, md5
+   `4bb82a88f117fed9ba0815261269e400`, release `build-75` on all four accounts, `G:\My Drive\Cellu.ipa`
    refreshed. No phone has run it. Check, in this order:
-   **(a) the clock follows the exit through a proxy and through a VPN.** Open a Cellu with a proxy
-   whose region was never detected: the page is asked about its exit as it opens, and the in-app
-   check page's `Exit` row and `Clock` row must name one country. Turn the phone's VPN on with Cellu
-   open: the open page is built again and the clock moves to the tunnel's country; turn it off and it
-   moves back. The check page used to inject the stored book, so run behind a proxy it showed the
-   phone's clock — it now reads the persona the pages get. The `Clock` row must say `(same)`, not
-   `(SPLIT)`, and a page's own script that reads `new Date().getHours()`, `Date()`,
-   `new Date("2026-06-01T12:00:00")` or `Temporal.Now.timeZoneId()` must get that same zone.
+   **(a) the Clock vs exit line on both check screens, and the clock following the exit.** In Test
+   this Cellu, the Exit section now has a `Clock vs exit` row: green `Matches: <zone> belongs to
+   <country>` when the clock zone is in the exit country, or a red `MISMATCH: the clock says <zone>,
+   the exit is <country> — expected <zone>` when they disagree. Check every Cellu shows the same line
+   under each Cellu, and a new Cellu with a mismatch gets a red flag icon. A mismatch with a proxy or
+   VPN on is the tell to report; a Cellu with no proxy on a phone set to another zone will also show
+   a mismatch, which is true. Behind a proxy whose region was never detected, the page is asked about
+   its exit as it opens, so the Exit row and the Clock row name one country. Turn the phone's VPN on
+   with Cellu open: the open page is built again and the clock moves to the tunnel's country; turn it
+   off and it moves back. The `Clock` row must say `(same)`, not `(SPLIT)`, and a page's own script
+   that reads `new Date().getHours()`, `Date()`, `new Date("2026-06-01T12:00:00")` or
+   `Temporal.Now.timeZoneId()` must get that same zone.
    **(b) the clipboard cannot be read by a page** (49.5, still unseen). A script gets `NotAllowedError`
    from `navigator.clipboard.read` and `readText`, `execCommand("paste")` is refused, copy, cut and
    `writeText` still work, and a paste the user makes with their own finger still reaches the field.
@@ -2459,6 +2478,23 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-14 — Cellu 51.0 / build 75: a Clock vs exit line with a MISMATCH flag
+
+The owner asked for the check screens to compare the clock with the exit country and show a clear
+MISMATCH flag. `ClockExitComparison` (`ecb730f`) compares the zone the check page read with the
+country the exit probe named; the clock agrees when its zone is the probe's zone, the city's zone or
+the country's own zone. Test this Cellu shows `Clock vs exit` under Exit (green `Matches`, red
+`MISMATCH` naming both sides), Check every Cellu shows the same line under each Cellu and a red
+flag icon when a new Cellu's clock mismatches. Checks 9l and 9m pass; the Swift was not compiled
+here. The build ran on `aloayeigueh-stack` (run `49437090792`, success), the six files went in
+through the contents API, and `ecb730f` was pushed to `soryrdh` and `n2dckjj6nn-arch`.
+`BUILD_NUMBER` was set to 75 on the three accounts first.
+
+**Shipped.** IPA 2,660,313 bytes, md5 `4bb82a88f117fed9ba0815261269e400`, plist 51.0; on
+`G:\My Drive\Cellu.ipa`, in `silo-ios\artifacts\` and in `artifacts\build-75\`; the asset downloaded
+back from all four accounts hashed the same. Release `build-75`, "Cellu 51.0 (build 75)", on the
+four accounts. **Not run on a phone: no Mac and no device here.**
 
 ### 2026-12-14 — Cellu 50.5 / build 74: the clock follows the exit through a proxy or a VPN
 
