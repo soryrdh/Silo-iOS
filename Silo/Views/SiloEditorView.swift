@@ -363,7 +363,7 @@ struct SiloEditorView: View {
     /// the switch above does.
     private var exitLocationNote: String? {
         guard silo.matchesConnection else {
-            return "This Cellu keeps this phone's own language and time zone. Turn Detect the exit region on to follow where the connection leaves from, a VPN included."
+            return "This Cellu keeps a fixed neutral language and time zone and does not ask where the connection leaves from. Turn Detect the exit region on to follow where the connection leaves from, a VPN included."
         }
         if let tunnel = phoneTunnel, tunnel.isActive, let summary = tunnel.summary {
             return summary + ". This is where the tunnel exits, not this phone's own country."
@@ -372,7 +372,7 @@ struct SiloEditorView: View {
             if detectRequested {
                 return "Cellu is asking where this connection exits. This screen shows the answer the next time it opens."
             }
-            return "Cellu has not detected where this connection exits. Tap Detect now. Until it answers, this Cellu uses this phone's own language and time zone."
+            return "Cellu has not detected where this connection exits. Tap Detect now. Until it answers, this Cellu does not open a page."
         }
         return "Language, time zone and keyboard follow this country. Cellu asks again when the phone's VPN or proxy changes."
     }

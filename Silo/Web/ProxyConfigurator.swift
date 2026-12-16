@@ -104,14 +104,12 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
     init(proxy: ProxySettings?, completion: @escaping (Result<ProxyRegion, ProxyProbeError>) -> Void) {
         self.proxy = proxy
         self.completion = completion
-        // This account's own server answers first (build #52): the exit is read
-        // from the same Worker the shelf is synced with, so a Cellu's address is
-        // never shown to a third party just to learn its country. The other two
-        // stay as fallbacks for a proxy that blocks this host.
+        // This account's own server is the only endpoint (builds #52, #78): the
+        // exit is read from the same Worker the shelf is synced with, so a
+        // Cellu's address is never shown to a third party just to learn its
+        // country. A failed probe keeps the exit unknown and the page held.
         self.endpoints = [
-            URL(string: ProxyProbe.ownServer + "/v1/ip"),
-            URL(string: "https://ipwho.is/"),
-            URL(string: "https://ipapi.co/json/")
+            URL(string: ProxyProbe.ownServer + "/v1/ip")
         ].compactMap { $0 }
 
         // A probe gets a memory-only store: it is thrown away with the web
@@ -204,12 +202,11 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
             zone = string
         }
 
-        // ipwho.is answers with the address as "ip"; ipapi.co with "ip" too, so
-        // one read covers both endpoints.
+        // The own server answers with the address as "ip".
         let address = (object["ip"] as? String)?.trimmingCharacters(in: .whitespaces)
 
-        // Both endpoints, and this account's own server, name the town the
-        // address sits in as "city". The Cellu's clock follows it (build #62).
+        // This account's own server names the town the address sits in as
+        // "city". The Cellu's clock follows it (build #62).
         var town = (object["city"] as? String)?.trimmingCharacters(in: .whitespaces)
         if town?.isEmpty == true { town = nil }
 

@@ -9,7 +9,7 @@ check() { # name, command
 
 # 1. Plain page carries the Cellu's own canvas and audio.
 check "1a plainScript adds canvas and audio" \
-  "sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'canvasPatch(phone), audioPatch(phone)'"
+  "sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'canvasPatch(phone)' && sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'audioPatch(phone)' && sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'let claims'"
 check "1b plain presentation still keeps the phone's agent" \
   "grep -q 'case .plain: return Fingerprint.plainScript' Silo/Web/BrowserModel.swift"
 
@@ -122,8 +122,8 @@ check "22d the probe asks this server first" \
   "grep -q 'URL(string: ProxyProbe.ownServer + \"/v1/ip\")' Silo/Web/ProxyConfigurator.swift"
 check "22e the server is the account server this build is set to" \
   "grep -q 'static var ownServer: String { SyncEngine.suggestedServer }' Silo/Web/ProxyConfigurator.swift"
-check "22f a third party is still a fallback" \
-  "grep -q 'https://ipwho.is/' Silo/Web/ProxyConfigurator.swift && grep -q 'https://ipapi.co/json/' Silo/Web/ProxyConfigurator.swift"
+check "22f the probe asks no third party (build #78)" \
+  "! grep -q 'ipwho.is' Silo/Web/ProxyConfigurator.swift && ! grep -q 'ipapi.co' Silo/Web/ProxyConfigurator.swift"
 
 # ---- Build #53: bigger data, not more code.
 check "23a the rule file carries all three lists" \
@@ -211,7 +211,7 @@ check "9f the check page reads every clock in one row" \
 check "9g a proxied Cellu never borrows the phone's own region" \
   "grep -q 'if let proxy = usableProxy {' Silo/Models/Silo.swift && ! grep -q 'proxy.region ?? directRegion' Silo/Models/Silo.swift"
 check "9h a proxy that never answered is asked as a page opens" \
-  "grep -q 'func detectRegion(for proxyID: UUID, completion' Silo/Store/SiloStore.swift && grep -q 'store.detectRegion(for: proxy.id)' Silo/Views/BrowserScreen.swift"
+  "grep -q 'func detectRegion(for proxyID: UUID, force: Bool = false,' Silo/Store/SiloStore.swift && grep -q 'store.detectRegion(for: proxy.id)' Silo/Views/BrowserScreen.swift"
 check "9i the open page is built again when the persona moves" \
   "grep -q 'onChange(of: persona)' Silo/Views/BrowserScreen.swift"
 check "9j a changed tunnel beats the trust window" \
@@ -231,7 +231,7 @@ check "9n a moved proxy exit is asked again and saved to its own file" \
 check "9o a check that disagrees saves the exit it measured" \
   "grep -q 'func adoptMeasuredExit' Silo/Store/SiloStore.swift && grep -q 'onDisagreement' Silo/Web/SelfCheck.swift && grep -q 'adoptMeasuredExit' Silo/Views/SelfCheckView.swift && grep -q 'adoptMeasuredExit' Silo/Views/ShelfCheckView.swift"
 check "9p the first page waits for a proxy's exit" \
-  "grep -q 'waitingForExit' Silo/Views/BrowserScreen.swift && grep -q 'proxyProbeWaiters' Silo/Store/SiloStore.swift"
+  "grep -q 'exitUnknown' Silo/Views/BrowserScreen.swift && grep -q 'proxyProbeWaiters' Silo/Store/SiloStore.swift"
 check "9q a plain connection is trusted for an hour and a path change asks again" \
   "grep -q 'tunnel.isActive ? 60 : 3600' Silo/Store/SiloStore.swift && grep -q 'NWPathMonitor' Silo/Store/SiloStore.swift && grep -q 'refreshDirectSilos' Silo/Store/SiloStore.swift"
 check "9r the check compares the language with the exit country" \
@@ -248,8 +248,22 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 52.0" \
-  "grep -q 'MARKETING_VERSION: \"52.0\"' project.yml"
+check "9x the app version is 52.5" \
+  "grep -q 'MARKETING_VERSION: \"52.5\"' project.yml"
+
+# ---- Build #78: no page falls back to the real phone.
+check "9y no browsing persona falls back to the phone" \
+  "! sed -n '/func matched(to proxy/,/^    }/p' Silo/Models/Silo.swift | grep -q 'devicePersona' && grep -q 'neutralPersona' Silo/Models/Silo.swift && grep -q 'static let neutralPersona' Silo/Models/ProxySettings.swift"
+check "9z the probe asks this account's server only" \
+  "! grep -q 'ipwho.is' Silo/Web/ProxyConfigurator.swift && ! grep -q 'ipapi.co' Silo/Web/ProxyConfigurator.swift && grep -q 'ProxyProbe.ownServer + \"/v1/ip\"' Silo/Web/ProxyConfigurator.swift"
+check "9aa an unusable proxy refuses to open the Cellu" \
+  "grep -q 'refusedProxy' Silo/Views/BrowserScreen.swift && grep -q 'Proxy is not usable' Silo/Views/BrowserScreen.swift && grep -q 'guard !refusedProxy else' Silo/Views/BrowserScreen.swift"
+check "9ab the page is held until the exit is known" \
+  "grep -q 'exitUnknown' Silo/Views/BrowserScreen.swift && grep -q 'Checking exit region' Silo/Views/BrowserScreen.swift && ! grep -q 'waitingForExit' Silo/Views/BrowserScreen.swift && ! grep -q 'deadline: .now() + 2' Silo/Views/BrowserScreen.swift"
+check "9ac the persona table covers every ISO country and Kosovo" \
+  "test \$(grep -c '^        \"[A-Z][A-Z]\": (' Silo/Models/ProxySettings.swift) -ge 250"
+check "9ad the leak patches run with the privacy layer off" \
+  "grep -q 'let claims = silo.antiFingerprinting || silo.deviceMode' Silo/Web/Fingerprint.swift && ! grep -q 'return clockScript' Silo/Web/Fingerprint.swift && test \$(grep -c 'Surface.bridge()' Silo/Web/Fingerprint.swift) -ge 3 && test \$(grep -c 'webRTCPatch()' Silo/Web/Fingerprint.swift) -ge 3"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

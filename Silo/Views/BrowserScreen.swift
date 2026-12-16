@@ -17,10 +17,9 @@ struct BrowserScreen: View {
     /// The live view of every tab opened in this visit. A tab that is not on
     /// screen keeps its web view, and so its page.
     @State private var models: [UUID: BrowserModel] = [:]
-    /// The proxy whose exit the first page is waiting for: while a proxy that
-    /// has never answered is being asked, no page is built on the phone's
-    /// clock behind its address (build #76).
-    @State private var waitingForExit: UUID? = nil
+    /// Set when a probe for the exit region has finished without an answer,
+    /// so the screen can say so and offer another try (build #78).
+    @State private var exitProbeFailed = false
 
     private let initialURL: String?
 
@@ -45,7 +44,7 @@ struct BrowserScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let key = active, let model = models[key] {
+            if let key = active, let model = models[key], !refusedProxy, !exitUnknown {
                 BrowserPane(silo: silo,
                             model: model,
                             onDismiss: { dismiss() },
@@ -55,8 +54,11 @@ struct BrowserScreen: View {
             } else {
                 ZStack {
                     Color(.systemBackground)
-                    if waitingForExit != nil {
-                        // The page waits for its proxy's exit for a moment.
+                    if refusedProxy {
+                        refusalView
+                    } else if exitUnknown {
+                        waitingView
+                    } else {
                         ProgressView()
                     }
                 }
@@ -77,6 +79,10 @@ struct BrowserScreen: View {
             restore()
         }
         .onChange(of: persona) { _, _ in rebuild() }
+        .onChange(of: exitUnknown) { _, waiting in
+            // The exit answer landed: the held page is built now (build #78).
+            if !waiting { rebuild() }
+        }
         .onDisappear {
             // Leaving the screen keeps the sessions alive; the page is written
             // down for the tab that was on screen, so the Cellu also comes back
@@ -88,6 +94,74 @@ struct BrowserScreen: View {
             // book, memory-only store and remembered page all go.
             store.endTemporaryBook(silo)
         }
+    }
+
+    // MARK: - Exit and proxy gate
+
+    /// True when this Cellu is bound to a proxy that cannot carry traffic: the
+    /// proxy is missing, has no host or has a bad port. WebKit would install no
+    /// override and the page would leave on this phone's own connection, so
+    /// the Cellu refuses to open a page at all (build #78).
+    private var refusedProxy: Bool {
+        silo.activeProxyID != nil && store.proxy(for: silo)?.isUsable != true
+    }
+
+    /// True while this Cellu has no exit country to build a persona from. The
+    /// page is held until the exit is known instead of opening on this phone's
+    /// own language and clock (build #78). Device mode is this phone by design,
+    /// and a Cellu with Detect the exit region off uses the fixed neutral
+    /// persona, so both are ready at once.
+    private var exitUnknown: Bool {
+        if let proxy = store.proxy(for: silo), proxy.isUsable {
+            return proxy.region == nil
+        }
+        if silo.deviceMode || !silo.matchesConnection { return false }
+        return store.directRegion == nil
+    }
+
+    private var refusalView: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.title2)
+            Text("Proxy is not usable")
+                .font(.headline)
+            Text("This Cellu has a proxy with a missing address or a bad port. It will not open a page on this phone's own connection. Edit the proxy before you browse.")
+                .font(.footnote)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            Button("Minimize") { dismiss() }
+                .font(.footnote.weight(.semibold))
+        }
+        .padding(32)
+    }
+
+    private var waitingView: some View {
+        VStack(spacing: 12) {
+            if exitProbeFailed {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.title2)
+                Text("Exit region not known")
+                    .font(.headline)
+                Text("Cellu has not found where this connection exits. It will not open a page on this phone's own language and clock. Tap Try again.")
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 16) {
+                    Button("Try again") { requestExit(force: true) }
+                        .font(.footnote.weight(.semibold))
+                    Button("Minimize") { dismiss() }
+                        .font(.footnote.weight(.semibold))
+                }
+            } else {
+                ProgressView()
+                Text("Checking exit region")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("Minimize") { dismiss() }
+                    .font(.footnote.weight(.semibold))
+            }
+        }
+        .padding(32)
     }
 
     // MARK: - Tabs
@@ -114,26 +188,44 @@ struct BrowserScreen: View {
         active = tab.id
         save()
         guard models[tab.id] == nil else { return }
-        // A proxy that has never answered cannot name its exit, so the page
-        // would open on the phone's clock behind the proxy's address. The first
-        // page waits for the answer, but not long: after two seconds it is
-        // built anyway, and an answer that lands later still rebuilds it
-        // through `onChange(of: persona)` (build #76).
-        if let proxy = store.proxy(for: silo), proxy.region == nil {
-            guard waitingForExit != proxy.id else { return }
-            waitingForExit = proxy.id
-            var settled = false
-            let finish: () -> Void = { [self] in
-                guard !settled else { return }
-                settled = true
-                self.waitingForExit = nil
-                self.openActiveTabIfNeeded()
-            }
-            store.detectRegion(for: proxy.id) { finish() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { finish() }
+        // A proxy that cannot carry traffic, or a Cellu with no exit country
+        // yet, loads no page (build #78): the page would leave on this phone's
+        // own connection or open on this phone's own language and clock.
+        guard !refusedProxy else { return }
+        guard !exitUnknown else {
+            requestExit(force: false)
             return
         }
         open(tab)
+    }
+
+    /// Asks where this Cellu's traffic exits. A proxy is asked through
+    /// `detectRegion`; a direct Cellu asks its own connection through
+    /// `detectDirectRegion`. There is no timeout that opens the page without an
+    /// answer: a failed probe says so and offers Try again (build #78).
+    private func requestExit(force: Bool) {
+        exitProbeFailed = false
+        if let proxy = store.proxy(for: silo), proxy.isUsable {
+            store.detectRegion(for: proxy.id, force: force) { [self] in
+                DispatchQueue.main.async { [self] in
+                    if self.store.proxy(for: self.silo)?.region == nil {
+                        self.exitProbeFailed = true
+                    } else {
+                        self.openActiveTabIfNeeded()
+                    }
+                }
+            }
+        } else {
+            store.detectDirectRegion(force: force) { [self] in
+                DispatchQueue.main.async { [self] in
+                    if self.store.directRegion == nil {
+                        self.exitProbeFailed = true
+                    } else {
+                        self.openActiveTabIfNeeded()
+                    }
+                }
+            }
+        }
     }
 
     /// Builds one tab's view with the persona this Cellu has now. A proxy whose
@@ -148,6 +240,7 @@ struct BrowserScreen: View {
 
     /// Builds the tab on screen when it has no view yet.
     private func openActiveTabIfNeeded() {
+        guard !refusedProxy, !exitUnknown else { return }
         guard let key = active, models[key] == nil,
               let current = tabs.first(where: { $0.id == key }) else { return }
         open(current)

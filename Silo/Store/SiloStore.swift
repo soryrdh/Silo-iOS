@@ -60,6 +60,10 @@ final class SiloStore: ObservableObject {
     /// it for the same saved answer.
     private var exitProbeRunning = false
 
+    /// Screens waiting for the direct exit probe to settle, told when it does
+    /// (build #78).
+    private var directProbeWaiters: [() -> Void] = []
+
     /// Proxies whose exit region is being asked for right now, so a page that
     /// opens twice does not send the same probe twice.
     private var proxyProbes: Set<UUID> = []
@@ -1821,7 +1825,8 @@ final class SiloStore: ObservableObject {
     /// asked again at once (builds #74, #76, #77). Coming back to the app asks
     /// again without the wait (`foreground`). A stale region is better than
     /// delaying the first page load.
-    func detectDirectRegion(force: Bool = false, foreground: Bool = false) {
+    func detectDirectRegion(force: Bool = false, foreground: Bool = false,
+                            completion: (() -> Void)? = nil) {
         // The phone's own tunnel state costs nothing to read and changes when the
         // reader turns a VPN on or off, so it is refreshed on every call, before
         // the early returns below.
@@ -1841,16 +1846,27 @@ final class SiloStore: ObservableObject {
         if !force, !foreground, !tunnelChanged, !tunnelMoved, !pathChanged,
            directRegion != nil, let last,
            Date().timeIntervalSince(last) < trustWindow {
+            completion?()
             return
         }
         // Only the automatic probe is filtered: a person asking from a Cellu's
         // editor or from Settings gets an answer whichever books exist.
-        if !force, needsDirectRegion == false { return }
+        if !force, needsDirectRegion == false {
+            completion?()
+            return
+        }
         // The automatic probe is one request from the phone's own connection to
-        // a third-party IP service, so it happens only while the reader has left
-        // the switch on. Asking for one (Detect now) is the reader asking.
-        if !force, !matchConnectionToProbe { return }
-        guard !exitProbeRunning else { return }
+        // this account's own server, so it happens only while the reader has
+        // left the switch on. Asking for one (Detect now, Try again) is the
+        // reader asking.
+        if !force, !matchConnectionToProbe {
+            completion?()
+            return
+        }
+        guard !exitProbeRunning else {
+            if let completion { directProbeWaiters.append(completion) }
+            return
+        }
         exitProbeRunning = true
         ProxyProbe.detectDirect { [weak self] result in
             guard let self else { return }
@@ -1885,6 +1901,9 @@ final class SiloStore: ObservableObject {
                 case .failure:
                     break
                 }
+                let waiters = self.directProbeWaiters
+                self.directProbeWaiters.removeAll()
+                for waiter in waiters { waiter() }
             }
         }
     }
@@ -1897,7 +1916,8 @@ final class SiloStore: ObservableObject {
     /// the proxy list, and the books using that proxy get a fresh view, so the
     /// page is rebuilt with the exit's own clock. `completion` is called when
     /// the probe settles, so a page can wait for it before its first load.
-    func detectRegion(for proxyID: UUID, completion: (() -> Void)? = nil) {
+    func detectRegion(for proxyID: UUID, force: Bool = false,
+                      completion: (() -> Void)? = nil) {
         guard let index = proxies.firstIndex(where: { $0.id == proxyID }) else {
             completion?()
             return
@@ -1906,7 +1926,7 @@ final class SiloStore: ObservableObject {
         // A proxy asked within the trust window is not asked again: the page
         // opens on the saved answer. A failing probe still records when it was
         // tried, so it is not sent on every page open.
-        if let last = proxy.lastProbed ?? proxy.lastChecked,
+        if !force, let last = proxy.lastProbed ?? proxy.lastChecked,
            Date().timeIntervalSince(last) < SiloStore.proxyTrustWindow {
             completion?()
             return

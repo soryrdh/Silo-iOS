@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-77'
-$title = 'Cellu 52.0 (build 77)'
-$notes = 'Cellu 52.0, build 77. Cellu now follows a VPN change faster. The direct exit is asked again every time the app comes to the front, and while a tunnel is on its answer is trusted for one minute instead of fifteen. The tunnel state is saved with the saved exit, so a VPN that came on while Cellu was closed is noticed at the next launch. A check that disagrees with its exit saves the exit it measured and runs one more time with that exit, so it does not leave a stale MISMATCH on screen. A proxy with a missing or bad address no longer falls back to the phone time zone, and a proxy with no exit yet follows the phone connection exit until its own answer lands. Unsigned IPA for sideloading.'
+$tag = 'build-78'
+$title = 'Cellu 52.5 (build 78)'
+$notes = 'Cellu 52.5, build 78. No page falls back to the real phone. (1) A Cellu whose proxy is missing, has no address or has a bad port refuses to open a page, so traffic never leaves on the phone connection. (2) A page is held until the exit country is known: Checking exit region is shown, there is no two-second timeout, and a failed probe says so with Try again. A Cellu with detect off uses a fixed neutral persona. (3) Every ISO country and Kosovo has a persona in the table, and a country still unknown gets English with the probe own zone. (4) The probe asks only this account own server; the third-party IP endpoints are gone. (5) With the privacy layer off, the leak patches still run: WebRTC, app bridge, surface tells, clipboard, plugins, clock and language; the switch controls only phone claims. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

@@ -291,8 +291,9 @@ struct Silo: Identifiable, Codable, Hashable {
     /// #27; builds #100, #101 had left the phone's own language here).
     ///
     /// When nothing has been detected — the probe is off, or it has not answered
-    /// yet — the phone's own language and real zone are used, which is what
-    /// Safari on this connection reports and never a guessed country.
+    /// yet — a fixed neutral persona is used, never the phone's own language and
+    /// zone (build #78). BrowserScreen holds the page until an exit country is
+    /// known, so this fallback is only seen in previews.
     func matched(to proxy: ProxySettings?, directRegion: ProxyRegion? = nil) -> Silo {
         var copy = self
 
@@ -306,7 +307,8 @@ struct Silo: Identifiable, Codable, Hashable {
         // zone, not a country's copy of them, so a page sees exactly what
         // Safari on this iPhone reports. A proxy still supplies the persona:
         // one country's clock behind another country's address is itself the
-        // tell this mode exists to avoid.
+        // tell this mode exists to avoid. This is the one path that reports
+        // the real phone, and it is the point of device mode (build #78).
         if deviceMode, usableProxy == nil {
             copy.localeIdentifier = Locale.current.identifier
             copy.timeZoneIdentifier = TimeZone.current.identifier
@@ -314,49 +316,39 @@ struct Silo: Identifiable, Codable, Hashable {
         }
 
         // Where the traffic leaves from: the proxy's detected exit region. A
-        // proxy that has not answered yet never borrows the phone's own zone:
-        // behind the proxy's address that is the mismatch this method exists to
-        // prevent (builds #74, #77). It follows the phone's own connection exit
-        // while that is known, and only with no exit known at all does it fall
-        // back to the phone's persona. `SiloStore.detectRegion` asks the proxy
-        // as the page opens, and the page is rebuilt when the answer lands.
+        // proxy whose answer has not landed gets the fixed neutral persona;
+        // the browser holds the page until the answer lands (build #78). A
+        // country missing from the table gets the neutral persona with the
+        // probe's own zone (build #78). Neither is ever the phone's own.
         if let proxy = usableProxy {
-            if let exit = proxy.region {
-                let persona = RegionMap.persona(for: exit.countryCode) ?? RegionMap.devicePersona
-                copy.localeIdentifier = persona.locale
-                copy.timeZoneIdentifier = Silo.zone(for: persona, region: exit)
+            guard let exit = proxy.region else {
+                copy.localeIdentifier = RegionMap.neutralPersona.locale
+                copy.timeZoneIdentifier = RegionMap.neutralPersona.timeZone
                 return copy
             }
-            if let region = directRegion, let persona = RegionMap.persona(for: region.countryCode) {
-                copy.localeIdentifier = persona.locale
-                copy.timeZoneIdentifier = Silo.zone(for: persona, region: region)
-                return copy
-            }
-            let fallback = RegionMap.devicePersona
-            copy.localeIdentifier = fallback.locale
-            copy.timeZoneIdentifier = fallback.timeZone
+            let persona = RegionMap.persona(for: exit.countryCode) ?? RegionMap.neutralPersona
+            copy.localeIdentifier = persona.locale
+            copy.timeZoneIdentifier = Silo.zone(for: persona, region: exit)
             return copy
         }
 
         // No proxy of this Cellu's own: the phone's connection is the exit. Its
         // detected country names the language and the zone, so the persona and
         // the address a page reads agree. A VPN or proxy on the phone (see
-        // `PhoneTunnel`) moves that exit, and this follows it — unless the reader
-        // turned the editor's "Detect the exit region" switch off, in which case
-        // the phone's own persona below is what this Cellu reports.
-        if matchesConnection,
-           let region = directRegion,
-           let persona = RegionMap.persona(for: region.countryCode) {
+        // `PhoneTunnel`) moves that exit, and this follows it.
+        if matchesConnection, let region = directRegion {
+            let persona = RegionMap.persona(for: region.countryCode) ?? RegionMap.neutralPersona
             copy.localeIdentifier = persona.locale
             copy.timeZoneIdentifier = Silo.zone(for: persona, region: region)
             return copy
         }
 
-        // Nothing detected yet: the phone's own language and real zone, exactly
-        // as Safari on this connection reports them.
-        let fallback = RegionMap.devicePersona
-        copy.localeIdentifier = fallback.locale
-        copy.timeZoneIdentifier = fallback.timeZone
+        // No exit country known: the fixed neutral persona, never this phone's
+        // own language and zone (build #78). BrowserScreen holds the page
+        // while the exit is unknown; this is reached only in previews, or by
+        // the explicit "Detect the exit region off" choice.
+        copy.localeIdentifier = RegionMap.neutralPersona.locale
+        copy.timeZoneIdentifier = RegionMap.neutralPersona.timeZone
         return copy
     }
 

@@ -174,9 +174,19 @@ enum RegionMap {
         return region
     }
 
-    /// The phone's own persona, used when neither the proxy's exit region nor
-    /// the device's own connection has given a country we know: the language and
-    /// region this iPhone is really set to, and its real zone.
+    /// The fixed persona a page gets when no exit country is known or a
+    /// country has no table entry (build #78): English, United States. It is
+    /// never this phone's own language or zone. Browsing holds the page until
+    /// an exit country is known; this keeps previews and the one explicit
+    /// "Detect the exit region off" choice away from the real phone too.
+    static let neutralPersona = Persona(locale: "en_US", language: "en",
+                                        timeZone: "America/New_York",
+                                        keyboardLanguage: "English (US)")
+
+    /// The phone's own persona. Used by device mode, which reports this iPhone
+    /// as it is by design, and to tell when a persona is already the phone's
+    /// own so the locale and zone patches can be skipped. Never a fallback for
+    /// a Cellu that claims another phone or another country (build #78).
     static var devicePersona: Persona {
         let language = Locale.current.language.languageCode?.identifier ?? "en"
         let region = Locale.current.region?.identifier.uppercased()
@@ -376,6 +386,99 @@ enum RegionMap {
         "BW": ("en_BW", "Africa/Gaborone", "English (UK)"),
         "NA": ("en_NA", "Africa/Windhoek", "English (UK)"),
         "MW": ("en_MW", "Africa/Blantyre", "English (UK)"),
-        "ZM": ("en_ZM", "Africa/Lusaka", "English (UK)")
+        "ZM": ("en_ZM", "Africa/Lusaka", "English (UK)"),
+        // The small territories and islands (build #78). Every ISO country and
+        // Kosovo has a persona, so no exit country falls back to the phone.
+        "AG": ("en_AG", "America/Antigua", "English (UK)"),
+        "AI": ("en_AI", "America/Anguilla", "English (UK)"),
+        "AQ": ("en_US", "Antarctica/McMurdo", "English (US)"),
+        "AS": ("en_AS", "Pacific/Pago_Pago", "English (US)"),
+        "AW": ("nl_AW", "America/Aruba", "Dutch"),
+        "AX": ("sv_AX", "Europe/Mariehamn", "Swedish"),
+        "BI": ("fr_BI", "Africa/Bujumbura", "French"),
+        "BL": ("fr_BL", "America/St_Barthelemy", "French"),
+        "BM": ("en_BM", "Atlantic/Bermuda", "English (UK)"),
+        "BQ": ("nl_BQ", "America/Kralendijk", "Dutch"),
+        "BV": ("nb_NO", "Europe/Oslo", "Norwegian Bokmål"),
+        "CC": ("en_CC", "Indian/Cocos", "English (Australia)"),
+        "CF": ("fr_CF", "Africa/Bangui", "French"),
+        "CK": ("en_CK", "Pacific/Rarotonga", "English (UK)"),
+        "CV": ("pt_CV", "Atlantic/Cape_Verde", "Portuguese"),
+        "CW": ("nl_CW", "America/Curacao", "Dutch"),
+        "CX": ("en_CX", "Indian/Christmas", "English (Australia)"),
+        "DJ": ("fr_DJ", "Africa/Djibouti", "French"),
+        "DM": ("en_DM", "America/Dominica", "English (UK)"),
+        "EH": ("ar_EH", "Africa/El_Aaiun", "Arabic"),
+        "ER": ("ti_ER", "Africa/Asmara", "Tigrinya"),
+        "FK": ("en_FK", "Atlantic/Stanley", "English (UK)"),
+        "FM": ("en_FM", "Pacific/Chuuk", "English (US)"),
+        "FO": ("fo_FO", "Atlantic/Faroe", "Faroese"),
+        "GD": ("en_GD", "America/Grenada", "English (UK)"),
+        "GF": ("fr_GF", "America/Cayenne", "French"),
+        "GG": ("en_GG", "Europe/Guernsey", "English (UK)"),
+        "GI": ("en_GI", "Europe/Gibraltar", "English (UK)"),
+        "GL": ("kl_GL", "America/Nuuk", "Greenlandic"),
+        "GP": ("fr_GP", "America/Guadeloupe", "French"),
+        "GQ": ("es_GQ", "Africa/Malabo", "Spanish"),
+        "GS": ("en_GS", "Atlantic/South_Georgia", "English (UK)"),
+        "GW": ("pt_GW", "Africa/Bissau", "Portuguese"),
+        "GY": ("en_GY", "America/Guyana", "English (UK)"),
+        "HM": ("en_AU", "Antarctica/Macquarie", "English (Australia)"),
+        "IM": ("en_IM", "Europe/Isle_of_Man", "English (UK)"),
+        "IO": ("en_IO", "Indian/Chagos", "English (UK)"),
+        "JE": ("en_JE", "Europe/Jersey", "English (UK)"),
+        "KG": ("ky_KG", "Asia/Bishkek", "Kyrgyz"),
+        "KI": ("en_KI", "Pacific/Tarawa", "English (UK)"),
+        "KM": ("fr_KM", "Indian/Comoro", "French"),
+        "KN": ("en_KN", "America/St_Kitts", "English (UK)"),
+        "KP": ("ko_KP", "Asia/Pyongyang", "Korean"),
+        "KY": ("en_KY", "America/Cayman", "English (UK)"),
+        "LC": ("en_LC", "America/St_Lucia", "English (UK)"),
+        "LS": ("en_LS", "Africa/Maseru", "English (UK)"),
+        "ME": ("sr_ME", "Europe/Podgorica", "Serbian"),
+        "MF": ("fr_MF", "America/Marigot", "French"),
+        "MH": ("en_MH", "Pacific/Majuro", "English (US)"),
+        "MO": ("zh_MO", "Asia/Macau", "Chinese, Traditional"),
+        "MP": ("en_MP", "Pacific/Saipan", "English (US)"),
+        "MQ": ("fr_MQ", "America/Martinique", "French"),
+        "MR": ("ar_MR", "Africa/Nouakchott", "Arabic"),
+        "MS": ("en_MS", "America/Montserrat", "English (UK)"),
+        "NC": ("fr_NC", "Pacific/Noumea", "French"),
+        "NF": ("en_NF", "Pacific/Norfolk", "English (Australia)"),
+        "NR": ("na_NR", "Pacific/Nauru", "Nauruan"),
+        "NU": ("en_NU", "Pacific/Niue", "English (UK)"),
+        "PF": ("fr_PF", "Pacific/Tahiti", "French"),
+        "PM": ("fr_PM", "America/Miquelon", "French"),
+        "PN": ("en_PN", "Pacific/Pitcairn", "English (UK)"),
+        "PW": ("en_PW", "Pacific/Palau", "English (US)"),
+        "RE": ("fr_RE", "Indian/Reunion", "French"),
+        "SB": ("en_SB", "Pacific/Guadalcanal", "English (UK)"),
+        "SC": ("fr_SC", "Indian/Mahe", "French"),
+        "SH": ("en_SH", "Atlantic/St_Helena", "English (UK)"),
+        "SJ": ("nb_SJ", "Arctic/Longyearbyen", "Norwegian Bokmål"),
+        "SO": ("so_SO", "Africa/Mogadishu", "Somali"),
+        "SR": ("nl_SR", "America/Paramaribo", "Dutch"),
+        "SS": ("en_SS", "Africa/Juba", "English (UK)"),
+        "ST": ("pt_ST", "Africa/Sao_Tome", "Portuguese"),
+        "SX": ("nl_SX", "America/Lower_Princes", "Dutch"),
+        "SZ": ("en_SZ", "Africa/Mbabane", "English (UK)"),
+        "TC": ("en_TC", "America/Grand_Turk", "English (UK)"),
+        "TF": ("fr_TF", "Indian/Kerguelen", "French"),
+        "TJ": ("tg_TJ", "Asia/Dushanbe", "Tajik"),
+        "TK": ("en_TK", "Pacific/Fakaofo", "English (UK)"),
+        "TL": ("pt_TL", "Asia/Dili", "Portuguese"),
+        "TM": ("tk_TM", "Asia/Ashgabat", "Turkmen"),
+        "TO": ("to_TO", "Pacific/Tongatapu", "Tongan"),
+        "TV": ("en_TV", "Pacific/Funafuti", "English (UK)"),
+        "UM": ("en_UM", "Pacific/Honolulu", "English (US)"),
+        "VA": ("it_VA", "Europe/Vatican", "Italian"),
+        "VC": ("en_VC", "America/St_Vincent", "English (UK)"),
+        "VG": ("en_VG", "America/Tortola", "English (UK)"),
+        "VI": ("en_VI", "America/St_Thomas", "English (US)"),
+        "VU": ("bi_VU", "Pacific/Efate", "Bislama"),
+        "WF": ("fr_WF", "Pacific/Wallis", "French"),
+        "WS": ("sm_WS", "Pacific/Apia", "Samoan"),
+        "YT": ("fr_YT", "Indian/Mayotte", "French"),
+        "XK": ("sq_XK", "Europe/Belgrade", "Albanian")
     ]
 }

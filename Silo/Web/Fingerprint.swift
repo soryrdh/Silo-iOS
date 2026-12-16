@@ -21,17 +21,13 @@ enum Fingerprint {
     /// outer function, so the helper never lands on window where a page could
     /// find it, and a silo that patches nothing gets no script at all.
     static func script(for silo: Silo) -> String? {
-        // A book whose privacy layer is off reports its own phone and rewrites
-        // nothing, so it gets WebKit itself: no script, and nothing to notice.
-        // The exception is device mode: turning the agent off is what puts a
-        // book in that mode, and it still takes its own canvas and audio noise
-        // (`else if silo.deviceMode` below), so it always gets a script.
-        // A Cellu with its privacy layer off still browses through whatever
-        // proxy it was given, so its clock must still follow that connection
-        // (build #104, `clockScript`). The layer being off does not make the
-        // phone's real time zone true of a foreign address.
-        guard silo.antiFingerprinting || silo.deviceMode else { return clockScript(for: silo) }
-
+        // Leak patches run in every mode, the privacy layer on or off
+        // (build #78): the app bridge, the web view's tells, the clipboard,
+        // the plugin list, WebRTC and the persona clock and language are never
+        // this phone's real ones. The layer switch controls only the phone
+        // claims: user agent, canvas, GPU, audio, cores and storage. Device
+        // mode still takes its own canvas and audio noise (`claims` below).
+        let claims = silo.antiFingerprinting || silo.deviceMode
         var parts: [String] = []
         // Every book, in every mode: iOS shows its paste prompt, and keeps the
         // name of the app the text came from, only for a read. A page never
@@ -55,28 +51,26 @@ enum Fingerprint {
             parts.append(userAgentPatch(silo.userAgent))
         }
 
-        // WebRTC is the one entry here that describes the route rather than the
-        // device: a page that opens a connection can read the address the phone
-        // really has, behind any proxy, which is how a site learns its visitor is
-        // tunnelled. It is applied in every presentation - compatibility mode
-        // included - because a check runs while the browser is being verified,
-        // which is exactly when the real address is looked for. It invents
-        // nothing about the browser.
+        // WebRTC describes the route rather than the device: a page that opens
+        // a connection can read the address the phone really has, behind any
+        // proxy. It is applied in every mode, the privacy layer off and
+        // compatibility mode included (build #78).
         parts.append(webRTCPatch())
 
-        // Compatibility mode drops the patches a bot check treats as tampering.
+        // Compatibility mode drops the phone claims a bot check treats as
+        // tampering; the leak patches above stay closed.
         if !silo.compatibilityMode {
             // The agent, the screen, the canvas, the GPU, the audio and the core
             // count describe one phone, so they travel together: whenever a page
             // is told a phone's agent it is told that phone's hardware too.
-            if reportsPhone {
+            if reportsPhone && claims {
                 let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
                 parts.append(canvasPatch(phone))
                 parts.append(gpuPatch(phone))
                 parts.append(audioPatch(phone))
                 parts.append(hardwarePatch(phone))
                 parts.append(storagePatch(phone, created: silo.createdAt))
-            } else if silo.deviceMode {
+            } else if silo.deviceMode && claims {
                 // A book in device mode reports this iPhone, but it is still its
                 // own visitor: the canvas and the audio carry this book's own
                 // noise, seeded by its variant, which is the pair a page hashes
@@ -98,7 +92,7 @@ enum Fingerprint {
             // zero - the one number every incognito detector reads (build #62).
             // Its own share is taken off a real figure instead, so the space a
             // page is told it may use is a phone's.
-            if silo.isEphemeral && !reportsPhone {
+            if silo.isEphemeral && !reportsPhone && claims {
                 parts.append(storagePatch(UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant),
                                           created: silo.createdAt))
             }
@@ -110,27 +104,26 @@ enum Fingerprint {
         }
 
         // The web view's own tells go in every presentation, compatibility mode
-        // included (build #51): removing the app's bridge and the APIs a Safari
-        // tab never had is not a claim about the phone, so no check can read it
-        // as tampering. The rest answers as this phone answers.
+        // included (builds #51, #78): removing the app's bridge and the APIs a
+        // Safari tab never had is not a claim about the phone, so no check can
+        // read it as tampering. The rest answers as this phone answers.
         parts.append(Surface.bridge())
-        if !silo.compatibilityMode {
-            parts.append(Surface.tells(darkScheme: silo.variant % 2 == 0,
-                                       applePay: !silo.disableApplePay))
-        }
+        parts.append(Surface.tells(darkScheme: silo.variant % 2 == 0,
+                                   applePay: !silo.disableApplePay))
 
         // A page's workers are a page too (build #62). Before this, a Worker
         // built a global of its own with WebKit's agent, core count, language
         // and clock, so a site that hashed a worker saw this app where the top
         // frame showed a phone. The same persona goes into every same-origin
-        // worker script, which is what `workerPatch` wraps.
+        // worker script, which is what `workerPatch` wraps. Locale and clock
+        // travel even with the privacy layer off (build #78).
         var workerParts: [String] = []
         if reportsPhone { workerParts.append(userAgentPatch(silo.userAgent)) }
         if !reportsPhoneItself(silo) {
             workerParts.append(localePatch(silo.localeIdentifier))
             workerParts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
         }
-        if !silo.compatibilityMode && reportsPhone {
+        if !silo.compatibilityMode && reportsPhone && claims {
             workerParts.append(hardwarePatch(UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)))
         }
         if let workerScript = assemble(workerParts) {
@@ -149,18 +142,27 @@ enum Fingerprint {
     /// agent, so the page and the request carry one agent that names Safari on
     /// this device instead of the app's web view.
     static func plainScript(for silo: Silo) -> String? {
-        guard silo.antiFingerprinting || silo.deviceMode else { return clockScript(for: silo) }
+        // The leak patches run with the privacy layer on or off (build #78):
+        // clipboard, plugins, WebRTC, the app bridge, the web view's tells and
+        // the persona clock and language. The layer switch controls only the
+        // phone claims: canvas, audio and storage.
+        let claims = silo.antiFingerprinting || silo.deviceMode
         // A plain page still carries this book's own canvas and audio noise
         // (build #49). Without it, every Cellu that met a bot wall answered with
         // WebKit's own canvas and audio - one device for all of them, whatever
         // their address. The agent, the screen, the GPU and the cores stay
         // WebKit's own, which is what a check compares.
         let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
-        var parts = [clipboardLock(), pluginPatch(), canvasPatch(phone), audioPatch(phone)]
-        // A memory-only Cellu meets a bot wall too, and its store answers the
-        // free-space question with a quota of zero unless the answer is patched
-        // (build #62). Nothing about the phone is claimed here: only the disk.
-        if silo.isEphemeral { parts.append(storagePatch(phone, created: silo.createdAt)) }
+        var parts = [clipboardLock(), pluginPatch()]
+        if claims {
+            parts.append(canvasPatch(phone))
+            parts.append(audioPatch(phone))
+            // A memory-only Cellu meets a bot wall too, and its store answers
+            // the free-space question with a quota of zero unless the answer is
+            // patched (build #62). Nothing about the phone is claimed here:
+            // only the disk.
+            if silo.isEphemeral { parts.append(storagePatch(phone, created: silo.createdAt)) }
+        }
         if !reportsPhoneItself(silo) {
             parts.append(localePatch(silo.localeIdentifier))
             parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
@@ -194,10 +196,11 @@ enum Fingerprint {
     /// navigator.gpu on a page told iOS 18 must find the hole a real iPhone 18
     /// has, not this engine's own hardware behind the agent.
     static func agentScript(for silo: Silo) -> String? {
-        // Device mode has no privacy layer of its own — it is the mode that
-        // turns it off — but its canvas and audio are the book's, so a check is
-        // answered with the same script a page gets.
-        guard silo.antiFingerprinting || silo.deviceMode else { return clockScript(for: silo) }
+        // Leak patches run with the privacy layer on or off (build #78);
+        // clipboard, plugins, WebRTC, the bridge, the surface tells and the
+        // persona clock and language are never the real phone's. The layer
+        // switch controls only the phone claims below.
+        let claims = silo.antiFingerprinting || silo.deviceMode
         var parts = [clipboardLock(), pluginPatch()]
         if silo.reportsSpoofedUserAgent {
             parts.append(userAgentPatch(silo.userAgent))
@@ -209,13 +212,13 @@ enum Fingerprint {
         // A check is exactly where the real GPU is looked for, so the phone's
         // canvas, GPU and audio travel with its agent here as well: a page
         // handed an iPhone 15 agent must not hash this engine's own hardware.
-        if silo.reportsSpoofedUserAgent {
+        if silo.reportsSpoofedUserAgent && claims {
             let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
             parts.append(canvasPatch(phone))
             parts.append(gpuPatch(phone))
             parts.append(audioPatch(phone))
             parts.append(storagePatch(phone, created: silo.createdAt))
-        } else if silo.deviceMode {
+        } else if silo.deviceMode && claims {
             // The check is handed the same canvas and audio as the page, so its
             // visitor ID is the one the book keeps for its whole life instead of
             // changing at the moment it was asked.
@@ -347,28 +350,9 @@ enum Fingerprint {
 
     /// True when the persona a page is about to get is the phone's own, so the
     /// locale and time zone patches would only rewrite `Intl` to the values it
-    /// already returns. A direct Cellu resolves to this only while no exit
-    /// region has been detected (see `Silo.matched(to:directRegion:)`); once one
-    /// is, its persona is the exit country's and the patches do the work.
-    /// The clock and the language, and nothing else (build #104).
-    ///
-    /// A Cellu whose privacy layer is off still browses through whatever proxy
-    /// it was given. The address a page reads is the exit's, so the clock and
-    /// the language must be the exit's too. Without this such a Cellu reported
-    /// this phone's real time zone beside a foreign address — the exact pair
-    /// that says "tunnelled", and the phone's own place, to any site that looks.
-    ///
-    /// It invents nothing: it makes the clock agree with the connection the app
-    /// really uses, which is what Safari on that connection would report. It is
-    /// the whole script for a Cellu with the layer off, and no script at all
-    /// when the persona is the phone's own, so a direct Cellu still reports its
-    /// real zone with nothing of Cellu's in it.
-    static func clockScript(for silo: Silo) -> String? {
-        guard !reportsPhoneItself(silo) else { return nil }
-        return assemble([localePatch(silo.localeIdentifier),
-                         timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier)])
-    }
-
+    /// already returns. This holds in device mode on the phone's own connection.
+    /// Every other persona — an exit country's, or the fixed neutral one — is
+    /// not the phone's, so the patches run (builds #104, #78).
     private static func reportsPhoneItself(_ silo: Silo) -> Bool {
         guard silo.timeZoneIdentifier == TimeZone.current.identifier else { return false }
         let phone = RegionMap.devicePersona
