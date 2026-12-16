@@ -915,6 +915,7 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-16, build #82 / 54.5: the Persona Detect now button reads the store, reports and frees its probe** (code `17c7bd4` on `n2dckjj6nn-arch` and `soryrdh`; the nine changed files on `aloayeigueh-stack` through the Git Data API as one commit `90c6ae70`; run `49884281693` / run number 260 on `aloayeigueh-stack`, dispatched by `build-public.ps1`): the owner asked to apply fixes 1–4 of the build 81 Persona Detect now audit and ship the next version. (1) `SiloEditorView` takes the `SiloStore` as `@ObservedObject` and reads `store.proxies` and `store.directRegion` instead of a `@State proxies` snapshot and captured values, so a proxy added or edited from Connection → Proxies shows up in Persona at once and Detect now probes that proxy; `SiloListView` (new and edit) and `SettingsView` (Links) pass the store only. (2) A direct Cellu now has `detectingDirect` (spinner, button disabled while running) and `directNote`, which shows the detected place or the probe's error under the Persona rows; `SiloStore.detectDirectRegion` accepts `completion: ((ProxyProbeError?) -> Void)?` and passes the failure `outcome` to waiters (`BrowserScreen` updated), so a failed direct probe is no longer silent. (3) `ProxyProbeSession` has `noAnswerMessage` and `badAnswerMessage`: a direct probe says "The connection did not answer. Check your internet connection and try again." or "The server answered, but not with a location."; a proxy probe keeps the proxy wording; `didFail`/`didFailProvisionalNavigation` finish with `noAnswerMessage` instead of running out of endpoints. (4) `ProxyProbe.sessions` is `[UUID: ProxyProbeSession]`; `run` uses a fresh id and the completion removes by id without capturing the session, so the retain cycle and leaked web view are gone. Checks 9x updated to 54.5 and 9as–9av added; `node Tools/check-injected-js.mjs` passes (16 scripts) and `bash scripts/isolation-check.sh` passes. `BUILD_NUMBER` set to 82 on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 54.5. **IPA 2,714,744 bytes, md5 `4c1afe37915b985f08130125b6545e41`**, plist 54.5, `SelfCheck/` folder in the bundle, binary carries the new probe messages; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and `silo-ios\artifacts\build-260\Silo-unsigned.ipa`, all identical; released as `build-82` — "Cellu 54.5 (build 82)" — on `aloayeigueh-stack` (id `465525256`, asset `892123800`), `n2dckjj6nn-arch` (id `473547541`, asset `892124957`), `ALoayyeee` (id `485359948`, asset `892126306`) and `soryrdh` (id `485360325`, asset `892127619`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
 - **2026-12-16, build #81 / 54.0: four more ways two Cellus could be linked closed** (code
   `db67e18` on `n2dckjj6nn-arch` and `soryrdh`; the seven changed files on `aloayeigueh-stack`
   through the Git Data API as one commit `97b4a626`; run `49756755534` / run number 258 on
@@ -2680,30 +2681,21 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for device feedback on Cellu 54.0 (build 81).** It is out: IPA 2,717,123 bytes, md5
-   `c41c0254eeeb5dfb081d8eedd150bb98`, release `build-81` on all four accounts, `G:\My Drive\Cellu.ipa`
+1. **Ask for device feedback on Cellu 54.5 (build 82).** It is out: IPA 2,714,744 bytes, md5
+   `4c1afe37915b985f08130125b6545e41`, release `build-82` on all four accounts, `G:\My Drive\Cellu.ipa`
    refreshed. No phone has run it. Check, in this order:
-   **(a) workers carry the phone's pixels too.** A page that draws on an OffscreenCanvas inside a
-   Worker (blob, data or same-origin) and hashes the pixels sees the Cellu's canvas noise, GPU
-   strings and audio, not WebKit's own; the agent, language, time zone and core count inside a
-   worker still match the Cellu, and a service worker registration is still refused.
-   **(b) Intl answers the Cellu's locale.** `new Intl.Collator().resolvedOptions().locale`,
-   `Intl.PluralRules`, `Intl.RelativeTimeFormat`, `Intl.ListFormat`, `Intl.DisplayNames`,
-   `Intl.Segmenter` and `Number/BigInt/Array` `toLocaleString` plus String `toLocaleLowerCase` and
-   `toLocaleUpperCase` report the Cellu's language, not the phone's, and match
-   `navigator.language` and the Accept-Language header.
-   **(c) CSS agrees with JavaScript on dark or light.** CSS `prefers-color-scheme` rules,
-   `matchMedia` compound queries and `matchMedia('(prefers-color-scheme: ...)')` agree on the
-   Cellu's variant parity, and Test this Cellu reads normally.
-   **(d) export and import use the phone's screen and colour scheme.** The hidden export/import view
-   is laid out at the phone screen size (not one fixed 390x844 frame) and answers the Cellu's
-   colour scheme.
-   **(e) the build 80, 79, 78 and 77 checks still apply:** export/import pages see the Cellu's
-   agent, canvas, GPU, cores, language and zone; non-web links need a tap; blob/data/module workers
-   are patched; two spellings of one IPv6 exit compare equal and nearby /24, /64 and ASN exits warn;
-   an unusable proxy refuses to open; the page waits for the exit region; Detect the exit region
-   off uses the neutral persona; the probe asks only the account server; privacy layer off keeps
-   the leak patches; a VPN move is followed and a moved proxy exit is asked again within 6 h.
+   **(a) Persona Detect now probes the right proxy.** Add or edit a proxy from Connection → Proxies
+   inside a Cellu's editor, return to the form, and the Persona section shows that proxy; tapping
+   Detect now asks that proxy (not the phone connection) and shows "Detected <place>…".
+   **(b) A direct Cellu reports.** Tap Detect now on a Cellu with no proxy: a spinner shows while it
+   asks, then "Detected <place>…" or the error appears under the Persona rows.
+   **(c) Errors fit the case.** A failed direct probe says "The connection did not answer…" or "The
+   server answered, but not with a location."; a failed proxy probe still names the proxy.
+   **(d) the build 81, 80, 79, 78 and 77 checks still apply:** workers carry the phone's pixels,
+   Intl answers the Cellu's locale, CSS and JS agree on dark or light, export/import use the phone's
+   screen and colour scheme, non-web links need a tap, blob/data/module workers are patched, the
+   exit hold and neutral persona work, the probe asks only the account server, privacy layer off
+   keeps the leak patches; a VPN move is followed and a moved proxy exit is asked again within 6 h.
 2. **Ask for NOOK n115 / 45.5 device feedback.** Install the `ios-45.5` release or `G:\My Drive\Nook.ipa`
    (1,144,352 bytes, md5 `24d25c9ff62897b9791815529f172c4e`). Check: typing a word on the alphabet page
    shows no suggestion strip over the box strip; a key press buzzes and the app's **Key feedback →
@@ -2715,7 +2707,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
    left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
    makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
    downloads the IPA and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump
-   `MARKETING_VERSION` (54.0 → 54.5) and `BUILD_NUMBER` (81 → 82) first. Dispatching before the visibility
+   `MARKETING_VERSION` (54.5 → 55.0) and `BUILD_NUMBER` (82 → 83) first. Dispatching before the visibility
    lands is what killed run #70 and #71: the job dies in 3 s with 0 steps and looks exactly like the
    spending-limit refusal.
 4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
@@ -2743,6 +2735,35 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-16 — Cellu 54.5 / build 82: the Persona Detect now button is fixed
+
+The owner asked to apply fixes 1–4 of the build 81 Persona Detect now audit and ship the next
+version. Code `17c7bd4` on `n2dckjj6nn-arch` and `soryrdh`; the nine changed files went into
+`aloayeigueh-stack` through the Git Data API as one commit `90c6ae70` (run 260 /
+`49884281693` success on `aloayeigueh-stack`, dispatched by `build-public.ps1`). Fixed:
+(1) `SiloEditorView` takes the `SiloStore` as `@ObservedObject` and reads `store.proxies` and
+`store.directRegion` instead of a `@State proxies` snapshot and captured values, so a proxy added
+or edited from Connection → Proxies shows up in Persona at once and Detect now probes that proxy;
+`SiloListView` and `SettingsView` pass the store only. (2) A direct Cellu has `detectingDirect`
+(spinner, button disabled while running) and `directNote`, which shows the detected place or the
+probe's error; `SiloStore.detectDirectRegion` takes `completion: ((ProxyProbeError?) -> Void)?`
+and passes the failure `outcome` to waiters (`BrowserScreen` updated), so a failed direct probe is
+no longer silent. (3) `ProxyProbeSession` has `noAnswerMessage` and `badAnswerMessage`: a direct
+probe says "The connection did not answer. Check your internet connection and try again." or "The
+server answered, but not with a location."; a proxy probe keeps the proxy wording;
+`didFail`/`didFailProvisionalNavigation` finish with `noAnswerMessage` instead of running out of
+endpoints. (4) `ProxyProbe.sessions` is `[UUID: ProxyProbeSession]`; `run` uses a fresh id and
+the completion removes by id without capturing the session, so the retain cycle is gone. Checks 9x
+updated to 54.5 and 9as–9av added; `node Tools/check-injected-js.mjs` passes (16 scripts) and
+`bash scripts/isolation-check.sh` passes. `BUILD_NUMBER` set to 82 on `n2dckjj6nn-arch`,
+`soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 54.5. IPA 2,714,744
+bytes, md5 `4c1afe37915b985f08130125b6545e41`, plist 54.5, `SelfCheck/` folder in the bundle,
+binary carries the new probe messages; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa`
+and `build-260\`; release `build-82` "Cellu 54.5 (build 82)" on all four accounts (old
+`465525256`, new `473547541`, ALoayyeee `485359948`, soryrdh `485360325`), downloaded back from
+all four and hashed the same. Old and soryrdh visibility is unchanged (public before and after);
+new and ALoayyeee are private. **Runtime unverified: no Mac, no device.**
 
 ### 2026-12-16 — Cellu: Persona Detect now audit of 54.0 / build 81 (audit, no code changed)
 
