@@ -915,6 +915,34 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-16, build #78 / 52.5: no page falls back to the real phone** (code `30c8287` on
+  `n2dckjj6nn-arch` and `soryrdh`; the ten changed files on `aloayeigueh-stack` through the contents
+  API, latest built commit `5c9ad4b`; run `49722459267` / run number 235 on `aloayeigueh-stack`,
+  artifact `16965242316`): the owner said "i dont want anything to fail back to the real phone" and
+  asked to apply fixes 1–5 of the fallback recommendations. (1) A Cellu whose proxy is missing, has
+  no host or has a bad port refuses to open a page: `BrowserScreen.refusedProxy` shows "Proxy is not
+  usable" and no web view is built, so traffic cannot leave on the phone's own connection. (2) A page
+  is held until the exit country is known: `exitUnknown` replaces `waitingForExit`, for a proxy and
+  for a direct Cellu, with "Checking exit region", no 2 s timeout, and a failed probe shows "Exit
+  region not known" with Try again (`detectDirectRegion` and `detectRegion` take a `completion` and
+  `force`). `Silo.matched` no longer uses `RegionMap.devicePersona` outside device mode; with no
+  exit country and with Detect the exit region off it uses the fixed `RegionMap.neutralPersona`
+  (en_US, America/New_York). Device mode stays real by design. (3) `RegionMap.table` has all 249 ISO
+  countries plus Kosovo, 250 entries (was 159); a country still unknown gets the neutral persona with
+  the probe's own zone and city. (4) `ProxyProbe` asks only `ProxyProbe.ownServer + "/v1/ip"`;
+  `ipwho.is` and `ipapi.co` are gone. (5) `Fingerprint` splits the privacy layer into phone claims
+  and leaks: the leak patches (`clipboardLock`, `pluginPatch`, locale and time zone when the persona
+  is not the phone, `webRTCPatch`, `Surface.bridge`, `Surface.tells`, hardening, and locale/clock in
+  workers) run with the layer off in `script`, `plainScript` and `agentScript`; the switch controls
+  only user agent, canvas, GPU, audio, cores and storage; `clockScript` is removed. Checks 1a, 9h,
+  9p, 22f updated and 9y–9ad added; `bash scripts/isolation-check.sh` passes. `BUILD_NUMBER` set to
+  78 on the three accounts, `MARKETING_VERSION` is 52.5. **IPA 2,697,652 bytes, md5
+  `45016cfb70ef6b2ada389221a9e018ba`**, plist 52.5 (no 52.0), on `G:\My Drive\Cellu.ipa`,
+  `silo-ios\artifacts\Silo-unsigned.ipa` and `silo-ios\artifacts\build-235\Silo-unsigned.ipa`, all
+  identical; released as `build-78` — "Cellu 52.5 (build 78)" — on `aloayeigueh-stack` (id
+  `464354938`), `n2dckjj6nn-arch` (id `473547919`), `ALoayyeee` (id `484293735`) and `soryrdh` (id
+  `484293819`), and the asset downloaded back from all four accounts hashed the same. **Runtime
+  unverified: no Mac, no device.**
 - **2026-12-16, build #77 / 52.0: a VPN change is followed faster, and a corrected check runs again**
   (`635ac3e` on `n2dckjj6nn-arch` and `soryrdh`; the eight changed files on `aloayeigueh-stack` through
   the contents API, built commit `fd85a83`; run `49713525155` / run number 227 on
@@ -2572,25 +2600,25 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for device feedback on Cellu 52.0 (build 77).** It is out: IPA 2,682,085 bytes, md5
-   `cd072a5bfed2ad71b8fc1abf53ca24ce`, release `build-77` on all four accounts, `G:\My Drive\Cellu.ipa`
+1. **Ask for device feedback on Cellu 52.5 (build 78).** It is out: IPA 2,697,652 bytes, md5
+   `45016cfb70ef6b2ada389221a9e018ba`, release `build-78` on all four accounts, `G:\My Drive\Cellu.ipa`
    refreshed. No phone has run it. Check, in this order:
-   **(a) a VPN country move is followed.** Turn the VPN on and open a direct Cellu (Detect the exit
-   region on): Test this Cellu shows `Clock vs exit: Matches`. Switch the VPN to another country,
-   leave and return to Cellu (or bring it to the foreground): the clock and exit follow the new country
-   within a minute, and at once on foreground. Killing Cellu with the VPN on, changing the VPN country
-   and relaunching also follows it at launch.
-   **(b) no stale MISMATCH after a correction.** If the first reading disagrees with its exit, the
-   exit it measured is saved and the check runs one more time with that exit, so the final line uses
-   the same exit it names. Check every Cellu does the same and continues down the shelf.
-   **(c) a missing or unusable proxy never gives the phone's zone.** A Cellu with a proxy whose host is
-   empty or port is bad, or a usable proxy that has not answered yet, shows the phone connection
-   exit's clock (or the phone persona only when no exit at all is known), not the phone zone behind a
-   foreign address.
-   **(d) the build 76 checks still apply:** a moved proxy exit is asked again within 6 h (and on a
-   disagreeing check), the first page behind an unanswered proxy waits up to 2 s, a network path
-   change asks again, `Language vs exit` shows on both check screens, and a Cellu card with an
-   unanswered proxy says `Exit not detected`.
+   **(a) an unusable proxy refuses to open.** Assign a proxy with an empty host or a bad port: opening
+   the Cellu shows "Proxy is not usable" and no page, so no traffic leaves on the phone connection.
+   **(b) no page opens on the real phone.** A proxy with no exit answer, and a direct Cellu with Detect
+   the exit region on and no answer yet, show "Checking exit region" and open only when the answer
+   lands; with the own server unreachable it shows "Exit region not known" with Try again and stays
+   closed. A Cellu with Detect the exit region off shows the fixed neutral persona (English, US), not
+   the phone's own language and clock. Device mode still reports the phone as before.
+   **(c) every exit country has a persona.** A proxy in a small country or island (e.g. Andorra,
+   Gibraltar, Kosovo) shows that country's language and clock, not the phone's.
+   **(d) the probe asks only the account server.** No request goes to ipwho.is or ipapi.co.
+   **(e) privacy layer off keeps the leak patches.** With the layer off, Test this Cellu still shows
+   WebRTC closed and the app bridge hidden; the clock and language still follow the exit; only the
+   user agent, canvas, GPU, audio, cores and storage are the plain values.
+   **(f) the build 77 checks still apply:** a VPN country move is followed on foreground and launch,
+   a corrected check runs once more, and a moved proxy exit is asked again within 6 h (now with no
+   2 s cutoff before the first answer).
 2. **Ask for NOOK n115 / 45.5 device feedback.** Install the `ios-45.5` release or `G:\My Drive\Nook.ipa`
    (1,144,352 bytes, md5 `24d25c9ff62897b9791815529f172c4e`). Check: typing a word on the alphabet page
    shows no suggestion strip over the box strip; a key press buzzes and the app's **Key feedback →
@@ -2630,6 +2658,23 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-16 — Cellu 52.5 / build 78: no page falls back to the real phone
+
+The owner said: "i dont want anything to fail back to the real phone", and asked to apply fixes 1–5
+of the fallback recommendations. Code `30c8287` on `n2dckjj6nn-arch` and `soryrdh`; ten files went
+into `aloayeigueh-stack` through the contents API (latest built commit `5c9ad4b`, run 235 /
+`49722459267` success, artifact `16965242316`). `BrowserScreen` refuses a Cellu with an unusable
+proxy ("Proxy is not usable") and holds the page until the exit is known ("Checking exit region", no
+timeout, "Try again" on failure); `Silo.matched` uses `RegionMap.neutralPersona` instead of the
+phone persona outside device mode; `RegionMap.table` grows from 159 to 250 entries (all ISO countries
+plus Kosovo); `ProxyProbe` keeps only `ownServer + "/v1/ip"`; `Fingerprint` keeps the leak patches
+with the privacy layer off and gates only phone claims; `clockScript` is removed. Checks 1a, 9h, 9p,
+22f updated and 9y–9ad added; all pass. IPA 2,697,652 bytes, md5
+`45016cfb70ef6b2ada389221a9e018ba`, plist 52.5; on `G:\My Drive\Cellu.ipa` and in
+`silo-ios\artifacts\Silo-unsigned.ipa` and `build-235\`; release `build-78` "Cellu 52.5 (build 78)"
+on all four accounts, downloaded back and hashed the same. **Not run on a phone: no Mac and no device
+here.**
 
 ### 2026-12-16 — Cellu 52.0 / build 77: follow a VPN move faster, re-read a corrected check
 
