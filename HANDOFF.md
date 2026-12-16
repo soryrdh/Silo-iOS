@@ -915,6 +915,30 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-16, build #79 / 53.0: nearby exits are kept and compared** (code `e556a44` on
+  `n2dckjj6nn-arch` and `soryrdh`; the eight changed files on `aloayeigueh-stack` through the
+  contents API, latest built commit `e8591f86`; run `49730654042` / run number 241 on
+  `aloayeigueh-stack`, artifact `16968378314`): the owner asked to apply the nearby-exit audit. (1)
+  `ProxyRegion` gains `asn: Int?`; `ProxyProbeSession.parse` reads `asn` (a number or "AS..."
+  text) and keeps the address in one plain form (`ExitNetwork.normalized`: trimmed, lower-cased,
+  IPv4-mapped `::ffff:a.b.c.d` to `a.b.c.d`). (2) `ExitNetwork` in `ProxySettings.swift` groups an
+  address to its IPv4 /24 or IPv6 /64 block; `ExitNetwork.match` compares another Cellu's row by
+  block or ASN when the address differs. `VisitorLedger.Entry` stores `asn` (old rows decode with
+  nil); `VisitorLedger.record` takes `ProxyRegion?` instead of `ip: String?`, compares `sameExit` on
+  the normalized address, and fills `sameNetwork: NetworkMatch?` (entry and shared block/ASN). It is
+  not in `Matches.isClean`, so a nearby exit never triggers a new identity. (3) Both check screens
+  show an orange **New visitor, same network** verdict naming the other Cellu and the shared /24,
+  /64 or AS number, and say to give one of them another proxy; no new-identity button is offered.
+  Checks 9x (version 53.0) and 9ae–9ag added; `bash scripts/isolation-check.sh` passes.
+  `BUILD_NUMBER` set to 79 on `n2dckjj6nn-arch`, `soryrdh` and `aloayeigueh-stack` (visibility
+  unchanged: private, public, public); `MARKETING_VERSION` is 53.0. **IPA 2,711,640 bytes, md5
+  `3d02e891d9d814761767e8f5ffa99993`**, plist 53.0 (no 52.5), binary carries `New visitor, same
+  network` and `ExitNetwork`; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa`
+  and `silo-ios\artifacts\build-241\Silo-unsigned.ipa`, all identical; released as `build-79` —
+  "Cellu 53.0 (build 79)" — on `aloayeigueh-stack` (id `464392704`, asset `888965895`),
+  `n2dckjj6nn-arch` (id `473547858`, asset `888966329`), `ALoayyeee` (id `484340075`, asset
+  `888966711`) and `soryrdh` (id `484340162`, asset `888967229`), and the asset downloaded back
+  from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
 - **2026-12-16, build #78 / 52.5: no page falls back to the real phone** (code `30c8287` on
   `n2dckjj6nn-arch` and `soryrdh`; the ten changed files on `aloayeigueh-stack` through the contents
   API, latest built commit `5c9ad4b`; run `49722459267` / run number 235 on `aloayeigueh-stack`,
@@ -2600,23 +2624,21 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for device feedback on Cellu 52.5 (build 78).** It is out: IPA 2,697,652 bytes, md5
-   `45016cfb70ef6b2ada389221a9e018ba`, release `build-78` on all four accounts, `G:\My Drive\Cellu.ipa`
+1. **Ask for device feedback on Cellu 53.0 (build 79).** It is out: IPA 2,711,640 bytes, md5
+   `3d02e891d9d814761767e8f5ffa99993`, release `build-79` on all four accounts, `G:\My Drive\Cellu.ipa`
    refreshed. No phone has run it. Check, in this order:
-   **(a) an unusable proxy refuses to open.** Assign a proxy with an empty host or a bad port: opening
-   the Cellu shows "Proxy is not usable" and no page, so no traffic leaves on the phone connection.
-   **(b) no page opens on the real phone.** A proxy with no exit answer, and a direct Cellu with Detect
-   the exit region on and no answer yet, show "Checking exit region" and open only when the answer
-   lands; with the own server unreachable it shows "Exit region not known" with Try again and stays
-   closed. A Cellu with Detect the exit region off shows the fixed neutral persona (English, US), not
-   the phone's own language and clock. Device mode still reports the phone as before.
-   **(c) every exit country has a persona.** A proxy in a small country or island (e.g. Andorra,
-   Gibraltar, Kosovo) shows that country's language and clock, not the phone's.
-   **(d) the probe asks only the account server.** No request goes to ipwho.is or ipapi.co.
-   **(e) privacy layer off keeps the leak patches.** With the layer off, Test this Cellu still shows
-   WebRTC closed and the app bridge hidden; the clock and language still follow the exit; only the
-   user agent, canvas, GPU, audio, cores and storage are the plain values.
-   **(f) the build 77 checks still apply:** a VPN country move is followed on foreground and launch,
+   **(a) the exit keeps its ASN.** Test this Cellu shows the exit address and compares the network.
+   Two Cellus on two different proxy addresses in the same /24, IPv6 /64 or ASN (two Mullvad relays
+   of one city, a rotating pool) show the orange **New visitor, same network** verdict in Test this
+   Cellu and Check every Cellu, naming the other Cellu and the shared block or ASN, with no
+   new-identity button.
+   **(b) truly separate exits stay green.** Two Cellus on proxies in different networks and ASNs
+   still show **New visitor** in green; two Cellus on one exact address still show **New visitor,
+   same address**.
+   **(c) the build 78 checks still apply:** an unusable proxy refuses to open, the page waits for the
+   exit region, Detect the exit region off uses the neutral persona, the probe asks only the account
+   server, and privacy layer off keeps the leak patches.
+   **(d) the build 77 checks still apply:** a VPN country move is followed on foreground and launch,
    a corrected check runs once more, and a moved proxy exit is asked again within 6 h (now with no
    2 s cutoff before the first answer).
 2. **Ask for NOOK n115 / 45.5 device feedback.** Install the `ios-45.5` release or `G:\My Drive\Nook.ipa`
@@ -2659,13 +2681,29 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-16 — Cellu 53.0 / build 79: nearby exits are kept and compared
+
+The owner asked to apply the nearby-exit audit: keep the ASN from the probe, compare exits by
+/24, /64 and ASN, and show **New visitor, same network** in both check screens. Code `e556a44`
+on `n2dckjj6nn-arch` and `soryrdh`; eight files went into `aloayeigueh-stack` through the contents
+API (latest built commit `e8591f86`, run 241 / `49730654042` success, artifact `16968378314`).
+`ProxyRegion.asn`; `ProxyProbeSession.parse` reads `asn` and normalizes the address; new
+`ExitNetwork` (`normalized`, `block`, `match`); `VisitorLedger.Entry.asn`, `Matches.sameNetwork`
+(`NetworkMatch`), `record(..., exit: ProxyRegion?)`; orange verdict in `ShelfCheckView` and
+`SelfCheckView` with no new-identity button; `sameNetwork` stays out of `isClean`. Checks 9x and
+9ae–9ag added/updated; all pass. IPA 2,711,640 bytes, md5
+`3d02e891d9d814761767e8f5ffa99993`, plist 53.0; on `G:\My Drive\Cellu.ipa` and in
+`silo-ios\artifacts\Silo-unsigned.ipa` and `build-241\`; release `build-79` "Cellu 53.0 (build 79)"
+on all four accounts, downloaded back and hashed the same. **Not run on a phone: no Mac and no device
+here.**
+
 ### 2026-12-16 — Cellu: two Cellus can leave from nearby addresses and the check does not notice (audit, no code changed)
 
 Asked: "some time, two ips share something similar that links two cellu, and it is not noticed, find it and recommend a fix." Read the exit probe, the visitor ledger and the two check screens on build 78 (`edc5813`). No code changed, no build.
 
 **Finding.** The app compares exits by exact IP string only (`SelfCheck.swift:131`, `$0.ip == address`), and the probe throws away the ASN the account server already sends (`Backend/src/worker.js:137` returns `asn`; `ProxyConfigurator.swift:213` builds `ProxyRegion` from country, zone, city and ip only; `ProxyRegion` has no ASN field, `ProxySettings.swift:38`). Two Cellus on two different proxy IPs that share a /24, an IPv6 /64 or an ASN — two Mullvad relays of one city, a rotating pool, a mobile carrier — both read **New visitor** in green in `ShelfCheckView` and `SelfCheckView`, so the link is never noticed. The built-in Mullvad list (489 relays) makes this likely: relays of one city often exit through one provider network.
 
-**Recommended fix (offered for the owner to pick, none applied).**
+**Recommended fix (applied in build 79, see the build entry above).**
 
 1. Keep the ASN: add `asn: Int?` to `ProxyRegion`, read `asn` in `ProxyProbeSession.parse`, and normalize the IP first (trim; IPv4-mapped `::ffff:a.b.c.d`).
 2. Compare the network, not only the address: change `VisitorLedger.record` to take `ProxyRegion?`; add `sameNetwork: Entry?` to `Matches` for the same IPv4 /24 (first three octets), the same IPv6 /64 (first four hextets) or the same ASN; store `asn` on `Entry` so rows without it still decode.
