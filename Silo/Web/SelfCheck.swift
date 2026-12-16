@@ -316,20 +316,30 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
     /// with it, so the screen can save the exit that really answered (#76).
     var onDisagreement: ((ProxyRegion) -> Void)?
 
-    private let silo: Silo
-    private let proxy: ProxySettings?
+    /// The Cellu as the store holds it, before its persona is matched: a second
+    /// pass after a disagreement is built from it again (build #77).
+    private let source: Silo
+    private var silo: Silo
+    private var proxy: ProxySettings?
+    private var directRegion: ProxyRegion?
     private var webView: WKWebView?
     private var timeout: DispatchWorkItem?
     private var reported = false
     private var exited = false
     private var finished = false
+    /// At most one second pass per check, so a stubborn disagreement cannot loop.
+    private var retries = 0
+    /// Bumped by a second pass, so a timeout left by the first pass is ignored.
+    private var pass = 0
 
     init(silo: Silo, proxy: ProxySettings?, directRegion: ProxyRegion? = nil) {
         // The reading is the persona the pages are built with, not the book's
         // stored values. A check run through a proxy used to report the phone's
         // own clock, which read as a mismatch against the exit (build #74).
+        self.source = silo
         self.silo = silo.matched(to: proxy, directRegion: directRegion)
         self.proxy = proxy
+        self.directRegion = directRegion
         super.init()
     }
 
@@ -339,12 +349,47 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
         build()
     }
 
+    /// Runs the check once more with the exit the first pass measured, after
+    /// that exit has been saved. The second pass builds its clock from the same
+    /// exit it names, so a stale saved region cannot leave a MISMATCH on screen
+    /// for a Cellu that was just corrected (build #77).
+    private func retry(with region: ProxyRegion) {
+        pass += 1
+        timeout?.cancel()
+        timeout = nil
+        webView?.stopLoading()
+        webView?.navigationDelegate = nil
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "celluCheck")
+        webView = nil
+        phase = .reading
+        report = nil
+        matches = VisitorLedger.Matches()
+        exit = nil
+        exitMessage = nil
+        isSettled = false
+        reported = false
+        exited = false
+        finished = false
+        if let old = proxy {
+            var updated = old
+            updated.region = region
+            proxy = updated
+            silo = source.matched(to: updated, directRegion: directRegion)
+        } else {
+            directRegion = region
+            silo = source.matched(to: nil, directRegion: region)
+        }
+        readExit()
+        build()
+    }
+
     /// Where this Cellu leaves from: the proxy's own address, or this phone's
     /// when it browses direct. The same probe the app uses to find a proxy's
     /// country, so the answer is measured through the same route.
     private func readExit() {
+        let current = pass
         let completion: (Result<ProxyRegion, ProxyProbeError>) -> Void = { [weak self] result in
-            guard let self else { return }
+            guard let self, self.pass == current else { return }
             switch result {
             case .success(let region):
                 self.exit = region
@@ -363,7 +408,7 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
         // A check is about the visitor first. The address is a bonus, and a
         // probe that hangs must not keep a shelf of Cellus waiting.
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
-            guard let self, !self.exited else { return }
+            guard let self, self.pass == current, !self.exited else { return }
             self.exitMessage = "The address did not answer in time."
             self.exited = true
             self.settle()
@@ -429,7 +474,16 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
         if let report {
             matches = VisitorLedger.record(report, silo: silo, ip: exit?.ip)
         }
-        if let exit, disagreesWithExit { onDisagreement?(exit) }
+        if let exit, disagreesWithExit {
+            onDisagreement?(exit)
+            // One second pass with the exit just saved, so the reading shown is
+            // built from the same exit it is compared with (build #77).
+            if retries == 0 {
+                retries = 1
+                retry(with: exit)
+                return
+            }
+        }
         isSettled = true
         webView?.stopLoading()
         webView?.navigationDelegate = nil

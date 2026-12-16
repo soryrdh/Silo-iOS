@@ -23,6 +23,15 @@ struct PhoneTunnel: Equatable {
 
     var isActive: Bool { !interfaces.isEmpty || proxyHost != nil || proxyUsesSetupFile }
 
+    /// One string for the phone's tunnel state, saved beside the cached exit
+    /// region. A saved region whose tunnel state no longer matches the phone is
+    /// not trusted, so a VPN that came on while Cellu was not running is seen at
+    /// the next launch instead of reusing the old country's clock (build #77).
+    var signature: String {
+        let proxy = proxyHost ?? ""
+        return interfaces.joined(separator: ",") + "|" + proxy + "|" + (proxyUsesSetupFile ? "pac" : "")
+    }
+
     /// One line for a screen, or `nil` when the phone is on its own
     /// connection.
     var summary: String? {

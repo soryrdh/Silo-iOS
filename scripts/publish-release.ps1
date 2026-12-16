@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-76'
-$title = 'Cellu 51.5 (build 76)'
-$notes = 'Cellu 51.5, build 76. A moved exit is now followed and corrected. A proxy whose saved exit is older than six hours is asked again when a page opens, and a check whose clock or language disagrees with the exit saves the exit it measured. The first page behind a new proxy waits up to two seconds for the exit instead of opening on the phone clock. A plain connection is trusted for one hour and asked again when the network path changes. Both check screens now show a Language vs exit line beside Clock vs exit, and a Cellu card says Exit not detected while its proxy has no exit. Unsigned IPA for sideloading.'
+$tag = 'build-77'
+$title = 'Cellu 52.0 (build 77)'
+$notes = 'Cellu 52.0, build 77. Cellu now follows a VPN change faster. The direct exit is asked again every time the app comes to the front, and while a tunnel is on its answer is trusted for one minute instead of fifteen. The tunnel state is saved with the saved exit, so a VPN that came on while Cellu was closed is noticed at the next launch. A check that disagrees with its exit saves the exit it measured and runs one more time with that exit, so it does not leave a stale MISMATCH on screen. A proxy with a missing or bad address no longer falls back to the phone time zone, and a proxy with no exit yet follows the phone connection exit until its own answer lands. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

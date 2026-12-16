@@ -96,6 +96,9 @@ final class SiloStore: ObservableObject {
     private static let fingerprintKey = "silo.fingerprintDefaults"
     private static let directRegionKey = "silo.directRegion"
     private static let directRegionCheckedKey = "silo.directRegionChecked"
+    /// The tunnel state that answered for the saved direct region. A saved
+    /// region without it, or with another state, is not trusted (build #77).
+    private static let directRegionTunnelKey = "silo.directRegionTunnel"
     private static let usedUserAgentsKey = "silo.usedUserAgents"
     /// Every variant this install has ever worn, across every Cellu it has had.
     /// An app-level key, so deleting a Cellu or clearing its data does not give
@@ -1810,28 +1813,33 @@ final class SiloStore: ObservableObject {
 
     /// Refreshes where the device's own connection exits. The answer is trusted
     /// for an hour on a plain connection; while the phone has a tunnel or a
-    /// system proxy it is trusted for fifteen minutes, because the reader can
-    /// move a VPN to another country and its interface name does not change.
-    /// A changed tunnel or a changed network path makes the saved answer
-    /// describe a connection the phone no longer has, so it is asked again at
-    /// once (builds #74, #76). A stale region is better than delaying the first
-    /// page load.
-    func detectDirectRegion(force: Bool = false) {
+    /// system proxy it is trusted for one minute only, because the reader can
+    /// move a VPN to another country without its interface name changing
+    /// (builds #74, #76, #77). A changed tunnel, a saved region whose tunnel
+    /// state no longer matches the phone, or a changed network path makes the
+    /// saved answer describe a connection the phone no longer has, so it is
+    /// asked again at once (builds #74, #76, #77). Coming back to the app asks
+    /// again without the wait (`foreground`). A stale region is better than
+    /// delaying the first page load.
+    func detectDirectRegion(force: Bool = false, foreground: Bool = false) {
         // The phone's own tunnel state costs nothing to read and changes when the
         // reader turns a VPN on or off, so it is refreshed on every call, before
         // the early returns below.
         let tunnel = PhoneTunnel.detect()
         let tunnelChanged = tunnel != phoneTunnel
         if tunnelChanged { phoneTunnel = tunnel }
+        let savedTunnel = UserDefaults.standard.string(forKey: SiloStore.directRegionTunnelKey)
+        let tunnelMoved = savedTunnel != tunnel.signature
         let pathChanged = pathMoved
         pathMoved = false
         let last = UserDefaults.standard.object(forKey: SiloStore.directRegionCheckedKey) as? Date
-        let trustWindow: TimeInterval = tunnel.isActive ? 15 * 60 : 3600
-        // A tunnel that came on or went away, or a network path that changed,
-        // makes the last answer describe a connection the phone no longer has,
-        // so it is not trusted for even the fifteen minutes a tunnel gets
-        // (builds #74, #76).
-        if !force, !tunnelChanged, !pathChanged, directRegion != nil, let last,
+        let trustWindow: TimeInterval = tunnel.isActive ? 60 : 3600
+        // A tunnel that came on or went away, a saved region whose tunnel state
+        // no longer matches the phone, a network path that changed, or coming
+        // back to the app makes the last answer describe a connection the phone
+        // may no longer have, so the wait is skipped (builds #74, #76, #77).
+        if !force, !foreground, !tunnelChanged, !tunnelMoved, !pathChanged,
+           directRegion != nil, let last,
            Date().timeIntervalSince(last) < trustWindow {
             return
         }
@@ -1856,11 +1864,15 @@ final class SiloStore: ObservableObject {
                         UserDefaults.standard.set(data, forKey: SiloStore.directRegionKey)
                     }
                     UserDefaults.standard.set(Date(), forKey: SiloStore.directRegionCheckedKey)
+                    // The tunnel state goes with the region, so a VPN that came
+                    // on while Cellu was not running is noticed at the next
+                    // launch and the old region is not trusted (build #77).
+                    UserDefaults.standard.set(tunnel.signature, forKey: SiloStore.directRegionTunnelKey)
                     // The country moved: the books on the phone's own
                     // connection get a fresh view, so the open page is built
                     // again with the exit's own clock (build #76).
                     if old != region { self.refreshDirectSilos() }
-                case .failure where tunnelChanged || pathChanged:
+                case .failure where tunnelChanged || tunnelMoved || pathChanged:
                     // The country Cellu held was the exit of a tunnel that has
                     // gone, or of the connection a tunnel or a new network path
                     // now replaces, so it goes too instead of outliving what
@@ -1868,6 +1880,7 @@ final class SiloStore: ObservableObject {
                     self.directRegion = nil
                     UserDefaults.standard.removeObject(forKey: SiloStore.directRegionKey)
                     UserDefaults.standard.removeObject(forKey: SiloStore.directRegionCheckedKey)
+                    UserDefaults.standard.removeObject(forKey: SiloStore.directRegionTunnelKey)
                     self.refreshDirectSilos()
                 case .failure:
                     break
@@ -1939,6 +1952,9 @@ final class SiloStore: ObservableObject {
             if old != region { refreshSilosUsing(proxies[at]) }
             return
         }
+        let tunnel = PhoneTunnel.detect()
+        phoneTunnel = tunnel
+        UserDefaults.standard.set(tunnel.signature, forKey: SiloStore.directRegionTunnelKey)
         guard directRegion != region else { return }
         directRegion = region
         if let data = try? JSONEncoder().encode(region) {

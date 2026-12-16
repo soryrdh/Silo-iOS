@@ -37,7 +37,10 @@ struct SiloApp: App {
                     if phase == .active {
                         clipboardCount = UIPasteboard.general.changeCount
                         store.sync.start()
-                        store.detectDirectRegion()
+                        // Coming back is the moment the VPN may have moved to
+                        // another country, so the direct exit is asked again
+                        // without waiting for the trust window (build #77).
+                        store.detectDirectRegion(foreground: true)
                     }
                 }
         }

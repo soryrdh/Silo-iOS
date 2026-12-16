@@ -296,34 +296,45 @@ struct Silo: Identifiable, Codable, Hashable {
     func matched(to proxy: ProxySettings?, directRegion: ProxyRegion? = nil) -> Silo {
         var copy = self
 
+        // A proxy with no host or a bad port is not a proxy: WebKit installs no
+        // override for it, so its traffic leaves over the phone's own
+        // connection. Treating it as one left the phone's own zone behind the
+        // connection's foreign address (build #77).
+        let usableProxy = (proxy?.isUsable == true) ? proxy : nil
+
         // A Cellu in device mode reports the phone's own language and time
         // zone, not a country's copy of them, so a page sees exactly what
         // Safari on this iPhone reports. A proxy still supplies the persona:
         // one country's clock behind another country's address is itself the
         // tell this mode exists to avoid.
-        if deviceMode, proxy == nil {
+        if deviceMode, usableProxy == nil {
             copy.localeIdentifier = Locale.current.identifier
             copy.timeZoneIdentifier = TimeZone.current.identifier
             return copy
         }
 
         // Where the traffic leaves from: the proxy's detected exit region. A
-        // proxy that has not answered yet supplies nothing, and the phone's own
-        // connection is not its exit: borrowing that country put the phone's
-        // clock behind the proxy's address, which is the mismatch this method
-        // exists to prevent (build #74). The page opens on the phone's own
-        // persona, `SiloStore.detectRegion` asks the proxy as the page opens,
-        // and the page is rebuilt when the answer lands.
-        if let proxy = proxy {
-            guard let exit = proxy.region else {
-                let fallback = RegionMap.devicePersona
-                copy.localeIdentifier = fallback.locale
-                copy.timeZoneIdentifier = fallback.timeZone
+        // proxy that has not answered yet never borrows the phone's own zone:
+        // behind the proxy's address that is the mismatch this method exists to
+        // prevent (builds #74, #77). It follows the phone's own connection exit
+        // while that is known, and only with no exit known at all does it fall
+        // back to the phone's persona. `SiloStore.detectRegion` asks the proxy
+        // as the page opens, and the page is rebuilt when the answer lands.
+        if let proxy = usableProxy {
+            if let exit = proxy.region {
+                let persona = RegionMap.persona(for: exit.countryCode) ?? RegionMap.devicePersona
+                copy.localeIdentifier = persona.locale
+                copy.timeZoneIdentifier = Silo.zone(for: persona, region: exit)
                 return copy
             }
-            let persona = RegionMap.persona(for: exit.countryCode) ?? RegionMap.devicePersona
-            copy.localeIdentifier = persona.locale
-            copy.timeZoneIdentifier = Silo.zone(for: persona, region: exit)
+            if let region = directRegion, let persona = RegionMap.persona(for: region.countryCode) {
+                copy.localeIdentifier = persona.locale
+                copy.timeZoneIdentifier = Silo.zone(for: persona, region: region)
+                return copy
+            }
+            let fallback = RegionMap.devicePersona
+            copy.localeIdentifier = fallback.locale
+            copy.timeZoneIdentifier = fallback.timeZone
             return copy
         }
 
