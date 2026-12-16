@@ -471,7 +471,10 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
             : UserAgentPool.deviceAgent(version: ProcessInfo.processInfo.operatingSystemVersion, iPad: false)
         webView = view
 
-        guard let url = Bundle.main.url(forResource: "self-check", withExtension: "html") else {
+        // The check page and its script live in their own folder, so the web
+        // view can read that folder and not the whole app bundle (build 80).
+        guard let url = Bundle.main.url(forResource: "self-check", withExtension: "html",
+                                        subdirectory: "SelfCheck") else {
             phase = .failed("The check page is missing from the app.")
             reported = true
             settle()

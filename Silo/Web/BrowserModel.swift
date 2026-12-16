@@ -657,9 +657,14 @@ extension BrowserModel: WKNavigationDelegate {
             }
             decisionHandler(.allow)
         } else {
-            // Hand non-web schemes (mailto:, tel:, app links) to the system.
+            // Hand a non-web scheme (mailto:, tel:, app links) to the system
+            // only when the reader tapped a link (build 80). A page that sets
+            // location to a custom scheme must not launch another app or probe
+            // which apps are installed without a touch.
             decisionHandler(.cancel)
-            UIApplication.shared.open(url)
+            if navigationAction.navigationType == .linkActivated {
+                UIApplication.shared.open(url)
+            }
         }
     }
 }

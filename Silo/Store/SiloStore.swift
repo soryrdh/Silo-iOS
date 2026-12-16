@@ -732,7 +732,7 @@ final class SiloStore: ObservableObject {
         // Held by the store for as long as the write lasts: a runner owned only
         // by this call is deallocated the moment the write starts, taking its
         // web view down mid-load.
-        let runner = CelluSiteStorageRunner(dataStore: dataStore(for: silo))
+        let runner = CelluSiteStorageRunner(silo: silo, dataStore: dataStore(for: silo))
         siteStorageRunner = runner
         runner.owner = self
         runner.write(archive) { written in
@@ -862,7 +862,7 @@ final class SiloStore: ObservableObject {
         }
         // Held by the store for as long as the read lasts, for the same reason
         // as the write above.
-        let runner = CelluSiteStorageRunner(dataStore: dataStore(for: silo))
+        let runner = CelluSiteStorageRunner(silo: silo, dataStore: dataStore(for: silo))
         siteStorageRunner = runner
         runner.owner = self
         runner.read(hosts: hosts) { archive in

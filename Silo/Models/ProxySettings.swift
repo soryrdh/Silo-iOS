@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 enum ProxyProtocolKind: String, Codable, CaseIterable, Identifiable {
     case socks5
@@ -62,11 +63,30 @@ enum ExitNetwork {
     static func normalized(_ address: String?) -> String? {
         guard let raw = address?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
               !raw.isEmpty else { return nil }
-        if raw.hasPrefix("::ffff:") {
-            let rest = String(raw.dropFirst("::ffff:".count))
-            if octets(rest) != nil { return rest }
-        }
+        if octets(raw) != nil { return raw }
+        if let canonical = canonicalIPv6(raw) { return canonical }
         return raw
+    }
+
+    /// One IPv6 address in one written form (build 80): `inet_pton` reads the
+    /// address and `inet_ntop` writes it back in its shortest form, and an
+    /// IPv4-mapped address (`::ffff:203.0.113.5` or `::ffff:cb00:7105`) comes
+    /// back as the IPv4 it carries, so two spellings of one machine compare
+    /// equal.
+    private static func canonicalIPv6(_ text: String) -> String? {
+        var address = in6_addr()
+        guard inet_pton(AF_INET6, text, &address) == 1 else { return nil }
+        let bytes = withUnsafeBytes(of: &address) { Array($0) }
+        if bytes.count == 16, bytes[0..<10].allSatisfy({ $0 == 0 }),
+           bytes[10] == 0xff, bytes[11] == 0xff {
+            return "\(bytes[12]).\(bytes[13]).\(bytes[14]).\(bytes[15])"
+        }
+        var written = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+        let ok = written.withUnsafeMutableBufferPointer { pointer in
+            inet_ntop(AF_INET6, &address, pointer.baseAddress, socklen_t(INET6_ADDRSTRLEN))
+        }
+        guard ok != nil else { return nil }
+        return String(cString: written)
     }
 
     /// The block an address sits in: the first three numbers of IPv4

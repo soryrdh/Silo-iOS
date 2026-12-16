@@ -205,7 +205,7 @@ check "26e the canvas self-test ships and runs in CI" \
 check "9e the local getters, the constructor, the parser and Temporal follow it" \
   "grep -q 'var getters = ' Silo/Web/Fingerprint.swift && grep -q 'var moved = wall(this) || this' Silo/Web/Fingerprint.swift && grep -q 'new Proxy(NativeDate' Silo/Web/Fingerprint.swift && grep -q 'isLocalText' Silo/Web/Fingerprint.swift && grep -q 'Temporal.Now' Silo/Web/Fingerprint.swift"
 check "9f the check page reads every clock in one row" \
-  "grep -q 'function clockText' Silo/Resources/self-check.html && grep -q 'add(.Clock., clockText())' Silo/Resources/self-check.html"
+  "grep -q 'function clockText' Silo/Resources/SelfCheck/self-check.html && grep -q 'add(.Clock., clockText())' Silo/Resources/SelfCheck/self-check.html"
 
 # ---- Build #74: the clock follows the exit through a proxy or a VPN too.
 check "9g a proxied Cellu never borrows the phone's own region" \
@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 53.0" \
-  "grep -q 'MARKETING_VERSION: \"53.0\"' project.yml"
+check "9x the app version is 53.5" \
+  "grep -q 'MARKETING_VERSION: \"53.5\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -272,6 +272,22 @@ check "9af exits are compared by /24, /64 and ASN" \
   "grep -q 'sameNetwork' Silo/Web/SelfCheck.swift && grep -q '0/24' Silo/Models/ProxySettings.swift && grep -q '::/64' Silo/Models/ProxySettings.swift && grep -q 'row.asn == asn' Silo/Models/ProxySettings.swift && grep -q 'ExitNetwork.match(exit, among: fresh)' Silo/Web/SelfCheck.swift && grep -q 'ExitNetwork.normalized(\$0.ip)' Silo/Web/SelfCheck.swift"
 check "9ag both check screens show the nearby-network warning" \
   "grep -q 'New visitor, same network' Silo/Views/SelfCheckView.swift && grep -q 'sameNetwork' Silo/Views/ShelfCheckView.swift && grep -q 'case sameNetwork(String, String)' Silo/Web/SelfCheck.swift && ! grep -q 'sameNetwork == nil' Silo/Web/SelfCheck.swift"
+
+# ---- Build #80: seven leaks and flaws from the build 79 audit are closed.
+check "9ah the hidden export/import view carries the Cellu's script and agent" \
+  "grep -q 'CelluSiteStorageRunner(silo: silo, dataStore:' Silo/Store/SiloStore.swift && grep -q 'Fingerprint.script(for: silo)' Silo/Store/CelluSiteStorageRunner.swift && grep -q 'view.customUserAgent' Silo/Store/CelluSiteStorageRunner.swift"
+check "9ai a non-web scheme opens only from a tapped link" \
+  "grep -q 'navigationType == .linkActivated' Silo/Web/BrowserModel.swift"
+check "9aj blob and data workers are patched, modules are rewritten, service workers are refused" \
+  "grep -q 'resolved.protocol === \"blob:\" || resolved.protocol === \"data:\"' Silo/Web/Fingerprint.swift && grep -q 'absolutize(body, url)' Silo/Web/Fingerprint.swift && grep -q 'isModule = !!(options && options.type === \"module\")' Silo/Web/Fingerprint.swift && grep -q 'Service worker registration is not available' Silo/Web/Fingerprint.swift"
+check "9ak the agent presentation claims the phone's core count" \
+  "sed -n '/static func agentScript/,/private static func workerPatch/p' Silo/Web/Fingerprint.swift | grep -q 'hardwarePatch(phone)'"
+check "9al IPv6 exits are canonicalized before comparison" \
+  "grep -q 'canonicalIPv6' Silo/Models/ProxySettings.swift && grep -q 'inet_pton(AF_INET6' Silo/Models/ProxySettings.swift && grep -q 'inet_ntop(AF_INET6' Silo/Models/ProxySettings.swift"
+check "9am the self-check page reads its own folder only" \
+  "grep -q 'subdirectory: \"SelfCheck\"' Silo/Web/SelfCheck.swift && test -f Silo/Resources/SelfCheck/self-check.html && test -f Silo/Resources/SelfCheck/fingerprintjs-5.3.0.min.js && ! test -f Silo/Resources/self-check.html && grep -q 'type: folder' project.yml"
+check "9an rule-list identifiers hold a hash, not the store UUID" \
+  "grep -q 'var hash: UInt64 = 0xcbf29ce484222325' Silo/Web/RuleBuilder.swift && grep -q 'return \"silo-\" + String(hash, radix: 16)' Silo/Web/RuleBuilder.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

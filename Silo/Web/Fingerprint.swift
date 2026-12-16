@@ -217,6 +217,7 @@ enum Fingerprint {
             parts.append(canvasPatch(phone))
             parts.append(gpuPatch(phone))
             parts.append(audioPatch(phone))
+            parts.append(hardwarePatch(phone))
             parts.append(storagePatch(phone, created: silo.createdAt))
         } else if silo.deviceMode && claims {
             // The check is handed the same canvas and audio as the page, so its
@@ -260,23 +261,51 @@ enum Fingerprint {
             var W = window;
             var source = "\(escaped)";
             // Only a script this page may read can be read: a worker already
-            // has to be same-origin by the engine's own rule.
+            // has to be same-origin by the engine's own rule. Blob and data
+            // workers are read too (build 80): their text is in the page.
             var fetchable = function (url) {
               try {
                 var resolved = new URL(String(url && url.href ? url.href : url), location.href);
+                if (resolved.protocol === "blob:" || resolved.protocol === "data:") {
+                  return resolved.href;
+                }
                 if (resolved.protocol !== "http:" && resolved.protocol !== "https:") { return null; }
                 if (resolved.origin !== location.origin) { return null; }
                 return resolved.href;
               } catch (e) { return null; }
             };
-            var patched = function (url) {
+            // A module's relative imports resolve against its own address; in a
+            // blob those specifiers have no base, so they are made absolute
+            // against the script's original URL (build 80).
+            var absolutize = function (code, base) {
+              var fix = function (specifier) {
+                try { return new URL(specifier, base).href; } catch (e) { return specifier; }
+              };
+              code = code.replace(/(\\b(?:import|export)\\b[^"';]*?\\bfrom\\s*)(["'])((?:[.][.]?)?[/][^"']*)\\2/g,
+                function (match, head, quote, specifier) {
+                  return head + quote + fix(specifier) + quote;
+                });
+              code = code.replace(/(\\bimport\\s*\\(\\s*)(["'])((?:[.][.]?)?[/][^"']*)\\2(\\s*\\))/g,
+                function (match, head, quote, specifier, tail) {
+                  return head + quote + fix(specifier) + quote + tail;
+                });
+              code = code.replace(/(\\bimport\\s*)(["'])((?:[.][.]?)?[/][^"']*)\\2/g,
+                function (match, head, quote, specifier) {
+                  return head + quote + fix(specifier) + quote;
+                });
+              return code;
+            };
+            var patched = function (url, isModule) {
               try {
                 var request = new XMLHttpRequest();
                 request.open("GET", url, false);
                 request.send(null);
-                if (request.status < 200 || request.status >= 300) { return null; }
+                var okStatus = (request.status >= 200 && request.status < 300)
+                  || (request.status === 0 && /^(blob|data):/.test(url));
+                if (!okStatus) { return null; }
                 var body = request.responseText || "";
                 if (!body) { return null; }
+                if (isModule) { body = absolutize(body, url); }
                 // `window` is the worker's own global here, so every reference
                 // in the persona script reaches it without one being added to
                 // the worker's scope for a page to find later.
@@ -287,18 +316,16 @@ enum Fingerprint {
             var wrap = function (Native, name) {
               if (typeof Native !== "function") { return; }
               var Patched = function (url, options) {
-                // A module worker's script may hold import statements, which a
-                // wrapper cannot be put in front of, so it is left alone.
                 try {
-                  if (options && options.type === "module") { return new Native(url, options); }
-                } catch (e) {}
-                var target = fetchable(url);
-                if (target) {
-                  var blob = patched(target);
-                  if (blob) {
-                    try { return new Native(blob, options); } catch (e) {}
+                  var isModule = !!(options && options.type === "module");
+                  var target = fetchable(url);
+                  if (target) {
+                    var blob = patched(target, isModule);
+                    if (blob) {
+                      try { return new Native(blob, options); } catch (e) {}
+                    }
                   }
-                }
+                } catch (e) {}
                 return new Native(url, options);
               };
               try { Object.defineProperty(Patched, "name", { value: name, configurable: true }); } catch (e) {}
@@ -314,6 +341,29 @@ enum Fingerprint {
             };
             wrap(W.Worker, "Worker");
             wrap(W.SharedWorker, "SharedWorker");
+            // A service worker is a global with no injection point, so while the
+            // persona script runs, registering one is refused (build 80). A
+            // page that checks the promise gets a rejection; nothing it stored
+            // can then run unpatched.
+            try {
+              var container = W.navigator && W.navigator.serviceWorker;
+              if (container && typeof container.register === "function") {
+                var NativeRegister = container.register;
+                var RefusedRegister = function () {
+                  try {
+                    return Promise.reject(new DOMException("The operation is insecure.", "SecurityError"));
+                  } catch (e) {
+                    return Promise.reject(new Error("Service worker registration is not available."));
+                  }
+                };
+                try { Object.defineProperty(RefusedRegister, "length", { value: NativeRegister.length, configurable: true }); } catch (e) {}
+                try { fakes.set(RefusedRegister, "function register() { [native code] }"); } catch (e) {}
+                try {
+                  Object.defineProperty(container, "register",
+                    { value: RefusedRegister, configurable: true, writable: true });
+                } catch (e) {}
+              }
+            } catch (e) {}
           } catch (e) {}
         })();
         """

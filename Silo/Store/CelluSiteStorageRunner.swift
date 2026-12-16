@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import WebKit
 
 /// Reads a Cellu's page-side sign-in state for an export, and writes it into a
@@ -11,6 +12,7 @@ import WebKit
 /// run, because the storage lives in the page's world, but nothing it returns
 /// is executed.
 final class CelluSiteStorageRunner: NSObject, WKNavigationDelegate {
+    private let silo: Silo
     private let dataStore: WKWebsiteDataStore
     private var webView: WKWebView?
     private var loadWaiter: ((Bool) -> Void)?
@@ -19,7 +21,8 @@ final class CelluSiteStorageRunner: NSObject, WKNavigationDelegate {
     /// skipped rather than holding the whole export up.
     private static let pageTimeout: TimeInterval = 8
 
-    init(dataStore: WKWebsiteDataStore) {
+    init(silo: Silo, dataStore: WKWebsiteDataStore) {
+        self.silo = silo
         self.dataStore = dataStore
         super.init()
     }
@@ -29,8 +32,28 @@ final class CelluSiteStorageRunner: NSObject, WKNavigationDelegate {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = dataStore
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+        // The hidden page is this Cellu too (build 80): without the persona
+        // script and the agent, a site saw WebKit's in-app browser and this
+        // phone's real language and time zone during every export and import.
+        let controller = WKUserContentController()
+        if let script = Fingerprint.script(for: silo) {
+            controller.addUserScript(WKUserScript(source: script,
+                                                  injectionTime: .atDocumentStart,
+                                                  forMainFrameOnly: false))
+        }
+        configuration.userContentController = controller
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844),
                              configuration: configuration)
+        // The agent travels in the request too, as BrowserModel sets it: the
+        // Silo's agent when it spoofs, this phone's Safari agent in
+        // compatibility mode, and no override otherwise.
+        if silo.compatibilityMode {
+            view.customUserAgent = UserAgentPool.deviceAgent(
+                version: ProcessInfo.processInfo.operatingSystemVersion,
+                iPad: UIDevice.current.userInterfaceIdiom == .pad)
+        } else if silo.reportsSpoofedUserAgent {
+            view.customUserAgent = silo.userAgent
+        }
         view.navigationDelegate = self
         view.isHidden = true
         webView = view

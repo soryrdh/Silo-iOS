@@ -136,11 +136,19 @@ enum RuleBuilder {
 
     static func identifier(for silo: Silo) -> String {
         // The locale is part of the key so changing it recompiles the rules
-        // that rewrite Accept-Language.
+        // that rewrite Accept-Language. The store's UUID is hashed rather than
+        // written out (build 80): WebKit keeps the identifier on disk, and the
+        // raw UUID has no reason to sit there in plain text.
         let localeHash = silo.acceptLanguage.unicodeScalars.reduce(0) { partial, scalar in
             (partial &* 31 &+ Int(scalar.value)) % 1000000
         }
-        return "silo-\(silo.storageID.uuidString)-\(silo.blockTrackers ? 1 : 0)\(silo.disablePing ? 1 : 0)-\(localeHash)\(silo.compatibilityMode ? "c" : "n")"
+        let key = "\(silo.storageID.uuidString)-\(silo.blockTrackers ? 1 : 0)\(silo.disablePing ? 1 : 0)-\(localeHash)\(silo.compatibilityMode ? "c" : "n")"
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in key.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x100000001b3
+        }
+        return "silo-" + String(hash, radix: 16)
     }
 
     // MARK: - EasyList
