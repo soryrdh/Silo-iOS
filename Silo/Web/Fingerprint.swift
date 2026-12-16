@@ -123,8 +123,21 @@ enum Fingerprint {
             workerParts.append(localePatch(silo.localeIdentifier))
             workerParts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
         }
+        // A worker can draw on an OffscreenCanvas and hash the pixels there, so
+        // the phone's canvas, GPU and audio travel with its agent (build 81).
+        // Without them a worker read WebKit's own pixels, the same on every
+        // Cellu. A book in device mode keeps the same canvas and audio noise a
+        // page gets, so its visitor ID does not change inside a worker.
         if !silo.compatibilityMode && reportsPhone && claims {
-            workerParts.append(hardwarePatch(UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)))
+            let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+            workerParts.append(canvasPatch(phone))
+            workerParts.append(gpuPatch(phone))
+            workerParts.append(audioPatch(phone))
+            workerParts.append(hardwarePatch(phone))
+        } else if silo.deviceMode && claims {
+            let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+            workerParts.append(canvasPatch(phone))
+            workerParts.append(audioPatch(phone))
         }
         if let workerScript = assemble(workerParts) {
             parts.append(workerPatch(source: workerScript))
@@ -633,22 +646,66 @@ enum Fingerprint {
               get: tool.mask(function () { return languages.slice(); }, "get languages"),
               configurable: true, enumerable: true
             });
-            if (window.Intl && Intl.DateTimeFormat && Intl.DateTimeFormat.prototype.resolvedOptions) {
-              var resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
-              tool.replace(Intl.DateTimeFormat.prototype, "resolvedOptions", function () {
-                var options = resolved.apply(this, arguments);
-                try { options.locale = tag; } catch (e) {}
-                return options;
-              });
-            }
-            if (window.Intl && Intl.NumberFormat && Intl.NumberFormat.prototype.resolvedOptions) {
-              var numberResolved = Intl.NumberFormat.prototype.resolvedOptions;
-              tool.replace(Intl.NumberFormat.prototype, "resolvedOptions", function () {
-                var options = numberResolved.apply(this, arguments);
-                try { options.locale = tag; } catch (e) {}
-                return options;
-              });
-            }
+            // Every Intl constructor takes the book's locale when the page
+            // names none, and reports it back from resolvedOptions (build 81).
+            // Before this, Collator, PluralRules and the rest answered with
+            // the phone's own locale on every Cellu: one shared value that
+            // linked two books and disagreed with navigator.language.
+            var wrap = function (name) {
+              try {
+                var I = window.Intl;
+                var Native = I && I[name];
+                if (typeof Native !== "function") { return; }
+                var Wrapped = function (locales, options) {
+                  if (arguments.length === 0 || locales === undefined || locales === null) {
+                    return new Native(tag, options);
+                  }
+                  return new Native(locales, options);
+                };
+                tool.keepConstructor(Wrapped, name, Native.prototype);
+                try { Object.defineProperty(Wrapped, "length", { value: 0, configurable: true }); } catch (e) {}
+                try { Wrapped.supportedLocalesOf = Native.supportedLocalesOf; } catch (e) {}
+                try {
+                  Object.defineProperty(Native.prototype, "constructor",
+                    { value: Wrapped, writable: true, configurable: true });
+                } catch (e) {}
+                try {
+                  Object.defineProperty(I, name,
+                    { value: Wrapped, writable: true, configurable: true, enumerable: false });
+                } catch (e) {}
+                if (Native.prototype && Native.prototype.resolvedOptions) {
+                  var resolved = Native.prototype.resolvedOptions;
+                  tool.replace(Native.prototype, "resolvedOptions", function () {
+                    var options = resolved.apply(this, arguments);
+                    try { options.locale = tag; } catch (e) {}
+                    return options;
+                  });
+                }
+              } catch (e) {}
+            };
+            var names = ["DateTimeFormat", "NumberFormat", "Collator", "PluralRules",
+                         "RelativeTimeFormat", "ListFormat", "DisplayNames", "Segmenter"];
+            for (var n = 0; n < names.length; n += 1) { wrap(names[n]); }
+            // The locale methods take the book's language too when the page
+            // names none (build 81): before this, Number, BigInt, Array and
+            // String formatting read the phone's real locale.
+            var localize = function (target, name) {
+              try {
+                var method = target && target[name];
+                if (typeof method !== "function") { return; }
+                tool.replace(target, name, function () {
+                  var args = Array.prototype.slice.call(arguments);
+                  if (args.length === 0) { args.push(tag); }
+                  else if (args[0] === undefined || args[0] === null) { args[0] = tag; }
+                  return method.apply(this, args);
+                });
+              } catch (e) {}
+            };
+            localize(window.String && String.prototype, "toLocaleLowerCase");
+            localize(window.String && String.prototype, "toLocaleUpperCase");
+            localize(window.Number && Number.prototype, "toLocaleString");
+            localize(window.BigInt && BigInt.prototype, "toLocaleString");
+            localize(window.Array && Array.prototype, "toLocaleString");
           } catch (e) {}
         })();
         """

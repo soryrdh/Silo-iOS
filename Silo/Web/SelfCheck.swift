@@ -463,6 +463,7 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
         configuration.userContentController = controller
 
         let view = WKWebView(frame: .zero, configuration: configuration)
+        view.overrideUserInterfaceStyle = silo.variant % 2 == 0 ? .dark : .light
         view.navigationDelegate = self
         // The agent travels in the request too, so the page and the request
         // name one browser, which is what a site compares.

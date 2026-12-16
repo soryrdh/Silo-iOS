@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-80'
-$title = 'Cellu 53.5 (build 80)'
-$notes = 'Cellu 53.5, build 80. Seven leak and flaw fixes from the build 79 audit. (1) The hidden export and import web view now gets the Cellu persona script and user agent, so sites no longer see WebKit in-app browser or the phone real language and time zone there. (2) Non-web schemes (mailto:, tel:, app links) open only when the reader taps a link; a page cannot launch another app on its own. (3) Blob and data workers are patched with the persona script, module workers are wrapped in a blob with relative imports rewritten to absolute URLs, and navigator.serviceWorker.register is refused while the persona script runs. (4) The browser-check presentation now claims the phone core count. (5) IPv6 exit addresses are canonicalized with inet_pton and inet_ntop, so two spellings of one address compare equal and IPv4-mapped addresses compare as IPv4. (6) The self-check page and its script live in their own SelfCheck folder, and the check view may read only that folder. (7) Rule-list identifiers use a 64-bit hash instead of the store UUID. Unsigned IPA for sideloading.'
+$tag = 'build-81'
+$title = 'Cellu 54.0 (build 81)'
+$notes = 'Cellu 54.0, build 81. Four more ways two Cellus could be linked are closed. (1) The worker persona script now carries the canvas, GPU and audio patches as well as the agent, clock, language and core count, so a worker that draws on an OffscreenCanvas hashes the Cellu pixels instead of WebKit own. (2) Every Intl constructor (DateTimeFormat, NumberFormat, Collator, PluralRules, RelativeTimeFormat, ListFormat, DisplayNames, Segmenter) takes the Cellu locale when none is named and reports it from resolvedOptions; String, Number, BigInt and Array toLocale methods pass the Cellu locale too. (3) The web view answers the Cellu colour scheme in CSS and in compound media queries: overrideUserInterfaceStyle follows the same variant parity as matchMedia, so CSS and JavaScript agree. (4) The hidden export and import view is laid out at the phone screen size instead of one fixed 390x844 frame, and the check view answers the same colour scheme. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

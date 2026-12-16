@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 53.5" \
-  "grep -q 'MARKETING_VERSION: \"53.5\"' project.yml"
+check "9x the app version is 54.0" \
+  "grep -q 'MARKETING_VERSION: \"54.0\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -288,6 +288,16 @@ check "9am the self-check page reads its own folder only" \
   "grep -q 'subdirectory: \"SelfCheck\"' Silo/Web/SelfCheck.swift && test -f Silo/Resources/SelfCheck/self-check.html && test -f Silo/Resources/SelfCheck/fingerprintjs-5.3.0.min.js && ! test -f Silo/Resources/self-check.html && grep -q 'type: folder' project.yml"
 check "9an rule-list identifiers hold a hash, not the store UUID" \
   "grep -q 'var hash: UInt64 = 0xcbf29ce484222325' Silo/Web/RuleBuilder.swift && grep -q 'return \"silo-\" + String(hash, radix: 16)' Silo/Web/RuleBuilder.swift"
+
+# ---- Build #81: workers carry the phone, Intl answers the persona, CSS matches.
+check "9ao worker canvas, GPU and audio patches travel with the Cellu" \
+  "sed -n '/var workerParts/,/let workerScript/p' Silo/Web/Fingerprint.swift | grep -q 'canvasPatch(phone)' && sed -n '/var workerParts/,/let workerScript/p' Silo/Web/Fingerprint.swift | grep -q 'gpuPatch(phone)' && sed -n '/var workerParts/,/let workerScript/p' Silo/Web/Fingerprint.swift | grep -q 'audioPatch(phone)' && grep -q 'workerParts.append(canvasPatch(phone))' Silo/Web/Fingerprint.swift"
+check "9ap every Intl constructor and locale method takes the Cellu's locale" \
+  "grep -q 'DateTimeFormat.*NumberFormat.*Collator.*PluralRules' Silo/Web/Fingerprint.swift && grep -q 'var Native = I && I' Silo/Web/Fingerprint.swift && grep -q 'options.locale = tag' Silo/Web/Fingerprint.swift && grep -q 'toLocaleLowerCase' Silo/Web/Fingerprint.swift && grep -q 'localize(window.Number' Silo/Web/Fingerprint.swift"
+check "9aq the web views answer the Cellu's colour scheme in CSS too" \
+  "grep -q 'overrideUserInterfaceStyle = silo.variant % 2 == 0 ? .dark : .light' Silo/Web/BrowserModel.swift && grep -q 'overrideUserInterfaceStyle = silo.variant % 2 == 0 ? .dark : .light' Silo/Store/CelluSiteStorageRunner.swift && grep -q 'overrideUserInterfaceStyle = silo.variant % 2 == 0 ? .dark : .light' Silo/Web/SelfCheck.swift"
+check "9ar the hidden export view has the phone's screen size" \
+  "grep -q 'let screen = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)' Silo/Store/CelluSiteStorageRunner.swift && ! grep -q 'width: 390, height: 844' Silo/Store/CelluSiteStorageRunner.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

@@ -42,8 +42,13 @@ final class CelluSiteStorageRunner: NSObject, WKNavigationDelegate {
                                                   forMainFrameOnly: false))
         }
         configuration.userContentController = controller
-        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844),
+        // Laid out like the phone's screen and answering the Cellu's own
+        // colour scheme (build 81): a 390x844 frame was one shared value on
+        // every Cellu, and the page's CSS read the app's dark scheme.
+        let screen = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: screen.width, height: screen.height),
                              configuration: configuration)
+        view.overrideUserInterfaceStyle = silo.variant % 2 == 0 ? .dark : .light
         // The agent travels in the request too, as BrowserModel sets it: the
         // Silo's agent when it spoofs, this phone's Safari agent in
         // compatibility mode, and no override otherwise.

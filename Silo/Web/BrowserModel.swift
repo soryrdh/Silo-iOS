@@ -111,6 +111,10 @@ final class BrowserModel: NSObject, ObservableObject {
 
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
+        // CSS answers the same colour scheme the media query patch does (build
+        // 81): the app itself is always dark, so a Cellu that claimed light
+        // still answered CSS with dark, and every Cellu shared that value.
+        webView.overrideUserInterfaceStyle = silo.variant % 2 == 0 ? .dark : .light
 
         webView.navigationDelegate = self
         webView.uiDelegate = self
