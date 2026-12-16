@@ -915,6 +915,35 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-16, build #80 / 53.5: seven leak and flaw fixes from the build 79 audit** (code
+  `92546a8` on `n2dckjj6nn-arch` and `soryrdh`; the changed files on `aloayeigueh-stack` through
+  the contents API, latest built commit `ff5578a3`; run `49743057259` / run number 256 on
+  `aloayeigueh-stack`, artifact `16973779935`): the owner asked to apply findings 1–7 of the audit.
+  (1) `CelluSiteStorageRunner` takes the `Silo`: the hidden export/import web view gets
+  `Fingerprint.script(for: silo)` at document start for all frames and the same `customUserAgent`
+  as `BrowserModel` (the Silo's agent, `deviceAgent` in compatibility mode, none otherwise).
+  (2) Non-web schemes in `BrowserModel` are handed to the system only for `.linkActivated` taps;
+  other navigations are cancelled without opening another app. (3) `workerPatch` reads `blob:` and
+  `data:` worker sources, wraps module workers in a blob and rewrites relative import/export
+  specifiers to absolute URLs against the original worker URL, and refuses
+  `navigator.serviceWorker.register` while the persona script runs (rejected promise). (4)
+  `agentScript` adds `hardwarePatch(phone)` in the spoofed branch. (5) `ExitNetwork.normalized`
+  canonicalizes IPv6 with `inet_pton`/`inet_ntop` and returns IPv4-mapped addresses as IPv4, so two
+  spellings of one address compare equal in `sameExit`. (6) `self-check.html`, `fingerprintjs` and
+  its licence moved to `Silo/Resources/SelfCheck/` as a folder reference; `SelfCheck.swift` loads
+  it with `subdirectory: "SelfCheck"` and read access to that folder only. (7)
+  `RuleBuilder.identifier` hashes the UUID plus flags and locale hash with FNV-1a 64-bit and returns
+  `silo-<hex>`. Checks 9x (version 53.5) updated and 9ah–9an added;
+  `node Tools/check-injected-js.mjs` passes (16 scripts) and `bash scripts/isolation-check.sh`
+  passes. `BUILD_NUMBER` set to 80 on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and
+  `ALoayyeee`; `MARKETING_VERSION` is 53.5. **IPA 2,714,984 bytes, md5
+  `97c9d5ce2e9199c446289242520c1380`**, plist 53.5, `SelfCheck/` folder in the bundle, binary
+  carries `Service worker registration is not available` and `canonicalIPv6`; on
+  `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and
+  `silo-ios\artifacts\build-256\Silo-unsigned.ipa`, all identical; released as `build-80` —
+  "Cellu 53.5 (build 80)" — on `aloayeigueh-stack` (id `464401051`), `n2dckjj6nn-arch` (id
+  `473547740`), `ALoayyeee` (id `484437940`) and `soryrdh` (id `484438025`), and the asset
+  downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
 - **2026-12-16, build #79 / 53.0: nearby exits are kept and compared** (code `e556a44` on
   `n2dckjj6nn-arch` and `soryrdh`; the eight changed files on `aloayeigueh-stack` through the
   contents API, latest built commit `e8591f86`; run `49730654042` / run number 241 on
@@ -2624,23 +2653,26 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for device feedback on Cellu 53.0 (build 79).** It is out: IPA 2,711,640 bytes, md5
-   `3d02e891d9d814761767e8f5ffa99993`, release `build-79` on all four accounts, `G:\My Drive\Cellu.ipa`
+1. **Ask for device feedback on Cellu 53.5 (build 80).** It is out: IPA 2,714,984 bytes, md5
+   `97c9d5ce2e9199c446289242520c1380`, release `build-80` on all four accounts, `G:\My Drive\Cellu.ipa`
    refreshed. No phone has run it. Check, in this order:
-   **(a) the exit keeps its ASN.** Test this Cellu shows the exit address and compares the network.
-   Two Cellus on two different proxy addresses in the same /24, IPv6 /64 or ASN (two Mullvad relays
-   of one city, a rotating pool) show the orange **New visitor, same network** verdict in Test this
-   Cellu and Check every Cellu, naming the other Cellu and the shared block or ASN, with no
-   new-identity button.
-   **(b) truly separate exits stay green.** Two Cellus on proxies in different networks and ASNs
-   still show **New visitor** in green; two Cellus on one exact address still show **New visitor,
-   same address**.
-   **(c) the build 78 checks still apply:** an unusable proxy refuses to open, the page waits for the
-   exit region, Detect the exit region off uses the neutral persona, the probe asks only the account
-   server, and privacy layer off keeps the leak patches.
-   **(d) the build 77 checks still apply:** a VPN country move is followed on foreground and launch,
-   a corrected check runs once more, and a moved proxy exit is asked again within 6 h (now with no
-   2 s cutoff before the first answer).
+   **(a) exports and imports look like the Cellu.** Export a Cellu, then import it on another Cellu:
+   sites opened by the hidden web view see the Cellu's chosen phone (agent, canvas, GPU, cores),
+   its language and time zone, not WebKit's in-app browser or the phone's real ones.
+   **(b) non-web links need a tap.** A page that sets `location` to `tel:` or a custom app scheme
+   does not open another app; tapping a `mailto:` or `tel:` link still does.
+   **(c) workers carry the persona.** A page that creates a blob, data or module Worker sees the
+   Cellu's agent, language, time zone and core count inside it; a page that registers a service
+   worker gets a rejected promise (the site may show an error where service workers are required).
+   **(d) checks and nearby exits still work.** The agent check step now also claims the phone's
+   core count; two spellings of one IPv6 exit (for example `2606:4700::1` and
+   `2606:4700:0:0:0:0:0:1`) show **same address**, not **same network**; the build 79 checks for
+   /24, /64 and ASN nearby exits still apply; Test this Cellu still loads its page and reports
+   normally.
+   **(e) the build 78 and 77 checks still apply:** an unusable proxy refuses to open, the page waits
+   for the exit region, Detect the exit region off uses the neutral persona, the probe asks only the
+   account server, privacy layer off keeps the leak patches, a VPN move is followed, and a moved
+   proxy exit is asked again within 6 h.
 2. **Ask for NOOK n115 / 45.5 device feedback.** Install the `ios-45.5` release or `G:\My Drive\Nook.ipa`
    (1,144,352 bytes, md5 `24d25c9ff62897b9791815529f172c4e`). Check: typing a word on the alphabet page
    shows no suggestion strip over the box strip; a key press buzzes and the app's **Key feedback →
@@ -2652,7 +2684,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
    left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
    makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
    downloads the IPA and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump
-   `MARKETING_VERSION` (50.0 → 50.5) and `BUILD_NUMBER` (73 → 74) first. Dispatching before the visibility
+   `MARKETING_VERSION` (53.5 → 54.0) and `BUILD_NUMBER` (80 → 81) first. Dispatching before the visibility
    lands is what killed run #70 and #71: the job dies in 3 s with 0 steps and looks exactly like the
    spending-limit refusal.
 4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
@@ -2681,9 +2713,40 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-16 — Cellu 53.5 / build 80: seven leak and flaw fixes from the build 79 audit
+
+The owner asked to apply findings 1–7 of the build 79 audit. Code `92546a8` on `n2dckjj6nn-arch`
+and `soryrdh`; the changed files went into `aloayeigueh-stack` through the contents API (latest
+built commit `ff5578a3`, run 256 / `49743057259` success, artifact `16973779935`). Fixed:
+(1) `CelluSiteStorageRunner(silo:dataStore:)` adds `Fingerprint.script(for: silo)` at document
+start for all frames and sets `customUserAgent` as `BrowserModel` does; `SiloStore.swift` passes
+the `Silo` at both call sites. (2) `BrowserModel` opens a non-web scheme only on
+`.linkActivated`; any other navigation is cancelled without `UIApplication.shared.open`.
+(3) `workerPatch` accepts `blob:` and `data:` worker URLs, wraps module workers in a blob and
+rewrites relative import/export specifiers against the original worker URL, and replaces
+`navigator.serviceWorker.register` with a function that returns a rejected promise while the
+persona script runs. (4) `agentScript` adds `hardwarePatch(phone)` in the spoofed branch.
+(5) `ExitNetwork.canonicalIPv6` uses `inet_pton`/`inet_ntop` (with `import Darwin`), returning
+IPv4-mapped addresses as dotted IPv4, so two spellings of an IPv6 exit match `sameExit`.
+(6) `self-check.html`, `fingerprintjs-5.3.0.min.js` and its licence moved to
+`Silo/Resources/SelfCheck/` (folder reference in `project.yml`); `SelfCheck.swift` loads
+`subdirectory: "SelfCheck"` with read access to that folder only. (7) `RuleBuilder.identifier`
+folds the UUID, flags and locale hash with FNV-1a 64-bit and returns `silo-<hex>`. Checks 9x
+updated to 53.5 and 9ah–9an added; `node Tools/check-injected-js.mjs` passes (16 scripts) and
+`bash scripts/isolation-check.sh` passes. `BUILD_NUMBER` set to 80 on `n2dckjj6nn-arch`,
+`soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 53.5. IPA 2,714,984 bytes,
+md5 `97c9d5ce2e9199c446289242520c1380`, plist 53.5; `SelfCheck/` folder in the bundle; binary
+carries `Service worker registration is not available` and `canonicalIPv6`; on
+`G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and `build-256\`; release
+`build-80` "Cellu 53.5 (build 80)" on all four accounts (old `464401051`, new `473547740`,
+ALoayyeee `484437940`, soryrdh `484438025`), downloaded back from all four and hashed the same.
+**Runtime unverified: no Mac, no device.**
+
 ### 2026-12-16 — Cellu: leak and flaw audit of 53.0 / build 79 (audit, no code changed)
 
 The owner asked: "look for leaks and flaws, list recommended fix." Read `Fingerprint.swift`, `BrowserModel.swift`, `SelfCheck.swift`, `RuleBuilder.swift`, `Silo/Store/CelluSiteStorageRunner.swift`, `SiloStore.swift`, `ProxySettings.swift` and `ISOLATION-AUDIT.md` at build 79 (`25f0db4`). No code changed, no build, and nothing was run on a phone.
+
+All seven were applied in build 80; see the entry above.
 
 Findings, ranked, each with the recommended fix:
 

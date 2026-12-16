@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-79'
-$title = 'Cellu 53.0 (build 79)'
-$notes = 'Cellu 53.0, build 79. Nearby exits are kept and compared. (1) The exit probe keeps the ASN the account server returns and the address in one plain form, so IPv4 and an IPv4-mapped IPv6 address compare equal. (2) Two Cellus on different exit addresses that share an IPv4 /24, an IPv6 /64 or an ASN are compared by that network. (3) Test this Cellu and Check every Cellu show an orange New visitor, same network warning naming the other Cellu and the shared block or ASN, and tell the user to use another proxy; a new identity is not offered because it cannot change the exit network. Unsigned IPA for sideloading.'
+$tag = 'build-80'
+$title = 'Cellu 53.5 (build 80)'
+$notes = 'Cellu 53.5, build 80. Seven leak and flaw fixes from the build 79 audit. (1) The hidden export and import web view now gets the Cellu persona script and user agent, so sites no longer see WebKit in-app browser or the phone real language and time zone there. (2) Non-web schemes (mailto:, tel:, app links) open only when the reader taps a link; a page cannot launch another app on its own. (3) Blob and data workers are patched with the persona script, module workers are wrapped in a blob with relative imports rewritten to absolute URLs, and navigator.serviceWorker.register is refused while the persona script runs. (4) The browser-check presentation now claims the phone core count. (5) IPv6 exit addresses are canonicalized with inet_pton and inet_ntop, so two spellings of one address compare equal and IPv4-mapped addresses compare as IPv4. (6) The self-check page and its script live in their own SelfCheck folder, and the check view may read only that folder. (7) Rule-list identifiers use a 64-bit hash instead of the store UUID. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
