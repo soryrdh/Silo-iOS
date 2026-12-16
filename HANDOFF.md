@@ -4,7 +4,7 @@ Give this file to any agent (Claude Code, Codex, Cursor, Gemini CLI, a fresh Fre
 touches anything. It says what each repository is, where the work stands today, how each one builds and
 ships, and what to do next. Nothing here needs explaining in a prompt.
 
-Last updated: **2026-12-14**. Owner: `n2dckjj6nn-arch` on GitHub. Every repo below is **private**.
+Last updated: **2026-12-16**. Owner: `n2dckjj6nn-arch` on GitHub. Every repo below is **private**.
 
 **The account move finished on 2026-12-08, verified repo by repo.** All seven repos now live on
 `n2dckjj6nn-arch` (private) with their branches, tags and releases copied: `Silo-iOS` (64 tags, 64
@@ -81,12 +81,105 @@ native UI for that same product. They share an API, not code.
 
 ## 2. Where the work stands today (section heading last touched 2026-12-05; each entry is dated)
 
-### 2.1 NOOK — `AutoTypist` (most recently touched, 2026-12-14)
+### 2.1 NOOK — `AutoTypist` (most recently touched, 2026-12-15)
 
 An iOS custom keyboard plus a small host app, with an Android IME sibling in the same repo. Boxes 1–4 hold
 saved text and box 5 is the clipboard itself; the keyboard types one of them into the focused field, so
 text arrives as typing rather than as a paste.
 
+- **Latest shipped build: `n115` / version 45.5, word suggestions removed** (commit `8de5d37` on
+  `n2dckjj6nn-arch` and `soryrdh`, `61462e8` on `aloayeigueh-stack`; built on
+  `aloayeigueh-stack/AutoTypist` run `49493699365`, artifact `16855764917`, IPA **1,144,352 bytes**,
+  md5 `24d25c9ff62897b9791815529f172c4e`), at `G:\My Drive\Nook.ipa`, identical to the artifact, plist
+  45.5 on the app and the appex, the appex holds `build n115` and none of `requestSupplementaryLexicon`,
+  `suggestionBar` or `lexiconWords`. Published on `aloayeigueh-stack` as release `ios-45.5` (id
+  `482871269`, asset `884054029`), downloaded back and hashed to the same md5. The repo was public for
+  the push and is private again. The owner asked to remove the word suggestions from n114: the lexicon
+  request, the suggestion strip, its tap handler and every call that updated or hid it are gone from
+  `KeyboardViewController.swift` (133 lines removed); the alphabet page, haptics, ⌦, UNDO, gap taps and
+  the tighter checks are unchanged. Android stays at `b15`. **Compile and md5 only: no phone has run
+  this.** **Next step:** install n115 and check that no suggestion strip appears while typing a word,
+  the alphabet page and box strip look as before n114, and the status line reads `build n115`.
+- **Previous shipped build: `n114` / version 45.0, six hand-typing improvements** (commit
+  `ea51026` on `n2dckjj6nn-arch` and `soryrdh`, `45c86c9` on `aloayeigueh-stack`; built on
+  `aloayeigueh-stack/AutoTypist` run `49481143462`, artifact `16851602807`, IPA **1,147,849 bytes**,
+  md5 `3e6fb6ffd628e4efa0d17947b670cf68`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 45.0 on the app and the appex, the appex holds `build n114`.
+  Published on `aloayeigueh-stack` as release `ios-45.0` (id `482790373`, asset `883747680`), downloaded
+  back and hashed to the same md5. The repo was public for the push and is private again.
+  The owner asked for all six improvements from the key-event research: (1) a **haptic** on the user's
+  own key press (page keys, box strip and controls) with an app switch **Key feedback → Vibrate on key
+  press**, on by default and sent in the payload as `haptics`; a typing run never vibrates; (2) **⌦
+  forward delete**, the last key of the third row on the numbers page: move the cursor one step forward,
+  then delete backward; (3) **UNDO**, on the numbers and symbols pages, a 52-point key before return
+  that deletes the word being typed (or the last word and spaces after it, at most 200 characters) and
+  stops a running run; (4) **gap taps**: a tap in a gap answers for the nearest enabled key within 14
+  points (`Tuning.gapTapReach`), while taps that start on a key, slider, suggestion, accent strip or
+  the recording overlay are unchanged; (5) **suggestions**: up to three words from Apple's
+  supplementary lexicon (`requestSupplementaryLexicon`) in a strip over the box strip on the alphabet
+  page while a word is typed, and a tap replaces the typed part; (6) **tighter checks**: first 12
+  characters checked (was 8), then every fifth (was tenth), and the last 12 always checked. Android
+  stays at `b15`; none of these six are on Android. **Compile and md5 only: no phone has run this.**
+  **Next step:** install n114 and check: a key press buzzes and the app switch turns it off; a run
+  does not buzz; ⌦ deletes the character after the cursor; UNDO removes the last word on numbers and
+  symbols; a tap in a gap types the nearest key; suggestions appear over the box strip while typing a
+  word and a tap fills it; a short box ends complete; the status line reads `build n114`.
+- **Previous shipped build: `n113` / version 44.5, the space bar trackpad and the period shortcut follow the system keyboard** (commit
+  `40f708e` on `n2dckjj6nn-arch` and `soryrdh`, `1936b86` on `aloayeigueh-stack`; built on
+  `aloayeigueh-stack/AutoTypist` run `49465754701`, artifact `16844569517`, IPA **1,139,793 bytes**,
+  md5 `a752e80ea0888ec63b120c52bb0c673b`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 44.5 on the app, the appex holds `build n113` and not `build n112`.
+  Published on `aloayeigueh-stack` as release `ios-44.5` (id `482698440`, asset `883362197`), downloaded
+  back and hashed to the same md5. The repo was public for the dispatch and is private again.
+  The owner said the NOOK space bar does not work like the real Apple iOS space bar. The held space bar's
+  trackpad now moves one character every **9 points** sideways (was 4) and one line every **24 points**
+  (was an eighth of the bar, about 6), and a line moves only when the slide is mostly vertical, so the
+  wobble of a sideways drag no longer climbs a line; a quicker slide carries the cursor further (1x up to
+  250 pt/s, 3x at 1250 pt/s). The double-space period shortcut now fires only when the second quick tap
+  makes exactly two trailing spaces and the text before them ends with a letter or a digit: after a comma,
+  at the start of a field or on a third quick tap the spaces stay as typed instead of collapsing or taking
+  a full stop. Still not included: text selection with a second finger (a custom keyboard cannot select
+  text). **Compile and md5 only: no phone has run this.**
+  **Next step:** install n113 and check the space bar: a tap types one space; a hold turns the keys gray
+  and a slow sideways slide moves the cursor about a character every 9 points without changing line; a
+  vertical slide changes line every 24 points; a quick slide goes further; a quick double tap after a word
+  gives `. `, after a comma it gives two spaces, and a third quick tap keeps the extra space; the status
+  line reads `build n113`.
+- **Previous shipped build: `n112` / version 44.0, NOOK makes no mistake while typing** (commit
+  `1d4fc96` on `n2dckjj6nn-arch`, `1bfdd04` on `aloayeigueh-stack`; built on
+  `aloayeigueh-stack/AutoTypist` run `49462554705`, artifact `16843587727`, IPA **1,138,690 bytes**,
+  md5 `d7cd038a111bbee3bbd6aac1291234bc`), at `G:\My Drive\Nook.ipa`, identical to the artifact, plist
+  44.0 on the app, the appex holds `build n112`. Published on `aloayeigueh-stack` as release `ios-44.0`
+  (id `482683259`, asset `883293746`), downloaded back and hashed to the same md5. Android `b15` (commit
+  `1bfdd04`) built in the same push as release `android-6` (asset `app-debug.apk`, **6,490,727
+  bytes**, md5 `83cb7ff8b067b04b9626b26ad65154b8`, re-downloaded and hashed); the repo is private again.
+  The owner asked NOOK to stop making mistakes while typing. iOS no longer types a wrong key and
+  backspaces it; Android no longer slips with four backspaces every 20 words. Both now type the box
+  exactly, one character at a time, with only the timing varied. The iOS time estimate drops the
+  mistake time, the Android setup text drops the slip line, and both READMEs say so. A character a host
+  field drops is still typed again. **Compile and md5 only: no phone has run this.**
+  **Next step:** install n112 and type a long text; the field must match the box exactly, with no wrong
+  character and no backspace, and the status line must read `build n112`.
+- **Previous shipped build: `n111` / version 43.5, the held space bar turns the keyboard into a trackpad**
+  (commits `fe06390` + `5f5af70`; stack copy `a3a6f6e`, built on `aloayeigueh-stack/AutoTypist` run
+  `49454388360` in a public window, artifact `16840216924`, IPA **1,141,282 bytes**, md5
+  `6766685e66f2f1e3d4bfb823dbc7c03f`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 43.5 on the app, the appex holds `build n111`. Published on
+  `aloayeigueh-stack` as release `ios-43.5` (id `482637151`, asset `883092776`), downloaded back and
+  hashed to the same md5. The repo was public for the dispatch and is private again.
+  Holding the space bar for `Tuning.spaceTrackpadDelay` = **0.35 s** now enters trackpad mode: the panel
+  turns light gray, every key label disappears, and every control except the held space key is switched
+  off so a second finger cannot type. Sliding moves the insertion point a character at a time sideways
+  and a line at a time up and down; lifting restores every key's title, colour and touch setting, lifts
+  the held space key's press, and types no space. A quick tap still types one space, and the
+  forgiving-lift tracker is suppressed during the gesture so a lift just outside the space bar cannot add
+  one. On iPad (`userInterfaceIdiom == .pad`) two fingers resting on the keyboard start the same trackpad
+  mode without typing. **Not included:** selection with a second finger — Apple states a custom keyboard
+  cannot select text (text selection belongs to the host app) — and the old 3D Touch press-anywhere
+  start. **Compile and md5 only: no Mac and no phone have run this.**
+  **Next step:** install n111 and check that holding space turns the panel gray with blank keys, sliding
+  moves the cursor by letters and lines, lifting restores the keys and types no space, a quick tap types
+  one space, iPad two fingers do the same, and the status line reads `build n111`.
 - **Latest shipped build: `n110` / version 43.0, faster 123 and shift holds**
   (commit `700dd63`, built on `aloayeigueh-stack/AutoTypist` run `49299234056` in a public window,
   artifact `16757353490`, IPA **1,136,562 bytes**, md5 `c24fb482fa2733a30840bbe7542ea2e6`), at
@@ -816,12 +909,36 @@ deliberately different so both can live on one phone.
   TradeDesk yet); nothing was bumped for this build.
 - **Next step:** none open; ask the user what to pick up next.
 
-### 2.4 Cellu — `Silo-iOS` (last push 2026-12-14)
+### 2.4 Cellu — `Silo-iOS` (last push 2026-12-16)
 
 An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with notes and per-identity
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-16, build #77 / 52.0: a VPN change is followed faster, and a corrected check runs again**
+  (`635ac3e` on `n2dckjj6nn-arch` and `soryrdh`; the eight changed files on `aloayeigueh-stack` through
+  the contents API, built commit `fd85a83`; run `49713525155` / run number 227 on
+  `aloayeigueh-stack`, artifact `16960343459`): the owner asked to apply the recommended fixes for
+  Cellus that still showed a time zone mismatch under a VPN. (1) Coming back to the app asks the direct
+  exit again: `SiloApp` calls `detectDirectRegion(foreground: true)`, a new flag that skips the trust
+  wait while still respecting `needsDirectRegion` and the `matchConnectionToProbe` switch. (2) While a
+  tunnel is on, a direct answer is trusted for **60 s** instead of 15 min
+  (`tunnel.isActive ? 60 : 3600`). (3) The tunnel state is saved with the region:
+  `PhoneTunnel.signature` plus the `silo.directRegionTunnel` key, written on a successful probe and
+  by `adoptMeasuredExit`; a saved region whose signature no longer matches the phone bypasses the
+  wait (`tunnelMoved`), and a failed probe after a tunnel move clears the region and the signature.
+  (4) A check whose clock or language disagrees calls `onDisagreement` and then `CelluCheck.retry(with:)`
+  once, rebuilding the page from the measured exit; a `pass` counter ignores the first pass's 8 s
+  timeout. (5) `Silo.matched` treats a proxy with no host or a bad port as no proxy, and a usable
+  proxy with no exit yet follows `directRegion` instead of the phone's own zone; the phone persona is
+  used only when neither the proxy exit nor the direct exit is known. Checks 9g and 9j updated for
+  the new code and 9t–9x added in `isolation-check.sh`; `bash scripts/isolation-check.sh` passes.
+  `BUILD_NUMBER` set to 77 on the three accounts, `MARKETING_VERSION` is 52.0. **IPA 2,682,085 bytes,
+  md5 `cd072a5bfed2ad71b8fc1abf53ca24ce`**, plist 52.0 (no 51.5), on `G:\My Drive\Cellu.ipa`,
+  `silo-ios\artifacts\Silo-unsigned.ipa` and `silo-ios\artifacts\build-227\Silo-unsigned.ipa`, all
+  identical; released as `build-77` — "Cellu 52.0 (build 77)" — on `aloayeigueh-stack`,
+  `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`, and the asset downloaded back from
+  `aloayeigueh-stack` hashed the same. **Runtime unverified: no Mac, no device.**
 - **2026-12-15, build #76 / 51.5: a moved exit is followed, the first page waits for a new proxy's exit, and the check compares the language too**
   (`04478d4`, compile fix `2c2e945`, run `49446935060` on `aloayeigueh-stack`, artifact `16836263048`,
   built commit `8ba90710`): the owner asked to fix the five gaps from the review, and all five are in. (1) A
@@ -2185,7 +2302,7 @@ TradingView — there is no build:
 - **Next step:** ask the user which indicator and which change; behaviour fidelity to the Pine original is
   the acceptance bar for the TS port.
 
-### 2.6 JURAdvoc — `HTML` (last push 2026-12-10)
+### 2.6 JURAdvoc — `HTML` (last push 2026-12-15)
 
 The JURAdvoc site source plus a FunDrek mirror: 2,330 HTML pages, images, `scripts/`, `wrangler.claim.toml`,
 and `.security-backup/` dumps of Cloudflare firewall state. Deployed on Cloudflare (site + claim endpoint).
@@ -2255,8 +2372,29 @@ allows 5 custom rules per phase and the ruleset is **full** — a new rule means
   the priority crawl queue after the deploy so Google picks up the new `hreflang` + switcher markup.
   Report at that moment: **6 indexed, 270 not indexed** pages; `sitemap.xml` submitted, last read
   2026-12-04, Success, **1,028** discovered (the pre-deploy file) — resubmitted, next read is asynchronous.
-- **Next step:** the 1,000+ non-homepage URLs per locale are still unindexed; decide whether to push them
-  (more internal links, or per-locale sitemap sections) before expecting non-brand traffic in de/fr/it.
+- **2026-12-15, de/fr/it indexing pass (`d0fea5a7` + `e698388f` on `n2dckjj6nn-arch/HTML`, `2ca83acd` +
+  `54b98c59` on `aloayeigueh-stack/HTML`).** Cloudflare zone `juradvoc.com` was on security level **under_attack**
+  since 2026-12-01; that is why `/robots.txt` and `/sitemap.xml` answered 403 to plain HTTP clients.
+  Set to **high** at 07:25 UTC (NL block, scanner blocks and the two verified-crawler skip rules stay);
+  both files answered 200 while the level was high. **At 07:56 UTC the owner asked to put the zone
+  back on `under_attack`**, so the level is `under_attack` again and `robots.txt`, `sitemap.xml` and
+  `/de/` answer 403 to plain requests again. Googlebot may get the same challenge unless the challenge
+  skips the two crawl files; a path exception is the way to keep both. `scripts/add-lang-links.cjs` now writes four language sitemaps
+  (`sitemap-en.xml`, `-de`, `-fr`, `-it`, 289 URLs each) and `sitemap.xml` is a sitemap index that
+  lists them. New `scripts/add-archive-links.cjs` puts an `data-all-pages` list of every non-noindex
+  page in the section on the /blog/, /group-actions/, /resources/success-stories/ and
+  /investment-scams/what-are-investment-scams/ hub page of each language (34 + 89 + 32 + 10 links); new
+  `scripts/add-related-links.cjs` puts a `data-related-pages` block with 4 sibling links on every blog
+  post and group-action page (136 + 356 pages). Pages with zero in-site links: **72 per language -> 0**;
+  fewer than 3 links: 177 -> 79. Deployed to Pages `refundee` as production deployment
+  `b684f8f1-226d-4a68-a3b7-acca1d6f3d9d` at 07:39 UTC (514 files uploaded, 1279 already present,
+  190.82 s). Verified live with curl: robots/sitemap 200, each `sitemap-*.xml` 200 with 289 `<loc>`,
+  a blog post and the /de/blog/ hub carry the new blocks, and a `noindex` success story has neither.
+  The new blocks were not viewed in a browser. `AGENTS.md` documents both scripts (run after every
+  Webflow export).
+- **Next step:** in Search Console (owner only, `aloayeigueh@gmail.com`) resubmit the sitemap index
+  `https://juradvoc.com/sitemap.xml`, read Page indexing for the "not indexed" reason, and use Request
+  indexing on a few priority pages per language. Then watch the indexed count per language weekly.
 
 ### 2.7 ARTEX test lab (local only — not one of the repos)
 
@@ -2402,11 +2540,12 @@ Artifact zips are ~1 MB and can blow a 180 s command timeout mid-download, then 
 Push → `android.yml` (Ubuntu, JDK 17, Gradle) → artifact `TradeDesk-debug-apk` / the NOOK APK. Install on the
 phone by sideload; **never** mirror it to the Drive.
 
-- NOOK Android APK: source `b14` (`1cf8eb0`, `BUILD_TAG` in `AutoTypeImeService.kt`), built by a
-  workflow-dispatch run `48063213046` on `b802b14`, artifact `16168038957` (`Nook-debug-apk`),
-  **6,491,103 bytes**, md5 `b775a8550bc3ad2abb39092b7445bc93`, also released as tag `android-1`. The APK in
-  the artifact zip and the release asset are the same file; the dex carries `b14` and no `b13`. `aapt`,
-  a JDK and an Android SDK are **not** on this machine, so the APK can only come from CI.
+- NOOK Android APK: source `b15` (`1bfdd04`, `BUILD_TAG` in `AutoTypeImeService.kt`), built by
+  run `49462554742` on `aloayeigueh-stack/AutoTypist` (push, public window), artifact `Nook-debug-apk`,
+  released as tag `android-6` (asset `app-debug.apk`, **6,490,727 bytes**, md5
+  `83cb7ff8b067b04b9626b26ad65154b8`, re-downloaded and hashed). The APK in the artifact zip and the
+  release asset are the same file. `aapt`, a JDK and an Android SDK are **not** on this machine, so the
+  APK can only come from CI.
 - **The Android build has no screen-tap effect, tap recorder or key record.** It types by inserting characters
   into the focused field (`commitText`), so there are no letter keys on screen to light; the iOS press mark,
   the n50 tapping recorder and the n55 `KeyTap` record have no Android counterpart.
@@ -2433,34 +2572,32 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for device feedback on Cellu 51.5 (build 76).** It is out: IPA 2,681,304 bytes, md5
-   `abbf920311d8a18e202b0cab58f06b23`, release `build-76` on all four accounts, `G:\My Drive\Cellu.ipa`
+1. **Ask for device feedback on Cellu 52.0 (build 77).** It is out: IPA 2,682,085 bytes, md5
+   `cd072a5bfed2ad71b8fc1abf53ca24ce`, release `build-77` on all four accounts, `G:\My Drive\Cellu.ipa`
    refreshed. No phone has run it. Check, in this order:
-   **(a) a moved exit is followed and corrected.** With a proxy whose exit region is old or has changed (a
-   rotating IP proxy is the case to try), opening the Cellu asks again and the page moves to the new
-   country and clock. If a check still reports a clock or language `MISMATCH`, the exit it measured is
-   saved and the open page is rebuilt with that clock.
-   **(b) a brand-new proxy waits for its exit.** With a proxy that has never answered, opening the Cellu
-   shows a spinner for a moment, then the page already on the exit's clock and never on the phone's.
-   **(c) a new network path asks again.** On the phone's own connection, switch between Wi-Fi and cellular
-   while a direct Cellu is open: the clock follows the new path. A plain connection's answer is now trusted
-   for one hour instead of six.
-   **(d) Language vs exit on both check screens.** Test this Cellu shows a `Language vs exit` row under
-   `Clock vs exit`, green `Matches` or red `MISMATCH`; Check every Cellu shows the same line under each
-   Cellu and turns the row's icon red when either line mismatches. A bilingual exit (Canada with French,
-   for one) must not be flagged for its other language.
-   **(e) the Cellu card mark.** A Cellu whose usable proxy has no exit shows an orange triangle and
-   `Exit not detected` on its card until its exit is known.
-   The build 75 checks still apply: the `Clock vs exit` line, the `Clock` row saying `(same)` and not
-   `(SPLIT)`, and the clock following a VPN or proxy on and off with a page open.
-2. **Ask for NOOK n110 / 43.0 device feedback.** Install the `ios-43.0` release or `G:\My Drive\Nook.ipa`
-   (1,136,562 bytes, md5 `c24fb482fa2733a30840bbe7542ea2e6`). Check: a hold on `123` answers in 0.15 s on
-   the alphabet page and 0.2 s on the bottom row and the controls page, a hold on shift answers in 0.15 s,
-   and a quick tap on `123` still opens the digits page. Twenty builds of older checks are still unseen, so
-   also look at the numbers and symbols pages (five box keys at the top, rows filling the page), the
-   alphabet page (36-point box strip, no `.` key, return grown into its place), no key pop-up, a held `⌫`
-   that keeps deleting, a held space bar that moves the cursor by lines and characters, and the status
-   line, which should read `build n110`.
+   **(a) a VPN country move is followed.** Turn the VPN on and open a direct Cellu (Detect the exit
+   region on): Test this Cellu shows `Clock vs exit: Matches`. Switch the VPN to another country,
+   leave and return to Cellu (or bring it to the foreground): the clock and exit follow the new country
+   within a minute, and at once on foreground. Killing Cellu with the VPN on, changing the VPN country
+   and relaunching also follows it at launch.
+   **(b) no stale MISMATCH after a correction.** If the first reading disagrees with its exit, the
+   exit it measured is saved and the check runs one more time with that exit, so the final line uses
+   the same exit it names. Check every Cellu does the same and continues down the shelf.
+   **(c) a missing or unusable proxy never gives the phone's zone.** A Cellu with a proxy whose host is
+   empty or port is bad, or a usable proxy that has not answered yet, shows the phone connection
+   exit's clock (or the phone persona only when no exit at all is known), not the phone zone behind a
+   foreign address.
+   **(d) the build 76 checks still apply:** a moved proxy exit is asked again within 6 h (and on a
+   disagreeing check), the first page behind an unanswered proxy waits up to 2 s, a network path
+   change asks again, `Language vs exit` shows on both check screens, and a Cellu card with an
+   unanswered proxy says `Exit not detected`.
+2. **Ask for NOOK n115 / 45.5 device feedback.** Install the `ios-45.5` release or `G:\My Drive\Nook.ipa`
+   (1,144,352 bytes, md5 `24d25c9ff62897b9791815529f172c4e`). Check: typing a word on the alphabet page
+   shows no suggestion strip over the box strip; a key press buzzes and the app's **Key feedback →
+   Vibrate on key press** switch turns it off; a typing run never buzzes; a tap in a gap between keys
+   types the nearest key; on the numbers page `⌦` deletes the character after the cursor; on the
+   numbers and symbols pages UNDO deletes the last word; a short box ends complete; and the status line
+   reads `build n115`. The n113 space-bar and double-space checks still apply.
 3. **The next build uses the public-repo route, and it is one command.** The accounts have no macOS minutes
    left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
    makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
@@ -2493,6 +2630,116 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-16 — Cellu 52.0 / build 77: follow a VPN move faster, re-read a corrected check
+
+The owner asked to apply the recommended fixes for Cellus that still showed a time zone mismatch
+under a VPN. Code `635ac3e` on `n2dckjj6nn-arch` and `soryrdh`; the eight files went into
+`aloayeigueh-stack` through the contents API (built commit `fd85a83`, run 227 /
+`49713525155` success, artifact `16960343459`). `detectDirectRegion` gains a `foreground` flag used
+by `SiloApp` when the app becomes active; while a tunnel is on the trust window is 60 s; the tunnel
+signature is saved with the region (`silo.directRegionTunnel`) and a mismatch bypasses the wait;
+`CelluCheck` calls `retry(with:)` once after adopting a measured exit; and `Silo.matched` treats an
+unusable proxy as no proxy and falls back to `directRegion` (not the phone zone) for a proxy with
+no exit. Isolation checks 9g, 9j updated and 9t–9x added; all pass. IPA 2,682,085 bytes, md5
+`cd072a5bfed2ad71b8fc1abf53ca24ce`, plist 52.0; on `G:\My Drive\Cellu.ipa` and in
+`silo-ios\artifacts\Silo-unsigned.ipa` and `build-227\`; release `build-77` "Cellu 52.0 (build 77)"
+on all four accounts, downloaded back and hashed the same. **Not run on a phone: no Mac and no device
+here.**
+
+### 2026-12-15 — NOOK: word suggestions removed (n115 / 45.5)
+
+Owner: "remove the word suggestions on NOOK." The n114 suggestion feature is gone from the iOS keyboard.
+`KeyboardViewController.swift` loses `Tuning.suggestionCount`, `lexiconWords`, `suggestionBar`,
+`suggestionWord`, `loadLexicon()`, `updateSuggestions()`, `showSuggestions()`, `suggestionFrame()`,
+`hideSuggestions()`, `onSuggestion()` and every call to them (view load, pause, page rebuilds, key
+inserts, delete, ⌦, space, return, `textDidChange`, trackpad start, controls, UNDO, gap-tap hit test).
+133 lines go; nothing else changes. `ios/README.md` loses the Suggestions bullet, `buildTag` is `n115`,
+`MARKETING_VERSION` is 45.5. Android is untouched at `b15`.
+
+Commit `8de5d37` on `n2dckjj6nn-arch/AutoTypist` and `soryrdh/AutoTypist`; `61462e8` re-created on
+`aloayeigueh-stack/AutoTypist` (its history differs). That repo was set public for the push and set
+private again (`private: true` read back). Run `49493699365` (iOS) completed **success**; artifact
+`16855764917`. IPA **1,144,352 bytes**, md5 `24d25c9ff62897b9791815529f172c4e`; both plists read 45.5;
+the appex binary holds `build n115` (no `build n114`) and no suggestion/lexicon symbol. Copied to
+`G:\My Drive\Nook.ipa` (md5 identical). Release `ios-45.5` (id `482871269`), asset `Nook-unsigned.ipa`
+(id `884054029`, 1,144,352 bytes), downloaded back through the API and md5 identical. **Compile and md5
+only: no phone has run this.** The Drive APK was not touched.
+
+### 2026-12-15 — JURAdvoc: de/fr/it indexing pass — Cloudflare unblocked, sitemaps split, links to every page
+
+Asked first for a plan to get the German, French and Italian pages indexed faster, then: "you have access
+to my cloudflare, do it."
+
+- **Cloudflare:** zone `juradvoc.com` had security level **under_attack** since 2026-12-01. That was
+  the 403 that plain requests met on `/robots.txt` and `/sitemap.xml`. Set to **high** at 07:25 UTC
+  (`PATCH /zones/.../settings/security_level`); the NL country block, the scanner/PHP blocks and the two
+  verified-crawler skip rules are unchanged. `robots.txt`, `sitemap.xml`, `sitemap-de.xml` and
+  `/de/` answered 200 to plain curl while high. **07:56 UTC: the owner asked to put the zone back
+  on `under_attack`**; the level is `under_attack` again and those paths answer 403 to plain curl again.
+- **Sitemaps:** `scripts/add-lang-links.cjs` now writes `site/sitemap-en.xml`, `-de`, `-fr`, `-it`
+  (289 URLs each, hreflang alternates kept) and `site/sitemap.xml` is a sitemap index listing all four.
+- **Internal links:** new `scripts/add-archive-links.cjs` appends a full list (`data-all-pages`) of
+  every non-noindex page of a section to its hub page, per language: /blog/ (34), /group-actions/ (89),
+  /resources/success-stories/ (32), /investment-scams/what-are-investment-scams/ (10). New
+  `scripts/add-related-links.cjs` appends a `data-related-pages` block with 4 sibling links to each blog
+  post and group-action page (136 + 356 pages). Anchor text is the target page's `<h1>`. Both scripts
+  skip `noindex` pages and are idempotent. Measured in-site link graph: zero-inlink pages **72 per
+  language -> 0**; pages with under 3 inlinks 177 -> 79. All titles and canonicals untouched.
+- **Commits:** `d0fea5a7` + `e698388f` on `n2dckjj6nn-arch/HTML` (517 files: 25 files of scripts,
+  hubs and sitemaps, then the 492 blog/group-action pages) and `2ca83acd` + `54b98c59` on
+  `aloayeigueh-stack/HTML` (old copy was behind on content; the tree is now identical). `AGENTS.md`
+  records the new scripts and sitemap layout.
+- **Deploy:** Pages project `refundee`, production deployment `b684f8f1-226d-4a68-a3b7-acca1d6f3d9d` at
+  07:39 UTC, 514 files uploaded (1279 already present), 190.82 s, via the API token in
+  `.secrets/cloudflare.txt` after the temporary bucket-size patch in local `node_modules/wrangler`
+  (restored). Verified live with curl: sitemap index and all four language sitemaps 200; 289 `<loc>` in
+  `sitemap-de.xml`; `/de/blog/barclays-scam/` has `data-related-pages` + "Weitere Artikel";
+  `/de/blog/` has `data-all-pages` + "Alle Artikel"; `/de/resources/success-stories/crypto-scam-220000-recovered/`
+  keeps `noindex` and has no block. The new blocks were **not** viewed in a browser.
+- **Not done (owner, Search Console only):** resubmit the sitemap index, read the "not indexed" reasons,
+  request indexing for priority pages per language.
+
+### 2026-12-15 — NOOK: six hand-typing improvements (n114 / 45.0)
+
+The owner asked for all six improvements from the key-event research: haptic on the user's own key
+press, ⌦ forward delete, UNDO last word, gap taps answering for the nearest key, word suggestions
+from Apple's supplementary lexicon, and tighter character checks. Code `ea51026` (`n2dckjj6nn-arch`
+and `soryrdh`), `45c86c9` (`aloayeigueh-stack`): `KeyboardViewController.swift` gains a light
+`UIImpactFeedbackGenerator` behind a new `keyHaptics` switch sent in the app payload (default on; a
+run never buzzes), `⌦` as the last key of the third numbers row, an UNDO key before return on the
+numbers and symbols pages (at most 200 characters; it stops a run), a gap tap recognizer on `view`
+that answers for the nearest key within 14 points without touching key, slider, suggestion, accent
+or recording-overlay touches, a `UILexicon` request whose words fill a strip over the box strip, and
+`shouldVerify` now checks the first 12 characters, every fifth after that, and the last 12 always.
+`ContentView.swift` adds **Key feedback → Vibrate on key press** and sends `haptics` in the payload;
+`project.yml` is 45.0; `ios/README.md` describes the new keys. Android stays at `b15`.
+
+Run `49481143462` (iOS, artifact `16851602807`) was green on `aloayeigueh-stack` in a public window;
+the repo is private again. IPA **1,147,849 bytes**, md5 `3e6fb6ffd628e4efa0d17947b670cf68`, plist
+45.0 on the app and appex, appex `build n114`; on `G:\My Drive\Nook.ipa`, in `ios/artifacts/` and
+release `ios-45.0` (id `482790373`, asset `883747680`, re-downloaded md5 identical). **Compile and
+md5 only; no phone has run this.** The Drive APK was not touched.
+
+### 2026-12-15 — NOOK: no mistakes while typing (n112 / 44.0)
+
+The owner asked NOOK to stop making mistakes while typing. iOS (`ios/NookKeyboard/KeyboardViewController.swift`)
+no longer splices in the n91 retype — the wrong key on the other layer, its backspace and the real
+character again — so `buildSteps` now maps each character to one `.text` step and `appendWord`,
+`retypedIndex` and `retypeHit` are gone. `estimatedSeconds` drops the mistake time. Android
+(`app/src/main/java/com/autotypist/app/AutoTypeImeService.kt`) loses the four-backspace slip every 20
+words: `buildSteps` adds each code point once, and `WORDS_PER_SLIP`, `SLIP_LENGTH` and `SLIP_SETTLE`
+are gone. The Android setup text (`keys_slip`) now says it types exactly, and both READMEs say so. The
+`.wrong`/`.undo`/`.retype` cases and `Keystroke.Delete` stay in the enums but are never produced. The
+retype of a character a host field drops stays — that is a repair, not a mistake.
+
+Commits `1d4fc96` (`n2dckjj6nn-arch`) and `1bfdd04` (`aloayeigueh-stack`). Run `49462554705` (iOS,
+artifact `16843587727`) and `49462554742` (Android) both green on `aloayeigueh-stack` in a public window;
+the repo is private again. IPA **1,138,690 bytes**, md5 `d7cd038a111bbee3bbd6aac1291234bc`, plist 44.0,
+appex `build n112`; at `G:\My Drive\Nook.ipa` and release `ios-44.0` (id `482683259`, asset
+`883293746`, re-downloaded md5 identical). Android release `android-6` (asset `app-debug.apk`,
+6,490,727 bytes, md5 `83cb7ff8b067b04b9626b26ad65154b8`). **Compile and md5 only; no phone has run this.**
+The Drive APK was not touched.
 
 ### 2026-12-15 — Cellu 51.5 / build 76: follow a moved exit, wait for a new proxy's exit, compare the language
 
