@@ -2744,6 +2744,46 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-16 — Cellu: Persona Detect now audit of 54.0 / build 81 (audit, no code changed)
+
+The owner said the Detect now button in the Persona section is failing and asked to check it. Read
+`SiloEditorView.swift`, `ProxyConfigurator.swift`, `SiloStore.swift`, `ProxySettings.swift`,
+`Silo.swift`, `BrowserScreen.swift`, `SelfCheck.swift` and `Backend/src/worker.js` at build 81
+(`b3474e5` / `db67e18`). The account server `/v1/ip` answers 200 with the documented JSON (checked
+live from this PC), and the code on `aloayeigueh-stack` matches the local tree (line endings aside).
+No code changed, no build, nothing run on a phone.
+
+Findings, ranked:
+
+1. **A proxy added or edited from Connection → Proxies while the Cellu editor is open is invisible
+to Persona.** `SiloEditorView.swift:11` keeps `proxies` as a `@State` snapshot taken at init; the
+view has no `@EnvironmentObject store` and no refresh. `selectedProxy` (`:402`) then returns nil, so
+Detect now calls `detectExit` (the direct probe) instead of `ProxyProbe.detect(proxy)`, the Location
+row shows the direct exit and the Connection rows miss the proxy. This matches "Detect now is
+failing": it probes the phone's connection, not the selected proxy. **Fix:** read `proxies` from
+the store (a binding or `@EnvironmentObject store`) or refresh it when the store changes.
+2. **A direct Cellu gets no spinner, no success note and no error.** Only `detectingProxy` (`:36`,
+`:298`) drives the `ProgressView`, and it is set only in `detect(_ proxy:)` (`:329`) for a proxy. A
+direct tap calls `detectExit?()` and sets `detectRequested` (`:293–294`); if a region already exists
+nothing visible changes, and if the probe fails `SiloStore.swift:1901` (`case .failure: break`)
+throws the reason away, so the footer stays "Cellu is asking where this connection exits…" for good.
+**Fix:** track a direct probe state, show the spinner, show the detected place or the error, and
+expose the failure from `detectDirectRegion`.
+3. **The probe's error text is wrong.** `ProxyConfigurator.swift:133` times out to "The proxy did not
+answer. Check the host, port and protocol." even for a direct probe (no proxy exists), and `:176–185`
+call `loadNext()`, which with the single endpoint (`:111`) runs out and reports "The proxy answered,
+but not with a location." for any connect, TLS or DNS failure. **Fix:** carry the real error and use
+a direct wording when `proxy == nil`.
+4. **Each probe leaks its web view.** `ProxyConfigurator.swift:81–90`: the completion closure
+captures the local `var session` strongly and `session` holds the closure, so the session (WKWebView
+and data store) is never freed. **Fix:** capture `session` weakly or clear `completion` in `finish`.
+5. **Smaller points:** a cancelled provisional load waits the full 20 s (`:183`); tapping Detect now
+while a direct probe is already running starts nothing new (`SiloStore.swift:1866`) and the button
+still says it is asking; `proxyDetectNote` is not cleared when the selected proxy changes; the
+`/v1/ip` worker sends `country_name: null` (`worker.js:133`) so the rows show "City, NL" instead of
+the country name; the 8 s watchdog in `SelfCheck.swift:437` can report a timeout before the probe's
+own 20 s limit and ignore the late answer.
+
 ### 2026-12-16 — Cellu 54.0 / build 81: four more ways two Cellus could be linked closed
 
 The owner asked: "look for anything else linking two Cellu recommend a fix", then "Apply recommeded
