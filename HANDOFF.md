@@ -2659,6 +2659,20 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-16 — Cellu: two Cellus can leave from nearby addresses and the check does not notice (audit, no code changed)
+
+Asked: "some time, two ips share something similar that links two cellu, and it is not noticed, find it and recommend a fix." Read the exit probe, the visitor ledger and the two check screens on build 78 (`edc5813`). No code changed, no build.
+
+**Finding.** The app compares exits by exact IP string only (`SelfCheck.swift:131`, `$0.ip == address`), and the probe throws away the ASN the account server already sends (`Backend/src/worker.js:137` returns `asn`; `ProxyConfigurator.swift:213` builds `ProxyRegion` from country, zone, city and ip only; `ProxyRegion` has no ASN field, `ProxySettings.swift:38`). Two Cellus on two different proxy IPs that share a /24, an IPv6 /64 or an ASN — two Mullvad relays of one city, a rotating pool, a mobile carrier — both read **New visitor** in green in `ShelfCheckView` and `SelfCheckView`, so the link is never noticed. The built-in Mullvad list (489 relays) makes this likely: relays of one city often exit through one provider network.
+
+**Recommended fix (offered for the owner to pick, none applied).**
+
+1. Keep the ASN: add `asn: Int?` to `ProxyRegion`, read `asn` in `ProxyProbeSession.parse`, and normalize the IP first (trim; IPv4-mapped `::ffff:a.b.c.d`).
+2. Compare the network, not only the address: change `VisitorLedger.record` to take `ProxyRegion?`; add `sameNetwork: Entry?` to `Matches` for the same IPv4 /24 (first three octets), the same IPv6 /64 (first four hextets) or the same ASN; store `asn` on `Entry` so rows without it still decode.
+3. Show it as a warning, not a repeat: a new orange verdict in `ShelfCheckView` and `SelfCheckView`, "New visitor, same network as X", naming the shared /24 or AS number. Do not add it to `Matches.isClean` and do not offer a new identity: a new canvas does not change the exit network; the fix is another proxy or a relay in another network.
+4. Optional, stronger: warn or refuse when the active proxy shares its prefix or ASN with another Cellu's proxy before the page opens (`SiloStore.proxy(for:)`).
+5. Add isolation-check items for the prefix and ASN comparison.
+
 ### 2026-12-16 — Cellu 52.5 / build 78: no page falls back to the real phone
 
 The owner said: "i dont want anything to fail back to the real phone", and asked to apply fixes 1–5
