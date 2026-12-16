@@ -915,6 +915,33 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-16, build #81 / 54.0: four more ways two Cellus could be linked closed** (code
+  `db67e18` on `n2dckjj6nn-arch` and `soryrdh`; the seven changed files on `aloayeigueh-stack`
+  through the Git Data API as one commit `97b4a626`; run `49756755534` / run number 258 on
+  `aloayeigueh-stack`, artifact `16979648799`): the owner asked for anything else linking two
+  Cellus, then to apply the recommended fixes. (1) The worker persona script now carries
+  `canvasPatch(phone)`, `gpuPatch(phone)` and `audioPatch(phone)` under the same rules as the page
+  script, so a Worker that reads an OffscreenCanvas no longer gets WebKit's own pixels shared by
+  every Cellu. (2) `localePatch` wraps every `Intl` constructor (DateTimeFormat, NumberFormat,
+  Collator, PluralRules, RelativeTimeFormat, ListFormat, DisplayNames, Segmenter) to take the
+  Cellu's tag when none is named and report it from `resolvedOptions`, and gives
+  `String.prototype.toLocaleLowerCase/UpperCase` and `Number/BigInt/Array.prototype.toLocaleString`
+  the Cellu's locale. (3) `BrowserModel`, `CelluSiteStorageRunner` and `CelluCheck` set
+  `overrideUserInterfaceStyle` from the same `silo.variant % 2 == 0` parity as the matchMedia
+  patch, so CSS `prefers-color-scheme` rules and compound queries match the JS answer instead of
+  every Cellu sharing the app's dark scheme. (4) The hidden export/import view is laid out at the
+  Cellu's screen profile instead of one fixed 390x844 frame, and answers the Cellu's colour scheme.
+  Checks 9x (version 54.0) updated and 9ao–9ar added; `node Tools/check-injected-js.mjs` passes
+  (16 scripts) and `bash scripts/isolation-check.sh` passes. `BUILD_NUMBER` set to 81 on
+  `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 54.0.
+  **IPA 2,717,123 bytes, md5 `c41c0254eeeb5dfb081d8eedd150bb98`**, plist 54.0, `SelfCheck/`
+  folder in the bundle, binary carries `PluralRules`, `RelativeTimeFormat`, `Segmenter` and
+  `toLocaleLowerCase`; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and
+  `silo-ios\artifacts\build-258\Silo-unsigned.ipa`, all identical; released as `build-81` —
+  "Cellu 54.0 (build 81)" — on `aloayeigueh-stack` (id `464411377`), `n2dckjj6nn-arch` (id
+  `473547673`), `ALoayyeee` (id `484508827`) and `soryrdh` (id `484500099`), and the asset
+  downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
+
 - **2026-12-16, build #80 / 53.5: seven leak and flaw fixes from the build 79 audit** (code
   `92546a8` on `n2dckjj6nn-arch` and `soryrdh`; the changed files on `aloayeigueh-stack` through
   the contents API, latest built commit `ff5578a3`; run `49743057259` / run number 256 on
@@ -2653,26 +2680,30 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for device feedback on Cellu 53.5 (build 80).** It is out: IPA 2,714,984 bytes, md5
-   `97c9d5ce2e9199c446289242520c1380`, release `build-80` on all four accounts, `G:\My Drive\Cellu.ipa`
+1. **Ask for device feedback on Cellu 54.0 (build 81).** It is out: IPA 2,717,123 bytes, md5
+   `c41c0254eeeb5dfb081d8eedd150bb98`, release `build-81` on all four accounts, `G:\My Drive\Cellu.ipa`
    refreshed. No phone has run it. Check, in this order:
-   **(a) exports and imports look like the Cellu.** Export a Cellu, then import it on another Cellu:
-   sites opened by the hidden web view see the Cellu's chosen phone (agent, canvas, GPU, cores),
-   its language and time zone, not WebKit's in-app browser or the phone's real ones.
-   **(b) non-web links need a tap.** A page that sets `location` to `tel:` or a custom app scheme
-   does not open another app; tapping a `mailto:` or `tel:` link still does.
-   **(c) workers carry the persona.** A page that creates a blob, data or module Worker sees the
-   Cellu's agent, language, time zone and core count inside it; a page that registers a service
-   worker gets a rejected promise (the site may show an error where service workers are required).
-   **(d) checks and nearby exits still work.** The agent check step now also claims the phone's
-   core count; two spellings of one IPv6 exit (for example `2606:4700::1` and
-   `2606:4700:0:0:0:0:0:1`) show **same address**, not **same network**; the build 79 checks for
-   /24, /64 and ASN nearby exits still apply; Test this Cellu still loads its page and reports
-   normally.
-   **(e) the build 78 and 77 checks still apply:** an unusable proxy refuses to open, the page waits
-   for the exit region, Detect the exit region off uses the neutral persona, the probe asks only the
-   account server, privacy layer off keeps the leak patches, a VPN move is followed, and a moved
-   proxy exit is asked again within 6 h.
+   **(a) workers carry the phone's pixels too.** A page that draws on an OffscreenCanvas inside a
+   Worker (blob, data or same-origin) and hashes the pixels sees the Cellu's canvas noise, GPU
+   strings and audio, not WebKit's own; the agent, language, time zone and core count inside a
+   worker still match the Cellu, and a service worker registration is still refused.
+   **(b) Intl answers the Cellu's locale.** `new Intl.Collator().resolvedOptions().locale`,
+   `Intl.PluralRules`, `Intl.RelativeTimeFormat`, `Intl.ListFormat`, `Intl.DisplayNames`,
+   `Intl.Segmenter` and `Number/BigInt/Array` `toLocaleString` plus String `toLocaleLowerCase` and
+   `toLocaleUpperCase` report the Cellu's language, not the phone's, and match
+   `navigator.language` and the Accept-Language header.
+   **(c) CSS agrees with JavaScript on dark or light.** CSS `prefers-color-scheme` rules,
+   `matchMedia` compound queries and `matchMedia('(prefers-color-scheme: ...)')` agree on the
+   Cellu's variant parity, and Test this Cellu reads normally.
+   **(d) export and import use the phone's screen and colour scheme.** The hidden export/import view
+   is laid out at the phone screen size (not one fixed 390x844 frame) and answers the Cellu's
+   colour scheme.
+   **(e) the build 80, 79, 78 and 77 checks still apply:** export/import pages see the Cellu's
+   agent, canvas, GPU, cores, language and zone; non-web links need a tap; blob/data/module workers
+   are patched; two spellings of one IPv6 exit compare equal and nearby /24, /64 and ASN exits warn;
+   an unusable proxy refuses to open; the page waits for the exit region; Detect the exit region
+   off uses the neutral persona; the probe asks only the account server; privacy layer off keeps
+   the leak patches; a VPN move is followed and a moved proxy exit is asked again within 6 h.
 2. **Ask for NOOK n115 / 45.5 device feedback.** Install the `ios-45.5` release or `G:\My Drive\Nook.ipa`
    (1,144,352 bytes, md5 `24d25c9ff62897b9791815529f172c4e`). Check: typing a word on the alphabet page
    shows no suggestion strip over the box strip; a key press buzzes and the app's **Key feedback →
@@ -2684,7 +2715,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
    left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
    makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
    downloads the IPA and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump
-   `MARKETING_VERSION` (53.5 → 54.0) and `BUILD_NUMBER` (80 → 81) first. Dispatching before the visibility
+   `MARKETING_VERSION` (54.0 → 54.5) and `BUILD_NUMBER` (81 → 82) first. Dispatching before the visibility
    lands is what killed run #70 and #71: the job dies in 3 s with 0 steps and looks exactly like the
    spending-limit refusal.
 4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
@@ -2712,6 +2743,34 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-16 — Cellu 54.0 / build 81: four more ways two Cellus could be linked closed
+
+The owner asked: "look for anything else linking two Cellu recommend a fix", then "Apply recommeded
+fix". The audit found three links and one minor shared value; all four were applied. Code `db67e18`
+on `n2dckjj6nn-arch` and `soryrdh`; the seven changed files went into `aloayeigueh-stack` through
+the Git Data API as one commit `97b4a626` (run 258 / `49756755534` success, artifact `16979648799`).
+Fixed: (1) `workerParts` now carries `canvasPatch(phone)`, `gpuPatch(phone)` and
+`audioPatch(phone)` under the same rules as the page script (spoof + claims adds GPU and
+hardware; device mode adds canvas and audio), so an OffscreenCanvas read in a Worker is noised and
+cannot link every Cellu. (2) `localePatch` wraps every `Intl` constructor (DateTimeFormat,
+NumberFormat, Collator, PluralRules, RelativeTimeFormat, ListFormat, DisplayNames, Segmenter) to
+default to the Cellu tag and report it from `resolvedOptions`, and gives
+`String.prototype.toLocaleLowerCase/UpperCase` and `Number/BigInt/Array.prototype.toLocaleString`
+the Cellu locale when none is named. (3) `BrowserModel`, `CelluSiteStorageRunner` and
+`CelluCheck` set `overrideUserInterfaceStyle` from the same `silo.variant % 2 == 0` parity as the
+matchMedia patch, so CSS rules and compound queries match the JS answer instead of every Cellu
+sharing the app's dark scheme. (4) The hidden export/import view is laid out at the Cellu's screen
+profile (440x956 on the pool's phones) instead of one fixed 390x844 frame, and answers the Cellu's
+colour scheme. Checks 9x updated to 54.0 and 9ao–9ar added; `node Tools/check-injected-js.mjs`
+passes (16 scripts) and `bash scripts/isolation-check.sh` passes. `BUILD_NUMBER` set to 81 on
+`n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 54.0.
+IPA 2,717,123 bytes, md5 `c41c0254eeeb5dfb081d8eedd150bb98`, plist 54.0; `SelfCheck/` folder in
+the bundle; binary carries `PluralRules`, `RelativeTimeFormat`, `Segmenter` and
+`toLocaleLowerCase`; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and
+`build-258\`; release `build-81` "Cellu 54.0 (build 81)" on all four accounts (old `464411377`,
+new `473547673`, ALoayyeee `484508827`, soryrdh `484500099`), downloaded back from all four and
+hashed the same. **Runtime unverified: no Mac, no device.**
 
 ### 2026-12-16 — Cellu 53.5 / build 80: seven leak and flaw fixes from the build 79 audit
 
