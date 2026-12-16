@@ -170,15 +170,11 @@ struct SettingsView: View {
             .sheet(isPresented: $showDefaultBook) {
                 SiloEditorView(title: "Links",
                                silo: store.defaultBookTemplate,
-                               proxies: store.proxies,
-                               directRegion: store.directRegion,
-                               phoneTunnel: store.phoneTunnel,
+                               store: store,
                                linksDelete: Binding(get: { store.linksDeleteWhenClosed },
                                                     set: { store.setLinksDeleteWhenClosed($0) }),
                                matchConnection: Binding(get: { store.matchConnectionToProbe },
-                                                        set: { store.setMatchConnectionToProbe($0) }),
-                               detectExit: { store.detectDirectRegion(force: true) },
-                               onProxyDetected: { store.updateProxy($0) }) { book in
+                                                        set: { store.setMatchConnectionToProbe($0) })) { book in
                     store.setDefaultBook(book)
                 }
             }

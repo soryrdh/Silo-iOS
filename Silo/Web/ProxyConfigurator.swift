@@ -64,7 +64,7 @@ enum ProxyProbe {
     /// caller's own address and country, in the shape the probe parses.
     static var ownServer: String { SyncEngine.suggestedServer }
 
-    private static var sessions: [ProxyProbeSession] = []
+    private static var sessions: [UUID: ProxyProbeSession] = [:]
 
     static func detect(_ proxy: ProxySettings, completion: @escaping (Result<ProxyRegion, ProxyProbeError>) -> Void) {
         run(proxy: proxy, completion: completion)
@@ -78,15 +78,14 @@ enum ProxyProbe {
 
     private static func run(proxy: ProxySettings?,
                             completion: @escaping (Result<ProxyRegion, ProxyProbeError>) -> Void) {
-        var session: ProxyProbeSession?
-        session = ProxyProbeSession(proxy: proxy) { result in
-            if let session {
-                sessions.removeAll { $0 === session }
-            }
+        // Keyed by a fresh id: the completion no longer captures the session, so
+        // the session can be freed as soon as the probe settles (build 82).
+        let id = UUID()
+        let session = ProxyProbeSession(proxy: proxy) { result in
+            sessions.removeValue(forKey: id)
             completion(result)
         }
-        guard let session else { return }
-        sessions.append(session)
+        sessions[id] = session
         session.start()
     }
 }
@@ -133,9 +132,25 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
         webView.navigationDelegate = self
     }
 
+    /// What the probe says when its request does not complete: a proxy probe
+    /// blames the proxy, a direct probe blames the connection (build 82).
+    private var noAnswerMessage: String {
+        proxy != nil
+            ? "The proxy did not answer. Check the host, port and protocol."
+            : "The connection did not answer. Check your internet connection and try again."
+    }
+
+    /// What the probe says when the server answers but the page is not a place.
+    private var badAnswerMessage: String {
+        proxy != nil
+            ? "The proxy answered, but not with a location."
+            : "The server answered, but not with a location."
+    }
+
     func start() {
         let work = DispatchWorkItem { [weak self] in
-            self?.finish(.failure(ProxyProbeError(message: "The proxy did not answer. Check the host, port and protocol.")))
+            guard let self else { return }
+            self.finish(.failure(ProxyProbeError(message: self.noAnswerMessage)))
         }
         timeout = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: work)
@@ -144,7 +159,7 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
 
     private func loadNext() {
         guard index < endpoints.count else {
-            finish(.failure(ProxyProbeError(message: "The proxy answered, but not with a location.")))
+            finish(.failure(ProxyProbeError(message: badAnswerMessage)))
             return
         }
         let url = endpoints[index]
@@ -175,13 +190,13 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         guard !finished else { return }
-        loadNext()
+        finish(.failure(ProxyProbeError(message: noAnswerMessage)))
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         guard !finished else { return }
         if (error as NSError).code == NSURLErrorCancelled { return }
-        loadNext()
+        finish(.failure(ProxyProbeError(message: noAnswerMessage)))
     }
 
     static func parse(_ text: String) -> ProxyRegion? {

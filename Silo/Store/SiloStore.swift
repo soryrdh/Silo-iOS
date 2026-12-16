@@ -62,7 +62,7 @@ final class SiloStore: ObservableObject {
 
     /// Screens waiting for the direct exit probe to settle, told when it does
     /// (build #78).
-    private var directProbeWaiters: [() -> Void] = []
+    private var directProbeWaiters: [(ProxyProbeError?) -> Void] = []
 
     /// Proxies whose exit region is being asked for right now, so a page that
     /// opens twice does not send the same probe twice.
@@ -1826,7 +1826,7 @@ final class SiloStore: ObservableObject {
     /// again without the wait (`foreground`). A stale region is better than
     /// delaying the first page load.
     func detectDirectRegion(force: Bool = false, foreground: Bool = false,
-                            completion: (() -> Void)? = nil) {
+                            completion: ((ProxyProbeError?) -> Void)? = nil) {
         // The phone's own tunnel state costs nothing to read and changes when the
         // reader turns a VPN on or off, so it is refreshed on every call, before
         // the early returns below.
@@ -1846,13 +1846,13 @@ final class SiloStore: ObservableObject {
         if !force, !foreground, !tunnelChanged, !tunnelMoved, !pathChanged,
            directRegion != nil, let last,
            Date().timeIntervalSince(last) < trustWindow {
-            completion?()
+            completion?(nil)
             return
         }
         // Only the automatic probe is filtered: a person asking from a Cellu's
         // editor or from Settings gets an answer whichever books exist.
         if !force, needsDirectRegion == false {
-            completion?()
+            completion?(nil)
             return
         }
         // The automatic probe is one request from the phone's own connection to
@@ -1860,7 +1860,7 @@ final class SiloStore: ObservableObject {
         // left the switch on. Asking for one (Detect now, Try again) is the
         // reader asking.
         if !force, !matchConnectionToProbe {
-            completion?()
+            completion?(nil)
             return
         }
         guard !exitProbeRunning else {
@@ -1872,6 +1872,7 @@ final class SiloStore: ObservableObject {
             guard let self else { return }
             DispatchQueue.main.async {
                 self.exitProbeRunning = false
+                var outcome: ProxyProbeError? = nil
                 switch result {
                 case .success(let region):
                     let old = self.directRegion
@@ -1888,22 +1889,23 @@ final class SiloStore: ObservableObject {
                     // connection get a fresh view, so the open page is built
                     // again with the exit's own clock (build #76).
                     if old != region { self.refreshDirectSilos() }
-                case .failure where tunnelChanged || tunnelMoved || pathChanged:
-                    // The country Cellu held was the exit of a tunnel that has
-                    // gone, or of the connection a tunnel or a new network path
-                    // now replaces, so it goes too instead of outliving what
-                    // answered it.
-                    self.directRegion = nil
-                    UserDefaults.standard.removeObject(forKey: SiloStore.directRegionKey)
-                    UserDefaults.standard.removeObject(forKey: SiloStore.directRegionCheckedKey)
-                    UserDefaults.standard.removeObject(forKey: SiloStore.directRegionTunnelKey)
-                    self.refreshDirectSilos()
-                case .failure:
-                    break
+                case .failure(let error):
+                    if tunnelChanged || tunnelMoved || pathChanged {
+                        // The country Cellu held was the exit of a tunnel that has
+                        // gone, or of the connection a tunnel or a new network path
+                        // now replaces, so it goes too instead of outliving what
+                        // answered it.
+                        self.directRegion = nil
+                        UserDefaults.standard.removeObject(forKey: SiloStore.directRegionKey)
+                        UserDefaults.standard.removeObject(forKey: SiloStore.directRegionCheckedKey)
+                        UserDefaults.standard.removeObject(forKey: SiloStore.directRegionTunnelKey)
+                        self.refreshDirectSilos()
+                    }
+                    outcome = error
                 }
                 let waiters = self.directProbeWaiters
                 self.directProbeWaiters.removeAll()
-                for waiter in waiters { waiter() }
+                for waiter in waiters { waiter(outcome) }
             }
         }
     }

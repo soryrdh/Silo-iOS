@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 54.0" \
-  "grep -q 'MARKETING_VERSION: \"54.0\"' project.yml"
+check "9x the app version is 54.5" \
+  "grep -q 'MARKETING_VERSION: \"54.5\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -298,6 +298,16 @@ check "9aq the web views answer the Cellu's colour scheme in CSS too" \
   "grep -q 'overrideUserInterfaceStyle = silo.variant % 2 == 0 ? .dark : .light' Silo/Web/BrowserModel.swift && grep -q 'overrideUserInterfaceStyle = silo.variant % 2 == 0 ? .dark : .light' Silo/Store/CelluSiteStorageRunner.swift && grep -q 'overrideUserInterfaceStyle = silo.variant % 2 == 0 ? .dark : .light' Silo/Web/SelfCheck.swift"
 check "9ar the hidden export view has the phone's screen size" \
   "grep -q 'let screen = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)' Silo/Store/CelluSiteStorageRunner.swift && ! grep -q 'width: 390, height: 844' Silo/Store/CelluSiteStorageRunner.swift"
+
+# ---- Build #82: the Persona Detect now button reads the store, reports, and frees its probe.
+check "9as the Cellu editor reads the proxy list and direct region from the store" \
+  "grep -q '@ObservedObject private var store: SiloStore' Silo/Views/SiloEditorView.swift && ! grep -q '@State private var proxies' Silo/Views/SiloEditorView.swift && grep -q 'return store.proxies.first { \$0.id == id }' Silo/Views/SiloEditorView.swift && grep -q 'private var directRegion: ProxyRegion? { store.directRegion }' Silo/Views/SiloEditorView.swift"
+check "9at a direct probe shows its spinner, answer and error" \
+  "grep -q 'detectingDirect' Silo/Views/SiloEditorView.swift && grep -q 'directNote' Silo/Views/SiloEditorView.swift && grep -q 'store.detectDirectRegion(force: true)' Silo/Views/SiloEditorView.swift && grep -q 'completion: ((ProxyProbeError?) -> Void)? = nil' Silo/Store/SiloStore.swift && grep -q 'outcome = error' Silo/Store/SiloStore.swift && grep -q 'waiter(outcome)' Silo/Store/SiloStore.swift"
+check "9au probe errors fit a proxy or a direct connection" \
+  "grep -q 'The connection did not answer' Silo/Web/ProxyConfigurator.swift && grep -q 'The server answered, but not with a location' Silo/Web/ProxyConfigurator.swift && grep -q 'noAnswerMessage' Silo/Web/ProxyConfigurator.swift && grep -q 'badAnswerMessage' Silo/Web/ProxyConfigurator.swift && ! grep -q 'The proxy did not answer. Check the host, port and protocol.\"))' Silo/Web/ProxyConfigurator.swift"
+check "9av each probe session is freed when it settles" \
+  "grep -q 'private static var sessions: \[UUID: ProxyProbeSession\] = \[:\]' Silo/Web/ProxyConfigurator.swift && grep -q 'sessions.removeValue(forKey: id)' Silo/Web/ProxyConfigurator.swift && grep -q 'sessions\[id\] = session' Silo/Web/ProxyConfigurator.swift && ! grep -q 'sessions.removeAll { \$0 === session }' Silo/Web/ProxyConfigurator.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

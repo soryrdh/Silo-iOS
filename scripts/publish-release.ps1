@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-81'
-$title = 'Cellu 54.0 (build 81)'
-$notes = 'Cellu 54.0, build 81. Four more ways two Cellus could be linked are closed. (1) The worker persona script now carries the canvas, GPU and audio patches as well as the agent, clock, language and core count, so a worker that draws on an OffscreenCanvas hashes the Cellu pixels instead of WebKit own. (2) Every Intl constructor (DateTimeFormat, NumberFormat, Collator, PluralRules, RelativeTimeFormat, ListFormat, DisplayNames, Segmenter) takes the Cellu locale when none is named and reports it from resolvedOptions; String, Number, BigInt and Array toLocale methods pass the Cellu locale too. (3) The web view answers the Cellu colour scheme in CSS and in compound media queries: overrideUserInterfaceStyle follows the same variant parity as matchMedia, so CSS and JavaScript agree. (4) The hidden export and import view is laid out at the phone screen size instead of one fixed 390x844 frame, and the check view answers the same colour scheme. Unsigned IPA for sideloading.'
+$tag = 'build-82'
+$title = 'Cellu 54.5 (build 82)'
+$notes = 'Cellu 54.5, build 82. The Persona Detect now button is fixed. (1) The Cellu editor now reads the proxy list and the direct exit region from the store, so a proxy added or edited in Proxies shows up in Persona at once and Detect now probes that proxy instead of the phone connection. (2) A direct Cellu now shows a spinner while probing and shows the detected place or the error under the Persona rows; a failed direct probe is no longer silent. (3) Probe errors fit the case: a direct probe says the connection did not answer or the server did not answer with a location, and a proxy probe keeps the proxy wording. (4) Each probe session is freed when it settles instead of leaking its web view. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

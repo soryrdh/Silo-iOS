@@ -129,20 +129,12 @@ struct SiloListView: View {
                 BrowserScreen(silo: route.silo, store: store, initialURL: route.startURL)
             }
             .sheet(item: $newSilo) { draft in
-                SiloEditorView(title: "New Cellu", silo: draft, proxies: store.proxies,
-                               directRegion: store.directRegion,
-                               phoneTunnel: store.phoneTunnel,
-                               detectExit: { store.detectDirectRegion(force: true) },
-                               onProxyDetected: { store.updateProxy($0) }) { saved in
+                SiloEditorView(title: "New Cellu", silo: draft, store: store) { saved in
                     store.add(saved)
                 }
             }
             .sheet(item: $editingSilo) { draft in
-                SiloEditorView(title: "Edit Cellu", silo: draft, proxies: store.proxies,
-                               directRegion: store.directRegion,
-                               phoneTunnel: store.phoneTunnel,
-                               detectExit: { store.detectDirectRegion(force: true) },
-                               onProxyDetected: { store.updateProxy($0) }) { saved in
+                SiloEditorView(title: "Edit Cellu", silo: draft, store: store) { saved in
                     store.update(saved)
                 }
             }

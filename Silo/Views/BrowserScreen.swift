@@ -216,7 +216,7 @@ struct BrowserScreen: View {
                 }
             }
         } else {
-            store.detectDirectRegion(force: force) { [self] in
+            store.detectDirectRegion(force: force) { [self] _ in
                 DispatchQueue.main.async { [self] in
                     if self.store.directRegion == nil {
                         self.exitProbeFailed = true

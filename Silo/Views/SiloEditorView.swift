@@ -6,55 +6,46 @@ struct SiloEditorView: View {
 
     let title: String
     @State private var silo: Silo
-    /// The saved proxies, held here as a copy so a proxy whose exit is detected
-    /// from the Persona section shows its new country without closing the sheet.
-    @State private var proxies: [ProxySettings]
-    /// Detected exit region of the device's own connection, for silos with no
-    /// proxy. Persona follows it the same way it follows a proxy's region.
-    private let directRegion: ProxyRegion?
-    /// What this phone does with its own traffic. A direct Cellu follows the
-    /// tunnel's exit, so the persona section says where that exit is and why it
-    /// may not be the phone's own country.
-    private let phoneTunnel: PhoneTunnel?
+    /// The store, watched so a proxy added or edited from the Proxies screen
+    /// shows up here at once, and a detected exit region is read live (build 82).
+    @ObservedObject private var store: SiloStore
     /// Shown only by the Links screen, where the book being edited is the one a
     /// tapped link builds: it decides whether that book is kept afterwards.
     private let linksDelete: Binding<Bool>?
     /// Shown only by the Links screen as well: it decides whether a Cellu that
     /// is not proxied may ask a third party where the connection exits.
     private let matchConnection: Binding<Bool>?
-    /// Asks where this phone's own connection exits right now, for the Detect
-    /// now button in the Persona section. Without it the row only reports.
-    private let detectExit: (() -> Void)?
-    /// Saves a proxy whose exit was detected from the Persona section, so the
-    /// answer outlives the editor and every Cellu that uses the proxy follows it.
-    private let onProxyDetected: ((ProxySettings) -> Void)?
     private let onSave: (Silo) -> Void
 
-    /// Set when Detect now was tapped, so the footer says an answer is coming.
-    @State private var detectRequested = false
     /// True while the selected proxy is being asked where it exits.
     @State private var detectingProxy = false
+    /// True while this phone's own connection is being asked where it exits.
+    @State private var detectingDirect = false
     /// The probe's answer or its reason, shown under the Persona rows.
     @State private var proxyDetectNote: String?
+    @State private var directNote: String?
 
-    init(title: String, silo: Silo, proxies: [ProxySettings], directRegion: ProxyRegion? = nil,
-         phoneTunnel: PhoneTunnel? = nil,
+    init(title: String, silo: Silo, store: SiloStore,
          linksDelete: Binding<Bool>? = nil,
          matchConnection: Binding<Bool>? = nil,
-         detectExit: (() -> Void)? = nil,
-         onProxyDetected: ((ProxySettings) -> Void)? = nil,
          onSave: @escaping (Silo) -> Void) {
         self.title = title
-        self.directRegion = directRegion
-        self.phoneTunnel = phoneTunnel
+        _store = ObservedObject(wrappedValue: store)
         self.linksDelete = linksDelete
         self.matchConnection = matchConnection
-        self.detectExit = detectExit
-        self.onProxyDetected = onProxyDetected
         self.onSave = onSave
         _silo = State(initialValue: silo)
-        _proxies = State(initialValue: proxies)
     }
+
+    /// Detected exit region of the device's own connection, for silos with no
+    /// proxy. Read from the store so the Persona rows change as soon as Detect
+    /// now gets an answer (build 82).
+    private var directRegion: ProxyRegion? { store.directRegion }
+
+    /// What this phone does with its own traffic. A direct Cellu follows the
+    /// tunnel's exit, so the persona section says where that exit is and why it
+    /// may not be the phone's own country.
+    private var phoneTunnel: PhoneTunnel? { store.phoneTunnel }
 
     var body: some View {
         NavigationStack {
@@ -253,10 +244,10 @@ struct SiloEditorView: View {
 
     private var rotationRegion: String? {
         let codes = Set(silo.proxyIDs.compactMap { id in
-            proxies.first { $0.id == id }?.region?.countryCode.uppercased()
+            store.proxies.first { $0.id == id }?.region?.countryCode.uppercased()
         })
         guard codes.count == 1, let code = codes.first else { return nil }
-        return proxies.first { $0.region?.countryCode.uppercased() == code }?.region?.countryName ?? code
+        return store.proxies.first { $0.region?.countryCode.uppercased() == code }?.region?.countryName ?? code
     }
 
     private var compatibilitySection: some View {
@@ -285,21 +276,20 @@ struct SiloEditorView: View {
             // One button for either kind of connection. With a proxy selected it
             // asks that proxy where it exits and sets the Cellu to match; a
             // direct Cellu asks the phone's own connection, as before.
-            if selectedProxy != nil || (silo.matchesConnection && detectExit != nil) {
+            if selectedProxy != nil || silo.matchesConnection {
                 Button {
                     if let proxy = selectedProxy {
                         detect(proxy)
                     } else {
-                        detectExit?()
-                        detectRequested = true
+                        detectDirect()
                     }
                 } label: {
                     HStack(spacing: 8) {
-                        if detectingProxy { ProgressView() }
+                        if detectingProxy || detectingDirect { ProgressView() }
                         Text("Detect now")
                     }
                 }
-                .disabled(detectingProxy || !(selectedProxy?.isUsable ?? true))
+                .disabled(detectingProxy || detectingDirect || !(selectedProxy?.isUsable ?? true))
             }
         } header: {
             Text("Persona")
@@ -308,6 +298,10 @@ struct SiloEditorView: View {
                 Text(proxyDetectNote)
             } else if selectedProxy != nil {
                 Text("Detect now asks this proxy where it exits, then sets the locale, time zone and location below from that answer.")
+            } else if detectingDirect {
+                Text("Cellu is asking where this connection exits.")
+            } else if let directNote {
+                Text(directNote)
             } else if let note = exitLocationNote {
                 Text(note)
             }
@@ -330,6 +324,7 @@ struct SiloEditorView: View {
         guard !detectingProxy else { return }
         detectingProxy = true
         proxyDetectNote = nil
+        directNote = nil
         ProxyProbe.detect(proxy) { result in
             detectingProxy = false
             switch result {
@@ -337,16 +332,34 @@ struct SiloEditorView: View {
                 var updated = proxy
                 updated.region = region
                 updated.lastChecked = Date()
-                proxies = proxies.map { $0.id == updated.id ? updated : $0 }
                 silo.matchesConnection = true
                 let matched = silo.matched(to: updated, directRegion: directRegion)
                 silo.localeIdentifier = matched.localeIdentifier
                 silo.timeZoneIdentifier = matched.timeZoneIdentifier
-                onProxyDetected?(updated)
+                store.updateProxy(updated)
                 let place = region.placeLabel
                 proxyDetectNote = "Detected \(place). The locale, time zone and location now match this proxy's exit."
             case .failure(let error):
                 proxyDetectNote = error.message
+            }
+        }
+    }
+
+    /// Asks this phone's own connection where it exits and shows the answer or
+    /// the reason under the Persona rows, so Detect now is never silent (build 82).
+    private func detectDirect() {
+        guard !detectingDirect else { return }
+        detectingDirect = true
+        directNote = nil
+        proxyDetectNote = nil
+        store.detectDirectRegion(force: true) { error in
+            detectingDirect = false
+            if let error {
+                directNote = error.message
+            } else if let region = store.directRegion {
+                directNote = "Detected \(region.placeLabel). The locale, time zone and location now match this connection's exit."
+            } else {
+                directNote = "Cellu did not detect where this connection exits. Tap Detect now to try again."
             }
         }
     }
@@ -369,9 +382,6 @@ struct SiloEditorView: View {
             return summary + ". This is where the tunnel exits, not this phone's own country."
         }
         if directRegion == nil {
-            if detectRequested {
-                return "Cellu is asking where this connection exits. This screen shows the answer the next time it opens."
-            }
             return "Cellu has not detected where this connection exits. Tap Detect now. Until it answers, this Cellu does not open a page."
         }
         return "Language, time zone and keyboard follow this country. Cellu asks again when the phone's VPN or proxy changes."
@@ -400,7 +410,7 @@ struct SiloEditorView: View {
 
     private var selectedProxy: ProxySettings? {
         guard let id = silo.activeProxyID else { return nil }
-        return proxies.first { $0.id == id }
+        return store.proxies.first { $0.id == id }
     }
 
     private var resolved: Silo {
