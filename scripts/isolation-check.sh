@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 52.5" \
-  "grep -q 'MARKETING_VERSION: \"52.5\"' project.yml"
+check "9x the app version is 53.0" \
+  "grep -q 'MARKETING_VERSION: \"53.0\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -264,6 +264,14 @@ check "9ac the persona table covers every ISO country and Kosovo" \
   "test \$(grep -c '^        \"[A-Z][A-Z]\": (' Silo/Models/ProxySettings.swift) -ge 250"
 check "9ad the leak patches run with the privacy layer off" \
   "grep -q 'let claims = silo.antiFingerprinting || silo.deviceMode' Silo/Web/Fingerprint.swift && ! grep -q 'return clockScript' Silo/Web/Fingerprint.swift && test \$(grep -c 'Surface.bridge()' Silo/Web/Fingerprint.swift) -ge 3 && test \$(grep -c 'webRTCPatch()' Silo/Web/Fingerprint.swift) -ge 3"
+
+# ---- Build #79: nearby exits are kept and compared.
+check "9ae the probe keeps the exit ASN and the address in one form" \
+  "grep -q 'var asn: Int? = nil' Silo/Models/ProxySettings.swift && grep -q 'ExitNetwork.normalized(object' Silo/Web/ProxyConfigurator.swift && grep -q 'ip: address, asn: asn' Silo/Web/ProxyConfigurator.swift"
+check "9af exits are compared by /24, /64 and ASN" \
+  "grep -q 'sameNetwork' Silo/Web/SelfCheck.swift && grep -q '0/24' Silo/Models/ProxySettings.swift && grep -q '::/64' Silo/Models/ProxySettings.swift && grep -q 'row.asn == asn' Silo/Models/ProxySettings.swift && grep -q 'ExitNetwork.match(exit, among: fresh)' Silo/Web/SelfCheck.swift && grep -q 'ExitNetwork.normalized(\$0.ip)' Silo/Web/SelfCheck.swift"
+check "9ag both check screens show the nearby-network warning" \
+  "grep -q 'New visitor, same network' Silo/Views/SelfCheckView.swift && grep -q 'sameNetwork' Silo/Views/ShelfCheckView.swift && grep -q 'case sameNetwork(String, String)' Silo/Web/SelfCheck.swift && ! grep -q 'sameNetwork == nil' Silo/Web/SelfCheck.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

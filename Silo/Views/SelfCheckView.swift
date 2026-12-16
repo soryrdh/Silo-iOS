@@ -166,6 +166,14 @@ struct SelfCheckView: View {
                     Text("The visitor ID is new, but \(sameExit.name) also leaves from \(address). A site can still join them by the address.")
                         .font(.subheadline)
                 }
+            } else if let network = check.sameNetwork {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("New visitor, same network", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .font(.headline)
+                    Text("The visitor ID is new, but \(network.entry.name) also leaves from \(network.shared). A site can still join them by the network. Give one of them another proxy.")
+                        .font(.subheadline)
+                }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("New visitor", systemImage: "checkmark.seal.fill")

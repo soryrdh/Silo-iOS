@@ -41,12 +41,17 @@ enum VisitorLedger {
         var repeatVisitor: Entry?
         var retiredVisitor: Entry?
         var sameExit: Entry?
+        /// Another Cellu's exit shares this one's block or ASN without being
+        /// the same address (build #79).
+        var sameNetwork: NetworkMatch?
         var sameCanvas: Entry?
         var sameAudio: Entry?
         var sameVariant: Entry?
         var sameDevice: Entry?
 
-        /// True when nothing is shared: a new visitor on a new address.
+        /// True when nothing is shared: a new visitor on a new address. A
+        /// shared network block is not here on purpose (build #79): a new
+        /// identity does not change the exit network, so it cannot fix it.
         var isClean: Bool {
             repeatVisitor == nil && retiredVisitor == nil && sameExit == nil
                 && sameCanvas == nil && sameAudio == nil && sameVariant == nil
@@ -69,6 +74,9 @@ enum VisitorLedger {
         var name: String
         var visitorID: String
         var ip: String?
+        /// The ASN of the exit address, when the probe named it (build #79).
+        /// Rows written before this build have none.
+        var asn: Int? = nil
         var at: Date
         /// True when the Cellu that wore this ID was given a new identity. The
         /// row stays, because an ID that was handed out once is spent: the next
@@ -89,6 +97,13 @@ enum VisitorLedger {
         var isRetired: Bool { retired == true }
     }
 
+    /// Another Cellu's exit that shares this one's network, with a line that
+    /// names what they share: "203.0.113.0/24", "AS 64500" or both.
+    struct NetworkMatch: Equatable {
+        let entry: Entry
+        let shared: String
+    }
+
     private static let key = "silo.visitorLedger"
 
     static func load() -> [Entry] {
@@ -103,12 +118,13 @@ enum VisitorLedger {
     }
 
     /// Writes this Cellu's row and returns the rows it matches: another Cellu
-    /// wearing the same visitor identity, an ID this app has since retired, and
-    /// a Cellu that leaves from the same address without sharing the identity.
+    /// wearing the same visitor identity, an ID this app has since retired, a
+    /// Cellu that leaves from the same address without sharing the identity,
+    /// and a Cellu on another address in the same /24, /64 or ASN (build #79).
     ///
     /// A retired ID answers the same as a live one: a site that saw it once
     /// counts it as the same visitor, whoever wears it now.
-    static func record(_ report: CheckReport, silo: Silo, ip: String?) -> Matches {
+    static func record(_ report: CheckReport, silo: Silo, exit: ProxyRegion?) -> Matches {
         // This Cellu's own live row is replaced by the new reading; its retired
         // rows stay, because they are the record of identities it must not
         // wear again.
@@ -122,14 +138,21 @@ enum VisitorLedger {
         let canvas = report.signal("Canvas")
         let audio = report.signal("Audio")
         let device = silo.deviceIdentifier
+        let address = ExitNetwork.normalized(exit?.ip)
+        // Other Cellus whose visitor ID is new: a repeat is already named, and
+        // a row the page already joins is not named twice (build #79).
+        let fresh = others.filter { $0.visitorID != report.visitorId }
         let matches = Matches(
             repeatVisitor: others.first { $0.visitorID == report.visitorId },
             retiredVisitor: rows.first { $0.isRetired && $0.visitorID == report.visitorId },
             // Only another Cellu's address counts: a Cellu keeps its proxy when
             // it takes a new identity, and its own old row would match anyway.
-            sameExit: ip.flatMap { address in
-                others.first { $0.ip == address && $0.visitorID != report.visitorId }
+            sameExit: address.flatMap { address in
+                fresh.first { ExitNetwork.normalized($0.ip) == address }
             },
+            // A different address in the same /24, /64 or ASN is still a link a
+            // site can join two Cellus by (build #79).
+            sameNetwork: ExitNetwork.match(exit, among: fresh),
             // The details a visitor ID does not carry (build #50).
             sameCanvas: canvas.flatMap { value in others.first { $0.canvas == value } },
             sameAudio: audio.flatMap { value in others.first { $0.audio == value } },
@@ -140,7 +163,8 @@ enum VisitorLedger {
         saved.append(Entry(siloID: silo.id.uuidString,
                            name: silo.name,
                            visitorID: report.visitorId,
-                           ip: ip,
+                           ip: address,
+                           asn: exit?.asn,
                            at: Date(),
                            variantID: silo.variantID,
                            canvas: canvas,
@@ -280,6 +304,7 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
     var repeatVisitor: VisitorLedger.Entry? { matches.repeatVisitor }
     var retiredVisitor: VisitorLedger.Entry? { matches.retiredVisitor }
     var sameExit: VisitorLedger.Entry? { matches.sameExit }
+    var sameNetwork: VisitorLedger.NetworkMatch? { matches.sameNetwork }
     @Published private(set) var exit: ProxyRegion?
     @Published private(set) var exitMessage: String?
 
@@ -472,7 +497,7 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
         timeout?.cancel()
         timeout = nil
         if let report {
-            matches = VisitorLedger.record(report, silo: silo, ip: exit?.ip)
+            matches = VisitorLedger.record(report, silo: silo, exit: exit)
         }
         if let exit, disagreesWithExit {
             onDisagreement?(exit)
@@ -538,6 +563,9 @@ final class ShelfCheck: ObservableObject {
             case repeatVisitor(String)
             case retiredVisitor(String)
             case sameAddress(String)
+            /// A new visitor on another address in the same network or ASN
+            /// (build #79).
+            case sameNetwork(String, String)
             /// A detail a page reads, shared with another Cellu (build #50).
             case sharedDetail(String, String)
             case failed(String)
@@ -635,6 +663,8 @@ final class ShelfCheck: ObservableObject {
             rows[rowAt].verdict = .sharedDetail(shared.detail, shared.entry.name)
         } else if let sameExit = check.sameExit, check.exit?.ip != nil {
             rows[rowAt].verdict = .sameAddress(sameExit.name)
+        } else if let network = check.sameNetwork {
+            rows[rowAt].verdict = .sameNetwork(network.entry.name, network.shared)
         } else {
             rows[rowAt].verdict = .new
         }

@@ -202,8 +202,21 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
             zone = string
         }
 
-        // The own server answers with the address as "ip".
-        let address = (object["ip"] as? String)?.trimmingCharacters(in: .whitespaces)
+        // The own server answers with the address as "ip", and with the
+        // network it belongs to as "asn" (build #79). The address is kept in
+        // one plain form, so the same machine seen as IPv4 and as an
+        // IPv4-mapped IPv6 address still compares equal.
+        let address = ExitNetwork.normalized(object["ip"] as? String)
+
+        var asn: Int?
+        if let number = object["asn"] as? Int {
+            asn = number
+        } else if let number = object["asn"] as? NSNumber {
+            asn = number.intValue
+        } else if let text = object["asn"] as? String {
+            asn = Int(text.uppercased().replacingOccurrences(of: "AS", with: "")
+                .trimmingCharacters(in: .whitespaces))
+        }
 
         // This account's own server names the town the address sits in as
         // "city". The Cellu's clock follows it (build #62).
@@ -212,6 +225,6 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
 
         return ProxyRegion(countryCode: code.uppercased(), countryName: name,
                            timeZoneIdentifier: zone, city: town,
-                           ip: (address?.isEmpty == false) ? address : nil)
+                           ip: address, asn: asn)
     }
 }

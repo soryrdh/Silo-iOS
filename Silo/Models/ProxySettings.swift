@@ -36,6 +36,11 @@ struct ProxyRegion: Codable, Hashable {
     /// phone's own when a book browses direct. Added in build #43 for the
     /// self-check, which has to say which address a Cellu leaves from.
     var ip: String? = nil
+    /// The autonomous system the exit address belongs to, as the probe's own
+    /// server names it (`asn`). Two addresses of one provider share it, so a
+    /// site can join two Cellus by it even when the addresses differ (build
+    /// #79).
+    var asn: Int? = nil
 
     /// "Los Angeles, United States", or the country alone when the answer named
     /// no city.
@@ -43,6 +48,106 @@ struct ProxyRegion: Codable, Hashable {
         let country = (countryName?.isEmpty == false ? countryName : nil) ?? countryCode
         guard let city, !city.isEmpty else { return country }
         return "\(city), \(country)"
+    }
+}
+
+/// What two exit addresses can share even when the addresses differ (build
+/// #79): an IPv4 /24, an IPv6 /64 or one ASN. Two proxies of one provider, a
+/// rotating pool or a mobile carrier can hand two Cellus two addresses that a
+/// site still joins by the network behind them.
+enum ExitNetwork {
+    /// The address as plain text: trimmed and lower-cased, with an IPv4-mapped
+    /// IPv6 address (`::ffff:203.0.113.5`) written as the IPv4 it carries, so
+    /// one machine in two forms still compares equal.
+    static func normalized(_ address: String?) -> String? {
+        guard let raw = address?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !raw.isEmpty else { return nil }
+        if raw.hasPrefix("::ffff:") {
+            let rest = String(raw.dropFirst("::ffff:".count))
+            if octets(rest) != nil { return rest }
+        }
+        return raw
+    }
+
+    /// The block an address sits in: the first three numbers of IPv4
+    /// (`203.0.113.0/24`), or the first four groups of IPv6
+    /// (`2001:db8:1:2::/64`). Nil when the address is neither.
+    static func block(_ address: String?) -> String? {
+        guard let address = normalized(address) else { return nil }
+        if let parts = octets(address) {
+            return "\(parts[0]).\(parts[1]).\(parts[2]).0/24"
+        }
+        guard let groups = hextets(address) else { return nil }
+        return "\(String(groups[0], radix: 16)):\(String(groups[1], radix: 16)):\(String(groups[2], radix: 16)):\(String(groups[3], radix: 16))::/64"
+    }
+
+    /// Another Cellu's exit that shares this exit's block or ASN without being
+    /// the same address, with a line that names what they share. The exact
+    /// address is `sameExit`'s job.
+    static func match(_ exit: ProxyRegion?,
+                      among rows: [VisitorLedger.Entry]) -> VisitorLedger.NetworkMatch? {
+        guard let exit else { return nil }
+        let address = normalized(exit.ip)
+        let lane = block(exit.ip)
+        let asn = exit.asn
+        guard lane != nil || asn != nil else { return nil }
+        for row in rows {
+            if let address, normalized(row.ip) == address { continue }
+            var shared: [String] = []
+            if let lane, block(row.ip) == lane { shared.append(lane) }
+            if let asn, row.asn == asn { shared.append("AS \(asn)") }
+            if !shared.isEmpty {
+                return VisitorLedger.NetworkMatch(entry: row,
+                                                  shared: shared.joined(separator: " and "))
+            }
+        }
+        return nil
+    }
+
+    /// The four numbers of an IPv4 address, or nil.
+    private static func octets(_ text: String) -> [Int]? {
+        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4 else { return nil }
+        var values: [Int] = []
+        for part in parts {
+            guard !part.isEmpty, part.count <= 3, part.allSatisfy({ $0.isNumber }),
+                  let value = Int(part), (0...255).contains(value) else { return nil }
+            values.append(value)
+        }
+        return values
+    }
+
+    /// The eight groups of an IPv6 address, or nil. `::` is filled with zero
+    /// groups, and an IPv4 tail is turned into its two groups.
+    private static func hextets(_ text: String) -> [Int]? {
+        guard text.contains(":") else { return nil }
+        var address = text
+        if let last = address.lastIndex(of: ":"),
+           address[address.index(after: last)...].contains(".") {
+            let tail = String(address[address.index(after: last)...])
+            guard let v4 = octets(tail) else { return nil }
+            let high = (v4[0] << 8) | v4[1]
+            let low = (v4[2] << 8) | v4[3]
+            address = String(address[..<last]) + ":" + String(high, radix: 16) + ":" + String(low, radix: 16)
+        }
+        let halves = address.components(separatedBy: "::")
+        guard halves.count <= 2 else { return nil }
+        let left = halves[0].isEmpty ? [] : halves[0].split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        let right = halves.count == 2
+            ? (halves[1].isEmpty ? [] : halves[1].split(separator: ":", omittingEmptySubsequences: false).map(String.init))
+            : []
+        guard halves.count == 2 || left.count == 8, left.count + right.count <= 8 else { return nil }
+        var values: [Int] = []
+        for part in left + right {
+            guard !part.isEmpty, part.count <= 4, part.allSatisfy({ $0.isHexDigit }),
+                  let value = Int(part, radix: 16) else { return nil }
+            values.append(value)
+        }
+        if halves.count == 2 {
+            let missing = 8 - values.count
+            values.insert(contentsOf: Array(repeating: 0, count: missing), at: left.count)
+        }
+        return values.count == 8 ? values : nil
     }
 }
 

@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-78'
-$title = 'Cellu 52.5 (build 78)'
-$notes = 'Cellu 52.5, build 78. No page falls back to the real phone. (1) A Cellu whose proxy is missing, has no address or has a bad port refuses to open a page, so traffic never leaves on the phone connection. (2) A page is held until the exit country is known: Checking exit region is shown, there is no two-second timeout, and a failed probe says so with Try again. A Cellu with detect off uses a fixed neutral persona. (3) Every ISO country and Kosovo has a persona in the table, and a country still unknown gets English with the probe own zone. (4) The probe asks only this account own server; the third-party IP endpoints are gone. (5) With the privacy layer off, the leak patches still run: WebRTC, app bridge, surface tells, clipboard, plugins, clock and language; the switch controls only phone claims. Unsigned IPA for sideloading.'
+$tag = 'build-79'
+$title = 'Cellu 53.0 (build 79)'
+$notes = 'Cellu 53.0, build 79. Nearby exits are kept and compared. (1) The exit probe keeps the ASN the account server returns and the address in one plain form, so IPv4 and an IPv4-mapped IPv6 address compare equal. (2) Two Cellus on different exit addresses that share an IPv4 /24, an IPv6 /64 or an ASN are compared by that network. (3) Test this Cellu and Check every Cellu show an orange New visitor, same network warning naming the other Cellu and the shared block or ASN, and tell the user to use another proxy; a new identity is not offered because it cannot change the exit network. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

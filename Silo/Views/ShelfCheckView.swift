@@ -190,6 +190,8 @@ struct ShelfCheckView: View {
             Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(.red)
         case .sameAddress:
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        case .sameNetwork:
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         case .failed:
             Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange)
         }
@@ -211,6 +213,8 @@ struct ShelfCheckView: View {
             return "Same \(detail) as \(name). A site can join them on that, even from another address."
         case .sameAddress(let name):
             return "New visitor, but \(name) leaves from the same address. A site can join them by the address."
+        case .sameNetwork(let name, let shared):
+            return "New visitor, same network as \(name). Both leave from \(shared), so a site can join them by the network. Give one of them another proxy."
         case .failed(let message):
             return message
         }
