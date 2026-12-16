@@ -91,7 +91,6 @@ final class SiloStore: ObservableObject {
     private static let engineKey = "silo.defaultSearchEngine"
     private static let lastSiloKey = "silo.lastOpenedSilo"
     private static let defaultBookKey = "silo.defaultBook"
-    private static let builtInProxiesKey = "silo.builtInProxiesSeeded"
     private static let linksDeleteKey = "silo.linksDeleteWhenClosed"
     private static let homeSectionKey = "silo.homeSection"
     /// Set once, when the default home page moves to fingerprint.com, so a
@@ -251,8 +250,7 @@ final class SiloStore: ObservableObject {
         notesURL = directory.appendingPathComponent("notes.json")
         load()
         loadProxies()
-        seedBuiltInProxies()
-        refreshBuiltInProxyZones()
+        removeMullvadProxies()
         loadNotes()
         loadHistory()
         // A temporary link book that outlived its visit — the app was killed
@@ -2728,55 +2726,30 @@ final class SiloStore: ObservableObject {
         proxies = (try? JSONDecoder().decode([ProxySettings].self, from: data)) ?? []
     }
 
-    /// Writes the built-in proxies into the saved list once. From then on they
-    /// are ordinary saved proxies: a Cellu ticks the ones it wants, the exit
-    /// region can be detected again, and one deleted here stays deleted.
-    private func seedBuiltInProxies() {
-        guard !UserDefaults.standard.bool(forKey: SiloStore.builtInProxiesKey) else {
-            // They ship with the app, so a list that holds none of them at all
-            // has lost them — an account saved on an earlier build replaced the
-            // whole list — and gets them back. A list where the user deleted
-            // some keeps exactly what it has.
-            if !proxies.contains(where: { $0.provider == ProxyDefaults.mullvad }) {
-                appendBuiltInProxies()
-            }
-            return
-        }
-        UserDefaults.standard.set(true, forKey: SiloStore.builtInProxiesKey)
-        appendBuiltInProxies()
-    }
-
-    /// Gives every saved relay the zone of the city it sits in.
-    ///
-    /// The list used to name one zone for a whole country — every US relay said
-    /// New York — so two Cellus whose traffic left from New York and Los Angeles
-    /// reported the same clock, and the Los Angeles one was three hours off its
-    /// own address. A relay's name carries its city, so the zone is read from
-    /// that. Only a relay that has never been probed is touched: one a probe has
-    /// answered keeps the zone the answer carried, because that came from the
-    /// exit address itself.
-    private func refreshBuiltInProxyZones() {
-        var changed = false
-        for index in proxies.indices where proxies[index].provider == ProxyDefaults.mullvad {
-            guard proxies[index].lastChecked == nil,
-                  var region = proxies[index].region,
-                  let zone = ProxyDefaults.zone(forRelayNamed: proxies[index].name),
-                  region.timeZoneIdentifier != zone else { continue }
-            region.timeZoneIdentifier = zone
-            proxies[index].region = region
-            changed = true
-        }
-        if changed { persistProxies() }
-    }
-
-    /// Adds the built-in proxies that are not saved yet, by host, and writes the
-    /// list. Nothing already saved is touched.
-    private func appendBuiltInProxies() {
-        let known = Set(proxies.map { $0.trimmedHost.lowercased() })
-        let missing = ProxyDefaults.all().filter { !known.contains($0.trimmedHost.lowercased()) }
-        guard !missing.isEmpty else { return }
-        proxies.append(contentsOf: missing)
+    /// Removes the built-in Mullvad relays from the saved list and from every
+    /// Cellu that used one (build 83). They shipped with the app until build 82;
+    /// the list is gone now, so any copy still saved here or pulled from the
+    /// account is dropped, and a Cellu left with none goes back to the device's
+    /// own connection.
+    private func removeMullvadProxies() {
+        let gone = Set(proxies.filter { SiloStore.isMullvad($0) }.map(\.id))
+        guard !gone.isEmpty else { return }
+        proxies.removeAll { gone.contains($0.id) }
         persistProxies()
+        for index in silos.indices where silos[index].proxyIDs.contains(where: { gone.contains($0) }) {
+            silos[index].proxyIDs.removeAll { gone.contains($0) }
+            silos[index].activeProxyIndex = min(silos[index].activeProxyIndex,
+                                                max(0, silos[index].proxyIDs.count - 1))
+            sessions.discard(silos[index].id)
+        }
+        persist()
+    }
+
+    /// True for a built-in Mullvad relay: the provider tag it was saved with, or
+    /// a host under the Mullvad relay domain.
+    private static func isMullvad(_ proxy: ProxySettings) -> Bool {
+        if proxy.provider?.uppercased() == "MULLVAD" { return true }
+        return proxy.trimmedHost.lowercased().hasSuffix(".relays.mullvad.net")
     }
 
     private func persistProxies() {
@@ -2830,7 +2803,7 @@ final class SiloStore: ObservableObject {
         // builds its copy from. A later push (`pushIfChanged`) takes
         // `snapshot()` too, so stripping it anywhere else left that one
         // carrying the password to the server.
-        let sharedProxies = proxies.map { proxy -> ProxySettings in
+        let sharedProxies = proxies.filter { !SiloStore.isMullvad($0) }.map { proxy -> ProxySettings in
             var copy = proxy
             copy.password = nil
             return copy
@@ -2878,11 +2851,9 @@ final class SiloStore: ObservableObject {
             proxy.password = knownPasswords[proxy.id]
             return proxy
         }
-        // The built-in list travels with the app, not the account: a snapshot
-        // saved on a build from before it existed must not take it away.
-        if !proxies.contains(where: { $0.provider == ProxyDefaults.mullvad }) {
-            appendBuiltInProxies()
-        }
+        // The built-in Mullvad relays are gone (build 83): a snapshot saved on
+        // an earlier build must not bring them back.
+        removeMullvadProxies()
 
         notes = snapshot.notes
         fingerprintDefaults = snapshot.fingerprintDefaults

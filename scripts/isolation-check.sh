@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 54.5" \
-  "grep -q 'MARKETING_VERSION: \"54.5\"' project.yml"
+check "9x the app version is 55.0" \
+  "grep -q 'MARKETING_VERSION: \"55.0\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -308,6 +308,14 @@ check "9au probe errors fit a proxy or a direct connection" \
   "grep -q 'The connection did not answer' Silo/Web/ProxyConfigurator.swift && grep -q 'The server answered, but not with a location' Silo/Web/ProxyConfigurator.swift && grep -q 'noAnswerMessage' Silo/Web/ProxyConfigurator.swift && grep -q 'badAnswerMessage' Silo/Web/ProxyConfigurator.swift && ! grep -q 'The proxy did not answer. Check the host, port and protocol.\"))' Silo/Web/ProxyConfigurator.swift"
 check "9av each probe session is freed when it settles" \
   "grep -q 'private static var sessions: \[UUID: ProxyProbeSession\] = \[:\]' Silo/Web/ProxyConfigurator.swift && grep -q 'sessions.removeValue(forKey: id)' Silo/Web/ProxyConfigurator.swift && grep -q 'sessions\[id\] = session' Silo/Web/ProxyConfigurator.swift && ! grep -q 'sessions.removeAll { \$0 === session }' Silo/Web/ProxyConfigurator.swift"
+
+# ---- Build #83: the built-in Mullvad proxies are removed.
+check "9aw the built-in Mullvad list is gone" \
+  "! test -f Silo/Models/ProxyDefaults.swift && ! grep -rq 'ProxyDefaults' Silo && ! grep -rq 'mullvadHosts' Silo"
+check "9ax saved and synced Mullvad proxies are dropped and Cellus are cleaned" \
+  "grep -q 'removeMullvadProxies()' Silo/Store/SiloStore.swift && grep -q 'private static func isMullvad' Silo/Store/SiloStore.swift && grep -q 'relays.mullvad.net' Silo/Store/SiloStore.swift && grep -q 'proxies.filter { !SiloStore.isMullvad(\$0) }' Silo/Store/SiloStore.swift && ! grep -q 'seedBuiltInProxies' Silo/Store/SiloStore.swift"
+check "9ay both proxy screens have no MULLVAD section" \
+  "! grep -q 'mullvadEntries' Silo/Views/ProxyListView.swift && ! grep -q 'mullvadEntries' Silo/Views/SiloProxiesView.swift && ! grep -q 'MULLVAD' Silo/Views/ProxyListView.swift && ! grep -q 'MULLVAD' Silo/Views/SiloProxiesView.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

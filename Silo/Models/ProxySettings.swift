@@ -178,8 +178,9 @@ struct ProxySettings: Identifiable, Codable, Hashable {
     var host: String = ""
     var port: Int = 1080
 
-    /// Which built-in list a proxy came from, if any: the MULLVAD head on the
-    /// proxy screens is built from this. Nil for a proxy the user added.
+    /// Which built-in list a proxy came from, if any. The built-in Mullvad list
+    /// was removed in build 83; the tag stays so an old saved copy can be
+    /// recognised and dropped. Nil for a proxy the user added.
     var provider: String? = nil
 
     /// Optional sign-in. A proxy that authorises by IP address leaves both

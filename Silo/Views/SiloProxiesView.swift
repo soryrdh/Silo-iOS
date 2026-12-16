@@ -30,16 +30,6 @@ struct SiloProxiesView: View {
                 }
             }
 
-            if !mullvadEntries.isEmpty {
-                Section {
-                    ForEach(mullvadEntries) { entry in
-                        entryRow(entry)
-                    }
-                } header: {
-                    Text(ProxyDefaults.mullvad)
-                }
-            }
-
             Section {
                 LabeledContent("In use now", value: activeProxy?.name ?? "Direct connection")
                 if let proxy = activeProxy {
@@ -166,10 +156,6 @@ struct SiloProxiesView: View {
     /// every proxy whose exit region has not been detected, which cannot be
     /// grouped because there is no country to group it under.
     private var ownEntries: [Entry] { entries(for: nil) }
-
-    /// The built-in proxies, under their own head instead of mixed in with the
-    /// ones this install added.
-    private var mullvadEntries: [Entry] { entries(for: ProxyDefaults.mullvad) }
 
     private func entries(for provider: String?) -> [Entry] {
         var byCountry: [String: [ProxySettings]] = [:]

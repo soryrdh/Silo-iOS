@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-82'
-$title = 'Cellu 54.5 (build 82)'
-$notes = 'Cellu 54.5, build 82. The Persona Detect now button is fixed. (1) The Cellu editor now reads the proxy list and the direct exit region from the store, so a proxy added or edited in Proxies shows up in Persona at once and Detect now probes that proxy instead of the phone connection. (2) A direct Cellu now shows a spinner while probing and shows the detected place or the error under the Persona rows; a failed direct probe is no longer silent. (3) Probe errors fit the case: a direct probe says the connection did not answer or the server did not answer with a location, and a proxy probe keeps the proxy wording. (4) Each probe session is freed when it settles instead of leaking its web view. Unsigned IPA for sideloading.'
+$tag = 'build-83'
+$title = 'Cellu 55.0 (build 83)'
+$notes = 'Cellu 55.0, build 83. The built-in Mullvad proxies are removed. The MULLVAD list no longer ships with the app, and the MULLVAD section is gone from both proxy screens. Any Mullvad proxy still saved on the phone or pulled from the account is dropped at launch and on sync, and a Cellu that used one goes back to the device own connection. Your own proxies are unchanged. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
