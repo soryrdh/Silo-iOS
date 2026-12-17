@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-83'
-$title = 'Cellu 55.0 (build 83)'
-$notes = 'Cellu 55.0, build 83. The built-in Mullvad proxies are removed. The MULLVAD list no longer ships with the app, and the MULLVAD section is gone from both proxy screens. Any Mullvad proxy still saved on the phone or pulled from the account is dropped at launch and on sync, and a Cellu that used one goes back to the device own connection. Your own proxies are unchanged. Unsigned IPA for sideloading.'
+$tag = 'build-84'
+$title = 'Cellu 55.5 (build 84)'
+$notes = 'Cellu 55.5, build 84. Closes the audit findings: an account pull repairs duplicate phones, and an edited phone marks its new variant as used; a session drops only on the account server session_invalid or blocked code; the account clamps the phone saved time; exported origins come from the app; history strips query and fragment; deleting or clearing a Cellu forgets its tabs; imported origins need a dotted host and block reserved IPv4 ranges; popups open only from a tap and links use only mailto, tel or sms; retired phones are compared; dialogs drop their observer when answered. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

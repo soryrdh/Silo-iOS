@@ -4,7 +4,7 @@ Give this file to any agent (Claude Code, Codex, Cursor, Gemini CLI, a fresh Fre
 touches anything. It says what each repository is, where the work stands today, how each one builds and
 ships, and what to do next. Nothing here needs explaining in a prompt.
 
-Last updated: **2026-12-16**. Owner: `n2dckjj6nn-arch` on GitHub. Every repo below is **private**.
+Last updated: **2026-12-17**. Owner: `n2dckjj6nn-arch` on GitHub. Every repo below is **private**.
 
 **The account move finished on 2026-12-08, verified repo by repo.** All seven repos now live on
 `n2dckjj6nn-arch` (private) with their branches, tags and releases copied: `Silo-iOS` (64 tags, 64
@@ -909,12 +909,13 @@ deliberately different so both can live on one phone.
   TradeDesk yet); nothing was bumped for this build.
 - **Next step:** none open; ask the user what to pick up next.
 
-### 2.4 Cellu — `Silo-iOS` (last push 2026-12-16)
+### 2.4 Cellu — `Silo-iOS` (last push 2026-12-17)
 
 An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with notes and per-identity
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-17, build #84 / 55.5: the audit fixes are applied** (code `cd576e0` on `n2dckjj6nn-arch` and `soryrdh`; one commit `f97bb54` on `aloayeigueh-stack`; run `50177736878` / run number 264 on `aloayeigueh-stack`, dispatched by `build-public.ps1`; both `macos-15-intel` and `macos-26` legs succeeded, no Swift compile errors): the owner asked to close the last audit gaps and build on CI. (1) `SiloStore.apply(_ snapshot:)` calls `normalizeUserAgents()`, and `update` marks the new variant used with `assignVariant(to: &silo)` when it replaces a picked phone. (2) The worker sends machine codes `session_invalid` and `blocked`; the app ends a session only on those codes. (3) The worker clamps `savedAt` to server time ±300 s. (4) Export origins always come from the app-loaded origin; `isAllowedOrigin` needs a dotted host and blocks reserved IPv4 ranges. (5) History strips query and fragment with `pageWithoutSecrets`. (6) `discardStore` and `clearAllData` call `BrowserTabs.forget`. (7) A popup opens only from a tapped link, and non-web links allowlist `mailto`, `tel` and `sms`. (8) The shared user-agent check also compares retired rows. (9) A dialog drops its background observer when answered. Checks 9bd–9bn added; `bash scripts/isolation-check.sh` passes and `node --check Backend/src/worker.js` passes. `BUILD_NUMBER` set to 84 on `n2dckjj6nn-arch`, `soryrdh` and `aloayeigueh-stack`; `MARKETING_VERSION` is 55.5. **IPA 2,708,178 bytes, md5 `110a484880fae21f28c24c55185a250a`**, plist 55.5, `SelfCheck/` folder in the bundle; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and `silo-ios\artifacts\build-264\Silo-unsigned.ipa`, all identical; released as `build-84` — "Cellu 55.5 (build 84)" — on `aloayeigueh-stack` (id `487149300`, asset `898278366`), `n2dckjj6nn-arch` (id `487151023`, asset `898279044`), `ALoayyeee` (id `487151169`, asset `898279679`) and `soryrdh` (id `487150240`, asset `898280173`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
 - **2026-12-16, build #83 / 55.0: the built-in Mullvad proxies are removed** (code `d46ad1a` on `n2dckjj6nn-arch` and `soryrdh`; the eight changed files on `aloayeigueh-stack` through the Git Data API as one commit `f377bd58`, deleting `Silo/Models/ProxyDefaults.swift`; run `49890994385` / run number 262 on `aloayeigueh-stack`, dispatched by `build-public.ps1`): the owner asked to remove all the Mullvad proxies. (1) `Silo/Models/ProxyDefaults.swift` (489 relays, city zones and the MULLVAD head) is deleted; nothing seeds or re-adds the list. (2) `SiloStore.removeMullvadProxies()` runs at launch and after an account pull: it drops every saved proxy whose provider is `MULLVAD` or whose host ends in `.relays.mullvad.net`, removes those ids from every Cellu's `proxyIDs`, clamps `activeProxyIndex` and discards the Cellu's session, so a Cellu that used one goes back to the device's own connection; `snapshot()` also filters them out so sync never uploads one. (3) Both proxy screens (`ProxyListView`, `SiloProxiesView`) no longer draw the MULLVAD section. Checks 9x updated to 55.0 and 9aw–9ay added; `node Tools/check-injected-js.mjs` passes (16 scripts) and `bash scripts/isolation-check.sh` passes. `BUILD_NUMBER` set to 83 on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 55.0. **IPA 2,701,594 bytes, md5 `fc7c6869ef88159a5359603989fa5733`**, plist 55.0 (no 54.5), `SelfCheck/` folder in the bundle; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and `silo-ios\artifacts\build-262\Silo-unsigned.ipa`, all identical; released as `build-83` — "Cellu 55.0 (build 83)" — on `aloayeigueh-stack` (id `465704873`, asset `892268708`), `n2dckjj6nn-arch` (id `473547475`, asset `892269282`), `ALoayyeee` (id `485405232`, asset `892269870`) and `soryrdh` (id `485405377`, asset `892270279`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
 - **2026-12-16, build #82 / 54.5: the Persona Detect now button reads the store, reports and frees its probe** (code `17c7bd4` on `n2dckjj6nn-arch` and `soryrdh`; the nine changed files on `aloayeigueh-stack` through the Git Data API as one commit `90c6ae70`; run `49884281693` / run number 260 on `aloayeigueh-stack`, dispatched by `build-public.ps1`): the owner asked to apply fixes 1–4 of the build 81 Persona Detect now audit and ship the next version. (1) `SiloEditorView` takes the `SiloStore` as `@ObservedObject` and reads `store.proxies` and `store.directRegion` instead of a `@State proxies` snapshot and captured values, so a proxy added or edited from Connection → Proxies shows up in Persona at once and Detect now probes that proxy; `SiloListView` (new and edit) and `SettingsView` (Links) pass the store only. (2) A direct Cellu now has `detectingDirect` (spinner, button disabled while running) and `directNote`, which shows the detected place or the probe's error under the Persona rows; `SiloStore.detectDirectRegion` accepts `completion: ((ProxyProbeError?) -> Void)?` and passes the failure `outcome` to waiters (`BrowserScreen` updated), so a failed direct probe is no longer silent. (3) `ProxyProbeSession` has `noAnswerMessage` and `badAnswerMessage`: a direct probe says "The connection did not answer. Check your internet connection and try again." or "The server answered, but not with a location."; a proxy probe keeps the proxy wording; `didFail`/`didFailProvisionalNavigation` finish with `noAnswerMessage` instead of running out of endpoints. (4) `ProxyProbe.sessions` is `[UUID: ProxyProbeSession]`; `run` uses a fresh id and the completion removes by id without capturing the session, so the retain cycle and leaked web view are gone. Checks 9x updated to 54.5 and 9as–9av added; `node Tools/check-injected-js.mjs` passes (16 scripts) and `bash scripts/isolation-check.sh` passes. `BUILD_NUMBER` set to 82 on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 54.5. **IPA 2,714,744 bytes, md5 `4c1afe37915b985f08130125b6545e41`**, plist 54.5, `SelfCheck/` folder in the bundle, binary carries the new probe messages; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and `silo-ios\artifacts\build-260\Silo-unsigned.ipa`, all identical; released as `build-82` — "Cellu 54.5 (build 82)" — on `aloayeigueh-stack` (id `465525256`, asset `892123800`), `n2dckjj6nn-arch` (id `473547541`, asset `892124957`), `ALoayyeee` (id `485359948`, asset `892126306`) and `soryrdh` (id `485360325`, asset `892127619`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
 - **2026-12-16, build #81 / 54.0: four more ways two Cellus could be linked closed** (code
@@ -2682,17 +2683,19 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for device feedback on Cellu 55.0 (build 83).** It is out: IPA 2,701,594 bytes, md5
-   `fc7c6869ef88159a5359603989fa5733`, release `build-83` on all four accounts, `G:\My Drive\Cellu.ipa`
+1. **Ask for device feedback on Cellu 55.5 (build 84).** It is out: IPA 2,708,178 bytes, md5
+   `110a484880fae21f28c24c55185a250a`, release `build-84` on all four accounts, `G:\My Drive\Cellu.ipa`
    refreshed. No phone has run it. Check, in this order:
-   **(a) the MULLVAD section is gone.** Settings → Proxies and a Cellu's Connection → Proxies list no
-   Mullvad relay and no MULLVAD head.
-   **(b) old Mullvad proxies are dropped.** A Mullvad proxy saved before the update is gone after
-   launch, and a Cellu that used one now shows Direct connection and opens a page.
-   **(c) your own proxies are unchanged.** Proxies you added are still listed, ticked where they
-   were, and still work.
-   **(d) the build 82, 81, 80, 79, 78 and 77 checks still apply:** Persona Detect now reads the store
-   and reports, probe errors fit the case, workers carry the phone's pixels, Intl answers the
+   **(a) an account pull repairs duplicate phones.** Two Cellus on the same phone agent are separated
+   after a pull; editing a Cellu's phone marks the new variant used.
+   **(b) a session survives a proxy or firewall 403.** Only the account server's `session_invalid`
+   or `blocked` code signs you out; a phone clock far off is clamped to server time.
+   **(c) the browser and export rules hold.** Exported origins come from the app; history has no query
+   or fragment; deleting or clearing a Cellu drops its tabs; popups open only from a tap; links only
+   open `mailto`, `tel` and `sms`; imported origins need a dotted host; dialogs drop their observer.
+   **(d) the build 83, 82, 81, 80, 79, 78 and 77 checks still apply:** the MULLVAD section is gone,
+   old Mullvad proxies are dropped, your own proxies are unchanged, Persona Detect now reads the
+   store and reports, probe errors fit the case, workers carry the phone's pixels, Intl answers the
    Cellu's locale, CSS and JS agree on dark or light, export/import use the phone's screen and
    colour scheme, non-web links need a tap, blob/data/module workers are patched, the exit hold and
    neutral persona work, the probe asks only the account server, privacy layer off keeps the leak
@@ -2708,7 +2711,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
    left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
    makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
    downloads the IPA and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump
-   `MARKETING_VERSION` (55.0 → 55.5) and `BUILD_NUMBER` (83 → 84) first. Dispatching before the visibility
+   `MARKETING_VERSION` (55.5 → 56.0) and `BUILD_NUMBER` (84 → 85) first. Dispatching before the visibility
    lands is what killed run #70 and #71: the job dies in 3 s with 0 steps and looks exactly like the
    spending-limit refusal.
 4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
@@ -2736,6 +2739,10 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-17 — Cellu 55.5 / build 84: the audit fixes and the CI build
+
+The owner asked to close the last audit gaps and fix compile errors from the build 83 fixes. Code `cd576e0` on `n2dckjj6nn-arch` and `soryrdh`; one commit `f97bb54` on `aloayeigueh-stack`; run 264 / `50177736878` succeeded on `aloayeigueh-stack` (both `macos-15-intel` and `macos-26` legs succeeded; no Swift compile errors). (1) `SiloStore.apply(_ snapshot:)` runs `normalizeUserAgents()` and `update` marks the replacement variant used with `assignVariant(to: &silo)`. (2) The worker sends `session_invalid` and `blocked` codes; the app ends a session only on those codes. (3) The worker clamps `savedAt` to server time ±300 s. (4) Export origins come from the app-loaded origin; import origins require a dotted host and block reserved IPv4 ranges. (5) History strips query and fragment. (6) `discardStore` and `clearAllData` forget the Cellu's tabs. (7) Popups open only from a tapped link and non-web links allowlist `mailto`, `tel`, `sms`. (8) Shared-agent checks compare retired rows. (9) Dialogs drop their background observer on answer. Checks 9bd–9bn added; `bash scripts/isolation-check.sh` and `node --check Backend/src/worker.js` pass. `BUILD_NUMBER` set to 84 on `n2dckjj6nn-arch`, `soryrdh` and `aloayeigueh-stack`; `MARKETING_VERSION` is 55.5. IPA 2,708,178 bytes, md5 `110a484880fae21f28c24c55185a250a`, plist 55.5, `SelfCheck/` folder in the bundle; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and `build-264\`; release `build-84` "Cellu 55.5 (build 84)" on all four accounts (old `487149300`, new `487151023`, ALoayyeee `487151169`, soryrdh `487150240`), downloaded back from all four and hashed the same. Old and soryrdh visibility is unchanged (public before and after); new and ALoayyeee are private. **Runtime unverified: no Mac, no device.**
 
 ### 2026-12-16 — Cellu 55.0 / build 83: the built-in Mullvad proxies are removed
 
