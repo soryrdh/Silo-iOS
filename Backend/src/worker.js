@@ -162,7 +162,7 @@ async function signUp(request, env) {
     if (!(await verifyPassword(existing.password_hash, password))) {
       return fail("That email and password do not match an account.", 401, env, request);
     }
-    if (await isBlocked(env, existing.id)) return fail(blockedMessage(), 403, env, request);
+    if (await isBlocked(env, existing.id)) return fail(blockedMessage(), 403, env, request, "blocked");
     const session = await openSession(env, existing.id, email);
     return json(session, 200, env, request);
   }
@@ -194,7 +194,7 @@ async function logIn(request, env) {
     return fail("That email and password do not match an account.", 401, env, request);
   }
   // Checked after the password, so only the account knows it is blocked.
-  if (await isBlocked(env, user.id)) return fail(blockedMessage(), 403, env, request);
+  if (await isBlocked(env, user.id)) return fail(blockedMessage(), 403, env, request, "blocked");
 
   const session = await openSession(env, user.id, user.email);
   return json(session, 200, env, request);
@@ -203,27 +203,27 @@ async function logIn(request, env) {
 async function refresh(request, env) {
   const body = await readBody(request);
   const token = typeof (body && body.refreshToken) === "string" ? body.refreshToken : "";
-  if (!token) return fail("Sign in again.", 401, env, request);
+  if (!token) return fail("Sign in again.", 401, env, request, "session_invalid");
 
   const hash = await sha256Hex(token);
   const row = await env.DB.prepare("select token_hash, refresh_hash, user_id, expires_at, refresh_expires_at from sessions where refresh_hash = ?")
     .bind(hash).first();
   if (!row || row.refresh_expires_at <= now()) {
     if (row) await env.DB.prepare("delete from sessions where token_hash = ?").bind(row.token_hash).run();
-    return fail("Sign in again.", 401, env, request);
+    return fail("Sign in again.", 401, env, request, "session_invalid");
   }
 
   const user = await env.DB.prepare("select id, email from users where id = ?").bind(row.user_id).first();
-  if (!user) return fail("Sign in again.", 401, env, request);
+  if (!user) return fail("Sign in again.", 401, env, request, "session_invalid");
   // A block placed since this device last signed in ends its session here too,
   // not only on its next request.
   if (await isBlocked(env, user.id)) {
     await env.DB.prepare("delete from sessions where user_id = ?").bind(user.id).run();
-    return fail(blockedMessage(), 403, env, request);
+    return fail(blockedMessage(), 403, env, request, "blocked");
   }
 
   const renewed = await rotate(env, row.token_hash, user);
-  if (!renewed) return fail("Sign in again.", 401, env, request);
+  if (!renewed) return fail("Sign in again.", 401, env, request, "session_invalid");
   return json(renewed, 200, env, request);
 }
 
@@ -271,10 +271,10 @@ async function rotate(env, previous, user) {
 
 async function readState(request, env) {
   const session = await currentSession(request, env);
-  if (!session) return fail("Sign in again.", 401, env, request);
+  if (!session) return fail("Sign in again.", 401, env, request, "session_invalid");
   // Checked on every shelf request too, not only where a session is made: a
   // request already in flight when a block is placed must not get through.
-  if (await isBlocked(env, session.user_id)) return fail(blockedMessage(), 403, env, request);
+  if (await isBlocked(env, session.user_id)) return fail(blockedMessage(), 403, env, request, "blocked");
   const row = await env.DB.prepare("select payload, saved_at, device_id from state where user_id = ?")
     .bind(session.user_id).first();
   if (!row) return json({}, 200, env, request);
@@ -287,8 +287,8 @@ async function readState(request, env) {
 
 async function writeState(request, env) {
   const session = await currentSession(request, env);
-  if (!session) return fail("Sign in again.", 401, env, request);
-  if (await isBlocked(env, session.user_id)) return fail(blockedMessage(), 403, env, request);
+  if (!session) return fail("Sign in again.", 401, env, request, "session_invalid");
+  if (await isBlocked(env, session.user_id)) return fail(blockedMessage(), 403, env, request, "blocked");
   const body = await readBody(request);
   const payload = body && body.payload;
   if (!payload || typeof payload !== "object") return fail("Nothing to save.", 400, env, request);
@@ -299,7 +299,13 @@ async function writeState(request, env) {
     return fail("This shelf is too large for the account. Remove a few books or shorten the notes, then sync again.", 413, env, request);
   }
 
-  const stamp = Number.isFinite(Number(body.savedAt)) ? Math.round(Number(body.savedAt)) : now();
+  // The server time bounds the phone's clock (build #85): a phone far ahead
+  // must not win "the account is newer" on every other device for ever.
+  const server = now();
+  const given = Number(body.savedAt);
+  const stamp = Number.isFinite(given)
+    ? Math.min(Math.max(Math.round(given), server - 300), server + 300)
+    : server;
   const device = typeof body.device === "string" ? body.device.slice(0, 80) : null;
   await env.DB.prepare("insert into state (user_id, payload, saved_at, device_id) values (?, ?, ?, ?) " +
     "on conflict(user_id) do update set payload = excluded.payload, saved_at = excluded.saved_at, device_id = excluded.device_id")
@@ -847,6 +853,9 @@ function json(value, status, env, request) {
   return new Response(JSON.stringify(value), { status: status, headers: headers });
 }
 
-function fail(message, status, env, request) {
-  return json({ error: message }, status, env, request);
+function fail(message, status, env, request, code) {
+  // The code is what the app acts on (build #85); the sentence is for people.
+  const body = { error: message };
+  if (code) body.code = code;
+  return json(body, status, env, request);
 }

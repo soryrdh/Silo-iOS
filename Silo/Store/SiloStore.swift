@@ -423,12 +423,10 @@ final class SiloStore: ObservableObject {
                 takenAgents.insert(agent)
                 continue
             }
-            // A phone picked by hand is the user's choice, so it stays even
-            // when another book reports the same one; only an assigned phone
-            // is moved off a duplicate.
-            if silos[index].userAgentChosen {
-                continue
-            }
+            // A phone picked by hand never lets two Cellus share one browser
+            // (build #84): a duplicate moves to a free phone like any other.
+            // The book no longer counts as hand-picked after the move.
+            if silos[index].userAgentChosen { silos[index].userAgentChosen = false }
             let free = UserAgentPool.allPositions.filter {
                 !taken.contains($0) && !takenAgents.contains(UserAgentPool.agent(at: $0))
             }
@@ -523,6 +521,7 @@ final class SiloStore: ObservableObject {
         for other in silos where other.id != silo.id {
             let worn = UserAgentPool.profile(at: other.userAgentIndex, variant: other.variant)
             if other.storageID == silo.storageID { shared.append("store with \(other.name)") }
+            if other.userAgent == silo.userAgent { shared.append("user agent with \(other.name)") }
             if other.variantID == silo.variantID { shared.append("variant with \(other.name)") }
             if other.deviceNumber == silo.deviceNumber { shared.append("device number with \(other.name)") }
             if other.deviceIdentifier == device { shared.append("device ID with \(other.name)") }
@@ -627,10 +626,19 @@ final class SiloStore: ObservableObject {
         if silo.userAgentIndexFlag == nil {
             silo.userAgentIndex = nextUserAgentIndex()
         } else {
-            // The phone is remembered as used, so the next new book gets a
-            // different one even though this one was chosen by hand.
-            usedUserAgentIndices.insert(silo.userAgentIndex)
-            persistUsedUserAgents()
+            // A phone picked by hand is the reader's choice, but never one
+            // another Cellu already reports (build #84): a duplicate takes a
+            // free phone instead.
+            let heldAgents = Set(silos.map { UserAgentPool.agent(at: $0.userAgentIndex) })
+            if heldAgents.contains(UserAgentPool.agent(at: silo.userAgentIndex)) {
+                silo.userAgentIndex = nextUserAgentIndex(avoiding: silo.userAgentIndex)
+                silo.userAgentChosen = false
+            } else {
+                // The phone is remembered as used, so the next new book gets a
+                // different one even though this one was chosen by hand.
+                usedUserAgentIndices.insert(silo.userAgentIndex)
+                persistUsedUserAgents()
+            }
         }
         if let slot = silo.variantFlag {
             // A Cellu that arrived with a slot keeps it, and the pair is marked
@@ -730,7 +738,7 @@ final class SiloStore: ObservableObject {
         // Held by the store for as long as the write lasts: a runner owned only
         // by this call is deallocated the moment the write starts, taking its
         // web view down mid-load.
-        let runner = CelluSiteStorageRunner(silo: silo, dataStore: dataStore(for: silo))
+        let runner = CelluSiteStorageRunner(silo: silo.matched(to: proxy(for: silo), directRegion: directRegion), dataStore: dataStore(for: silo))
         siteStorageRunner = runner
         runner.owner = self
         runner.write(archive) { written in
@@ -860,7 +868,7 @@ final class SiloStore: ObservableObject {
         }
         // Held by the store for as long as the read lasts, for the same reason
         // as the write above.
-        let runner = CelluSiteStorageRunner(silo: silo, dataStore: dataStore(for: silo))
+        let runner = CelluSiteStorageRunner(silo: silo.matched(to: proxy(for: silo), directRegion: directRegion), dataStore: dataStore(for: silo))
         siteStorageRunner = runner
         runner.owner = self
         runner.read(hosts: hosts) { archive in
@@ -1327,7 +1335,7 @@ final class SiloStore: ObservableObject {
               page.scheme == "http" || page.scheme == "https" else { return }
         let key = silo.id.uuidString
         var entries = history[key] ?? []
-        let address = page.absoluteString
+        let address = SiloStore.pageWithoutSecrets(page.absoluteString) ?? page.absoluteString
         if let first = entries.first, first.url == address {
             entries[0].visitedAt = Date()
             if !title.isEmpty { entries[0].title = title }
@@ -1396,6 +1404,16 @@ final class SiloStore: ObservableObject {
         var silo = silo
         // A Cellu never answers with the phone's own address (build #49).
         silo.disableWebRTC = true
+        // Two Cellus never report the same browser (build #84): a phone picked
+        // by hand that another Cellu already reports is replaced by a free one.
+        let wornAgents = Set(silos.filter { $0.id != silo.id }.map { UserAgentPool.agent(at: $0.userAgentIndex) })
+        if wornAgents.contains(UserAgentPool.agent(at: silo.userAgentIndex)) {
+            silo.userAgentIndex = nextUserAgentIndex(avoiding: silo.userAgentIndex)
+            silo.userAgentChosen = false
+            // The new phone is a new pair: take a free slot and record it as
+            // used, so no later Cellu gets the same variant on it (build #85).
+            assignVariant(to: &silo)
+        }
         // A silo whose options no longer match Settings has its own copy and
         // stops following later changes; one saved back to the defaults starts
         // following them again.
@@ -2295,6 +2313,7 @@ final class SiloStore: ObservableObject {
         // again at its home page with a new phone.
         forgetPage(for: silo)
         sessions.discard(silo.id)
+        BrowserTabs.forget(silo.id)
         guard !silo.isEphemeral else {
             // A memory-only book keeps nothing on disk, but its localStorage,
             // session storage and IndexedDB live in the web content process its
@@ -2354,6 +2373,7 @@ final class SiloStore: ObservableObject {
     /// without WebKit ever being asked to delete one.
     private func discardStore(of silo: Silo) {
         sessions.discard(silo.id)
+        BrowserTabs.forget(silo.id)
         ephemeralStores.removeValue(forKey: silo.id)
         ephemeralCookies.removeValue(forKey: silo.id)
         guard !silo.isEphemeral else { return }
@@ -2830,6 +2850,9 @@ final class SiloStore: ObservableObject {
             book.isEphemeral && !incoming.contains { $0.id == book.id }
         }
         silos = incoming + localOnly
+        // A pulled shelf can hold two Cellus on one phone (build #85): the same
+        // repair a saved shelf gets at launch runs here too.
+        normalizeUserAgents()
         // A shelf pulled from the account gets the same repair a saved one gets
         // at launch (build #49). Without it two books could wear one identifier
         // - one cookie jar and one process - or one variant, which is one canvas

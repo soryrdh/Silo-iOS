@@ -62,7 +62,9 @@ enum CelluSiteStorage {
         // A plain dotted quad only: anything with a letter in a number
         // (`0x7f.1`) or a short form (`127.1`) is not a name a site uses, and
         // is refused by the all-digits test below.
-        let parts = host.split(separator: ".")
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        // A single-label name (`router`, `nas`) is never a public site (build #85).
+        guard parts.count >= 2, parts.allSatisfy({ !$0.isEmpty }) else { return false }
         let digitsOnly = parts.allSatisfy { part in !part.isEmpty && part.allSatisfy(\.isNumber) }
         guard digitsOnly else {
             // A host with a hex or single-number label is a numeric address
@@ -79,6 +81,14 @@ enum CelluSiteStorage {
         if octets[0] == 192, octets[1] == 168 { return false }
         if octets[0] == 169, octets[1] == 254 { return false }
         if octets[0] == 172, (16...31).contains(octets[1]) { return false }
+        // The rest of the reserved space (build #85): carrier-grade NAT,
+        // IETF protocol use, benchmarking, documentation and multicast.
+        if octets[0] == 100, (64...127).contains(octets[1]) { return false }
+        if octets[0] == 192, octets[1] == 0, octets[2] == 0 { return false }
+        if octets[0] == 198, (18...19).contains(octets[1]) { return false }
+        if octets[0] == 198, octets[1] == 51, octets[2] == 100 { return false }
+        if octets[0] == 203, octets[1] == 0, octets[2] == 113 { return false }
+        if octets[0] >= 224 { return false }
         return true
     }
 
@@ -174,7 +184,10 @@ enum CelluSiteStorage {
         }
         guard let data = text.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        let origin = (object["origin"] as? String) ?? fallbackOrigin
+        // The origin is the URL the app loaded, never the one the page names
+        // (build #85): the reader runs in the page's own script world, so a
+        // hostile page could claim another site and put its values there.
+        let origin = fallbackOrigin
         let local = (object["local"] as? [String: Any])?
             .compactMapValues { $0 as? String } ?? [:]
         let session = (object["session"] as? [String: Any])?

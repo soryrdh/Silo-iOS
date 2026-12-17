@@ -608,7 +608,12 @@ final class SyncEngine: ObservableObject {
             // an intermediary (a WAF, a rate limit) did not refuse the account
             // and must not clear the keychain.
             let reason = Self.reason(from: data)
-            if (http.statusCode == 401 || http.statusCode == 403), reason != nil,
+            let code = Self.code(from: data)
+            // Only the account server's own codes end a session (build #85): a
+            // proxy or firewall 403 that happens to carry JSON must not wipe
+            // the keychain.
+            if (http.statusCode == 401 || http.statusCode == 403),
+               code == "session_invalid" || code == "blocked",
                token != nil || path == "v1/refresh" {
                 endSession(note: "This account is no longer active. Sign in again.")
             }
@@ -623,5 +628,13 @@ final class SyncEngine: ObservableObject {
             if let text = object[key] as? String, !text.isEmpty { return text }
         }
         return nil
+    }
+
+    /// The machine-readable code the account server puts beside the sentence
+    /// (build #85): `session_invalid` or `blocked` ends the session, nothing
+    /// else does.
+    private static func code(from data: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return object["code"] as? String
     }
 }

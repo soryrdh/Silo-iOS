@@ -275,7 +275,7 @@ check "9ag both check screens show the nearby-network warning" \
 
 # ---- Build #80: seven leaks and flaws from the build 79 audit are closed.
 check "9ah the hidden export/import view carries the Cellu's script and agent" \
-  "grep -q 'CelluSiteStorageRunner(silo: silo, dataStore:' Silo/Store/SiloStore.swift && grep -q 'Fingerprint.script(for: silo)' Silo/Store/CelluSiteStorageRunner.swift && grep -q 'view.customUserAgent' Silo/Store/CelluSiteStorageRunner.swift"
+  "grep -qF 'CelluSiteStorageRunner(silo: silo.matched(to: proxy(for: silo), directRegion: directRegion), dataStore:' Silo/Store/SiloStore.swift && grep -q 'Fingerprint.script(for: silo)' Silo/Store/CelluSiteStorageRunner.swift && grep -q 'view.customUserAgent' Silo/Store/CelluSiteStorageRunner.swift"
 check "9ai a non-web scheme opens only from a tapped link" \
   "grep -q 'navigationType == .linkActivated' Silo/Web/BrowserModel.swift"
 check "9aj blob and data workers are patched, modules are rewritten, service workers are refused" \
@@ -316,6 +316,41 @@ check "9ax saved and synced Mullvad proxies are dropped and Cellus are cleaned" 
   "grep -q 'removeMullvadProxies()' Silo/Store/SiloStore.swift && grep -q 'private static func isMullvad' Silo/Store/SiloStore.swift && grep -q 'relays.mullvad.net' Silo/Store/SiloStore.swift && grep -q 'proxies.filter { !SiloStore.isMullvad(\$0) }' Silo/Store/SiloStore.swift && ! grep -q 'seedBuiltInProxies' Silo/Store/SiloStore.swift"
 check "9ay both proxy screens have no MULLVAD section" \
   "! grep -q 'mullvadEntries' Silo/Views/ProxyListView.swift && ! grep -q 'mullvadEntries' Silo/Views/SiloProxiesView.swift && ! grep -q 'MULLVAD' Silo/Views/ProxyListView.swift && ! grep -q 'MULLVAD' Silo/Views/SiloProxiesView.swift"
+
+# ---- Build #85: the audit fixes.
+check "9bd apply repairs phones from the account" \
+  "sed -n '/func apply(_ snapshot/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'normalizeUserAgents()'"
+check "9be update marks the new variant used when a phone is replaced" \
+  "grep -A5 'if wornAgents.contains' Silo/Store/SiloStore.swift | grep -q 'assignVariant(to: &silo)'"
+check "9bf a session ends only on the account server's code" \
+  "grep -q 'session_invalid' Backend/src/worker.js && grep -q 'session_invalid' Silo/Sync/SyncEngine.swift && ! grep -q 'reason != nil' Silo/Sync/SyncEngine.swift"
+check "9bg the account clamps the saved time" \
+  "grep -q 'server - 300' Backend/src/worker.js && grep -q 'server + 300' Backend/src/worker.js"
+check "9bh the exported origin comes from the app, not the page" \
+  "grep -q 'let origin = fallbackOrigin' Silo/Models/CelluSiteStorage.swift && ! grep -q '?? fallbackOrigin' Silo/Models/CelluSiteStorage.swift"
+check "9bi history strips query and fragment" \
+  "sed -n '/func recordVisit/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'pageWithoutSecrets'"
+check "9bj deleting or clearing a Cellu forgets its tabs" \
+  "sed -n '/private func discardStore/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'BrowserTabs.forget' && sed -n '/func clearAllData/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'BrowserTabs.forget'"
+check "9bk an imported origin is a real public name" \
+  "grep -q 'parts.count >= 2, parts.allSatisfy' Silo/Models/CelluSiteStorage.swift && grep -qF 'octets[0] >= 224' Silo/Models/CelluSiteStorage.swift && grep -qF '(64...127)' Silo/Models/CelluSiteStorage.swift"
+check "9bl a popup opens only from a tap and links use known schemes" \
+  "grep -q 'allowedSchemes' Silo/Web/BrowserModel.swift && grep -q 'mailto' Silo/Web/BrowserModel.swift && sed -n '/createWebViewWith configuration/,/return nil/p' Silo/Web/BrowserModel.swift | grep -q 'navigationType == .linkActivated'"
+check "9bm a retired Cellu's phone is compared too" \
+  "test \$(grep -c 'phone == value' Silo/Web/SelfCheck.swift) -ge 2 && grep -q 'isRetired && ' Silo/Web/SelfCheck.swift"
+check "9bn a dialog drops its background observer when answered" \
+  "test \$(sed -n '/private func panel/,/^    }/p' Silo/Web/BrowserModel.swift | grep -c 'stopObserving') -ge 3"
+
+# ---- Build #84: the hidden export/import page follows the exit, storage uses the whole variant,
+# and no two Cellus report the same user agent.
+check "9bb shared details and the check page compare the user agent" \
+  "grep -q 'if other.userAgent == silo.userAgent' Silo/Store/SiloStore.swift && grep -q 'var sameUserAgent: Entry?' Silo/Web/SelfCheck.swift && grep -q 'sameUserAgent: agent.flatMap' Silo/Web/SelfCheck.swift && grep -q 'sameDevice == nil && sameUserAgent == nil' Silo/Web/SelfCheck.swift && grep -q 'sameUserAgent { return (' Silo/Web/SelfCheck.swift"
+check "9bc a picked phone another Cellu reports is never kept" \
+  "grep -q 'if silos\[index\].userAgentChosen { silos\[index\].userAgentChosen = false }' Silo/Store/SiloStore.swift && grep -q 'let wornAgents = Set(silos.filter' Silo/Store/SiloStore.swift && grep -q 'let heldAgents = Set(silos.map' Silo/Store/SiloStore.swift && grep -q 'private var phoneChoices: \[Int\]' Silo/Views/SiloEditorView.swift && grep -q 'ForEach(phoneChoices' Silo/Views/SiloEditorView.swift"
+check "9az the hidden export/import page uses the exit-matched persona" \
+  "grep -qF 'CelluSiteStorageRunner(silo: silo.matched(to: proxy(for: silo), directRegion: directRegion)' Silo/Store/SiloStore.swift && test \$(grep -cF 'CelluSiteStorageRunner(silo: silo.matched(to: proxy(for: silo), directRegion: directRegion)' Silo/Store/SiloStore.swift) -ge 2 && ! grep -q 'CelluSiteStorageRunner(silo: silo, dataStore' Silo/Store/SiloStore.swift"
+check "9ba the storage offset and fill come from the whole variant ID" \
+  "grep -qF '4 + (id * 7) % 39' Silo/Models/UserAgentPool.swift && grep -qF '10 + (id * 11) % 20' Silo/Models/UserAgentPool.swift && ! grep -q 'slot(ofVariantID: id) * 2' Silo/Models/UserAgentPool.swift && ! grep -q '10 + slot(ofVariantID: id)' Silo/Models/UserAgentPool.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

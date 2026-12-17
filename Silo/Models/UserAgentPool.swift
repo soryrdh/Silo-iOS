@@ -429,15 +429,18 @@ enum UserAgentPool {
         return -300_000 + ((id % slots) * 600_000) / slots
     }
 
-    /// How full this unit's disk reads: 4 GB to 42 GB, two more for every slot.
+    /// How full this unit's disk reads: 4 GB to 42 GB, from the whole variant
+    /// number (build #84), not from its slot alone: two Cellus on different
+    /// phones but with the same slot no longer share one starting figure.
     /// That is what one of these phones holds in photos, apps and messages.
     private static func storageOffset(forVariant id: Int) -> Int {
-        4 + slot(ofVariantID: id) * 2
+        4 + (id * 7) % 39
     }
 
-    /// What this unit takes in each day: 10 to 29 MB, one more for every slot.
+    /// What this unit takes in each day: 10 to 29 MB, from the whole variant
+    /// number (build #84), not from its slot alone.
     private static func storageFill(forVariant id: Int) -> Int {
-        10 + slot(ofVariantID: id)
+        10 + (id * 11) % 20
     }
 
     /// The space this unit has used, in bytes, as of `now`: the share it held

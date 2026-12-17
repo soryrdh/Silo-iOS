@@ -666,7 +666,10 @@ extension BrowserModel: WKNavigationDelegate {
             // location to a custom scheme must not launch another app or probe
             // which apps are installed without a touch.
             decisionHandler(.cancel)
-            if navigationAction.navigationType == .linkActivated {
+            // Only the link schemes a page really uses (build #85): any other
+            // app scheme is refused so a link cannot probe or open other apps.
+            let allowedSchemes: Set<String> = ["mailto", "tel", "sms"]
+            if navigationAction.navigationType == .linkActivated, allowedSchemes.contains(scheme) {
                 UIApplication.shared.open(url)
             }
         }
@@ -677,8 +680,13 @@ extension BrowserModel: WKUIDelegate {
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction,
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if navigationAction.targetFrame == nil {
-            webView.load(navigationAction.request)
+        // A page's window.open or target=_blank used to replace the page the
+        // reader was on without a tap (build #85). Only a tapped link opens
+        // here; a script's popup is refused.
+        if navigationAction.targetFrame == nil,
+           navigationAction.navigationType == .linkActivated,
+           let url = navigationAction.request.url {
+            webView.load(URLRequest(url: url))
         }
         return nil
     }
@@ -710,9 +718,15 @@ extension BrowserModel: WKUIDelegate {
     private func panel(title: String, message: String, offerCancel: Bool,
                        completion: @escaping (Bool) -> Void) {
         var answered = false
+        var resign: NSObjectProtocol?
+        let stopObserving = {
+            if let resign { NotificationCenter.default.removeObserver(resign) }
+            resign = nil
+        }
         let answer = { (value: Bool) in
             guard !answered else { return }
             answered = true
+            stopObserving()
             completion(value)
         }
         // A dialog that cannot be shown — no window yet, another dialog is on
@@ -732,7 +746,7 @@ extension BrowserModel: WKUIDelegate {
         // answer, and a yes given on their behalf is the wrong guess. The
         // alert is dismissed when it is answered, so nothing is left on screen.
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        let resign = NotificationCenter.default.addObserver(
+        resign = NotificationCenter.default.addObserver(
             forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak alert] _ in
                 answer(false)
                 alert?.dismiss(animated: false)
@@ -752,7 +766,7 @@ extension BrowserModel: WKUIDelegate {
         // The alert is captured weakly: the timer itself lives for ten minutes,
         // and one the reader already answered must not keep its dialog alive.
         DispatchQueue.main.asyncAfter(deadline: .now() + 600) { [weak alert] in
-            NotificationCenter.default.removeObserver(resign)
+            stopObserving()
             alert?.dismiss(animated: false)
             answer(false)
         }

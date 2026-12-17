@@ -119,12 +119,13 @@ struct SiloEditorView: View {
                     if silo.reportsSpoofedUserAgent {
                         // Every book picks the phone it claims. A new book is
                         // handed a random one, and any phone in the pool can be
-                        // chosen here — while the book is being created too.
+                        // chosen here — while the book is being created too —
+                        // except one another Cellu already reports (build #84).
                         Picker("Reports as", selection: agentBinding) {
                             // Listed phone by phone from the iPhone X to the 18
                             // Pro Max, each phone's own releases together, so the
                             // list reads in the order the phones shipped.
-                            ForEach(UserAgentPool.pickerPositions, id: \.self) { index in
+                            ForEach(phoneChoices, id: \.self) { index in
                                 Text(UserAgentPool.agentLabel(at: index)).tag(index)
                             }
                         }
@@ -193,7 +194,7 @@ struct SiloEditorView: View {
     }
 
     /// The phone picker. Choosing a phone by hand also marks it as chosen, so
-    /// launch-time de-duplication never takes it away.
+    /// launch-time repair keeps it while no other Cellu reports the same one.
     private var agentBinding: Binding<Int> {
         Binding(get: { silo.userAgentIndex },
                 set: { value in
@@ -201,6 +202,18 @@ struct SiloEditorView: View {
                     silo.userAgentChosen = true
                     silo.userAgentIndex = value
                 })
+    }
+
+    /// The phones this book can report: the pool rows no other Cellu already
+    /// reports (build #84). The book's own row stays in the list so the picker
+    /// always finds its selection.
+    private var phoneChoices: [Int] {
+        let taken = Set(store.silos
+            .filter { $0.id != silo.id }
+            .map { UserAgentPool.agent(at: $0.userAgentIndex) })
+        return UserAgentPool.pickerPositions.filter {
+            $0 == silo.userAgentIndex || !taken.contains(UserAgentPool.agent(at: $0))
+        }
     }
 
     private var connectionSection: some View {
