@@ -187,6 +187,17 @@ enum VisitorLedger {
         return matches
     }
 
+    /// True when another Cellu, live or retired, already carries this browser
+    /// string (build #86). The check counts a retired row's phone (build #84),
+    /// so every hand-out obeys the same rule as `holds(variantID:)`.
+    static func holds(userAgent: String, excluding siloID: UUID?) -> Bool {
+        load().contains { row in
+            guard row.phone == userAgent else { return false }
+            if row.isRetired { return true }
+            return row.siloID != siloID?.uuidString
+        }
+    }
+
     /// True when this identity must not be handed out again: a retired row
     /// always counts, and so does a live row worn by a Cellu other than the one
     /// asking. This is the rule every picker obeys — a Cellu that takes a new

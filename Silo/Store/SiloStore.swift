@@ -427,8 +427,12 @@ final class SiloStore: ObservableObject {
             // (build #84): a duplicate moves to a free phone like any other.
             // The book no longer counts as hand-picked after the move.
             if silos[index].userAgentChosen { silos[index].userAgentChosen = false }
-            let free = UserAgentPool.allPositions.filter {
+            let engine = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+            let usable = UserAgentPool.allPositions.filter { UserAgentPool.iosMajor(at: $0) <= engine }
+            let universe = usable.isEmpty ? UserAgentPool.allPositions : usable
+            let free = universe.filter {
                 !taken.contains($0) && !takenAgents.contains(UserAgentPool.agent(at: $0))
+                    && !VisitorLedger.holds(userAgent: UserAgentPool.agent(at: $0), excluding: silos[index].id)
             }
             guard let pick = free.randomElement() else { continue }
             silos[index].userAgentIndex = pick
@@ -456,7 +460,13 @@ final class SiloStore: ObservableObject {
             draft.userAgentIndex = pinned
             draft.userAgentChosen = true
         } else {
-            draft.userAgentIndex = nextUserAgentIndex()
+            draft.userAgentIndex = nextUserAgentIndex(for: draft.id)
+        }
+        // A picked phone whose string a check row already carries gives way
+        // (build #86), the same rule a made-up number follows.
+        if VisitorLedger.holds(userAgent: UserAgentPool.agent(at: draft.userAgentIndex), excluding: draft.id) {
+            draft.userAgentIndex = nextUserAgentIndex(avoiding: draft.userAgentIndex, for: draft.id)
+            draft.userAgentChosen = false
         }
         // A fresh canvas and audio slot whatever the phone is, so a new Cellu of
         // a pinned model is a new visitor of it and not a copy of the last one.
@@ -505,6 +515,16 @@ final class SiloStore: ObservableObject {
     /// book is a visit, not a place on the shelf, so it does not count.
     var cellusFull: Bool {
         silos.filter { !$0.isTemporary }.count >= SiloStore.maxCellus
+    }
+
+    /// True when another Cellu on the shelf, or a check row that was retired,
+    /// already carries this browser string (build #86). The editor picker
+    /// asks it so it offers only phones with a string still free.
+    func userAgentIsHeld(_ agent: String, excluding siloID: UUID?) -> Bool {
+        if silos.contains(where: { $0.id != siloID && UserAgentPool.agent(at: $0.userAgentIndex) == agent }) {
+            return true
+        }
+        return VisitorLedger.holds(userAgent: agent, excluding: siloID)
     }
 
     /// What a page would read of this draft that another Cellu already wears
@@ -589,7 +609,10 @@ final class SiloStore: ObservableObject {
         // A release no other book wears is preferred, so two books of one model
         // look like two units of it; their slots differ in any case.
         let held = Set(silos.map { UserAgentPool.agent(at: $0.userAgentIndex) })
-        let fresh = rows.filter { !held.contains(UserAgentPool.agent(at: $0)) }
+        let fresh = rows.filter {
+            !held.contains(UserAgentPool.agent(at: $0))
+                && !VisitorLedger.holds(userAgent: UserAgentPool.agent(at: $0), excluding: nil)
+        }
         // No unused release of this model is left, so the pin gives way: the
         // new book takes an unused phone from the rest of the pool instead of
         // a copy of a book already on the shelf. Until build #40 this returned
@@ -624,14 +647,16 @@ final class SiloStore: ObservableObject {
             silo.usesFingerprintDefaults = true
         }
         if silo.userAgentIndexFlag == nil {
-            silo.userAgentIndex = nextUserAgentIndex()
+            silo.userAgentIndex = nextUserAgentIndex(for: silo.id)
         } else {
             // A phone picked by hand is the reader's choice, but never one
-            // another Cellu already reports (build #84): a duplicate takes a
-            // free phone instead.
+            // another Cellu already reports (build #84) or one a check row
+            // already carries (build #86): a duplicate takes a free phone
+            // instead.
             let heldAgents = Set(silos.map { UserAgentPool.agent(at: $0.userAgentIndex) })
-            if heldAgents.contains(UserAgentPool.agent(at: silo.userAgentIndex)) {
-                silo.userAgentIndex = nextUserAgentIndex(avoiding: silo.userAgentIndex)
+            let agent = UserAgentPool.agent(at: silo.userAgentIndex)
+            if heldAgents.contains(agent) || VisitorLedger.holds(userAgent: agent, excluding: silo.id) {
+                silo.userAgentIndex = nextUserAgentIndex(avoiding: silo.userAgentIndex, for: silo.id)
                 silo.userAgentChosen = false
             } else {
                 // The phone is remembered as used, so the next new book gets a
@@ -1059,7 +1084,7 @@ final class SiloStore: ObservableObject {
     /// The collision that walk was written to avoid cannot happen here, because
     /// the candidates are already the positions no book holds and no book's
     /// string matches, so a random draw from them is a new phone every time.
-    private func nextUserAgentIndex(avoiding current: Int? = nil) -> Int {
+    private func nextUserAgentIndex(avoiding current: Int? = nil, for siloID: UUID? = nil) -> Int {
         // The record of shown phones is never cleared (build #49). It used to be
         // wiped once every pool entry was worn, so a later Cellu sent a user
         // agent another Cellu already sent; one screen, one GPU and one core
@@ -1086,6 +1111,13 @@ final class SiloStore: ObservableObject {
         let heldAgents = Set(silos.map { UserAgentPool.agent(at: $0.userAgentIndex) })
         let distinct = candidates.filter { !heldAgents.contains(UserAgentPool.agent(at: $0)) }
         if !distinct.isEmpty { candidates = distinct }
+        // A browser string a check row already carries is taken too (build
+        // #86): the check counts a retired row's phone (build #84), so a
+        // hand-out that ignored it handed another Cellu the same agent.
+        let clean = candidates.filter {
+            !VisitorLedger.holds(userAgent: UserAgentPool.agent(at: $0), excluding: siloID)
+        }
+        if !clean.isEmpty { candidates = clean }
         // A phone this install has never shown is preferred, and among those
         // the choice is random: a known order is a device anyone holding the
         // shelf can name before the Cellu exists.
@@ -1384,7 +1416,7 @@ final class SiloStore: ObservableObject {
         // lands on it is named a repeat instead of passing as new.
         VisitorLedger.retire(silo.id)
         var copy = silos[index]
-        copy.userAgentIndex = nextUserAgentIndex(avoiding: copy.userAgentIndex)
+        copy.userAgentIndex = nextUserAgentIndex(avoiding: copy.userAgentIndex, for: copy.id)
         assignVariant(to: &copy)
         // A fresh slot is normally enough, but the record is asked as well: an
         // identity it has retired is never handed out again, so a new identity
@@ -1407,8 +1439,9 @@ final class SiloStore: ObservableObject {
         // Two Cellus never report the same browser (build #84): a phone picked
         // by hand that another Cellu already reports is replaced by a free one.
         let wornAgents = Set(silos.filter { $0.id != silo.id }.map { UserAgentPool.agent(at: $0.userAgentIndex) })
-        if wornAgents.contains(UserAgentPool.agent(at: silo.userAgentIndex)) {
-            silo.userAgentIndex = nextUserAgentIndex(avoiding: silo.userAgentIndex)
+        let editedAgent = UserAgentPool.agent(at: silo.userAgentIndex)
+        if wornAgents.contains(editedAgent) || VisitorLedger.holds(userAgent: editedAgent, excluding: silo.id) {
+            silo.userAgentIndex = nextUserAgentIndex(avoiding: silo.userAgentIndex, for: silo.id)
             silo.userAgentChosen = false
             // The new phone is a new pair: take a free slot and record it as
             // used, so no later Cellu gets the same variant on it (build #85).

@@ -529,7 +529,7 @@ enum UserAgentPool {
         // keeps the whole list rather than an empty one: an empty picker is a
         // screen the reader cannot use.
         let reachable = offered.filter { release(at: $0) <= installedRelease }
-        return (reachable.isEmpty ? offered : reachable)
+        let ordered = (reachable.isEmpty ? offered : reachable)
             .sorted { left, right in
                 let leftRank = rank[entries[left].device] ?? 0
                 let rightRank = rank[entries[right].device] ?? 0
@@ -538,6 +538,11 @@ enum UserAgentPool {
                 if leftRelease != rightRelease { return leftRelease < rightRelease }
                 return left < right
             }
+        // One row per browser string (build #86): two phones that ran one
+        // release send the same Safari agent, so the picker used to list two
+        // choices that are one browser. The first row of each string stays.
+        var seen = Set<String>()
+        return ordered.filter { seen.insert(entries[$0].agent).inserted }
     }
 
     /// The release this phone really runs, in the same number `release(at:)`

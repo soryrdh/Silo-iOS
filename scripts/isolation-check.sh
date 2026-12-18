@@ -249,7 +249,7 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
 check "9x the app version is 56.0" \
-  "grep -q 'MARKETING_VERSION: \"56.0\"' project.yml"
+  "grep -q 'MARKETING_VERSION: \"56.5\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -363,6 +363,18 @@ check "9br the dead proxy goes nowhere and never fails over" \
   "grep -q '127.0.0.1' Silo/Web/ProxyConfigurator.swift && grep -q 'allowFailover = false' Silo/Web/ProxyConfigurator.swift && grep -q 'static func block(_ store: WKWebsiteDataStore)' Silo/Web/ProxyConfigurator.swift"
 check "9bs BrowserScreen freezes on minimize and background and thaws on open" \
   "grep -q 'store.sessions.freeze(silo.id)' Silo/Views/BrowserScreen.swift && grep -q 'store.sessions.thaw(silo.id)' Silo/Views/BrowserScreen.swift && grep -q 'phase == .background' Silo/Views/BrowserScreen.swift && grep -q 'phase == .active' Silo/Views/BrowserScreen.swift"
+
+# ---- Build #86: no two Cellus share one browser string.
+check "9bt the phone picker lists one row per browser string" \
+  "sed -n '/static var pickerPositions/,/^    }/p' Silo/Models/UserAgentPool.swift | grep -q 'seen.insert(entries\[\$0\].agent).inserted'"
+check "9bu a browser string a check row carries is never handed out" \
+  "grep -q 'static func holds(userAgent: String, excluding siloID: UUID?)' Silo/Web/SelfCheck.swift && sed -n '/private func nextUserAgentIndex/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'VisitorLedger.holds(userAgent:'"
+check "9bv the editor picker hides a browser string that is already taken" \
+  "grep -q 'func userAgentIsHeld(_ agent: String, excluding siloID: UUID?)' Silo/Store/SiloStore.swift && grep -q 'store.userAgentIsHeld(UserAgentPool.agent(at: \$0), excluding: silo.id)' Silo/Views/SiloEditorView.swift"
+check "9bw launch repair stays inside this phone's engine and avoids check strings" \
+  "sed -n '/private func normalizeUserAgents/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'UserAgentPool.iosMajor(at: \$0) <= engine' && sed -n '/private func normalizeUserAgents/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'VisitorLedger.holds(userAgent:'"
+check "9bx a new, edited or re-identified Cellu avoids a string a check row carries" \
+  "grep -q 'nextUserAgentIndex(for: draft.id)' Silo/Store/SiloStore.swift && sed -n '/func update(_ silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'VisitorLedger.holds(userAgent: editedAgent, excluding: silo.id)' && sed -n '/func giveNewIdentity/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'nextUserAgentIndex(avoiding: copy.userAgentIndex, for: copy.id)'"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
