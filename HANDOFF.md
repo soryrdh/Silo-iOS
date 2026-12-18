@@ -2710,7 +2710,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
    left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
    makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
    downloads the IPA and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump
-   `MARKETING_VERSION` (57.0 → 57.5) and `BUILD_NUMBER` (89 → 90) first. Dispatching before the visibility
+   `MARKETING_VERSION` (57.5 → 58.0) and `BUILD_NUMBER` (90 → 91) first. Dispatching before the visibility
    lands is what killed run #70 and #71: the job dies in 3 s with 0 steps and looks exactly like the
    spending-limit refusal.
 4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
@@ -2738,6 +2738,10 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-18 — Cellu 57.5 / build 90: the hidden Cellu button on the Notes screen still works
+
+The owner said the hidden Cellu button on the Notes screen must still open the shelf. The 44×44 corner button is now a clear `Color.clear` label with `.contentShape(Rectangle())` and `.buttonStyle(.plain)`, so nothing is drawn and the whole corner still taps to `.books`; `accessibilityLabel("Cellu")` stays. Version 57.5, build 90 on all four accounts. Check 9c2 updated; `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes (16 scripts). Run `50285832022` (run number 69 on `soryrdh`): `ipa (macos-15-intel)` succeeded and `ipa (macos-26)` stayed queued, so the IPA came from artifact `17223550326`; the run was cancelled after download. IPA 2,717,283 bytes, md5 `e6c1d3561b3326737eafe58b00e77543`, plist 57.5, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\\artifacts\\build-69\\Silo-unsigned.ipa`, all identical; release `build-90` "Cellu 57.5 (build 90)" on all four accounts (old `466328224`, new `473546862`, ALoayyeee `487807952`, soryrdh `487807068`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
 
 ### 2026-12-18 — Cellu 57.0 / build 89: a retired variant, and its canvas and audio, is never handed out again
 
