@@ -417,16 +417,16 @@ enum UserAgentPool {
         4 + (id * 7) % 40
     }
 
-    /// How much this unit's rendered audio is scaled: −300,000 to +299,000
-    /// millionths, so no two variants share a gain and neighbours are far apart.
-    /// Build #57 widened this from ±12% to ±24%; build #58 widens it again to
-    /// **±30%**: the audio hash comes from summing the whole rendered buffer, so
-    /// a variant 30% louder sums 30% higher, and the hash of that sum is nowhere
-    /// near its neighbour's. Held as whole millionths, so no decimal separator
-    /// of a locale ever reaches a page.
+    /// How much this unit's rendered audio is scaled: -100 to +100 millionths,
+    /// a hundredth of a percent either way. Build #58 held ±30%, which gave
+    /// every variant its own sum but was a spread no real phone produces: real
+    /// iPhones differ here only in the low digits, so a sum 30% off read as an
+    /// edited browser rather than a device (build 92). The seed and the drift
+    /// already give every variant its own sum; the gain only keeps neighbours
+    /// apart. Held as whole millionths, so no decimal separator of a locale
+    /// ever reaches a page.
     private static func audioGain(forVariantID id: Int) -> Int {
-        let slots = max(totalVariants, 1)
-        return -300_000 + ((id % slots) * 600_000) / slots
+        -100 + (id % 201)
     }
 
     /// How full this unit's disk reads: 4 GB to 42 GB, from the whole variant

@@ -135,15 +135,16 @@ promise. Never remove that, and never let a variant reuse a neighbour's numbers:
 
 - the seed walks 4,000,000 numbers by 14,287, so two variants are far apart in
   the sequence rather than neighbours in it;
-- the gain spans ±30% over 988 variants, so no two variants sum to the same
-  value (measured: the closest two gains are 607 millionths apart, the closest
-  two sums 0.001265);
+- the gain stays inside ±100 millionths (a hundredth of a percent) since
+  build #92 — the ±30% of build #58 read as an edited browser, not a phone;
+  the seed and the drift are what make every variant sum to its own value;
 - the drift spans 40 values by `4 + (id * 7) % 40`;
 - both are whole numbers, never a decimal, so no locale's separator reaches a page.
 
 `Tools/audio.test.mjs` runs the real injected patch against a fake WebKit and
-refuses a pool where two variants share a seed, a gain, a sum or a sample
-pattern; CI runs it before XcodeGen, and `scripts/isolation-check.sh` has 25a–25e.
+refuses a pool where two variants share a seed, a sum or a sample pattern, or
+where a gain leaves the ±100-millionth range a real phone stays in; CI runs it
+before XcodeGen, and `scripts/isolation-check.sh` has 25a–25e.
 Run it by hand with `node Tools/audio.test.mjs` after touching the patch.
 
 ## A filter rule is dropped, never widened

@@ -1206,11 +1206,26 @@ enum Fingerprint {
     /// exposes them, so a different vendor or a hidden extension is what makes a
     /// spoofed iPhone look edited. The limits are the platform values for an
     /// Apple A-series GPU, the same ones a real iPhone returns.
+    /// The GPU name of the phone, given only where the engine does not already
+    /// answer it (build 92).
+    ///
+    /// An iPhone's own WebKit already reports the Apple GPU, the vendor and the
+    /// limits below. Overwriting that with a table gave a spoofed browser the
+    /// one mismatch a deep read can see: the name it reports against the
+    /// hardware that actually draws its frames. So a value the engine gives is
+    /// kept, and the table is only a fallback for an answer that is empty or
+    /// generic.
     private static func gpuPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         let gpu = phone.gpu
         return """
         (function () {
           try {
+            var keep = function (native, wanted) {
+              if (typeof wanted === "string") {
+                return (typeof native === "string" && native !== "" && native !== "WebKit WebGL") ? native : wanted;
+              }
+              return (typeof native === "number" && native > 0) ? native : wanted;
+            };
             var limits = {
               3379: \(gpu.maxTextureSize),
               34024: \(gpu.maxRenderbufferSize),
@@ -1223,10 +1238,16 @@ enum Fingerprint {
               if (!prototype || !prototype.getParameter) { return; }
               var getParameter = prototype.getParameter;
               tool.replace(prototype, "getParameter", function (parameter) {
-                if (parameter === 37445) { return "\(gpu.vendor)"; }
-                if (parameter === 37446) { return "\(gpu.renderer)"; }
-                if (parameter === 3386) { return new Int32Array([\(gpu.maxViewport), \(gpu.maxViewport)]); }
-                if (Object.prototype.hasOwnProperty.call(limits, parameter)) { return limits[parameter]; }
+                if (parameter === 37445) { return keep(getParameter.call(this, parameter), "\(gpu.vendor)"); }
+                if (parameter === 37446) { return keep(getParameter.call(this, parameter), "\(gpu.renderer)"); }
+                if (parameter === 3386) {
+                  var nativeViewport = getParameter.call(this, parameter);
+                  if (nativeViewport && nativeViewport.length === 2 && nativeViewport[0] > 0) { return nativeViewport; }
+                  return new Int32Array([\(gpu.maxViewport), \(gpu.maxViewport)]);
+                }
+                if (Object.prototype.hasOwnProperty.call(limits, parameter)) {
+                  return keep(getParameter.call(this, parameter), limits[parameter]);
+                }
                 return getParameter.apply(this, arguments);
               });
             };
@@ -1250,10 +1271,11 @@ enum Fingerprint {
     /// until build #55 nothing touched it: every Cellu answered with WebKit's own
     /// render, so all of them shared one audio hash whatever their variant. That
     /// is the reading the check page has always shown, and it is what the owner
-    /// saw. The render is now scaled by this unit's gain — -30% to +29.9%
-    /// (build #58 widened it from ±24%, which was widened from ±12%) — so two
-    /// variants never sum to the same value and the hash of that sum is nowhere
-    /// near its neighbour's. The gain is applied to the buffer itself, once, so
+    /// saw. The render is now scaled by this unit's gain — a hundredth of a
+    /// percent either way (build 92, was ±30%, a spread no real phone produces)
+    /// — and shifted by the drift, so two variants never sum to the same value
+    /// and the hash of that sum is nowhere near its neighbour's. The gain is
+    /// applied to the buffer itself, once, so
     /// `oncomplete`, the `complete` event and the promise all hand the page the
     /// same shaped buffer, and a page that renders twice in one visit reads the
     /// same numbers both times.

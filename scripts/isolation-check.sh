@@ -158,8 +158,8 @@ check "25a the audio patch shapes the render a page hashes" \
   "grep -q 'OfflineAudioContext' Silo/Web/Fingerprint.swift && grep -q 'startRendering' Silo/Web/Fingerprint.swift"
 check "25b the render is shaped however the page waits for it" \
   "grep -q 'oncomplete' Silo/Web/Fingerprint.swift && grep -q 'type === \"complete\"' Silo/Web/Fingerprint.swift"
-check "25c every variant has its own audio gain" \
-  "grep -q '(id % slots) \* 600_000' Silo/Models/UserAgentPool.swift && grep -q 'audioGainMillionths' Silo/Models/UserAgentPool.swift"
+check "25c the audio gain stays inside a phone's range" \
+  "grep -q -- '-100 + (id % 201)' Silo/Models/UserAgentPool.swift && grep -q 'audioGainMillionths' Silo/Models/UserAgentPool.swift"
 check "25d variants are far apart in the audio sequence" \
   "grep -q 'id \* 14_287' Silo/Models/UserAgentPool.swift"
 check "25e the audio self-test ships and runs in CI" \
@@ -182,8 +182,8 @@ check "27b one variant is a light haze and the next a heavy one" \
   "grep -qF '40 + (id * 53) % 56' Silo/Models/UserAgentPool.swift && grep -qF '6 + (id * 17) % 19' Silo/Models/UserAgentPool.swift"
 check "27c every variant shifts colour by its own tint" \
   "grep -qF '(id * 29) % 6' Silo/Models/UserAgentPool.swift && grep -q 'canvasTint' Silo/Web/Fingerprint.swift && grep -q 'delta + tint' Silo/Web/Fingerprint.swift"
-check "27d the audio gain spans thirty percent either way" \
-  "grep -q '(id % slots) \* 600_000' Silo/Models/UserAgentPool.swift && grep -q -- '-300_000' Silo/Models/UserAgentPool.swift"
+check "27d the audio gain is a hundredth of a percent either way" \
+  "grep -q -- '-100 + (id % 201)' Silo/Models/UserAgentPool.swift && ! grep -q -- '-300_000' Silo/Models/UserAgentPool.swift"
 check "27e the shared-detail check compares the tint too" \
   "grep -q 'worn.canvasTint == profile.canvasTint' Silo/Store/SiloStore.swift"
 
@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 58.0" \
-  "grep -q 'MARKETING_VERSION: \"58.0\"' project.yml"
+check "9x the app version is 58.5" \
+  "grep -q 'MARKETING_VERSION: \"58.5\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -383,6 +383,16 @@ check "9c3 freezing a Cellu blanks its page and thawing loads the saved page aga
   "sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'frozenURL = webView.url' && sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'about:blank' && sed -n '/func thaw()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'webView.load(URLRequest(url: page))'"
 check "9c4 a frozen Cellu whose process dies is not reloaded" \
   "sed -n '/func webViewWebContentProcessDidTerminate/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'guard !isFrozen else { return }'"
+
+# ---- Build #92: the fingerprint agrees with the real phone and with itself.
+check "9c5 hiding the app bridge removes the whole webkit object" \
+  "sed -n '/static func bridge()/,/^    }/p' Silo/Web/Surface.swift | grep -q 'delete window.webkit;' && ! sed -n '/static func bridge()/,/^    }/p' Silo/Web/Surface.swift | grep -q \"value: {}\""
+check "9c6 media queries the phone's owner set are left to the engine" \
+  "! grep -q \"'(prefers-reduced-motion: reduce)'\" Silo/Web/Surface.swift && ! grep -q \"'(prefers-contrast: more)'\" Silo/Web/Surface.swift && ! grep -q \"'(inverted-colors: inverted)'\" Silo/Web/Surface.swift && ! grep -q \"'(forced-colors: active)'\" Silo/Web/Surface.swift && ! grep -q \"'(prefers-reduced-transparency: reduce)'\" Silo/Web/Surface.swift"
+check "9c7 the GPU patch keeps the engine's own answer" \
+  "sed -n '/private static func gpuPatch/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'keep(getParameter.call(this, parameter)' && sed -n '/private static func gpuPatch/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'native !== \"WebKit WebGL\"'"
+check "9c8 the audio gain is realistic and the self-test mirrors it" \
+  "sed -n '/private static func audioGain/,/^    }/p' Silo/Models/UserAgentPool.swift | grep -q -- '-100 + (id % 201)' && grep -q 'const gainOf = (id) => -100 + (id % 201)' Tools/audio.test.mjs"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

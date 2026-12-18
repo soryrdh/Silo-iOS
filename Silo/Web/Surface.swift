@@ -27,16 +27,16 @@ enum Surface {
           // page runs from a file and keeps it; a site never sees it.
           try {
             if (window.webkit && window.webkit.messageHandlers && location.protocol !== 'file:') {
-              try { Object.defineProperty(window, 'webkit', { value: {}, configurable: true }); } catch (e) {}
-              if (window.webkit && window.webkit.messageHandlers) {
-                try { delete window.webkit.messageHandlers; } catch (e) {}
-                if (window.webkit.messageHandlers) {
-                  try {
-                    Object.defineProperty(window.webkit, 'messageHandlers', {
-                      get: function () { return undefined; }, configurable: true
-                    });
-                  } catch (e) {}
-                }
+              // The whole object goes, not only the handlers: a Safari tab has no
+              // `window.webkit` at all, and an empty one is a shape of its own
+              // (build 92).
+              try { delete window.webkit; } catch (e) {}
+              if ('webkit' in window) {
+                try {
+                  Object.defineProperty(window, 'webkit', {
+                    get: function () { return undefined; }, configurable: true, enumerable: false
+                  });
+                } catch (e) {}
               }
             }
           } catch (e) {}
@@ -200,6 +200,12 @@ enum Surface {
 
             // The media queries a phone answers, and the habits of this Cellu.
             // A page reads these before it runs a single script of its own.
+            // Only the answers WebKit gives differently in a web view than in
+            // Safari are set here. A setting the phone's owner chose — reduced
+            // motion, higher contrast, reduced transparency, inverted or forced
+            // colours — is left to the engine: the page's CSS already answers
+            // it from the real phone, and a fixed answer here disagreed with
+            // the same page's own stylesheet (build 92).
             try {
               var native = W.matchMedia;
               if (typeof native === 'function') {
@@ -215,20 +221,7 @@ enum Surface {
                   '(display-mode: fullscreen)': false,
                   '(display-mode: minimal-ui)': false,
                   '(prefers-color-scheme: dark)': __DARK__,
-                  '(prefers-color-scheme: light)': !__DARK__,
-                  '(prefers-reduced-motion: reduce)': false,
-                  '(prefers-reduced-motion: no-preference)': true,
-                  '(prefers-contrast: more)': false,
-                  '(prefers-contrast: no-preference)': true,
-                  '(prefers-reduced-transparency: reduce)': false,
-                  '(inverted-colors: inverted)': false,
-                  '(inverted-colors: none)': true,
-                  '(forced-colors: active)': false,
-                  '(forced-colors: none)': true,
-                  '(color-gamut: p3)': true,
-                  '(color-gamut: srgb)': true,
-                  '(dynamic-range: high)': true,
-                  '(monochrome)': false
+                  '(prefers-color-scheme: light)': !__DARK__
                 };
                 W.matchMedia = mask(function (query) {
                   var list = native.call(W, query);
