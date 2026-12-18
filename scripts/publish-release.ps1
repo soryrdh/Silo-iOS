@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-84'
-$title = 'Cellu 55.5 (build 84)'
-$notes = 'Cellu 55.5, build 84. Closes the audit findings: an account pull repairs duplicate phones, and an edited phone marks its new variant as used; a session drops only on the account server session_invalid or blocked code; the account clamps the phone saved time; exported origins come from the app; history strips query and fragment; deleting or clearing a Cellu forgets its tabs; imported origins need a dotted host and block reserved IPv4 ranges; popups open only from a tap and links use only mailto, tel or sms; retired phones are compared; dialogs drop their observer when answered. Unsigned IPA for sideloading.'
+$tag = 'build-85'
+$title = 'Cellu 56.0 (build 85)'
+$notes = 'Cellu 56.0, build 85. Minimizing a Cellu now freezes it completely and cuts its internet until it is opened again: the web view leaves the window so WebKit suspends its JavaScript and layout, media playback is suspended, loading stops, and the Cellu store gets a dead local proxy with failover off; opening the Cellu restores its real proxy and resumes the same page. Leaving the app with a Cellu on screen freezes it too. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
