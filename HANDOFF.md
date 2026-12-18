@@ -2710,7 +2710,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
    left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
    makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
    downloads the IPA and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump
-   `MARKETING_VERSION` (58.0 → 58.5) and `BUILD_NUMBER` (91 → 92) first. Dispatching before the visibility
+   `MARKETING_VERSION` (58.5 → 59.0) and `BUILD_NUMBER` (92 → 93) first. Dispatching before the visibility
    lands is what killed run #70 and #71: the job dies in 3 s with 0 steps and looks exactly like the
    spending-limit refusal.
 4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
@@ -2738,6 +2738,10 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-18 — Cellu 58.5 / build 92: the fingerprint agrees with the real phone
+
+The owner asked to fix the Fingerprint device-check tells found in the Trustpilot review probe. Code `7e009c1` on `ALoayye`, `n2dckjj6nn-arch` and `soryrdh`, one commit `90d0a155` on `aloayeigueh-stack` through the Git Data API. Four changes: `Surface.bridge()` now deletes `window.webkit` entirely instead of leaving an empty object; `Surface` no longer hardcodes the media queries the phone's owner controls (reduced motion, contrast, reduced transparency, inverted and forced colours) so JavaScript gives the same answer as the page CSS; `gpuPatch` keeps the engine's own GPU vendor, renderer and limits and only fills a value that is empty or generic; and `audioGain` is now -100 to +100 millionths (a hundredth of a percent) instead of ±30%, with the seed and drift still giving all 988 variants distinct audio sums. `Tools/audio.test.mjs` mirrors the new formula and checks the tiny range; checks 9c5–9c8 added, 25c and 27d updated, 9x set to 58.5. `bash scripts/isolation-check.sh` passes, `node Tools/check-injected-js.mjs` passes (16 scripts), `node Tools/audio.test.mjs` passes (988 distinct audio sums). Run `50311331959` on `soryrdh`: `ipa (macos-15-intel)` succeeded and `ipa (macos-26)` stayed queued, so the IPA came from artifact `17234131331`; the run was cancelled after download. IPA 2,717,829 bytes, md5 `94d91d7199944cfb4213163837006902`, plist 58.5, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\\artifacts\\build-70\\Silo-unsigned.ipa`, all identical; release `build-92` "Cellu 58.5 (build 92)" on all four accounts (old `467259518`, new `473546669`, ALoayyeee `487998949`, soryrdh `487999090`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
 
 ### 2026-12-18 — Cellu 58.0 / build 91: a minimized Cellu is completely dead
 

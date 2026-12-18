@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-91'
-$title = 'Cellu 58.0 (build 91)'
-$notes = 'Cellu 58.0, build 91. A minimized Cellu is completely dead: its page is replaced by a blank document, so every open socket, stream and script ends, the web view leaves the window, media is suspended, and its store gets a dead proxy with failover off. Opening the Cellu restores the real proxy and loads its page again. Unsigned IPA for sideloading.'
+$tag = 'build-92'
+$title = 'Cellu 58.5 (build 92)'
+$notes = 'Cellu 58.5, build 92. Fingerprint fixes: the audio fingerprint scale is a hundredth of a percent either way (was 30%), the GPU answer is the real WebKit answer so the table only fills an empty one, media settings the owner chose (reduced motion, contrast, transparency, inverted and forced colours) are left to the engine so JS agrees with the page CSS, and hiding the app bridge removes window.webkit entirely. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
