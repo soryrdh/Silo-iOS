@@ -2710,7 +2710,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
    left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
    makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
    downloads the IPA and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump
-   `MARKETING_VERSION` (57.5 → 58.0) and `BUILD_NUMBER` (90 → 91) first. Dispatching before the visibility
+   `MARKETING_VERSION` (58.0 → 58.5) and `BUILD_NUMBER` (91 → 92) first. Dispatching before the visibility
    lands is what killed run #70 and #71: the job dies in 3 s with 0 steps and looks exactly like the
    spending-limit refusal.
 4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
@@ -2738,6 +2738,10 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-18 — Cellu 58.0 / build 91: a minimized Cellu is completely dead
+
+The owner asked again that minimizing a Cellu freezes it completely and cuts its internet, so nothing goes into or out of it. Removing the web view from the window stopped timers but left an open WebSocket, event stream or fetch connected, so `BrowserModel.freeze()` now saves the page URL and loads `about:blank`, which ends the document and every connection and script it held; media stays suspended, the view leaves the window, and the store gets the dead proxy. `thaw()` restores media and loads the saved page again (the real proxy goes back first through `BrowserSessions.thaw`), and a web content process that dies while frozen is not reloaded. Version 58.0, build 91 on all four accounts. Checks 9c3–9c4 added and 9x set to 58.0; `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes (16 scripts). Run `50289028322` (run number 70 on `soryrdh`): `ipa (macos-15-intel)` succeeded and `ipa (macos-26)` stayed queued, so the IPA came from artifact `17223622185`; the run was cancelled after download. IPA 2,717,738 bytes, md5 `380965cea9789c22bc646654e4847f1a`, plist 58.0, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\\artifacts\\build-70\\Silo-unsigned.ipa`, all identical; release `build-91` "Cellu 58.0 (build 91)" on all four accounts (old `467239687`, new `473546720`, ALoayyeee `487823627`, soryrdh `487822683`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
 
 ### 2026-12-18 — Cellu 57.5 / build 90: the hidden Cellu button on the Notes screen still works
 
