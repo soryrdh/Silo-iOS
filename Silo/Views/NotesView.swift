@@ -44,17 +44,17 @@ struct NotesView: View {
                     Button {
                         section = .books
                     } label: {
-                        // Drawn fully transparent, as the owner asked: the button
-                        // still sits in the same place, still opens the shelf,
-                        // and still names itself to VoiceOver, but nothing shows
-                        // on the Notes screen. The whole button is transparent,
-                        // not only the icon (build 89): on iOS 26 the toolbar
-                        // glass drew around the transparent icon and the button
-                        // was visible again.
-                        Image(systemName: "books.vertical")
+                        // Nothing is drawn, as the owner asked, but the button
+                        // still opens the shelf and still names itself to
+                        // VoiceOver (build 90). A clear 44×44 label with a
+                        // content shape keeps the whole corner tappable, and
+                        // the plain style leaves the iOS 26 toolbar glass out
+                        // so nothing shows on the Notes screen.
+                        Color.clear
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .opacity(0)
                     .accessibilityLabel("Cellu")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
