@@ -3,8 +3,8 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
 $tag = 'build-89'
-$title = 'Cellu 56.5 (build 89)'
-$notes = 'Cellu 56.5, build 89. The hidden Cellu button on the Notes screen draws nothing again: the whole button is transparent, not only its icon, so the iOS 26 toolbar glass no longer shows it. Version stays 56.0 code with the build 86 and 87 changes removed. Unsigned IPA for sideloading.'
+$title = 'Cellu 57.0 (build 89)'
+$notes = 'Cellu 57.0, build 89. A retired visitor identity, its canvas and its audio are never handed out again: every variant claim skips any variant the check record holds (live or retired), any variant on the shelf, and any variant used on this install; every shelf Cellu has its variant recorded as used; an old saved slot that is not free is replaced; a synced or link book takes a fresh variant; and an edited Cellu repairs a retired or shared variant. The hidden Cellu button on the Notes screen also draws nothing again on iOS 26: the whole button is transparent, not only its icon. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

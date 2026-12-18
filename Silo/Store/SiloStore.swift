@@ -641,10 +641,18 @@ final class SiloStore: ObservableObject {
             }
         }
         if let slot = silo.variantFlag {
-            // A Cellu that arrived with a slot keeps it, and the pair is marked
-            // used so a new one never wears it.
-            usedVariantIDs.insert(UserAgentPool.variantID(at: silo.userAgentIndex, variant: slot))
-            persistUsedVariants()
+            // A Cellu that arrived with a slot keeps it only when it has never
+            // been worn and the check record does not hold it (build #89): a
+            // synced shelf or a blueprint can carry a retired slot. Either
+            // way the pair is marked used, so a new Cellu never wears it.
+            let id = UserAgentPool.variantID(at: silo.userAgentIndex, variant: slot)
+            let worn = silos.contains { $0.variantID == id }
+            if worn || VisitorLedger.holds(variantID: id, excluding: silo.id) {
+                assignVariant(to: &silo)
+            } else {
+                usedVariantIDs.insert(id)
+                persistUsedVariants()
+            }
         } else {
             assignVariant(to: &silo)
         }
@@ -1179,6 +1187,13 @@ final class SiloStore: ObservableObject {
     private func claimVariant(forAgent index: Int) -> Int? {
         for slot in 0..<UserAgentPool.variantsPerEntry {
             let id = UserAgentPool.variantID(at: index, variant: slot)
+            // A variant the check record already holds, live or retired, is
+            // never handed out again (build #89), even when this install's own
+            // used list has lost it (a synced shelf, a restored backup).
+            if VisitorLedger.holds(variantID: id, excluding: nil) { continue }
+            // A variant another Cellu on the shelf wears is never handed out
+            // either, whether or not the used list still holds it (build #89).
+            if silos.contains(where: { $0.variantID == id }) { continue }
             if usedVariantIDs.insert(id).inserted {
                 persistUsedVariants()
                 return slot
@@ -1210,21 +1225,27 @@ final class SiloStore: ObservableObject {
     }
 
     /// A Cellu saved before variants existed has no slot. It keeps the pair its
-    /// own seed gave it, and that pair is marked used, so nothing new repeats it.
+    /// own seed gave it when that pair is free, otherwise takes one never
+    /// used; every shelf Cellu's pair is marked used, so a synced or restored
+    /// Cellu's variant is never handed to another one (build #89).
     private func seedVariantsForExistingSilos() {
         var changed = false
-        for index in silos.indices where silos[index].variantFlag == nil {
-            let slot = silos[index].fingerprintSeed % UserAgentPool.variantsPerEntry
-            silos[index].variant = slot
-            usedVariantIDs.insert(silos[index].variantID)
-            changed = true
+        var usedChanged = false
+        for index in silos.indices {
+            if silos[index].variantFlag == nil {
+                let slot = silos[index].fingerprintSeed % UserAgentPool.variantsPerEntry
+                silos[index].variant = slot
+                if !identityIsFree(silos[index]) {
+                    assignVariant(to: &silos[index])
+                }
+                changed = true
+                usedChanged = true
+            }
+            if usedVariantIDs.insert(silos[index].variantID).inserted { usedChanged = true }
         }
-        if changed {
-            persistUsedVariants()
-            persist()
-        } else if variantsUsed != usedVariantIDs.count {
-            variantsUsed = usedVariantIDs.count
-        }
+        if usedChanged { persistUsedVariants() }
+        if changed { persist() }
+        variantsUsed = usedVariantIDs.count
     }
 
     private static func loadUsedUserAgents() -> Set<Int> {
@@ -1689,6 +1710,9 @@ final class SiloStore: ObservableObject {
             let chosen = defaultBookTemplate.userAgentIndex
             draft.userAgentIndex = held.contains(chosen) ? nextUserAgentIndex() : chosen
         }
+        // A fresh canvas and audio pair (build #89): the blueprint's slot is
+        // its own and was already worn, so a link book takes one never used.
+        assignVariant(to: &draft)
         add(draft)
         // The new book may have taken a recycled store, so it is read back
         // from the list rather than returned as the draft.

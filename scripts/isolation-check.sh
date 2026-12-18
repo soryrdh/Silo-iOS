@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 56.5" \
-  "grep -q 'MARKETING_VERSION: \"56.5\"' project.yml"
+check "9x the app version is 57.0" \
+  "grep -q 'MARKETING_VERSION: \"57.0\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -363,6 +363,16 @@ check "9br the dead proxy goes nowhere and never fails over" \
   "grep -q '127.0.0.1' Silo/Web/ProxyConfigurator.swift && grep -q 'allowFailover = false' Silo/Web/ProxyConfigurator.swift && grep -q 'static func block(_ store: WKWebsiteDataStore)' Silo/Web/ProxyConfigurator.swift"
 check "9bs BrowserScreen freezes on minimize and background and thaws on open" \
   "grep -q 'store.sessions.freeze(silo.id)' Silo/Views/BrowserScreen.swift && grep -q 'store.sessions.thaw(silo.id)' Silo/Views/BrowserScreen.swift && grep -q 'phase == .background' Silo/Views/BrowserScreen.swift && grep -q 'phase == .active' Silo/Views/BrowserScreen.swift"
+
+# ---- Build #89: a retired variant, and its canvas and audio, is never used again.
+check "9by no variant the check record holds or the shelf wears is ever handed out" \
+  "sed -n '/private func claimVariant(forAgent index: Int)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'VisitorLedger.holds(variantID: id, excluding: nil)' && sed -n '/private func claimVariant(forAgent index: Int)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'silos.contains(where: {' && sed -n '/private func claimVariant(forAgent index: Int)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'usedVariantIDs.insert(id).inserted'"
+check "9bz every Cellu's variant is marked used and an old seed slot that is not free is replaced" \
+  "sed -n '/private func seedVariantsForExistingSilos/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'usedVariantIDs.insert(silos\\[index\\].variantID).inserted' && sed -n '/private func seedVariantsForExistingSilos/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'if !identityIsFree(silos\\[index\\])'"
+check "9c0 a kept, synced or link book never keeps a worn or retired slot" \
+  "sed -n '/func add(_ silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'let worn = silos.contains' && sed -n '/func add(_ silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'VisitorLedger.holds(variantID: id, excluding: silo.id)' && sed -n '/func book(for url: URL)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'assignVariant(to: &draft)'"
+check "9c1 an edited Cellu replaces a variant another Cellu wears or the record retired" \
+  "sed -n '/func update(_ silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q '!identityIsFree(silo) {' && sed -n '/func update(_ silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'assignVariant(to: &silo)'"
 
 # ---- Build #89: the Cellu button on the Notes screen draws nothing on iOS 26.
 check "9c2 the whole Cellu button on the Notes screen is transparent" \
