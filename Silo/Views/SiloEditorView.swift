@@ -205,13 +205,14 @@ struct SiloEditorView: View {
     }
 
     /// The phones this book can report: the pool rows no other Cellu already
-    /// reports (build #84) and none whose browser string a check row already
-    /// carries (build #86). The book's own row stays in the list so the picker
+    /// reports (build #84). The book's own row stays in the list so the picker
     /// always finds its selection.
     private var phoneChoices: [Int] {
-        UserAgentPool.pickerPositions.filter {
-            $0 == silo.userAgentIndex
-                || !store.userAgentIsHeld(UserAgentPool.agent(at: $0), excluding: silo.id)
+        let taken = Set(store.silos
+            .filter { $0.id != silo.id }
+            .map { UserAgentPool.agent(at: $0.userAgentIndex) })
+        return UserAgentPool.pickerPositions.filter {
+            $0 == silo.userAgentIndex || !taken.contains(UserAgentPool.agent(at: $0))
         }
     }
 

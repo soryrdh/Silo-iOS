@@ -529,7 +529,7 @@ enum UserAgentPool {
         // keeps the whole list rather than an empty one: an empty picker is a
         // screen the reader cannot use.
         let reachable = offered.filter { release(at: $0) <= installedRelease }
-        let ordered = (reachable.isEmpty ? offered : reachable)
+        return (reachable.isEmpty ? offered : reachable)
             .sorted { left, right in
                 let leftRank = rank[entries[left].device] ?? 0
                 let rightRank = rank[entries[right].device] ?? 0
@@ -538,11 +538,6 @@ enum UserAgentPool {
                 if leftRelease != rightRelease { return leftRelease < rightRelease }
                 return left < right
             }
-        // Every row is listed (build #88): build #86 hid rows that share one
-        // browser string, and the owner did not ask for that. The picker shows
-        // all of them again; the hand-out rules still keep two Cellus from
-        // wearing one string.
-        return ordered
     }
 
     /// The release this phone really runs, in the same number `release(at:)`
