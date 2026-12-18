@@ -47,10 +47,14 @@ struct NotesView: View {
                         // Drawn fully transparent, as the owner asked: the button
                         // still sits in the same place, still opens the shelf,
                         // and still names itself to VoiceOver, but nothing shows
-                        // on the Notes screen.
+                        // on the Notes screen. The whole button is transparent,
+                        // not only the icon (build 89): on iOS 26 the toolbar
+                        // glass drew around the transparent icon and the button
+                        // was visible again.
                         Image(systemName: "books.vertical")
-                            .opacity(0)
                     }
+                    .buttonStyle(.plain)
+                    .opacity(0)
                     .accessibilityLabel("Cellu")
                 }
                 ToolbarItem(placement: .topBarTrailing) {

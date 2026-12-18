@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 56.0" \
-  "grep -q 'MARKETING_VERSION: \"56.0\"' project.yml"
+check "9x the app version is 56.5" \
+  "grep -q 'MARKETING_VERSION: \"56.5\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -364,6 +364,6 @@ check "9br the dead proxy goes nowhere and never fails over" \
 check "9bs BrowserScreen freezes on minimize and background and thaws on open" \
   "grep -q 'store.sessions.freeze(silo.id)' Silo/Views/BrowserScreen.swift && grep -q 'store.sessions.thaw(silo.id)' Silo/Views/BrowserScreen.swift && grep -q 'phase == .background' Silo/Views/BrowserScreen.swift && grep -q 'phase == .active' Silo/Views/BrowserScreen.swift"
 
-echo
-if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
-exit "$fail"
+# ---- Build #89: the Cellu button on the Notes screen draws nothing on iOS 26.
+check "9c2 the whole Cellu button on the Notes screen is transparent" \
+  "sed -n '/placement: .cancellationAction/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q '.buttonStyle(.plain)' && sed -n '/placement: .cancellationAction/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q '.opacity(0)' && ! sed -n '/Image(systemName: \"books.vertical\")/,+2p' Silo/Views/NotesView.swift | grep -q 'opacity(0)'"

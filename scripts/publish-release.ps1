@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-88'
-$title = 'Cellu 56.0 (build 88)'
-$notes = 'Cellu 56.0, build 88. Reverted to version 56.0 (build 85): every user agent row is in the phone picker, and the build 86 and 87 user agent and variant changes are removed. Unsigned IPA for sideloading.'
+$tag = 'build-89'
+$title = 'Cellu 56.5 (build 89)'
+$notes = 'Cellu 56.5, build 89. The hidden Cellu button on the Notes screen draws nothing again: the whole button is transparent, not only its icon, so the iOS 26 toolbar glass no longer shows it. Version stays 56.0 code with the build 86 and 87 changes removed. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
