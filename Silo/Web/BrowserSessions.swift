@@ -119,9 +119,11 @@ final class BrowserSessions {
     }
 
     /// Freezes every live page of one Cellu when it is minimized and cuts its
-    /// internet (build #86): each page stops loading, suspends its media and
-    /// leaves the window, and the store's proxy is swapped for one that goes
-    /// nowhere. Nothing in this Cellu sends or receives anything until `thaw`.
+    /// internet (build #86): each page stops loading, suspends its media,
+    /// leaves the window and is replaced by a blank document so every open
+    /// socket closes (build #91), and the store's proxy is swapped for one that
+    /// goes nowhere. Nothing in this Cellu sends or receives anything until
+    /// `thaw`, which loads the saved page again.
     func freeze(_ id: UUID) {
         var blocked = Set<ObjectIdentifier>()
         for (key, model) in models where owners[key] == id {

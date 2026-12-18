@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 57.5" \
-  "grep -q 'MARKETING_VERSION: \"57.5\"' project.yml"
+check "9x the app version is 58.0" \
+  "grep -q 'MARKETING_VERSION: \"58.0\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -377,3 +377,13 @@ check "9c1 an edited Cellu replaces a variant another Cellu wears or the record 
 # ---- Build #90: the Cellu button on the Notes screen draws nothing and still works.
 check "9c2 the Cellu button on the Notes screen is clear, tappable and shows no glass" \
   "sed -n '/placement: .cancellationAction/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q '.buttonStyle(.plain)' && sed -n '/placement: .cancellationAction/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q 'Color.clear' && sed -n '/placement: .cancellationAction/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q '.contentShape(Rectangle())' && sed -n '/placement: .cancellationAction/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q 'section = .books'"
+
+# ---- Build #91: a minimized Cellu is completely dead, sockets included.
+check "9c3 freezing a Cellu blanks its page and thawing loads the saved page again" \
+  "sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'frozenURL = webView.url' && sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'about:blank' && sed -n '/func thaw()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'webView.load(URLRequest(url: page))'"
+check "9c4 a frozen Cellu whose process dies is not reloaded" \
+  "sed -n '/func webViewWebContentProcessDidTerminate/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'guard !isFrozen else { return }'"
+
+echo
+if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
+exit "$fail"

@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-90'
-$title = 'Cellu 57.5 (build 90)'
-$notes = 'Cellu 57.5, build 90. The Cellu button on the Notes screen draws nothing and still opens the shelf from its corner: it is a clear 44×44 tap area with a content shape and no toolbar glass. The build 89 variant rules stay: a retired visitor identity, its canvas and its audio are never handed out again. Unsigned IPA for sideloading.'
+$tag = 'build-91'
+$title = 'Cellu 58.0 (build 91)'
+$notes = 'Cellu 58.0, build 91. A minimized Cellu is completely dead: its page is replaced by a blank document, so every open socket, stream and script ends, the web view leaves the window, media is suspended, and its store gets a dead proxy with failover off. Opening the Cellu restores the real proxy and loads its page again. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

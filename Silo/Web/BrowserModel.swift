@@ -45,6 +45,10 @@ final class BrowserModel: NSObject, ObservableObject {
     /// True while this page is frozen: the Cellu was minimized and its page is
     /// suspended and offline until the Cellu is opened again (build #86).
     private(set) var isFrozen = false
+    /// The page this Cellu was on when it was minimized, put back when the Cellu
+    /// is opened again (build #91). Freezing blanks the web view, which drops the
+    /// document and every socket it held.
+    private var frozenURL: URL?
 
     /// What the page is told about the browser, and everything that has to
     /// agree with it: the script, the rules and the user agent in the request.
@@ -371,17 +375,30 @@ final class BrowserModel: NSObject, ObservableObject {
     func freeze() {
         guard !isFrozen else { return }
         isFrozen = true
+        frozenURL = webView.url
         webView.stopLoading()
         webView.setAllMediaPlaybackSuspended(true, completionHandler: nil)
         webView.removeFromSuperview()
+        // The page is replaced with a blank one (build #91): removing the view
+        // from the window stops its timers, but a WebSocket, an event stream or
+        // a fetch already open stays connected. A blank document ends the page
+        // and with it every connection and script it had, so nothing goes into
+        // or out of this Cellu while it is minimized. The page is loaded again
+        // when the Cellu is opened.
+        webView.load(URLRequest(url: URL(string: "about:blank")!))
     }
 
-    /// The Cellu was opened again: let the page continue where it stopped.
-    /// `BrowserSessions.thaw(_:)` puts the real proxy back before this runs.
+    /// The Cellu was opened again: `BrowserSessions.thaw(_:)` puts the real proxy
+    /// back before this runs, then the page the Cellu was on loads again.
     func thaw() {
         guard isFrozen else { return }
         isFrozen = false
         webView.setAllMediaPlaybackSuspended(false, completionHandler: nil)
+        let page = frozenURL
+        frozenURL = nil
+        if let page, page.absoluteString != "about:blank" {
+            webView.load(URLRequest(url: page))
+        }
     }
 
     func goHome() { load(silo.homeURL) }
@@ -588,6 +605,9 @@ extension BrowserModel: WKNavigationDelegate {
     /// reset or told anything about it.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         isLoading = false
+        // A frozen Cellu stays dead: a process that died while it was minimized
+        // is not asked for the page again until the Cellu is opened (build #91).
+        guard !isFrozen else { return }
         guard prepared else { return }
         guard recoveryReloads < 2 else {
             // The same page has now taken the process down twice; asking for it
