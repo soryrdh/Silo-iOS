@@ -538,11 +538,11 @@ enum UserAgentPool {
                 if leftRelease != rightRelease { return leftRelease < rightRelease }
                 return left < right
             }
-        // One row per browser string (build #86): two phones that ran one
-        // release send the same Safari agent, so the picker used to list two
-        // choices that are one browser. The first row of each string stays.
-        var seen = Set<String>()
-        return ordered.filter { seen.insert(entries[$0].agent).inserted }
+        // Every row is listed (build #88): build #86 hid rows that share one
+        // browser string, and the owner did not ask for that. The picker shows
+        // all of them again; the hand-out rules still keep two Cellus from
+        // wearing one string.
+        return ordered
     }
 
     /// The release this phone really runs, in the same number `release(at:)`

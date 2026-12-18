@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 56.0" \
-  "grep -q 'MARKETING_VERSION: \"57.0\"' project.yml"
+check "9x the app version is 57.5" \
+  "grep -q 'MARKETING_VERSION: \"57.5\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -365,8 +365,8 @@ check "9bs BrowserScreen freezes on minimize and background and thaws on open" \
   "grep -q 'store.sessions.freeze(silo.id)' Silo/Views/BrowserScreen.swift && grep -q 'store.sessions.thaw(silo.id)' Silo/Views/BrowserScreen.swift && grep -q 'phase == .background' Silo/Views/BrowserScreen.swift && grep -q 'phase == .active' Silo/Views/BrowserScreen.swift"
 
 # ---- Build #86: no two Cellus share one browser string.
-check "9bt the phone picker lists one row per browser string" \
-  "sed -n '/static var pickerPositions/,/^    }/p' Silo/Models/UserAgentPool.swift | grep -q 'seen.insert(entries\[\$0\].agent).inserted'"
+check "9bt the phone picker lists every pool row" \
+  "sed -n '/static var pickerPositions/,/^    }/p' Silo/Models/UserAgentPool.swift | grep -q 'return ordered' && ! sed -n '/static var pickerPositions/,/^    }/p' Silo/Models/UserAgentPool.swift | grep -q 'seen.insert'"
 check "9bu a browser string a check row carries is never handed out" \
   "grep -q 'static func holds(userAgent: String, excluding siloID: UUID?)' Silo/Web/SelfCheck.swift && sed -n '/private func nextUserAgentIndex/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'VisitorLedger.holds(userAgent:'"
 check "9bv the editor picker hides a browser string that is already taken" \
@@ -385,6 +385,12 @@ check "9c0 a kept, synced or link book never keeps a worn or retired slot" \
   "sed -n '/func add(_ silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'let worn = silos.contains { \$0.variantID == id }' && sed -n '/func add(_ silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'VisitorLedger.holds(variantID: id, excluding: silo.id)' && sed -n '/func book(for url: URL)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'assignVariant(to: &draft)'"
 check "9c1 an edited Cellu replaces a variant another Cellu wears or the record retired" \
   "sed -n '/func update(_ silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'if !identityIsFree(silo) {' && sed -n '/func update(_ silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'assignVariant(to: &silo)'"
+
+# ---- Build #88: every user agent row is listed in the picker again.
+check "9c2 the picker hides no user agent row" \
+  "! grep -q 'seen.insert' Silo/Models/UserAgentPool.swift && sed -n '/static var pickerPositions/,/^    }/p' Silo/Models/UserAgentPool.swift | grep -q 'return ordered'"
+check "9c3 the hand-out rules still keep two Cellus from one browser string" \
+  "sed -n '/private func nextUserAgentIndex/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'heldAgents.contains(UserAgentPool.agent' && grep -q 'static func holds(userAgent: String, excluding siloID: UUID?)' Silo/Web/SelfCheck.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
