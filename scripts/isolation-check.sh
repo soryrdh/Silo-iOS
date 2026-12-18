@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 55.5" \
-  "grep -q 'MARKETING_VERSION: \"55.5\"' project.yml"
+check "9x the app version is 56.0" \
+  "grep -q 'MARKETING_VERSION: \"56.0\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -351,6 +351,18 @@ check "9az the hidden export/import page uses the exit-matched persona" \
   "grep -qF 'CelluSiteStorageRunner(silo: silo.matched(to: proxy(for: silo), directRegion: directRegion)' Silo/Store/SiloStore.swift && test \$(grep -cF 'CelluSiteStorageRunner(silo: silo.matched(to: proxy(for: silo), directRegion: directRegion)' Silo/Store/SiloStore.swift) -ge 2 && ! grep -q 'CelluSiteStorageRunner(silo: silo, dataStore' Silo/Store/SiloStore.swift"
 check "9ba the storage offset and fill come from the whole variant ID" \
   "grep -qF '4 + (id * 7) % 39' Silo/Models/UserAgentPool.swift && grep -qF '10 + (id * 11) % 20' Silo/Models/UserAgentPool.swift && ! grep -q 'slot(ofVariantID: id) * 2' Silo/Models/UserAgentPool.swift && ! grep -q '10 + slot(ofVariantID: id)' Silo/Models/UserAgentPool.swift"
+
+# ---- Build #86: a minimized Cellu is frozen and its internet is cut.
+check "9bo minimizing a Cellu freezes its pages and blocks its store" \
+  "sed -n '/func freeze(_ id: UUID)/,/^    }/p' Silo/Web/BrowserSessions.swift | grep -q 'model.freeze()' && sed -n '/func freeze(_ id: UUID)/,/^    }/p' Silo/Web/BrowserSessions.swift | grep -q 'ProxyConfigurator.block(dataStore)'"
+check "9bp opening a Cellu restores its proxy and thaws its pages" \
+  "sed -n '/func thaw(_ id: UUID)/,/^    }/p' Silo/Web/BrowserSessions.swift | grep -q 'ProxyConfigurator.apply(store?.proxy(for: model.silo)' && sed -n '/func thaw(_ id: UUID)/,/^    }/p' Silo/Web/BrowserSessions.swift | grep -q 'model.thaw()'"
+check "9bq freeze suspends media, stops loading and leaves the window" \
+  "sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'webView.stopLoading()' && sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'setAllMediaPlaybackSuspended(true' && sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'removeFromSuperview()' && grep -q 'inactiveSchedulingPolicy = .suspend' Silo/Web/BrowserModel.swift"
+check "9br the dead proxy goes nowhere and never fails over" \
+  "grep -q '127.0.0.1' Silo/Web/ProxyConfigurator.swift && grep -q 'allowFailover = false' Silo/Web/ProxyConfigurator.swift && grep -q 'static func block(_ store: WKWebsiteDataStore)' Silo/Web/ProxyConfigurator.swift"
+check "9bs BrowserScreen freezes on minimize and background and thaws on open" \
+  "grep -q 'store.sessions.freeze(silo.id)' Silo/Views/BrowserScreen.swift && grep -q 'store.sessions.thaw(silo.id)' Silo/Views/BrowserScreen.swift && grep -q 'phase == .background' Silo/Views/BrowserScreen.swift && grep -q 'phase == .active' Silo/Views/BrowserScreen.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

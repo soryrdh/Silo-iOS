@@ -4,7 +4,9 @@ import WebKit
 
 /// Keeps each open page alive after its screen closes, so coming back lands on
 /// the page it was left on, with its history and scroll position, instead of
-/// starting over at the home page.
+/// starting over at the home page. A Cellu that is minimized is frozen and its
+/// internet is cut (`freeze`), and it runs again only when it is opened
+/// (`thaw`, build #86).
 ///
 /// One web view per tab, keyed by the tab's own identifier: the tabs of a Cellu
 /// are separate pages, but they are all built from that Cellu's store, phone and
@@ -114,6 +116,36 @@ final class BrowserSessions {
         store?.openBook(id)
         trim()
         return model
+    }
+
+    /// Freezes every live page of one Cellu when it is minimized and cuts its
+    /// internet (build #86): each page stops loading, suspends its media and
+    /// leaves the window, and the store's proxy is swapped for one that goes
+    /// nowhere. Nothing in this Cellu sends or receives anything until `thaw`.
+    func freeze(_ id: UUID) {
+        var blocked = Set<ObjectIdentifier>()
+        for (key, model) in models where owners[key] == id {
+            model.freeze()
+            let dataStore = model.webView.configuration.websiteDataStore
+            if blocked.insert(ObjectIdentifier(dataStore)).inserted {
+                ProxyConfigurator.block(dataStore)
+            }
+        }
+    }
+
+    /// Opens a frozen Cellu again: the real proxy goes back on each store and
+    /// each page is allowed to continue where it stopped. The screen then
+    /// shows the same web view again, with its DOM, history and scroll.
+    func thaw(_ id: UUID) {
+        var restored = Set<ObjectIdentifier>()
+        for (key, model) in models where owners[key] == id {
+            guard model.isFrozen else { continue }
+            let dataStore = model.webView.configuration.websiteDataStore
+            if restored.insert(ObjectIdentifier(dataStore)).inserted {
+                ProxyConfigurator.apply(store?.proxy(for: model.silo), to: dataStore)
+            }
+            model.thaw()
+        }
     }
 
     /// Drops the session's hold on a tab whose view is being replaced, without
