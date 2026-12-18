@@ -1838,6 +1838,43 @@ final class SiloStore: ObservableObject {
         return proxies.first { $0.id == id }
     }
 
+    /// Other Cellus that have this proxy assigned. A proxy chosen for one Cellu
+    /// and left ticked on another puts two Cellus on one network, which a
+    /// bot check such as AWS WAF scores as one visitor (build 93). Empty when
+    /// only this Cellu uses it.
+    func proxySharers(of proxyID: UUID, excluding siloID: UUID? = nil) -> [Silo] {
+        silos.filter {
+            !$0.isTemporary && $0.id != siloID && $0.proxyIDs.contains(proxyID)
+        }
+    }
+
+    /// One warning per proxy this Cellu has assigned that another Cellu also
+    /// has, naming both. Empty when no proxy is shared. A direct Cellu is not
+    /// named here: its shared exit is caught by the same-address warning on
+    /// the check screens.
+    func sharedProxyWarnings(for silo: Silo) -> [String] {
+        var lines: [String] = []
+        for id in silo.proxyIDs {
+            let owners = proxySharers(of: id, excluding: silo.id)
+            guard !owners.isEmpty else { continue }
+            let name = proxies.first { $0.id == id }?.name ?? "A proxy"
+            let names = owners.map(\.name).joined(separator: ", ")
+            lines.append("\(name) is also assigned to \(names). Two Cellus on one proxy leave from one network, and a site can score them as one visitor.")
+        }
+        return lines
+    }
+
+    /// The same warning for the proxy carrying this Cellu's traffic right now,
+    /// or nil when that proxy is this Cellu's alone (build 93).
+    func sharedActiveProxyWarning(for silo: Silo) -> String? {
+        guard let id = silo.activeProxyID else { return nil }
+        let owners = proxySharers(of: id, excluding: silo.id)
+        guard !owners.isEmpty else { return nil }
+        let name = proxies.first { $0.id == id }?.name ?? "This proxy"
+        let names = owners.map(\.name).joined(separator: ", ")
+        return "\(name) is also assigned to \(names). Two Cellus on one proxy leave from one network, and a site can score them as one visitor."
+    }
+
     /// Language the silo types in. Taken from the same persona browsing uses, so
     /// the keyboard can never disagree with the language pages receive: the
     /// proxy's exit region, or this device's own connection's exit region.

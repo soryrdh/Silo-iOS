@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 58.5" \
-  "grep -q 'MARKETING_VERSION: \"58.5\"' project.yml"
+check "9x the app version is 59.0" \
+  "grep -q 'MARKETING_VERSION: \"59.0\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -393,6 +393,16 @@ check "9c7 the GPU patch keeps the engine's own answer" \
   "sed -n '/private static func gpuPatch/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'keep(getParameter.call(this, parameter)' && sed -n '/private static func gpuPatch/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'native !== \"WebKit WebGL\"'"
 check "9c8 the audio gain is realistic and the self-test mirrors it" \
   "sed -n '/private static func audioGain/,/^    }/p' Silo/Models/UserAgentPool.swift | grep -q -- '-100 + (id % 201)' && grep -q 'const gainOf = (id) => -100 + (id % 201)' Tools/audio.test.mjs"
+
+# ---- Build #93: a proxy shared by two Cellus is warned about, and so is a shared exit.
+check "9c9 SiloStore names the Cellus that share a proxy" \
+  "sed -n '/func proxySharers(of proxyID: UUID/,/^    }/p' Silo/Store/SiloStore.swift | grep -q '\$0.proxyIDs.contains(proxyID)' && sed -n '/func sharedProxyWarnings(for silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'Two Cellus on one proxy' && sed -n '/func sharedActiveProxyWarning(for silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'guard let id = silo.activeProxyID'"
+check "9ca the Proxies screen and the editor show the shared-proxy warning" \
+  "grep -q 'store.sharedProxyWarnings(for: silo)' Silo/Views/SiloProxiesView.swift && grep -q 'store.sharedProxyWarnings(for: silo)' Silo/Views/SiloEditorView.swift && grep -q 'Shared proxy' Silo/Views/SiloProxiesView.swift"
+check "9cb SelfCheck warns about a shared proxy, a shared IP and a shared ASN" \
+  "grep -q 'store.sharedActiveProxyWarning(for: silo)' Silo/Views/SelfCheckView.swift && grep -q 'Shared exit:' Silo/Views/SelfCheckView.swift && grep -q 'Shared network:' Silo/Views/SelfCheckView.swift && grep -q 'network.shared' Silo/Views/SelfCheckView.swift"
+check "9cc the shelf check names a Cellu whose proxy is shared" \
+  "grep -q 'store.sharedProxyWarnings(for: silo)' Silo/Views/ShelfCheckView.swift && grep -q 'sharedProxyLine(for: row.id)' Silo/Views/ShelfCheckView.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

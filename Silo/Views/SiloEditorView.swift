@@ -230,6 +230,14 @@ struct SiloEditorView: View {
             }
         } header: {
             Text("Connection")
+        } footer: {
+            // A proxy ticked on two Cellus is one network to a site such as
+            // AWS WAF (build 93).
+            let warnings = store.sharedProxyWarnings(for: silo)
+            if !warnings.isEmpty {
+                Label(warnings.joined(separator: " "), systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+            }
         }
     }
 

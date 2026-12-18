@@ -33,6 +33,31 @@ struct SelfCheckView: View {
 
                 Section("Exit") {
                     row("Proxy", proxy?.isUsable == true ? proxy?.summary ?? "none" : "this device")
+                    // A proxy ticked on two Cellus is one network to a site such
+                    // as AWS WAF, whether or not the other Cellu was checked yet
+                    // (build 93).
+                    if let warning = store.sharedActiveProxyWarning(for: silo) {
+                        Label(warning, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    // Two Cellus on one exit address or one ASN are one network
+                    // to a site, even when the visitor IDs differ (build 93).
+                    if let sameExit = check.sameExit, let address = check.exit?.ip {
+                        Label("Shared exit: \(sameExit.name) also leaves from \(address). A site can join them by the address.",
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let network = check.sameNetwork {
+                        Label("Shared network: \(network.entry.name) also leaves from \(network.shared). A site can join them by the ASN or address block.",
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if let exit = check.exit {
                         row("Address", exit.ip ?? "not reported")
                         row("Country", exit.countryName.map { "\($0) (\(exit.countryCode))" } ?? exit.countryCode)

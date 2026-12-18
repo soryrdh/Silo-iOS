@@ -9,6 +9,14 @@ struct ShelfCheckView: View {
     @StateObject private var check = ShelfCheck()
     @State private var fixing: UUID?
 
+    /// Cellus whose assigned proxy is also assigned to another Cellu, named so
+    /// the row can carry the warning before the check even finishes (build 93).
+    private func sharedProxyLine(for id: UUID) -> String? {
+        guard let silo = store.silos.first(where: { $0.id == id }) else { return nil }
+        let warnings = store.sharedProxyWarnings(for: silo)
+        return warnings.isEmpty ? nil : warnings.joined(separator: " ")
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -129,6 +137,13 @@ struct ShelfCheckView: View {
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+
+            if let sharedProxy = sharedProxyLine(for: row.id) {
+                Label(sharedProxy, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if needsFix(row.verdict) {
