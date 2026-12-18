@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-86'
-$title = 'Cellu 56.5 (build 86)'
-$notes = 'Cellu 56.5, build 86. No two Cellus share one user agent: the phone picker lists one row per browser string instead of two phones that send the same one, and every hand-out (a new Cellu, an edited or re-identified Cellu, and the launch repair) avoids a browser string a check row already carries, live or retired. Unsigned IPA for sideloading.'
+$tag = 'build-87'
+$title = 'Cellu 57.0 (build 87)'
+$notes = 'Cellu 57.0, build 87. A retired visitor identity, its canvas and its audio are never handed out again: every variant claim skips any variant the check record holds (live or retired) as well as every variant used on this install, every Cellu on the shelf has its variant recorded as used, an old saved slot that is not free is replaced, a synced or link book takes a fresh variant, and an edited Cellu repairs a retired or shared variant. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
