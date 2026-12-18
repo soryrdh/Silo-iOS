@@ -2710,7 +2710,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
    left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
    makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
    downloads the IPA and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump
-   `MARKETING_VERSION` (56.0 → 56.5) and `BUILD_NUMBER` (85 → 86) first. Dispatching before the visibility
+   `MARKETING_VERSION` (56.0 → 56.5) and `BUILD_NUMBER` (88 → 89) first. Dispatching before the visibility
    lands is what killed run #70 and #71: the job dies in 3 s with 0 steps and looks exactly like the
    spending-limit refusal.
 4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
@@ -2738,6 +2738,10 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-18 — Cellu 56.0 / build 88: the app is reverted to version 56.0
+
+The owner said: "revert everything back to version 56". The source tree is set back to version 56.0 (build 85, commit `ffc8a39`): builds 86, 87 and the build 88 draft are removed. Every user agent row is in the phone picker again; the build 86 user agent hand-out rules and the build 87 variant rules are gone. `MARKETING_VERSION` is 56.0; `BUILD_NUMBER` is 88 on all four accounts. `bash scripts/isolation-check.sh` passes (checks 9bo–9bs, 9x = 56.0) and `node Tools/check-injected-js.mjs` passes (16 scripts). Run `50278788102` (run number 66 on `soryrdh`, triggered by the push): `ipa (macos-15-intel)` succeeded and `ipa (macos-26)` was cancelled, so the IPA came from artifact `17218349400`. IPA 2,712,862 bytes, md5 `efae6a270cda3bef2be03bfd0e717223`, plist 56.0, `SelfCheck/` folder present; copied to `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa`, `silo-ios\artifacts\Silo.ipa` and `silo-ios\artifacts\build-66\Silo-unsigned.ipa`, all identical; release `build-88` "Cellu 56.0 (build 88)" on all four accounts (old `465844451`, new `473547085`, ALoayyeee `487762293`, soryrdh `487749495`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
 
 ### 2026-12-18 — Cellu 56.0 / build 85: a minimized Cellu is frozen and its internet is cut
 
