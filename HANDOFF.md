@@ -2710,7 +2710,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
    left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
    makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
    downloads the IPA and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump
-   `MARKETING_VERSION` (56.0 → 56.5) and `BUILD_NUMBER` (88 → 89) first. Dispatching before the visibility
+   `MARKETING_VERSION` (57.0 → 57.5) and `BUILD_NUMBER` (89 → 90) first. Dispatching before the visibility
    lands is what killed run #70 and #71: the job dies in 3 s with 0 steps and looks exactly like the
    spending-limit refusal.
 4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
@@ -2738,6 +2738,10 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 ---
 
 ## 7. Session log — newest first
+
+### 2026-12-18 — Cellu 57.0 / build 89: a retired variant, and its canvas and audio, is never handed out again
+
+The owner reported that Cellu still gave out a retired visitor ID after build 88 reverted the app to 56.0, which removed the build 87 variant guards. The variant rules are back on the 56.0 code (builds 86's user agent picker changes stay removed): `SiloStore.claimVariant(forAgent:)` skips any variant the check record holds (live or retired), any variant another Cellu on the shelf wears, and any variant used on this install; `seedVariantsForExistingSilos()` marks every shelf Cellu's variant used and replaces a seed slot that is not free; `add` replaces a worn or retired slot from a synced shelf or blueprint; `book(for:)` gives a link book a fresh variant; `update` repairs a variant another Cellu wears or the record retired; `rotateUserAgent` and `duplicate` pass the Cellu id to the hand-out. The hidden Cellu button on the Notes screen is now fully transparent (the whole Button has `.opacity(0)` and `.buttonStyle(.plain)`), so the iOS 26 toolbar glass no longer draws it. Code `5c3854a` on `ALoayye`, `n2dckjj6nn-arch` and `soryrdh`; one commit `747246f0` on `aloayeigueh-stack`. `MARKETING_VERSION` 57.0; `BUILD_NUMBER` 89 on all four accounts. Checks 9by–9c2 added and 9x updated to 57.0; `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes (16 scripts). Run `50283278833` (run number 68 on `soryrdh`): `ipa (macos-15-intel)` succeeded and `ipa (macos-26)` stayed queued, so the IPA came from artifact `17221860153`; the run was cancelled after download. IPA 2,716,648 bytes, md5 `0bb8e40a06a98db823f83afedc5914b6`, plist 57.0, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\\artifacts\\build-68\\Silo-unsigned.ipa`, all identical; release `build-89` "Cellu 57.0 (build 89)" on all four accounts (old `465853761`, new `473546921`, ALoayyeee `487788165`, soryrdh `487782592`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
 
 ### 2026-12-18 — Cellu 56.0 / build 88: the app is reverted to version 56.0
 
