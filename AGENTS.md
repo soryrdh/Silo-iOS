@@ -166,9 +166,3 @@ XcodeGen, `scripts/isolation-check.sh` has 24a–24e, and it can be run by hand 
 ```
 node Tools/lists.mjs Silo/Resources/easylist-rules.txt 107970 <easylist> <easyprivacy> <peter-lowe>
 ```
-## Do not touch the Cellu button on the Notes screen
-
-Owner instruction (2026-12-19): **do not change the Cellu button on the Notes screen again until the
-owner says so.** It stays hidden as in build 89: `Image(systemName: "books.vertical")` on the button,
-with `.buttonStyle(.plain)` and `.opacity(0)`. Build 90 replaced the icon with a clear label, which
-showed the Cellu button on the Notes screen again; build 96 put the build 89 form back.
