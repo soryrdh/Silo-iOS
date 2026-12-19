@@ -210,12 +210,12 @@ check "9f the check page reads every clock in one row" \
 # ---- Build #74: the clock follows the exit through a proxy or a VPN too.
 check "9g a proxied Cellu never borrows the phone's own region" \
   "grep -q 'if let proxy = usableProxy {' Silo/Models/Silo.swift && ! grep -q 'proxy.region ?? directRegion' Silo/Models/Silo.swift"
-check "9h a proxy that never answered is asked as a page opens" \
-  "grep -q 'func detectRegion(for proxyID: UUID, force: Bool = false,' Silo/Store/SiloStore.swift && grep -q 'store.detectRegion(for: proxy.id)' Silo/Views/BrowserScreen.swift"
+check "9h a proxy that never answered is asked when the page waits for its exit" \
+  "grep -q 'func detectRegion(for proxyID: UUID, force: Bool = false, required: Bool = false,' Silo/Store/SiloStore.swift && grep -q 'store.detectRegion(for: proxy.id, force: force, required: true)' Silo/Views/BrowserScreen.swift"
 check "9i the open page is built again when the persona moves" \
   "grep -q 'onChange(of: persona)' Silo/Views/BrowserScreen.swift"
 check "9j a changed tunnel beats the trust window" \
-  "grep -q '!tunnelChanged, !tunnelMoved, !pathChanged' Silo/Store/SiloStore.swift && grep -q '!force, !foreground' Silo/Store/SiloStore.swift"
+  "grep -q '!force, !required, !tunnelChanged, !tunnelMoved, !pathChanged' Silo/Store/SiloStore.swift"
 check "9k the check reads the persona, not the stored book" \
   "grep -q 'silo.matched(to: proxy, directRegion: directRegion)' Silo/Web/SelfCheck.swift"
 
@@ -240,8 +240,8 @@ check "9s a Card says when its proxy's exit is not known" \
   "grep -q 'Exit not detected' Silo/Views/SiloListView.swift && grep -q 'secondaryLanguages' Silo/Models/ProxySettings.swift"
 
 # ---- Build #77: a VPN move is followed faster and a corrected check is read again.
-check "9t coming back to the app asks the direct exit again" \
-  "grep -q 'store.detectDirectRegion(foreground: true)' Silo/App/SiloApp.swift && grep -q 'foreground: Bool = false' Silo/Store/SiloStore.swift"
+check "9t coming back to the app no longer searches the exit again" \
+  "grep -q 'store.detectDirectRegion()' Silo/App/SiloApp.swift && ! grep -q 'foreground' Silo/App/SiloApp.swift && ! grep -q 'foreground: Bool' Silo/Store/SiloStore.swift"
 check "9u the tunnel state is saved with the direct region" \
   "grep -q 'directRegionTunnelKey' Silo/Store/SiloStore.swift && grep -q 'tunnelMoved' Silo/Store/SiloStore.swift && grep -q 'var signature: String' Silo/Web/PhoneTunnel.swift"
 check "9v a proxy with a missing or unusable exit never borrows the phone's zone" \
@@ -249,7 +249,7 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
 check "9x the app version is 59.5" \
-  "grep -q 'MARKETING_VERSION: \"59.5\"' project.yml"
+  "grep -q 'MARKETING_VERSION: \"60.0\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -415,6 +415,18 @@ check "9cg the page after a check loads with the ad lists again" \
   "sed -n '/decidePolicyFor navigationResponse/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'response.statusCode < 400' && sed -n '/decidePolicyFor navigationResponse/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'compileRules(blocking: true)'"
 check "9ch rule lists are swapped in one step after every list compiles" \
   "sed -n '/private func install(_ sets/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'group.notify(queue: .main)' && sed -n '/private func install(_ sets/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'removeAllContentRuleLists()' && sed -n '/private func install(_ sets/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'for list in lists { controller.add(list) }'"
+
+# ---- Build #95: the exit region is searched once and never while a Cellu is on screen.
+check "9ci no automatic exit search runs while a Cellu is on screen" \
+  "grep -q 'if !force, !required {' Silo/Store/SiloStore.swift && grep -q 'guard !isInsideCellu, !directExitSearched else {' Silo/Store/SiloStore.swift && grep -q 'func enterCellu()' Silo/Store/SiloStore.swift && grep -q 'store.enterCellu()' Silo/Views/BrowserScreen.swift && grep -q 'store.leaveCellu()' Silo/Views/BrowserScreen.swift"
+check "9cj opening a Cellu does not ask for the exit region" \
+  "! sed -n '/onAppear {/,/restore()/p' Silo/Views/BrowserScreen.swift | grep -q 'detectDirectRegion' && ! sed -n '/private func open(_ tab/,/^    }/p' Silo/Views/BrowserScreen.swift | grep -q 'detectRegion'"
+check "9ck a direct exit search is made once in a launch" \
+  "grep -q 'private var directExitSearched = false' Silo/Store/SiloStore.swift && grep -q 'if !force, !required { directExitSearched = true }' Silo/Store/SiloStore.swift && grep -q '!directExitSearched' Silo/Store/SiloStore.swift"
+check "9cl a changed direct exit waits until the Cellu closes" \
+  "grep -q 'private func recordDirectRegion' Silo/Store/SiloStore.swift && grep -q 'pendingDirectRegion' Silo/Store/SiloStore.swift && grep -q 'func leaveCellu()' Silo/Store/SiloStore.swift && sed -n '/func leaveCellu/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'applyDirectRegion'"
+check "9cm a waiting page can still ask once for its exit" \
+  "grep -q 'func detectDirectRegion(force: Bool = false, required: Bool = false,' Silo/Store/SiloStore.swift && grep -q 'store.detectDirectRegion(force: force, required: true)' Silo/Views/BrowserScreen.swift && ! sed -n '/private func open(_ tab/,/^    }/p' Silo/Views/BrowserScreen.swift | grep -q 'detectDirectRegion'"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

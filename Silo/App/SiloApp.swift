@@ -31,16 +31,13 @@ struct SiloApp: App {
                         clipboardCount = ClipboardGuard.clearIfChanged(since: clipboardCount)
                     }
                     // Coming back to the app is the moment to catch up with the
-                    // account: another device may have changed the shelf. It is
-                    // also when the phone's VPN may have been moved to another
-                    // country, so where this connection exits is looked at again.
+                    // account: another device may have changed the shelf.
                     if phase == .active {
                         clipboardCount = UIPasteboard.general.changeCount
                         store.sync.start()
-                        // Coming back is the moment the VPN may have moved to
-                        // another country, so the direct exit is asked again
-                        // without waiting for the trust window (build #77).
-                        store.detectDirectRegion(foreground: true)
+                        // The exit region is searched once in a launch, and never
+                        // while a Cellu is on screen (build 95).
+                        store.detectDirectRegion()
                     }
                 }
         }

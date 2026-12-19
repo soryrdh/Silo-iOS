@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-94'
-$title = 'Cellu 59.5 (build 94)'
-$notes = 'Cellu 59.5, build 94. Ad and tracker blocking stays on when a click opens another page: a browser check pauses the lists only while the check is on screen, and the next page loads with them again. Unsigned IPA for sideloading.'
+$tag = 'build-95'
+$title = 'Cellu 60.0 (build 95)'
+$notes = 'Cellu 60.0, build 95. The exit region is searched once in a launch and never while you are inside a Cellu, so an open page is not checked or rebuilt while you use it. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

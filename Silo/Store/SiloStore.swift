@@ -60,6 +60,21 @@ final class SiloStore: ObservableObject {
     /// it for the same saved answer.
     private var exitProbeRunning = false
 
+    /// How many Cellu screens are on screen. Automatic exit-region searches
+    /// stop while the reader is inside a Cellu (build 95).
+    private var cellusOnScreen = 0
+
+    /// Set once an automatic direct exit search has run in this launch, so the
+    /// phone's own connection is asked only once (build 95).
+    private var directExitSearched = false
+
+    /// A direct exit answer that arrived while a Cellu was on screen. It is
+    /// saved at once, and applied when the Cellu closes, so the page the
+    /// reader is using is not rebuilt under them (build 95).
+    private var pendingDirectRegion: ProxyRegion? = nil
+    private var pendingDirectTunnel: String? = nil
+    private var pendingDirectClear = false
+
     /// Screens waiting for the direct exit probe to settle, told when it does
     /// (build #78).
     private var directProbeWaiters: [(ProxyProbeError?) -> Void] = []
@@ -1899,11 +1914,21 @@ final class SiloStore: ObservableObject {
     /// (builds #74, #76, #77). A changed tunnel, a saved region whose tunnel
     /// state no longer matches the phone, or a changed network path makes the
     /// saved answer describe a connection the phone no longer has, so it is
-    /// asked again at once (builds #74, #76, #77). Coming back to the app asks
-    /// again without the wait (`foreground`). A stale region is better than
-    /// delaying the first page load.
-    func detectDirectRegion(force: Bool = false, foreground: Bool = false,
+    /// asked again at once (builds #74, #76, #77). A search the reader did not
+    /// ask for never runs while a Cellu is on screen, and runs only once in a
+    /// launch (build 95); `required` is the page waiting for its first exit,
+    /// and `force` is a person asking. A stale region is better than delaying
+    /// the first page load.
+    func detectDirectRegion(force: Bool = false, required: Bool = false,
                             completion: ((ProxyProbeError?) -> Void)? = nil) {
+        // An automatic search never starts while a Cellu is on screen, and only
+        // the first one in a launch is made (build 95).
+        if !force, !required {
+            guard !isInsideCellu, !directExitSearched else {
+                completion?(nil)
+                return
+            }
+        }
         // The phone's own tunnel state costs nothing to read and changes when the
         // reader turns a VPN on or off, so it is refreshed on every call, before
         // the early returns below.
@@ -1917,10 +1942,10 @@ final class SiloStore: ObservableObject {
         let last = UserDefaults.standard.object(forKey: SiloStore.directRegionCheckedKey) as? Date
         let trustWindow: TimeInterval = tunnel.isActive ? 60 : 3600
         // A tunnel that came on or went away, a saved region whose tunnel state
-        // no longer matches the phone, a network path that changed, or coming
-        // back to the app makes the last answer describe a connection the phone
-        // may no longer have, so the wait is skipped (builds #74, #76, #77).
-        if !force, !foreground, !tunnelChanged, !tunnelMoved, !pathChanged,
+        // no longer matches the phone, or a network path that changed makes the
+        // last answer describe a connection the phone may no longer have, so the
+        // wait is skipped (builds #74, #76, #77).
+        if !force, !required, !tunnelChanged, !tunnelMoved, !pathChanged,
            directRegion != nil, let last,
            Date().timeIntervalSince(last) < trustWindow {
             completion?(nil)
@@ -1940,6 +1965,8 @@ final class SiloStore: ObservableObject {
             completion?(nil)
             return
         }
+        // This launch's one automatic search is now used.
+        if !force, !required { directExitSearched = true }
         guard !exitProbeRunning else {
             if let completion { directProbeWaiters.append(completion) }
             return
@@ -1952,31 +1979,21 @@ final class SiloStore: ObservableObject {
                 var outcome: ProxyProbeError? = nil
                 switch result {
                 case .success(let region):
-                    let old = self.directRegion
-                    self.directRegion = region
-                    if let data = try? JSONEncoder().encode(region) {
-                        UserDefaults.standard.set(data, forKey: SiloStore.directRegionKey)
-                    }
-                    UserDefaults.standard.set(Date(), forKey: SiloStore.directRegionCheckedKey)
-                    // The tunnel state goes with the region, so a VPN that came
-                    // on while Cellu was not running is noticed at the next
-                    // launch and the old region is not trusted (build #77).
-                    UserDefaults.standard.set(tunnel.signature, forKey: SiloStore.directRegionTunnelKey)
-                    // The country moved: the books on the phone's own
-                    // connection get a fresh view, so the open page is built
-                    // again with the exit's own clock (build #76).
-                    if old != region { self.refreshDirectSilos() }
+                    self.recordDirectRegion(region, tunnel: tunnel.signature)
                 case .failure(let error):
                     if tunnelChanged || tunnelMoved || pathChanged {
                         // The country Cellu held was the exit of a tunnel that has
                         // gone, or of the connection a tunnel or a new network path
                         // now replaces, so it goes too instead of outliving what
-                        // answered it.
-                        self.directRegion = nil
-                        UserDefaults.standard.removeObject(forKey: SiloStore.directRegionKey)
-                        UserDefaults.standard.removeObject(forKey: SiloStore.directRegionCheckedKey)
-                        UserDefaults.standard.removeObject(forKey: SiloStore.directRegionTunnelKey)
-                        self.refreshDirectSilos()
+                        // answered it. While a Cellu is on screen it goes when the
+                        // reader leaves the Cellu (build 95).
+                        if self.directRegion != nil, self.isInsideCellu {
+                            self.pendingDirectClear = true
+                            self.pendingDirectRegion = nil
+                            self.pendingDirectTunnel = nil
+                        } else {
+                            self.clearDirectRegion()
+                        }
                     }
                     outcome = error
                 }
@@ -1987,6 +2004,79 @@ final class SiloStore: ObservableObject {
         }
     }
 
+    /// True while a Cellu's browser screen is on screen.
+    var isInsideCellu: Bool { cellusOnScreen > 0 }
+
+    /// Called when a Cellu's browser screen opens. No automatic exit-region
+    /// search runs while a Cellu is on screen (build 95).
+    func enterCellu() {
+        cellusOnScreen += 1
+    }
+
+    /// Called when a Cellu's browser screen closes. An exit answer saved while
+    /// it was open is applied here, so the open page was never rebuilt under
+    /// the reader (build 95).
+    func leaveCellu() {
+        cellusOnScreen = max(0, cellusOnScreen - 1)
+        guard cellusOnScreen == 0 else { return }
+        if let region = pendingDirectRegion {
+            let tunnel = pendingDirectTunnel ?? PhoneTunnel.detect().signature
+            pendingDirectRegion = nil
+            pendingDirectTunnel = nil
+            pendingDirectClear = false
+            applyDirectRegion(region, tunnelSignature: tunnel)
+        } else if pendingDirectClear {
+            pendingDirectClear = false
+            clearDirectRegion()
+        }
+    }
+
+    /// Saves a direct exit answer. When a Cellu is already on screen and the
+    /// country moved, the answer is saved now and applied when the Cellu closes,
+    /// so the page the reader is using is not rebuilt (build 95).
+    private func recordDirectRegion(_ region: ProxyRegion, tunnel: String) {
+        if directRegion != nil, directRegion != region, isInsideCellu {
+            pendingDirectRegion = region
+            pendingDirectTunnel = tunnel
+            pendingDirectClear = false
+            if let data = try? JSONEncoder().encode(region) {
+                UserDefaults.standard.set(data, forKey: SiloStore.directRegionKey)
+            }
+            UserDefaults.standard.set(Date(), forKey: SiloStore.directRegionCheckedKey)
+            UserDefaults.standard.set(tunnel, forKey: SiloStore.directRegionTunnelKey)
+            return
+        }
+        applyDirectRegion(region, tunnelSignature: tunnel)
+    }
+
+    /// Puts a direct exit answer into the store and rebuilds the direct books
+    /// when the country moved.
+    private func applyDirectRegion(_ region: ProxyRegion, tunnelSignature: String) {
+        let old = directRegion
+        directRegion = region
+        if let data = try? JSONEncoder().encode(region) {
+            UserDefaults.standard.set(data, forKey: SiloStore.directRegionKey)
+        }
+        UserDefaults.standard.set(Date(), forKey: SiloStore.directRegionCheckedKey)
+        // The tunnel state goes with the region, so a VPN that came on while
+        // Cellu was not running is noticed at the next launch and the old
+        // region is not trusted (build #77).
+        UserDefaults.standard.set(tunnelSignature, forKey: SiloStore.directRegionTunnelKey)
+        // The country moved: the books on the phone's own connection get a
+        // fresh view, so the open page is built again with the exit's own
+        // clock (build #76).
+        if old != region { refreshDirectSilos() }
+    }
+
+    /// Drops the direct exit answer when the connection it described is gone.
+    private func clearDirectRegion() {
+        directRegion = nil
+        UserDefaults.standard.removeObject(forKey: SiloStore.directRegionKey)
+        UserDefaults.standard.removeObject(forKey: SiloStore.directRegionCheckedKey)
+        UserDefaults.standard.removeObject(forKey: SiloStore.directRegionTunnelKey)
+        refreshDirectSilos()
+    }
+
     /// Asks a proxy where it exits, and saves the answer. Called as a page
     /// opens through that proxy (build #74). A proxy that has never answered is
     /// asked at once; one that answered before is asked again once its answer
@@ -1995,17 +2085,22 @@ final class SiloStore: ObservableObject {
     /// the proxy list, and the books using that proxy get a fresh view, so the
     /// page is rebuilt with the exit's own clock. `completion` is called when
     /// the probe settles, so a page can wait for it before its first load.
-    func detectRegion(for proxyID: UUID, force: Bool = false,
+    func detectRegion(for proxyID: UUID, force: Bool = false, required: Bool = false,
                       completion: (() -> Void)? = nil) {
         guard let index = proxies.firstIndex(where: { $0.id == proxyID }) else {
             completion?()
             return
         }
         let proxy = proxies[index]
+        // No automatic exit search runs while a Cellu is on screen (build 95).
+        if !force, !required, isInsideCellu {
+            completion?()
+            return
+        }
         // A proxy asked within the trust window is not asked again: the page
         // opens on the saved answer. A failing probe still records when it was
         // tried, so it is not sent on every page open.
-        if !force, let last = proxy.lastProbed ?? proxy.lastChecked,
+        if !force, !required, let last = proxy.lastProbed ?? proxy.lastChecked,
            Date().timeIntervalSince(last) < SiloStore.proxyTrustWindow {
             completion?()
             return

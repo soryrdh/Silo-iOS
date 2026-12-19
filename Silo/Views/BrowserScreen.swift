@@ -73,13 +73,12 @@ struct BrowserScreen: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             store.markOpened(silo)
+            // No automatic exit-region search runs while this Cellu is on
+            // screen (build 95).
+            store.enterCellu()
             // Opening the Cellu again lets its frozen pages continue and puts
             // the real proxy back on their stores (build #86).
             store.sessions.thaw(silo.id)
-            // The phone's VPN may have moved since the app was last looked at,
-            // so where this connection exits is asked again here. A fresh
-            // answer costs nothing; a stale one names another country.
-            store.detectDirectRegion()
             restore()
         }
         .onChange(of: persona) { _, _ in rebuild() }
@@ -100,6 +99,9 @@ struct BrowserScreen: View {
             // Minimizing freezes every page of this Cellu and cuts its internet
             // until it is opened again (build #86).
             store.sessions.freeze(silo.id)
+            // Leaving the Cellu is when an exit answer saved while it was open
+            // is applied (build 95).
+            store.leaveCellu()
         }
         .onChange(of: scenePhase) { _, phase in
             // Leaving the app with a Cellu on screen (the phone's home button)
@@ -222,7 +224,7 @@ struct BrowserScreen: View {
     private func requestExit(force: Bool) {
         exitProbeFailed = false
         if let proxy = store.proxy(for: silo), proxy.isUsable {
-            store.detectRegion(for: proxy.id, force: force) { [self] in
+            store.detectRegion(for: proxy.id, force: force, required: true) { [self] in
                 DispatchQueue.main.async { [self] in
                     if self.store.proxy(for: self.silo)?.region == nil {
                         self.exitProbeFailed = true
@@ -232,7 +234,7 @@ struct BrowserScreen: View {
                 }
             }
         } else {
-            store.detectDirectRegion(force: force) { [self] _ in
+            store.detectDirectRegion(force: force, required: true) { [self] _ in
                 DispatchQueue.main.async { [self] in
                     if self.store.directRegion == nil {
                         self.exitProbeFailed = true
@@ -244,13 +246,10 @@ struct BrowserScreen: View {
         }
     }
 
-    /// Builds one tab's view with the persona this Cellu has now. A proxy whose
-    /// saved exit is old is asked again in the background; the page opens on
-    /// the saved answer and is rebuilt if the exit moved (build #76).
+    /// Builds one tab's view with the persona this Cellu has now. A proxy's exit
+    /// is asked for only when it is not known yet, from `requestExit`; no exit
+    /// search runs while this Cellu is on screen (build 95).
     private func open(_ tab: BrowserTabs.Tab) {
-        if let proxy = store.proxy(for: silo) {
-            store.detectRegion(for: proxy.id)
-        }
         models[tab.id] = store.sessions.model(for: resolved, tab: tab.id, startURL: tab.url)
     }
 
