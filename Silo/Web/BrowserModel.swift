@@ -78,9 +78,14 @@ final class BrowserModel: NSObject, ObservableObject {
     /// Hosts that refused even that and are answered by plain WebKit.
     private var plainHosts: Set<String> = []
 
-    /// Bumped on every presentation swap, so a rule list that finishes
-    /// compiling for the old one cannot land on the new one.
-    private var presentationGeneration = 0
+    /// Bumped whenever the rule lists are rebuilt, so a compile that finishes
+    /// late cannot replace the lists a newer choice installed.
+    private var rulesGeneration = 0
+
+    /// True while only the language header is installed, because a browser
+    /// check is on screen. Ordinary pages, including pages a host serves after
+    /// its check passed, run with the full ad and tracker lists again.
+    private var blockingPaused = false
 
     /// Called when a page finishes loading, so the book can be reopened there.
     var onPageSettled: ((String?) -> Void)?
@@ -168,7 +173,7 @@ final class BrowserModel: NSObject, ObservableObject {
     func prepare() {
         guard !prepared else { return }
         prepared = true
-        compileRules(spoofing: presentation == .spoof) { [weak self] in
+        compileRules(blocking: true) { [weak self] in
             guard let self else { return }
             // The page waits for the store: a store recycled from a deleted book
             // is still being emptied, and a request sent before that ends would
@@ -228,7 +233,7 @@ final class BrowserModel: NSObject, ObservableObject {
         challengeSuspected = false
         errorMessage = nil
         present(.plain)
-        compileRules(spoofing: false) { [weak self] in
+        compileRules(blocking: false) { [weak self] in
             guard let self else { return }
             if let target = self.webView.url {
                 self.webView.load(URLRequest(url: target))
@@ -245,10 +250,8 @@ final class BrowserModel: NSObject, ObservableObject {
     /// browser that reports one phone in its request and another in its
     /// JavaScript is exactly what a bot check looks for.
     private func present(_ next: Presentation) {
-        presentationGeneration &+= 1
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
-        controller.removeAllContentRuleLists()
         if let script = script(for: next) {
             controller.addUserScript(WKUserScript(source: script,
                                                   injectionTime: .atDocumentStart,
@@ -288,51 +291,81 @@ final class BrowserModel: NSObject, ObservableObject {
         let wanted = desiredPresentation(host: host)
         guard wanted != presentation else { return }
         present(wanted)
-        compileRules(spoofing: wanted == .spoof) {}
     }
 
     /// Building the EasyList rule sets parses the bundled file the first time, so it
     /// runs off the main thread; WebKit then compiles each list in parallel.
-    private func compileRules(spoofing: Bool, completion: @escaping () -> Void) {
+    /// `blocking` asks for the ad and tracker lists with the language header;
+    /// only a browser check on screen, and compatibility mode, run on the
+    /// header alone. The choice is separate from the presentation, so a check
+    /// that steps the book down to .agent or .plain no longer turns blocking
+    /// off on the pages the reader opens after it.
+    private func compileRules(blocking: Bool, completion: @escaping () -> Void) {
         let silo = self.silo
-        let generation = presentationGeneration
+        let effective = blocking && !silo.compatibilityMode
+        rulesGeneration &+= 1
+        let generation = rulesGeneration
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let sets = spoofing ? RuleBuilder.ruleSets(for: silo) : RuleBuilder.plainRuleSets(for: silo)
+            let sets = effective ? RuleBuilder.ruleSets(for: silo) : RuleBuilder.plainRuleSets(for: silo)
             DispatchQueue.main.async {
-                guard let self, generation == self.presentationGeneration else {
+                guard let self, generation == self.rulesGeneration else {
                     completion()
                     return
                 }
-                self.install(sets, generation: generation, completion: completion)
+                self.install(sets, blocking: effective, generation: generation, completion: completion)
             }
         }
     }
 
-    private func install(_ sets: [RuleBuilder.RuleSet], generation: Int, completion: @escaping () -> Void) {
+    /// Compiles every list first and swaps the whole set in one step on the
+    /// main queue, so the page is never left without its blocker while a new
+    /// set builds.
+    private func install(_ sets: [RuleBuilder.RuleSet], blocking: Bool, generation: Int,
+                         completion: @escaping () -> Void) {
         guard !sets.isEmpty else {
+            blockingPaused = !blocking
             completion()
             return
         }
-        let controller = webView.configuration.userContentController
+        var lists: [WKContentRuleList] = []
         let group = DispatchGroup()
         for set in sets {
             group.enter()
             WKContentRuleListStore.default().compileContentRuleList(forIdentifier: set.identifier,
-                                                                    encodedContentRuleList: set.encoded) { [weak self] list, _ in
+                                                                    encodedContentRuleList: set.encoded) { list, _ in
                 DispatchQueue.main.async {
                     // A list WebKit refuses is dropped; the others still apply.
-                    // A list that finishes after the presentation changed is
-                    // dropped too, so a plain page never inherits blocking.
-                    if let list, let self, generation == self.presentationGeneration {
-                        controller.add(list)
-                    }
+                    if let list { lists.append(list) }
                     group.leave()
                 }
             }
         }
-        group.notify(queue: .main) {
+        group.notify(queue: .main) { [weak self] in
+            guard let self else {
+                completion()
+                return
+            }
+            // A set that finishes after a newer choice was made is dropped,
+            // so a page that wants full lists never inherits the header alone.
+            if generation == self.rulesGeneration {
+                let controller = self.webView.configuration.userContentController
+                controller.removeAllContentRuleLists()
+                for list in lists { controller.add(list) }
+                self.blockingPaused = !blocking
+            }
             completion()
         }
+    }
+
+    /// Turns the ad and tracker lists back on after a browser check ended or
+    /// the reader left the page that showed it. Does nothing while they are
+    /// already installed, and nothing in compatibility mode, which never blocks.
+    private func resumeBlocking(completion: @escaping () -> Void = {}) {
+        guard blockingPaused, !silo.compatibilityMode else {
+            completion()
+            return
+        }
+        compileRules(blocking: true, completion: completion)
     }
 
     func load(_ input: String) {
@@ -496,7 +529,7 @@ final class BrowserModel: NSObject, ObservableObject {
         if !skipAgent, presentation == .spoof, silo.reportsSpoofedUserAgent, !agentHosts.contains(host) {
             agentHosts.insert(host)
             present(.agent)
-            compileRules(spoofing: false) { [weak self] in
+            compileRules(blocking: false) { [weak self] in
                 self?.webView.load(target)
             }
             return true
@@ -504,7 +537,7 @@ final class BrowserModel: NSObject, ObservableObject {
         if !plainHosts.contains(host) {
             plainHosts.insert(host)
             present(.plain)
-            compileRules(spoofing: false) { [weak self] in
+            compileRules(blocking: false) { [weak self] in
                 self?.webView.load(target)
             }
             return true
@@ -537,6 +570,9 @@ final class BrowserModel: NSObject, ObservableObject {
         challengeWasSeen = false
         challengeWatch += 1
         challengeVerdict = .passed
+        // The check is behind the reader: the ad and tracker lists come back
+        // on for this page and every page after it.
+        resumeBlocking()
         let ticket = challengeWatch
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
             guard let self, self.challengeWatch == ticket, self.challengeVerdict == .passed else { return }
@@ -551,6 +587,7 @@ final class BrowserModel: NSObject, ObservableObject {
         challengeSuspected = false
         challengeWatch += 1
         challengeVerdict = .failed
+        resumeBlocking()
     }
 
     /// The reader answered the banner, so it should not stay on screen.
@@ -664,6 +701,17 @@ extension BrowserModel: WKNavigationDelegate {
         let wafWall = header("x-amzn-waf-action").contains("challenge") || header("x-amzn-waf-action").contains("captcha")
         let cloudflareWall = header("cf-mitigated").contains("challenge")
         guard wafWall || cloudflareWall else {
+            // A successful page on the host whose check was on screen means
+            // the check is behind the reader: the full rule lists come back
+            // before this page loads, so the page after a check is blocked
+            // like any other page.
+            if blockingPaused, challengeWasSeen, response.statusCode < 400, !silo.compatibilityMode {
+                decisionHandler(.cancel)
+                compileRules(blocking: true) { [weak self] in
+                    self?.webView.load(URLRequest(url: url))
+                }
+                return
+            }
             decisionHandler(.allow)
             return
         }
@@ -709,6 +757,17 @@ extension BrowserModel: WKNavigationDelegate {
                 if challengeWasSeen, let host, let watched = challengeHost, host != watched {
                     challengeWasSeen = false
                     challengeWatch += 1
+                }
+                // Blocking is off only for the check that is on screen. A tap
+                // that takes the reader to another page turns it back on
+                // before that page loads, so a clicked link is blocked as
+                // well as a typed address.
+                if blockingPaused, !silo.compatibilityMode {
+                    decisionHandler(.cancel)
+                    compileRules(blocking: true) { [weak self] in
+                        self?.webView.load(navigationAction.request)
+                    }
+                    return
                 }
             }
             decisionHandler(.allow)

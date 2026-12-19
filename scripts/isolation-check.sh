@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 59.0" \
-  "grep -q 'MARKETING_VERSION: \"59.0\"' project.yml"
+check "9x the app version is 59.5" \
+  "grep -q 'MARKETING_VERSION: \"59.5\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -403,6 +403,18 @@ check "9cb SelfCheck warns about a shared proxy, a shared IP and a shared ASN" \
   "grep -q 'store.sharedActiveProxyWarning(for: silo)' Silo/Views/SelfCheckView.swift && grep -q 'Shared exit:' Silo/Views/SelfCheckView.swift && grep -q 'Shared network:' Silo/Views/SelfCheckView.swift && grep -q 'network.shared' Silo/Views/SelfCheckView.swift"
 check "9cc the shelf check names a Cellu whose proxy is shared" \
   "grep -q 'store.sharedProxyWarnings(for: silo)' Silo/Views/ShelfCheckView.swift && grep -q 'sharedProxyLine(for: row.id)' Silo/Views/ShelfCheckView.swift"
+
+# ---- Build #94: ad blocking stays on when a click leads to another page.
+check "9cd swapping the presentation no longer drops the rule lists" \
+  "! sed -n '/private func present(_ next: Presentation)/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'removeAllContentRuleLists' && ! sed -n '/private func presentationFits/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'compileRules'"
+check "9ce a passed or failed check turns blocking back on" \
+  "grep -q 'private func resumeBlocking' Silo/Web/BrowserModel.swift && sed -n '/private func resolveChallengeIfCleared/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'resumeBlocking()' && sed -n '/private func failChallenge/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'resumeBlocking()'"
+check "9cf a clicked link resumes blocking before the new page loads" \
+  "sed -n '/decidePolicyFor navigationAction: WKNavigationAction/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'if blockingPaused, !silo.compatibilityMode' && sed -n '/decidePolicyFor navigationAction: WKNavigationAction/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'self?.webView.load(navigationAction.request)'"
+check "9cg the page after a check loads with the ad lists again" \
+  "sed -n '/decidePolicyFor navigationResponse/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'response.statusCode < 400' && sed -n '/decidePolicyFor navigationResponse/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'compileRules(blocking: true)'"
+check "9ch rule lists are swapped in one step after every list compiles" \
+  "sed -n '/private func install(_ sets/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'group.notify(queue: .main)' && sed -n '/private func install(_ sets/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'removeAllContentRuleLists()' && sed -n '/private func install(_ sets/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'for list in lists { controller.add(list) }'"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
