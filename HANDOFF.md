@@ -915,10 +915,11 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
-- **2026-12-18, build #85 / 56.0: a minimized Cellu is frozen and its internet is cut** (code `ffc8a39` on `n2dckjj6nn-arch`, `soryrdh` and `ALoayye`; one commit `7468ddc` on `aloayeigueh-stack` through the Git Data API; run `50226120631` / run number 59 on `soryrdh`, dispatched by `build-public.ps1`): the owner asked that minimizing out of a Cellu "freeze it completely, cut the internet, nothing goes to the cellu until i go back into it". `BrowserModel.freeze()` stops loading, suspends all media playback (`setAllMediaPlaybackSuspended(true, completionHandler: nil)`) and removes the web view from its superview, so WebKit's inactive scheduling policy (`.suspend`, set explicitly on the configuration) fully pauses JavaScript and layout; `BrowserSessions.freeze(_:)` also swaps the Cellu store's `proxyConfigurations` for a dead local HTTP proxy on `127.0.0.1:9` with `allowFailover = false`, so any request that still tries to leave dies at once. `BrowserScreen` calls freeze on Minimize (onDisappear) and when the app goes to the background, and calls `store.sessions.thaw(silo.id)` on open (onAppear / active), which restores the real proxy and resumes media; the same web view is put back on screen, with its DOM, history and scroll. Checks 9bo–9bs added, 9x updated to 56.0; `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes. `BUILD_NUMBER` set to 85 on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 56.0. **IPA 2,755,825 bytes, md5 `5f7d9dc2803c850c906935da9af7810f`**, plist 56.0, `SelfCheck/` folder in the bundle; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa`, `silo-ios\artifacts\Silo.ipa` and `silo-ios\artifacts\build-59\Silo-unsigned.ipa`, all identical; released as `build-85` — "Cellu 56.0 (build 85)" — on `aloayeigueh-stack` (id `465803259`, asset `899405460`), `n2dckjj6nn-arch` (id `473547363`, asset `899405850`), `ALoayyeee` (id `487408213`, asset `899406281`) and `soryrdh` (id `487405348`, asset `899406644`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
-- **2026-12-17, build #84 / 55.5: the audit fixes are applied** (code `cd576e0` on `n2dckjj6nn-arch` and `soryrdh`; one commit `f97bb54` on `aloayeigueh-stack`; run `50177736878` / run number 264 on `aloayeigueh-stack`, dispatched by `build-public.ps1`; both `macos-15-intel` and `macos-26` legs succeeded, no Swift compile errors): the owner asked to close the last audit gaps and build on CI. (1) `SiloStore.apply(_ snapshot:)` calls `normalizeUserAgents()`, and `update` marks the new variant used with `assignVariant(to: &silo)` when it replaces a picked phone. (2) The worker sends machine codes `session_invalid` and `blocked`; the app ends a session only on those codes. (3) The worker clamps `savedAt` to server time ±300 s. (4) Export origins always come from the app-loaded origin; `isAllowedOrigin` needs a dotted host and blocks reserved IPv4 ranges. (5) History strips query and fragment with `pageWithoutSecrets`. (6) `discardStore` and `clearAllData` call `BrowserTabs.forget`. (7) A popup opens only from a tapped link, and non-web links allowlist `mailto`, `tel` and `sms`. (8) The shared user-agent check also compares retired rows. (9) A dialog drops its background observer when answered. Checks 9bd–9bn added; `bash scripts/isolation-check.sh` passes and `node --check Backend/src/worker.js` passes. `BUILD_NUMBER` set to 84 on `n2dckjj6nn-arch`, `soryrdh` and `aloayeigueh-stack`; `MARKETING_VERSION` is 55.5. **IPA 2,708,178 bytes, md5 `110a484880fae21f28c24c55185a250a`**, plist 55.5, `SelfCheck/` folder in the bundle; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and `silo-ios\artifacts\build-264\Silo-unsigned.ipa`, all identical; released as `build-84` — "Cellu 55.5 (build 84)" — on `aloayeigueh-stack` (id `487149300`, asset `898278366`), `n2dckjj6nn-arch` (id `487151023`, asset `898279044`), `ALoayyeee` (id `487151169`, asset `898279679`) and `soryrdh` (id `487150240`, asset `898280173`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
-- **2026-12-16, build #83 / 55.0: the built-in Mullvad proxies are removed** (code `d46ad1a` on `n2dckjj6nn-arch` and `soryrdh`; the eight changed files on `aloayeigueh-stack` through the Git Data API as one commit `f377bd58`, deleting `Silo/Models/ProxyDefaults.swift`; run `49890994385` / run number 262 on `aloayeigueh-stack`, dispatched by `build-public.ps1`): the owner asked to remove all the Mullvad proxies. (1) `Silo/Models/ProxyDefaults.swift` (489 relays, city zones and the MULLVAD head) is deleted; nothing seeds or re-adds the list. (2) `SiloStore.removeMullvadProxies()` runs at launch and after an account pull: it drops every saved proxy whose provider is `MULLVAD` or whose host ends in `.relays.mullvad.net`, removes those ids from every Cellu's `proxyIDs`, clamps `activeProxyIndex` and discards the Cellu's session, so a Cellu that used one goes back to the device's own connection; `snapshot()` also filters them out so sync never uploads one. (3) Both proxy screens (`ProxyListView`, `SiloProxiesView`) no longer draw the MULLVAD section. Checks 9x updated to 55.0 and 9aw–9ay added; `node Tools/check-injected-js.mjs` passes (16 scripts) and `bash scripts/isolation-check.sh` passes. `BUILD_NUMBER` set to 83 on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 55.0. **IPA 2,701,594 bytes, md5 `fc7c6869ef88159a5359603989fa5733`**, plist 55.0 (no 54.5), `SelfCheck/` folder in the bundle; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and `silo-ios\artifacts\build-262\Silo-unsigned.ipa`, all identical; released as `build-83` — "Cellu 55.0 (build 83)" — on `aloayeigueh-stack` (id `465704873`, asset `892268708`), `n2dckjj6nn-arch` (id `473547475`, asset `892269282`), `ALoayyeee` (id `485405232`, asset `892269870`) and `soryrdh` (id `485405377`, asset `892270279`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
-- **2026-12-16, build #82 / 54.5: the Persona Detect now button reads the store, reports and frees its probe** (code `17c7bd4` on `n2dckjj6nn-arch` and `soryrdh`; the nine changed files on `aloayeigueh-stack` through the Git Data API as one commit `90c6ae70`; run `49884281693` / run number 260 on `aloayeigueh-stack`, dispatched by `build-public.ps1`): the owner asked to apply fixes 1–4 of the build 81 Persona Detect now audit and ship the next version. (1) `SiloEditorView` takes the `SiloStore` as `@ObservedObject` and reads `store.proxies` and `store.directRegion` instead of a `@State proxies` snapshot and captured values, so a proxy added or edited from Connection → Proxies shows up in Persona at once and Detect now probes that proxy; `SiloListView` (new and edit) and `SettingsView` (Links) pass the store only. (2) A direct Cellu now has `detectingDirect` (spinner, button disabled while running) and `directNote`, which shows the detected place or the probe's error under the Persona rows; `SiloStore.detectDirectRegion` accepts `completion: ((ProxyProbeError?) -> Void)?` and passes the failure `outcome` to waiters (`BrowserScreen` updated), so a failed direct probe is no longer silent. (3) `ProxyProbeSession` has `noAnswerMessage` and `badAnswerMessage`: a direct probe says "The connection did not answer. Check your internet connection and try again." or "The server answered, but not with a location."; a proxy probe keeps the proxy wording; `didFail`/`didFailProvisionalNavigation` finish with `noAnswerMessage` instead of running out of endpoints. (4) `ProxyProbe.sessions` is `[UUID: ProxyProbeSession]`; `run` uses a fresh id and the completion removes by id without capturing the session, so the retain cycle and leaked web view are gone. Checks 9x updated to 54.5 and 9as–9av added; `node Tools/check-injected-js.mjs` passes (16 scripts) and `bash scripts/isolation-check.sh` passes. `BUILD_NUMBER` set to 82 on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 54.5. **IPA 2,714,744 bytes, md5 `4c1afe37915b985f08130125b6545e41`**, plist 54.5, `SelfCheck/` folder in the bundle, binary carries the new probe messages; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and `silo-ios\artifacts\build-260\Silo-unsigned.ipa`, all identical; released as `build-82` — "Cellu 54.5 (build 82)" — on `aloayeigueh-stack` (id `465525256`, asset `892123800`), `n2dckjj6nn-arch` (id `473547541`, asset `892124957`), `ALoayyeee` (id `485359948`, asset `892126306`) and `soryrdh` (id `485360325`, asset `892127619`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
+- **2026-12-19, build #95 / 60.0: the exit region is searched once and never while inside a Cellu** (code `0016384` on `ALoayye`, `n2dckjj6nn-arch` and `soryrdh`; one commit `16fba11b` on `aloayeigueh-stack` through the Git Data API; run `50473418577` / run number 76 on `soryrdh`): the owner asked that the exit-region check stop while they are inside a Cellu and search only once. `SiloStore` tracks how many Cellu screens are on screen (`enterCellu` / `leaveCellu`); an automatic direct or proxy exit search does not start while a Cellu is on screen, and the automatic direct search runs only once per launch (`directExitSearched`). `BrowserScreen` no longer asks for the exit region when it opens a Cellu or a tab; only a page that is waiting for an unknown exit asks, through `required: true`. A changed direct exit answer that arrives while a Cellu is open is saved at once and applied when the Cellu closes, so the open page is not rebuilt under the reader. `SiloApp` no longer asks again on every return to the foreground. Checks 9ci–9cm added, 9h, 9j, 9t and 9x updated; `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes (16 scripts). `BUILD_NUMBER` set to 95 on all four accounts; `MARKETING_VERSION` is 60.0. **IPA 2,770,902 bytes, md5 `693dc63559212545e847d30aa1a63981`**, plist 60.0, `SelfCheck/` folder present; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\\artifacts\\build-76\\Silo-unsigned.ipa`, all identical; released as `build-95` — "Cellu 60.0 (build 95)" — on `aloayeigueh-stack` (id `467650914`, asset `905498521`), `n2dckjj6nn-arch` (id `473546360`, asset `905499103`), `ALoayyeee` (id `488989869`, asset `905499666`) and `soryrdh` (id `488972963`, asset `905500250`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
+- **2026-12-18, build #85 / 56.0: a minimized Cellu is frozen and its internet is cut** (code `ffc8a39` on `n2dckjj6nn-arch`, `soryrdh` and `ALoayye`; one commit `7468ddc` on `aloayeigueh-stack` through the Git Data API; run `50226120631` / run number 59 on `soryrdh`, dispatched by `build-public.ps1`): the owner asked that minimizing out of a Cellu "freeze it completely, cut the internet, nothing goes to the cellu until i go back into it". `BrowserModel.freeze()` stops loading, suspends all media playback (`setAllMediaPlaybackSuspended(true, completionHandler: nil)`) and removes the web view from its superview, so WebKit's inactive scheduling policy (`.suspend`, set explicitly on the configuration) fully pauses JavaScript and layout; `BrowserSessions.freeze(_:)` also swaps the Cellu store's `proxyConfigurations` for a dead local HTTP proxy on `127.0.0.1:9` with `allowFailover = false`, so any request that still tries to leave dies at once. `BrowserScreen` calls freeze on Minimize (onDisappear) and when the app goes to the background, and calls `store.sessions.thaw(silo.id)` on open (onAppear / active), which restores the real proxy and resumes media; the same web view is put back on screen, with its DOM, history and scroll. Checks 9bo–9bs added, 9x updated to 56.0; `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes. `BUILD_NUMBER` set to 85 on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 56.0. **IPA 2,755,825 bytes, md5 `5f7d9dc2803c850c906935da9af7810f`**, plist 56.0, `SelfCheck/` folder in the bundle; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\artifacts\build-59\Silo-unsigned.ipa`, all identical; released as `build-85` — "Cellu 56.0 (build 85)" — on `aloayeigueh-stack` (id `465803259`, asset `899405460`), `n2dckjj6nn-arch` (id `473547363`, asset `899405850`), `ALoayyeee` (id `487408213`, asset `899406281`) and `soryrdh` (id `487405348`, asset `899406644`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
+- **2026-12-17, build #84 / 55.5: the audit fixes are applied** (code `cd576e0` on `n2dckjj6nn-arch` and `soryrdh`; one commit `f97bb54` on `aloayeigueh-stack`; run `50177736878` / run number 264 on `aloayeigueh-stack`, dispatched by `build-public.ps1`; both `macos-15-intel` and `macos-26` legs succeeded, no Swift compile errors): the owner asked to close the last audit gaps and build on CI. (1) `SiloStore.apply(_ snapshot:)` calls `normalizeUserAgents()`, and `update` marks the new variant used with `assignVariant(to: &silo)` when it replaces a picked phone. (2) The worker sends machine codes `session_invalid` and `blocked`; the app ends a session only on those codes. (3) The worker clamps `savedAt` to server time ±300 s. (4) Export origins always come from the app-loaded origin; `isAllowedOrigin` needs a dotted host and blocks reserved IPv4 ranges. (5) History strips query and fragment with `pageWithoutSecrets`. (6) `discardStore` and `clearAllData` call `BrowserTabs.forget`. (7) A popup opens only from a tapped link, and non-web links allowlist `mailto`, `tel` and `sms`. (8) The shared user-agent check also compares retired rows. (9) A dialog drops its background observer when answered. Checks 9bd–9bn added; `bash scripts/isolation-check.sh` passes and `node --check Backend/src/worker.js` passes. `BUILD_NUMBER` set to 84 on `n2dckjj6nn-arch`, `soryrdh` and `aloayeigueh-stack`; `MARKETING_VERSION` is 55.5. **IPA 2,708,178 bytes, md5 `110a484880fae21f28c24c55185a250a`**, plist 55.5, `SelfCheck/` folder in the bundle; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa` and `silo-ios\artifacts\build-264\Silo-unsigned.ipa`, all identical; released as `build-84` — "Cellu 55.5 (build 84)" — on `aloayeigueh-stack` (id `487149300`, asset `898278366`), `n2dckjj6nn-arch` (id `487151023`, asset `898279044`), `ALoayyeee` (id `487151169`, asset `898279679`) and `soryrdh` (id `487150240`, asset `898280173`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
+- **2026-12-16, build #83 / 55.0: the built-in Mullvad proxies are removed** (code `d46ad1a` on `n2dckjj6nn-arch` and `soryrdh`; the eight changed files on `aloayeigueh-stack` through the Git Data API as one commit `f377bd58`, deleting `Silo/Models/ProxyDefaults.swift`; run `49890994385` / run number 262 on `aloayeigueh-stack`, dispatched by `build-public.ps1`): the owner asked to remove all the Mullvad proxies. (1) `Silo/Models/ProxyDefaults.swift` (489 relays, city zones and the MULLVAD head) is deleted; nothing seeds or re-adds the list. (2) `SiloStore.removeMullvadProxies()` runs at launch and after an account pull: it drops every saved proxy whose provider is `MULLVAD` or whose host ends in `.relays.mullvad.net`, removes those ids from every Cellu's `proxyIDs`, clamps `activeProxyIndex` and discards the Cellu's session, so a Cellu that used one goes back to the device's own connection; `snapshot()` also filters them out so sync never uploads one. (3) Both proxy screens (`ProxyListView`, `SiloProxiesView`) no longer draw the MULLVAD section. Checks 9x updated to 55.0 and 9aw–9ay added; `node Tools/check-injected-js.mjs` passes (16 scripts) and `bash scripts/isolation-check.sh` passes. `BUILD_NUMBER` set to 83 on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 55.0. **IPA 2,701,594 bytes, md5 `fc7c6869ef88159a5359603989fa5733`**, plist 55.0 (no 54.5), `SelfCheck/` folder in the bundle; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa` and `silo-ios\artifacts\build-262\Silo-unsigned.ipa`, all identical; released as `build-83` — "Cellu 55.0 (build 83)" — on `aloayeigueh-stack` (id `465704873`, asset `892268708`), `n2dckjj6nn-arch` (id `473547475`, asset `892269282`), `ALoayyeee` (id `485405232`, asset `892269870`) and `soryrdh` (id `485405377`, asset `892270279`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
+- **2026-12-16, build #82 / 54.5: the Persona Detect now button reads the store, reports and frees its probe** (code `17c7bd4` on `n2dckjj6nn-arch` and `soryrdh`; the nine changed files on `aloayeigueh-stack` through the Git Data API as one commit `90c6ae70`; run `49884281693` / run number 260 on `aloayeigueh-stack`, dispatched by `build-public.ps1`): the owner asked to apply fixes 1–4 of the build 81 Persona Detect now audit and ship the next version. (1) `SiloEditorView` takes the `SiloStore` as `@ObservedObject` and reads `store.proxies` and `store.directRegion` instead of a `@State proxies` snapshot and captured values, so a proxy added or edited from Connection → Proxies shows up in Persona at once and Detect now probes that proxy; `SiloListView` (new and edit) and `SettingsView` (Links) pass the store only. (2) A direct Cellu now has `detectingDirect` (spinner, button disabled while running) and `directNote`, which shows the detected place or the probe's error under the Persona rows; `SiloStore.detectDirectRegion` accepts `completion: ((ProxyProbeError?) -> Void)?` and passes the failure `outcome` to waiters (`BrowserScreen` updated), so a failed direct probe is no longer silent. (3) `ProxyProbeSession` has `noAnswerMessage` and `badAnswerMessage`: a direct probe says "The connection did not answer. Check your internet connection and try again." or "The server answered, but not with a location."; a proxy probe keeps the proxy wording; `didFail`/`didFailProvisionalNavigation` finish with `noAnswerMessage` instead of running out of endpoints. (4) `ProxyProbe.sessions` is `[UUID: ProxyProbeSession]`; `run` uses a fresh id and the completion removes by id without capturing the session, so the retain cycle and leaked web view are gone. Checks 9x updated to 54.5 and 9as–9av added; `node Tools/check-injected-js.mjs` passes (16 scripts) and `bash scripts/isolation-check.sh` passes. `BUILD_NUMBER` set to 82 on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 54.5. **IPA 2,714,744 bytes, md5 `4c1afe37915b985f08130125b6545e41`**, plist 54.5, `SelfCheck/` folder in the bundle, binary carries the new probe messages; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa` and `silo-ios\artifacts\build-260\Silo-unsigned.ipa`, all identical; released as `build-82` — "Cellu 54.5 (build 82)" — on `aloayeigueh-stack` (id `465525256`, asset `892123800`), `n2dckjj6nn-arch` (id `473547541`, asset `892124957`), `ALoayyeee` (id `485359948`, asset `892126306`) and `soryrdh` (id `485360325`, asset `892127619`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
 - **2026-12-16, build #81 / 54.0: four more ways two Cellus could be linked closed** (code
   `db67e18` on `n2dckjj6nn-arch` and `soryrdh`; the seven changed files on `aloayeigueh-stack`
   through the Git Data API as one commit `97b4a626`; run `49756755534` / run number 258 on
@@ -940,7 +941,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 54.0.
   **IPA 2,717,123 bytes, md5 `c41c0254eeeb5dfb081d8eedd150bb98`**, plist 54.0, `SelfCheck/`
   folder in the bundle, binary carries `PluralRules`, `RelativeTimeFormat`, `Segmenter` and
-  `toLocaleLowerCase`; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and
+  `toLocaleLowerCase`; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa` and
   `silo-ios\artifacts\build-258\Silo-unsigned.ipa`, all identical; released as `build-81` —
   "Cellu 54.0 (build 81)" — on `aloayeigueh-stack` (id `464411377`), `n2dckjj6nn-arch` (id
   `473547673`), `ALoayyeee` (id `484508827`) and `soryrdh` (id `484500099`), and the asset
@@ -970,7 +971,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   `ALoayyeee`; `MARKETING_VERSION` is 53.5. **IPA 2,714,984 bytes, md5
   `97c9d5ce2e9199c446289242520c1380`**, plist 53.5, `SelfCheck/` folder in the bundle, binary
   carries `Service worker registration is not available` and `canonicalIPv6`; on
-  `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and
+  `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa` and
   `silo-ios\artifacts\build-256\Silo-unsigned.ipa`, all identical; released as `build-80` —
   "Cellu 53.5 (build 80)" — on `aloayeigueh-stack` (id `464401051`), `n2dckjj6nn-arch` (id
   `473547740`), `ALoayyeee` (id `484437940`) and `soryrdh` (id `484438025`), and the asset
@@ -993,7 +994,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   `BUILD_NUMBER` set to 79 on `n2dckjj6nn-arch`, `soryrdh` and `aloayeigueh-stack` (visibility
   unchanged: private, public, public); `MARKETING_VERSION` is 53.0. **IPA 2,711,640 bytes, md5
   `3d02e891d9d814761767e8f5ffa99993`**, plist 53.0 (no 52.5), binary carries `New visitor, same
-  network` and `ExitNetwork`; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa`
+  network` and `ExitNetwork`; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`
   and `silo-ios\artifacts\build-241\Silo-unsigned.ipa`, all identical; released as `build-79` —
   "Cellu 53.0 (build 79)" — on `aloayeigueh-stack` (id `464392704`, asset `888965895`),
   `n2dckjj6nn-arch` (id `473547858`, asset `888966329`), `ALoayyeee` (id `484340075`, asset
@@ -1021,8 +1022,8 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   only user agent, canvas, GPU, audio, cores and storage; `clockScript` is removed. Checks 1a, 9h,
   9p, 22f updated and 9y–9ad added; `bash scripts/isolation-check.sh` passes. `BUILD_NUMBER` set to
   78 on the three accounts, `MARKETING_VERSION` is 52.5. **IPA 2,697,652 bytes, md5
-  `45016cfb70ef6b2ada389221a9e018ba`**, plist 52.5 (no 52.0), on `G:\My Drive\Cellu.ipa`,
-  `silo-ios\artifacts\Silo-unsigned.ipa` and `silo-ios\artifacts\build-235\Silo-unsigned.ipa`, all
+  `45016cfb70ef6b2ada389221a9e018ba`**, plist 52.5 (no 52.0), on `G:\\My Drive\\Cellu.ipa`,
+  `silo-ios\\artifacts\\Silo-unsigned.ipa` and `silo-ios\artifacts\build-235\Silo-unsigned.ipa`, all
   identical; released as `build-78` — "Cellu 52.5 (build 78)" — on `aloayeigueh-stack` (id
   `464354938`), `n2dckjj6nn-arch` (id `473547919`), `ALoayyeee` (id `484293735`) and `soryrdh` (id
   `484293819`), and the asset downloaded back from all four accounts hashed the same. **Runtime
@@ -1046,8 +1047,8 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   used only when neither the proxy exit nor the direct exit is known. Checks 9g and 9j updated for
   the new code and 9t–9x added in `isolation-check.sh`; `bash scripts/isolation-check.sh` passes.
   `BUILD_NUMBER` set to 77 on the three accounts, `MARKETING_VERSION` is 52.0. **IPA 2,682,085 bytes,
-  md5 `cd072a5bfed2ad71b8fc1abf53ca24ce`**, plist 52.0 (no 51.5), on `G:\My Drive\Cellu.ipa`,
-  `silo-ios\artifacts\Silo-unsigned.ipa` and `silo-ios\artifacts\build-227\Silo-unsigned.ipa`, all
+  md5 `cd072a5bfed2ad71b8fc1abf53ca24ce`**, plist 52.0 (no 51.5), on `G:\\My Drive\\Cellu.ipa`,
+  `silo-ios\\artifacts\\Silo-unsigned.ipa` and `silo-ios\artifacts\build-227\Silo-unsigned.ipa`, all
   identical; released as `build-77` — "Cellu 52.0 (build 77)" — on `aloayeigueh-stack`,
   `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`, and the asset downloaded back from
   `aloayeigueh-stack` hashed the same. **Runtime unverified: no Mac, no device.**
@@ -1068,7 +1069,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   card whose usable proxy has no exit shows an orange triangle and `Exit not detected` instead of the proxy
   name. Checks 9n–9s in `isolation-check.sh`. The first run (`49444449901`) failed to compile (`= []` for a
   dictionary) and `2c2e945` fixed it. **IPA 2,681,304 bytes, md5 `abbf920311d8a18e202b0cab58f06b23`**, plist
-  `51.5`, on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and
+  `51.5`, on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa` and
   `silo-ios\artifacts\build-76\`; the asset downloaded back from all four accounts hashed the same;
   released as `build-76` — "Cellu 51.5 (build 76)" — on `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee`
   and `soryrdh`. The ten changed files went into `aloayeigueh-stack` through the contents API; `04478d4` and
@@ -1083,7 +1084,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   expected zone. Check every Cellu shows the same line under each Cellu, and a Cellu that is
   otherwise new gets a red flag icon when its clock mismatches. Checks 9l and 9m in
   `isolation-check.sh`. **IPA 2,660,313 bytes, md5 `4bb82a88f117fed9ba0815261269e400`**, plist `51.0`,
-  on `G:\My Drive\Cellu.ipa` and in `silo-ios\artifacts\` (all copies the same md5, and the assets
+  on `G:\\My Drive\\Cellu.ipa` and in `silo-ios\artifacts\` (all copies the same md5, and the assets
   downloaded back from all four accounts hashed the same), released as `build-75` — "Cellu 51.0
   (build 75)" — on `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`. Built on
   `aloayeigueh-stack` run `49437090792`; the six changed files went in through the contents API
@@ -1101,7 +1102,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   `CelluCheck` (Test this Cellu / Check every Cellu) now reads `silo.matched(...)` — it used to
   inject the stored book, so the check reported the phone's own clock. Checks 9g–9k in
   `isolation-check.sh`. **IPA 2,649,309 bytes, md5 `f9b0cca6f802f85e9f09ed1fd5cce067`**, plist `50.5`,
-  on `G:\My Drive\Cellu.ipa` and in `silo-ios\artifacts\` (all copies the same md5, and the assets
+  on `G:\\My Drive\\Cellu.ipa` and in `silo-ios\artifacts\` (all copies the same md5, and the assets
   downloaded back from all four accounts hashed the same), released as `build-74` — "Cellu 50.5
   (build 74)" — on `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`. The build came
   from `aloayeigueh-stack` run `49374969037` (success); the nine changed files went in through the
@@ -1130,7 +1131,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   clock. The check page has a `Clock` row that reads all five clocks at once, and
   `isolation-check.sh` has 9e and 9f for it. **IPA 2,645,739 bytes, md5
   `5ccd94f3820eb8f0600d70c28ef21e5c`**, plist `50.0` (the bundle carries 50.0 and not 49.5), on
-  `G:\My Drive\Cellu.ipa` and in `silo-ios\artifacts\` (every copy the same md5, and the asset
+  `G:\\My Drive\\Cellu.ipa` and in `silo-ios\artifacts\` (every copy the same md5, and the asset
   downloaded back from `aloayeigueh-stack` hashed the same), released as `build-73` — "Cellu 50.0
   (build 73)" — on `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`.
   **How it was built:** six dispatches on `n2dckjj6nn-arch` and `soryrdh` were refused before a step
@@ -1159,7 +1160,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   the text over. `ISOLATION-AUDIT.md` says exactly that, and `scripts/isolation-check.sh` gained check
   `9d` (no read is ever served). Built from `ef29293` on `n2dckjj6nn-arch` run #72 (repo public for the
   run, private again), **IPA 2,642,904 bytes, md5 `6ada77222864a5d3990d60d2d957904d`**, plist `49.5`, on
-  `G:\My Drive\Cellu.ipa` and in `silo-ios\artifacts\` (every copy the same md5), released as `build-72`
+  `G:\\My Drive\\Cellu.ipa` and in `silo-ios\artifacts\` (every copy the same md5), released as `build-72`
   — "Cellu 49.5 (build 72)" — on `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`; the
   asset downloaded back from `aloayeigueh-stack` hashed to the same md5. Two runs came before it: run #70
   (the push) and run #71 (the dispatch) were both cancelled at the start — the repository was switched
@@ -1179,7 +1180,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   rewrites the title and notes of a release whose tag already existed (the `build-69` tag was left from
   an older build on two accounts, and the reused release was titled "Silo build 69"). Built from
   `ec8ab9f` on `n2dckjj6nn-arch` run #69 (repo public for the run, private again), **IPA 2,642,849
-  bytes, md5 `262ddce4765a8ac699e6b53cad50e367`**, plist `49.0`, on `G:\My Drive\Cellu.ipa` and in
+  bytes, md5 `262ddce4765a8ac699e6b53cad50e367`**, plist `49.0`, on `G:\\My Drive\\Cellu.ipa` and in
   `silo-ios\artifacts\` (every copy the same md5), released as `build-69` — "Cellu 49.0 (build 69)" — on
   `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`; the asset downloaded back from
   `aloayeigueh-stack` hashed to the same md5. Pushed to all four accounts. **Runtime unverified: no Mac,
@@ -1208,7 +1209,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   phone's release.** `UserAgentPool.pickerPositions` drops every row newer than `installedRelease`, and
   keeps the whole list only when the pool holds none at or below it. Built from `d303098` on
   `n2dckjj6nn-arch` run #67 (repo public for the run, private again), **IPA 2,641,873 bytes, md5
-  `9254f30e2d9de071590009230f8084cf`**, plist `48.5`, on `G:\My Drive\Cellu.ipa` and in
+  `9254f30e2d9de071590009230f8084cf`**, plist `48.5`, on `G:\\My Drive\\Cellu.ipa` and in
   `silo-ios\artifacts\` (every copy the same md5), released as `build-62` — "Cellu 48.5 (build 62)" — on
   `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`; the asset downloaded back from
   `aloayeigueh-stack` hashed to the same md5. Three attempts came before it: `soryrdh` run #36 and
@@ -1223,7 +1224,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   the matched values, and `matchesConnection` is turned on, so the rows read the detected country at once
   and every Cellu on that proxy follows the same answer. A Location row is now shown for a proxied Cellu
   too. Built from `4ff0efd` on `soryrdh` run #34 (repo public for the run, private again), **IPA 2,634,520
-  bytes, md5 `a4bfa7f1e9119b24dead4ea9351e5b0c`**, plist `48.0`, on `G:\My Drive\Cellu.ipa` and in
+  bytes, md5 `a4bfa7f1e9119b24dead4ea9351e5b0c`**, plist `48.0`, on `G:\\My Drive\\Cellu.ipa` and in
   `silo-ios\artifacts\` (every copy the same md5), released as `build-61` — "Cellu 48.0 (build 61)" — on
   `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`; the asset downloaded back hashed to
   the same md5. **Runtime unverified: no Mac, no device.**
@@ -1240,7 +1241,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   46.6% over 650), and all **988 audio sums and sample patterns are distinct**, the closest two sums 0.001265
   apart, the closest two gains 607 millionths apart. `scripts/isolation-check.sh` has 28a–28e (**77 checks,
   all passing**). **IPA 2,628,672 bytes, md5 `1cc612cac481ff4a144ff62cdc10a81e`**, plist `47.5` / version 1,
-  on `G:\My Drive\Cellu.ipa`, in `silo-ios\artifacts\`, released as `build-60` — "Cellu 47.5 (build 60)" —
+  on `G:\\My Drive\\Cellu.ipa`, in `silo-ios\artifacts\`, released as `build-60` — "Cellu 47.5 (build 60)" —
   on the four release accounts. Built from `e67fdd5` by run #32 (the push-triggered run #31 was refused for
   the account's macOS spending limit before the public switch landed; `build-public.ps1` retried and its
   dispatch succeeded). **Runtime unverified: no Mac, no device.**
@@ -1262,7 +1263,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   738 millionths apart. `Tools/canvas.test.mjs` now finds the closest pair through nearest neighbours in mean
   luminance, 40 on each side, because all 210,925 pairs take minutes; `scripts/isolation-check.sh` has
   27a–27e (**72 checks, all passing**). **IPA 2,627,869 bytes, md5 `d54094a36071e329d542759c5c9ff4bf`**, plist `47.0` / version 1, on
-  `G:\My Drive\Cellu.ipa`, in `silo-ios\artifacts\`, released as `build-59` — "Cellu 47.0 (build 59)" — on
+  `G:\\My Drive\\Cellu.ipa`, in `silo-ios\artifacts\`, released as `build-59` — "Cellu 47.0 (build 59)" — on
   the four release accounts. Built from `cfa8154` by `scripts/build-public.ps1` (repo public for the run).
   **Runtime unverified: no Mac, no device.**
 - **2026-12-12, build #56 / 46.5: every variant paints its own canvas, not just a different hash** (`1dab530`):
@@ -1281,7 +1282,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   the canvas is not compared by the app beyond `canvasSeed` — that is now seed + density + step. **New:
   `Tools/canvas.test.mjs`** runs the real patch against a fake canvas, measures the closest pair in the pool and
   fails below 2.0 or below 40% differing; CI runs it, `isolation-check.sh` has 26a–26e (67 checks). **IPA
-  2,627,561 bytes, md5 `c46d060d9bedf458234cdc3dcd365c7d`**, plist `46.5` / version 1, on `G:\My Drive\Cellu.ipa`,
+  2,627,561 bytes, md5 `c46d060d9bedf458234cdc3dcd365c7d`**, plist `46.5` / version 1, on `G:\\My Drive\\Cellu.ipa`,
   in `silo-ios\artifacts\`, released as `build-58` — "Cellu 46.5 (build 58)" — on `soryrdh`,
   `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee`. Built from `1dab530` by run #28 (15:53–16:02 UTC).
   **Run #27 failed in 3 s with 0 steps** — the same shape as the spending-limit refusal — because
@@ -1306,7 +1307,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   fails unless 400 variants give 400 distinct seeds, gains, sums and sample patterns, the same variant renders
   the same sum twice, and the three completion paths agree. CI runs it before XcodeGen; `isolation-check.sh` has
   25a–25e (62 checks, all passing). **IPA 2,627,057 bytes, md5 `8bb0718a585121322b0bf4a14ac6a140`**, plist `46.0`
-  / version 1, on `G:\My Drive\Cellu.ipa`, in `silo-ios\artifacts\` (three names, same bytes), and released as
+  / version 1, on `G:\\My Drive\\Cellu.ipa`, in `silo-ios\artifacts\` (three names, same bytes), and released as
   `build-57` — "Cellu 46.0 (build 57)" — on `soryrdh`, `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee`.
   Built from `618ce1e` by run #24 on `soryrdh` (15:04–15:13 UTC, 9 minutes wall), the repo public for that
   window and private again after. The workflow now reads `MARKETING_VERSION` and titles the release
@@ -1328,7 +1329,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   `yandex.ru/metrika`, `connect.facebook.net`). `Tools/lists.test.mjs` pins both halves — the converter's
   decisions on a fixture, and that the shipped file carries no widened host — CI runs it before the build, and
   `scripts/isolation-check.sh` has 24a–24e (57 checks, all passing). **IPA 2,625,936 bytes, md5
-  `89c992f9f235be2b9b8beaa8cdb27b30`**, plist `45.5` / version 1, on `G:\My Drive\Cellu.ipa`, in
+  `89c992f9f235be2b9b8beaa8cdb27b30`**, plist `45.5` / version 1, on `G:\\My Drive\\Cellu.ipa`, in
   `silo-ios\artifacts\` (three names, same bytes), and released as `build-56` — "Cellu 45.5 (build 56)" — on
   `soryrdh`, `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee`, so every copy's `/releases/latest` is this
   build. Built from `718e555` by run #22 on `soryrdh` (13:32–13:40 UTC, 8 minutes wall).
@@ -1373,7 +1374,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   similar" the owner asked to remove in build #50, and no font metrics or canvas hashes of real iPhones can
   be had without the phones. The IP-to-country half of the geo table needs a licensed database; what a page
   actually uses is country to persona, and that is what grew. `scripts/isolation-check.sh` now has 52
-  checks, all passing. IPA **2,652,387 bytes, md5 15e6f145bde0d0eb7e4af8e50f12fb24**, plist 45.0, on `G:\My Drive\Cellu.ipa` and `artifacts/`;
+  checks, all passing. IPA **2,652,387 bytes, md5 15e6f145bde0d0eb7e4af8e50f12fb24**, plist 45.0, on `G:\\My Drive\\Cellu.ipa` and `artifacts/`;
   release `build-55` on `aloayeigueh-stack`. **Cost to watch:** 108k rules per Cellu compile into WebKit
   content blockers, so the first page of a new Cellu may be slower; nothing here was measured on a device.
 - **2026-12-12, build #52 / 44.5: the exit is read from this account's own server** (`4bbcc37`):
@@ -1387,7 +1388,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   `{"ip":"102.93.14.105","country_code":"NG","timezone":{"id":"Africa/Lagos"},"asn":29465,"colo":"AMS"}`.
   `/v1/health`, `/admin` and `/v1/state` still answer as before (200, 200, 401). `scripts/isolation-check.sh`
   now has 45 checks, all passing. IPA **2,223,810 bytes**, md5 **d92d146baccee0c10a25b0104c15424e**, plist
-  44.5, on `G:\My Drive\Cellu.ipa` and `artifacts/`; release `build-54` on `aloayeigueh-stack` (id
+  44.5, on `G:\\My Drive\\Cellu.ipa` and `artifacts/`; release `build-54` on `aloayeigueh-stack` (id
   `479418029`, asset `869834914`, re-downloaded identical). **A Worker cannot replace a proxy**: Cloudflare
   Workers answer HTTP only and accept no raw TCP, so SOCKS5 and CONNECT still need a server or the Mullvad
   relays. What the Worker adds is the persona answer, a place for proxy health checks, and one fewer third
@@ -1407,7 +1408,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   and `requestAdapter` returns an adapter that names no chip. A colour habit is the Cellu's own (`variant % 2`).
   Every patched function still reads as native code. `scripts/isolation-check.sh` now has 39 checks, all
   passing. Built on `soryrdh` (run `48966521947`, artifact `16613980877`), IPA **2,223,962 bytes**, md5
-  `6d8b6ffe222114f1f94514449d8b8949`, plist 44.0, on `G:\My Drive\Cellu.ipa` and `artifacts/`. Release
+  `6d8b6ffe222114f1f94514449d8b8949`, plist 44.0, on `G:\\My Drive\\Cellu.ipa` and `artifacts/`. Release
   `build-53` on `aloayeigueh-stack` (id `479402503`, asset `869758548`, re-downloaded identical). Runtime
   unverified.
 - **2026-12-12, build #50 / 43.5: every detail is checked, the pool is small and unique, 20 Cellu at a
@@ -1426,7 +1427,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   (8–27%), step, drift (4–23) and storage share, so no two slots move the same picture.
   `scripts/isolation-check.sh` now has 25 checks, all passing. Built on `soryrdh` (run `48964687760`,
   artifact `16612334452`), IPA **2,220,969 bytes**, md5 `8915184f911535aa907aa22d39e7a2cc`, plist 43.5,
-  on `G:\My Drive\Cellu.ipa` and `artifacts/`. Release `build-52` on `aloayeigueh-stack` (id
+  on `G:\\My Drive\\Cellu.ipa` and `artifacts/`. Release `build-52` on `aloayeigueh-stack` (id
   `479390871`, asset `869701908`, re-downloaded identical). **Trade-off:** a retired identity still blocks
   its slot for good, so one install can hand out 280 identities in all; after that the "No variants left"
   alert asks for a reinstall. Runtime unverified.
@@ -1445,7 +1446,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   in the app, and both are written down in `ISOLATION-AUDIT.md`. `scripts/isolation-check.sh` checks all ten
   against the source — 18 checks, all pass. Built on `soryrdh` (run `48963034170`, artifact
   `16611639233`), IPA **2,204,307 bytes**, md5 `ec896e0fce83198ee8103d9fbf1713d2`, plist 43.0, on
-  `G:\My Drive\Cellu.ipa` and `artifacts/`. Release `build-51` on `aloayeigueh-stack` (id `479379240`,
+  `G:\\My Drive\\Cellu.ipa` and `artifacts/`. Release `build-51` on `aloayeigueh-stack` (id `479379240`,
   asset `869641006`, re-downloaded identical). Runtime unverified.
 - **2026-12-12, build #48 / 42.5: no picker hands out a retired identity** (`fdaa560`): the owner asked that
   "the id picker should never enlist a retired ID". `VisitorLedger.Entry` now keeps `variantID` — the phone and
@@ -1456,7 +1457,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   new), duplicates (the copy no longer shares the original's identity) and a new launch pass
   `repairWornIdentities()` for a shelf restored or synced from elsewhere. Built on `soryrdh` (run
   `48939294760`, artifact `16602580117`). IPA **2,217,785 bytes**, md5 `2fe623c1c64300f951c6ae158d901080`,
-  plist 42.5 read from the IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release
+  plist 42.5 read from the IPA, copied to `G:\\My Drive\\Cellu.ipa` and both `artifacts/` folders. Release
   `build-50` on `aloayeigueh-stack` (id `479212543`, asset `868865252`, re-downloaded md5 identical).
   **A note on the pass:** a `git reset --hard FETCH_HEAD` in `silo-ios` threw away the uncommitted edits once;
   they were re-applied, and the first commit of this build (`5380c8b`) carries only the version bump — the code
@@ -1475,7 +1476,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   with five tabs stays open until the last view is finished. The strip shows each tab's host, `+` adds one (to
   the Cellu's home page), and a tab's menu closes it; closing the last tab leaves the Cellu. Built on
   `soryrdh` (run `48937974121`, artifact `16600344670`). IPA **2,211,241 bytes**, md5
-  `f9407be9ef75540ec1b9beaed47d9dc1`, plist 42.0 read from the IPA, copied to `G:\My Drive\Cellu.ipa` and
+  `f9407be9ef75540ec1b9beaed47d9dc1`, plist 42.0 read from the IPA, copied to `G:\\My Drive\\Cellu.ipa` and
   both `artifacts/` folders. Release `build-49` on `aloayeigueh-stack` (id `479204998`, asset `868825836`,
   re-downloaded md5 identical). Runtime unverified.
 - **2026-12-12, build #46 / 41.5: an identity that is given up is kept as retired** (`854d23f`): the owner
@@ -1488,7 +1489,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   later reading. A Cellu keeps its proxy when it takes a new identity, so `sameExit` ignores its own rows.
   The unused `VisitorLedger.clear()` is gone. Built on `soryrdh` by the push (run `48934156986`, artifact
   `16599774240`). IPA 2,179,518 bytes, md5 `83ccaf156b0efe9d6fbb3ecd2e8e1f21`, `CFBundleShortVersionString`
-  41.5 read from the plist inside the IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders.
+  41.5 read from the plist inside the IPA, copied to `G:\\My Drive\\Cellu.ipa` and both `artifacts/` folders.
   Release `build-48` on `aloayeigueh-stack` carries it (id `479183477`, asset `868707567`, re-downloaded md5
   identical). Runtime unverified.
 - **2026-12-12, build #45 / 41.0: no Cellu is made by the app** (`716b452`): the owner asked that "no cellu
@@ -1499,7 +1500,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   shelf reads "No Cellu yet. Tap + to make one." The `Default` in `loadDefaultBookTemplate()` is a blueprint,
   not a book on the shelf, and it stays. Built on `soryrdh` by the push (run `48931159339`, artifact
   `16598681281`). IPA 2,175,336 bytes, md5 `5644fa683aa2a2e770edf540dd805677`, `CFBundleShortVersionString`
-  41.0 read from the plist inside the IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders.
+  41.0 read from the plist inside the IPA, copied to `G:\\My Drive\\Cellu.ipa` and both `artifacts/` folders.
   Release `build-47` on `aloayeigueh-stack` carries it (id `479165610`, asset `868613571`, re-downloaded md5
   identical). Runtime unverified.
 - **2026-12-12, build #44 / 40.5: the check can fix a repeat** (`cbf2c45`): the owner asked to "use it to
@@ -1513,7 +1514,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   `CelluCheck` now settles once — after the reading, the address (with an 8-second cap on the probe) and its
   one ledger row — so a check leaves exactly one record. Built on `soryrdh` by the push (run `48929508029`,
   artifact `16597930209`). IPA 2,175,495 bytes, md5 `9160786006181d3d53bc272f13bede01`,
-  `CFBundleShortVersionString` 40.5 read from the plist inside the IPA, copied to `G:\My Drive\Cellu.ipa`
+  `CFBundleShortVersionString` 40.5 read from the plist inside the IPA, copied to `G:\\My Drive\\Cellu.ipa`
   and both `artifacts/` folders. Release `build-46` on `aloayeigueh-stack` carries it (id `479153441`,
   asset `868555989`, re-downloaded md5 identical). Runtime unverified.
 - **2026-12-12, build #43 / 40.0: Test this Cellu, with the free FingerprintJS bundled** (`f7fc8f3`): the
@@ -1531,7 +1532,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   address. The `.html`, `.js` and `.txt` land in the app bundle as resources (checked in the built IPA).
   Built on `soryrdh` by the push (run `48928335887`, artifact `16596797811`). IPA 2,141,752 bytes, md5
   `9fced2d701f1ecbccde19eacd571f792`, `CFBundleShortVersionString` 40.0 read from the plist inside the IPA,
-  copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release `build-45` on
+  copied to `G:\\My Drive\\Cellu.ipa` and both `artifacts/` folders. Release `build-45` on
   `aloayeigueh-stack` carries it (id `479145799`, asset `868517968`, re-downloaded md5 identical). Runtime
   unverified.
 - **2026-12-12, build #42 / 39.5: a new Cellu opens `https://fingerprint.com/`** (`eaa617e`): the owner
@@ -1544,7 +1545,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   value is the exact old Google address, so a page the user typed is left alone. Existing Cellus keep the
   home link they already have. Built on `soryrdh` by the push (run `48926549426`, artifact `16595339218`).
   IPA 2,071,484 bytes, md5 `798e5b9a18399f0d305074ecb8265147`, `CFBundleShortVersionString` 39.5 read from
-  the plist inside the IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release
+  the plist inside the IPA, copied to `G:\\My Drive\\Cellu.ipa` and both `artifacts/` folders. Release
   `build-44` on `aloayeigueh-stack` carries it (id `479138518`, asset `868483177`, re-downloaded md5
   identical). Runtime unverified.
 - **2026-12-12, build #41 / 39.0: the next Cellu's phone cannot be known in advance** (`50ca117`): the
@@ -1555,7 +1556,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   holds and to strings no book wears, so the draw stays a new phone and the order is gone. The `gap`
   helper lost its last caller and is deleted. Built on `soryrdh` by the push (run `48925145033`, artifact
   `16595123724`). IPA 2,071,138 bytes, md5 `f014516888f862d1977b49caf42db960`,
-  `CFBundleShortVersionString` 39.0 read from the plist inside the IPA, copied to `G:\My Drive\Cellu.ipa`
+  `CFBundleShortVersionString` 39.0 read from the plist inside the IPA, copied to `G:\\My Drive\\Cellu.ipa`
   and both `artifacts/` folders. Release `build-43` on `aloayeigueh-stack` carries it (id `479130445`,
   asset `868441107`, re-downloaded md5 identical). Runtime unverified.
 - **2026-12-12, build #40 / 38.5: a new Cellu never wears a phone another Cellu wears** (`4b43dee`): the
@@ -1569,7 +1570,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   strings, because a Safari agent names the release and not the phone, so beyond the ninth Cellu only the
   canvas and audio pair is new. Built on `soryrdh` by the push (run `48923744574`, artifact `16595120637`).
   IPA 2,071,016 bytes, md5 `91250e85c5d043e6b4911cbbc2eded13`, `CFBundleShortVersionString` 38.5 read from
-  the plist inside the IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release
+  the plist inside the IPA, copied to `G:\\My Drive\\Cellu.ipa` and both `artifacts/` folders. Release
   `build-42` on `aloayeigueh-stack` carries it (id `479120497`, asset `868393160`, re-downloaded md5
   identical). Runtime unverified.
 - **2026-12-12, build #39 / 38.0: every Cellu gets its own device ID number** (`6480813`): the owner asked
@@ -1584,7 +1585,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   next launch, which moves its printed ID once. Built on `soryrdh` — the first run triggered by a push
   there (run `48911231354`, artifact `16587459773`). IPA 2,071,875 bytes, md5
   `481368538e809a585dd9efc5790b9b23`, `CFBundleShortVersionString` 38.0 read from the plist inside the
-  IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release `build-41` on
+  IPA, copied to `G:\\My Drive\\Cellu.ipa` and both `artifacts/` folders. Release `build-41` on
   `aloayeigueh-stack` carries it (id `479052144`, asset `868064818`, re-downloaded md5 identical). Runtime
   unverified.
 - **2026-12-12, accounts: a fourth GitHub account now pushes and builds** — `soryrdh` (id 368060687).
@@ -1615,7 +1616,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   is not the 440×956 of that model does nothing, and the book takes a normal phone instead. Compiled on
   `ALoayye` (run `48907019740`, artifact `16587315529`). IPA 2,068,227 bytes, md5
   `ca9bf5dca841a0d2f4041795bd8b503d`, `CFBundleShortVersionString` 37.5 read from the plist inside the
-  IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release `build-40` on
+  IPA, copied to `G:\\My Drive\\Cellu.ipa` and both `artifacts/` folders. Release `build-40` on
   `aloayeigueh-stack` carries the IPA (asset `867985700`, re-downloaded md5 identical). Runtime unverified.
 - **2026-12-12, build #37 / 37.0: device mode's own visitor ID now really runs** (`24e3691`): build #36 / 36.5
   added `canvasPatch` and `audioPatch` to device mode, but that change could not run. Device mode is the
@@ -1628,7 +1629,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   (`compatibilityMode` → `Plain WebKit`, else `deviceMode || antiFingerprinting` → `This Cellu's own`).
   Compiled on `ALoayye` (run `48904048949`, artifact `16585068947`). IPA 2,064,635 bytes, md5
   `9694cef217b78f702f161531531a5e2c`, `CFBundleShortVersionString` 37.0 read from the plist inside the
-  IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release `build-39` on
+  IPA, copied to `G:\\My Drive\\Cellu.ipa` and both `artifacts/` folders. Release `build-39` on
   `aloayeigueh-stack` carries the IPA (asset `867886944`, re-downloaded md5 identical). Runtime unverified.
 - **2026-12-12, build #36 / 36.5: every new Cellu is a new visitor ID, device mode included** (`9aa25dc`):
   the owner asked that each new Cellu always produce a new visitor ID. A new Cellu already took a phone
@@ -1644,7 +1645,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   layer is off still shares the phone's visitor ID with Safari, because there is no noise to give it.
   Compiled on `ALoayye` (run `48901891980`). IPA 2,064,617 bytes, md5
   `cd821bf1ec5f75ff27fd044f9ed4470e`, `CFBundleShortVersionString` 36.5 read from the plist inside the
-  IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release `build-38` on
+  IPA, copied to `G:\\My Drive\\Cellu.ipa` and both `artifacts/` folders. Release `build-38` on
   `aloayeigueh-stack` carries the IPA (asset `867836170`, re-downloaded md5 identical). Runtime
   unverified.
 - **2026-12-11, build #35 / 36.0: each Cellu reports the time zone of the city its traffic leaves from**
@@ -1662,7 +1663,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   zone still comes from its probe. Compiled on `ALoayye` (run `48898518376`, attempt 2; attempt 1 died in
   `brew install xcodegen`, not in the code). IPA 2,064,170 bytes, md5
   `4145307fbca64ecf885708db847078f4`, `CFBundleShortVersionString` 36.0 read from the plist inside the
-  IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release `build-37` on
+  IPA, copied to `G:\\My Drive\\Cellu.ipa` and both `artifacts/` folders. Release `build-37` on
   `aloayeigueh-stack` carries the IPA (asset `867787281`, re-downloaded md5 identical). Runtime
   unverified. A commit named `1f9574f` ("A Cellu clock no longer waits on the exit probe (build 35 /
   36.0)") came from another session on the two owner repos and changed only `.gitignore`; the work
@@ -1676,7 +1677,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   background so the words stay readable over the page, and they take no touches when none is shown. The
   page box is the area between the safe-area top and the bottom bar and never changes size. Compiled on
   `ALoayye` (run `48756280889`). IPA 2,060,447 bytes, md5 `fad625af592920a36778cef3878b5b3a`,
-  `CFBundleShortVersionString` 35.5 read from the plist inside the IPA, copied to `G:\My Drive\Cellu.ipa`
+  `CFBundleShortVersionString` 35.5 read from the plist inside the IPA, copied to `G:\\My Drive\\Cellu.ipa`
   and both `artifacts/` folders. Release `build-36` on `aloayeigueh-stack` carries the IPA (asset
   `864732787`, re-downloaded md5 identical). Runtime unverified.
 - **2026-12-11, build #33 / 35.0: the crash on Duplicate is fixed** (`6a4e0f2`): the owner reported that
@@ -1689,7 +1690,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   `cacheFolderToCreate` is a thin call to it. `writeCache` had the same fault and is fixed by the same
   change. No behaviour change: same folder, same copy. Compiled on `ALoayye` (run `48754859462`). IPA
   2,057,592 bytes, md5 `eb8309cc6660e4ad4aeb835f2040a370`, `CFBundleShortVersionString` 35.0 read from the
-  plist inside the IPA, copied to `G:\My Drive\Cellu.ipa` and both `artifacts/` folders. Release `build-35`
+  plist inside the IPA, copied to `G:\\My Drive\\Cellu.ipa` and both `artifacts/` folders. Release `build-35`
   on `aloayeigueh-stack` carries the IPA (asset `864682055`, re-downloaded md5 identical). Runtime unverified.
 - **2026-12-11, build #32 / 34.5: a duplicated Cellu carries its cached files too** (`9a829fa`):
   the owner asked that a duplicate carry the cache as well as the cookies and the history. `SiloStore`
@@ -1702,7 +1703,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   copies the cache and then writes the cookies, so a page that trusts a cached file finds it first. A
   memory-only book keeps nothing on disk, so its copy has no cache to carry. Compiled on `ALoayye` (run
   `48750675787`). IPA 2,057,496 bytes, md5 `8400608d1500dbf95c93aa811af78034`, `CFBundleShortVersionString`
-  34.5, copied to `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-32` on
+  34.5, copied to `G:\\My Drive\\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-32` on
   `aloayeigueh-stack` carries the IPA (asset `864588193`). Runtime unverified.
 - **2026-12-11, build #31 / 34.0: the cookie export and import options are gone** (`141baf3`):
   the owner asked to remove the option to export and import cookies. A duplicate already carries the
@@ -1714,7 +1715,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   stays is the store side: `cookies(for:)`, `writeCookies(_:for:replacingDomainCookies:)`, `export(for:)`,
   `exportedFile(...)` and the `pendingCookies` fields, so a duplicate still copies cookies and history and the
   compartment is unchanged. Compiled on `ALoayye` (run `48749654633`). IPA 2,053,678 bytes, md5
-  `5296fcf2725ebe056e011c24ee33df7c`, `CFBundleShortVersionString` 34.0, copied to `G:\My Drive\Cellu.ipa`
+  `5296fcf2725ebe056e011c24ee33df7c`, `CFBundleShortVersionString` 34.0, copied to `G:\\My Drive\\Cellu.ipa`
   and `silo-ios/artifacts/`. Release `build-31` on `aloayeigueh-stack` carries the IPA (asset `864562845`).
   Runtime unverified.
 - **2026-12-11, build #30 / 33.5: a duplicated Cellu carries its cookies and its history** (`a6d5ce8`):
@@ -1725,7 +1726,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   takes its own phone, its own canvas and audio pair and its own store, so a page cannot join the two
   books, and a sign-out in one does not sign the other out. This reverses the earlier rule that a duplicate
   shared no cookie or login. Compiled on `ALoayye` (run `48747486336`). IPA 2,121,205 bytes, md5
-  `40bd540a2535b404fbc3d318f5e86b15`, `CFBundleShortVersionString` 33.5, copied to `G:\My Drive\Cellu.ipa`
+  `40bd540a2535b404fbc3d318f5e86b15`, `CFBundleShortVersionString` 33.5, copied to `G:\\My Drive\\Cellu.ipa`
   and `silo-ios/artifacts/`. Release `build-30` on `aloayeigueh-stack` carries the IPA (asset `864520337`).
   Runtime unverified.
 - **2026-12-11, build #29 / 33.0: the blue books button on the Notes screen draws nothing** (`8efb6fe`):
@@ -1734,7 +1735,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   its place and still opens the shelf, and it still names itself to VoiceOver as `Cellu`, so the way back
   is not lost — it is only invisible. Nothing else on that screen changed. Compiled on `ALoayye` (run
   `48746526842`). IPA 2,120,203 bytes, md5 `f373fd6ae6ddcab8d8167e21bebff00e`,
-  `CFBundleShortVersionString` 33.0, copied to `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release
+  `CFBundleShortVersionString` 33.0, copied to `G:\\My Drive\\Cellu.ipa` and `silo-ios/artifacts/`. Release
   `build-29` on `aloayeigueh-stack` carries the IPA (asset `864499884`). Runtime unverified.
 - **2026-12-11, build #28 / 32.5: a direct Cellu has a switch for its exit region, and a VPN moved while Cellu is away is noticed** (`7dfb5aa`):
   a Cellu with no proxy of its own now shows one switch in Persona, **Detect the exit region**, with a
@@ -1748,7 +1749,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   right after the tunnel changed is dropped rather than kept. Saving the switch on also grants the app-wide
   permission the Links screen shows, so the two cannot disagree. Compiled on `ALoayye` (run
   `48744902941`). IPA 2,119,719 bytes, md5 `8236f516dbb72fa65ce20866c88f4ae8`,
-  `CFBundleShortVersionString` 32.5, copied to `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release
+  `CFBundleShortVersionString` 32.5, copied to `G:\\My Drive\\Cellu.ipa` and `silo-ios/artifacts/`. Release
   `build-28` on `aloayeigueh-stack` carries the IPA (asset `864463044`). Runtime unverified.
 - **2026-12-11, build #27 / 32.0: a direct Cellu takes its persona from the exit, and a VPN on the phone is named** (`5dbf4e0`):
   a Cellu with no proxy of its own now reports the country the direct probe found — locale, time zone,
@@ -1760,7 +1761,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   page menu says it too. With nothing detected, the phone's own persona is still the fallback. Compiled on
   `ALoayye` (run `48739609088`; `f4939a8` did not compile — the HTTPS and SOCKS proxy keys are macOS only).
   IPA 2,116,440 bytes, md5 `798b030591817ccda40fcb3e93c9741b`, `CFBundleShortVersionString` 32.0, copied to
-  `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-27` on `aloayeigueh-stack` carries the
+  `G:\\My Drive\\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-27` on `aloayeigueh-stack` carries the
   IPA (asset `864334843`). Runtime unverified.
 - **2026-12-11, build #26 / 31.5: an exported cookie file carries the Cellu's history** (`9b4da9e`):
   the file gains an optional `history` list (address, title, time), read from the Cellu as the file is
@@ -1769,7 +1770,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   optional, and an older build ignores it. The editor's import line now says how many pages come with the
   file. Compiled on `ALoayye` (run `48737048325`; the first push, `04dc126`, did not compile on one long
   string). IPA 2,109,402 bytes, md5 `c737902aebf389f4a2fc1eb731fefede`, `CFBundleShortVersionString` 31.5,
-  copied to `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-26` on `aloayeigueh-stack`
+  copied to `G:\\My Drive\\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-26` on `aloayeigueh-stack`
   carries the IPA (asset `864273495`). Runtime unverified.
 - **2026-12-11, build #25 / 31.0: each Cellu keeps its own history, and the page menu opens it** (`bf38dc6`):
   the browser menu loses Forward, Share page and Clear this Cellu's data, and gains History. A page is
@@ -1777,7 +1778,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   300 entries; a reload of the newest page moves it to now instead of listing it twice. An ephemeral Cellu
   keeps its list in memory only. The list lives in `silo.history` and goes when the Cellu goes. Compiled on
   `ALoayye` (run `48733435615`). IPA 2,106,529 bytes, md5 `19973ec5642bb670e3d439253014dea1`,
-  `CFBundleShortVersionString` 31.0, copied to `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release
+  `CFBundleShortVersionString` 31.0, copied to `G:\\My Drive\\Cellu.ipa` and `silo-ios/artifacts/`. Release
   `build-25` on `aloayeigueh-stack` carries the IPA. Runtime unverified.
 - **2026-12-11, build #24 / 30.5: the reported free space drifts like a phone that fills up** (`1fc6a72`):
   30.0 gave each book its own figure, but that figure never moved, so a page reading it weeks apart saw a
@@ -1786,7 +1787,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   visit agree, capped at 90 GB. The guards are unchanged: never below the page's own usage plus 512 MB,
   never below 1 GB. Compiled on `ALoayye` (run `48720547520`, artifact `16490622702`). IPA 2,086,479 bytes,
   md5 `8676dcee13de4a254f212713c7225f41`, `CFBundleShortVersionString` 30.5, copied to
-  `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-24` on `aloayeigueh-stack` carries the
+  `G:\\My Drive\\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-24` on `aloayeigueh-stack` carries the
   IPA. Runtime unverified.
 - **2026-12-11, build #23 / 30.0: each book reports its own free space** (`f7d2eb1`): `navigator.storage.estimate()`
   was the last surface left as WebKit reported it. The reason written into the code was that the real number
@@ -1797,7 +1798,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   so only a spoofed book gets it. Guards: never below the page's own usage plus 512 MB, never below 1 GB, the
   same answer on every read. Compiled on `ALoayye` (run `48719421625`, artifact `16489489408`). IPA 2,086,256
   bytes, md5 `469a4a58c690d81b1b234a82b0893ee4`, `CFBundleShortVersionString` 30.0, copied to
-  `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-23` on `aloayeigueh-stack` carries the
+  `G:\\My Drive\\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-23` on `aloayeigueh-stack` carries the
   IPA. Runtime unverified.
 - **2026-12-11, build #22 / 29.5: a duplicate carries the web link and nothing else** (`cd56875`): the
   owner asked that a copied Cellu read as a different phone. `SiloStore.duplicate` used to clone the whole
@@ -1807,7 +1808,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   fingerprint defaults, takes a fresh phone from the pool and a fresh variant, keeps no proxy and gets a
   new empty WebKit store. Compiled on `ALoayye` (run `48717229210`, artifact `16487529039`). IPA 2,084,355
   bytes, md5 `937fab66458c51371b471812afd2e36d`, `CFBundleShortVersionString` 29.5, copied to
-  `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-22` on `aloayeigueh-stack` carries the
+  `G:\\My Drive\\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-22` on `aloayeigueh-stack` carries the
   IPA. Runtime unverified.
 - **2026-12-11, build #21 / 29.0: each Cellu takes its own agent string, and a wider shift** (`2f595ea`):
   the owner asked that each Cellu be a different phone, after the 28.5 audit showed two books sharing 98%
@@ -1820,7 +1821,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   and the scripts divide them, so no locale decimal separator can reach a page. Compiled on `ALoayye` (run
   `48715325178`, artifact `16488378737`). IPA 2,084,656 bytes, md5
   `0429dde7933bf90ae66c27a8e28418bb`, `CFBundleShortVersionString` 29.0, copied to
-  `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-21` on `aloayeigueh-stack` carries the
+  `G:\\My Drive\\Cellu.ipa` and `silo-ios/artifacts/`. Release `build-21` on `aloayeigueh-stack` carries the
   IPA. Runtime unverified.
 - **2026-12-11, build #20 / 28.5: 5,000 stored variants per phone** (`29fbf76`): **built on `ALoayye`**
   (run `48710724412`, artifact `16485701379`). A variant
@@ -1833,7 +1834,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   a slot for Cellus saved before this build, and publishes `variantsUsed`. Settings shows "Variants used N
   of 30,000"; the shelf's plus button refuses at the end and says to reinstall. IPA 2,083,429
   bytes, md5 `665ac3ffb383a31d6ccebaa2b0a400b3`, `CFBundleShortVersionString` 28.5, copied to
-  `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Pushed to all three repos. Runtime unverified.
+  `G:\\My Drive\\Cellu.ipa` and `silo-ios/artifacts/`. Pushed to all three repos. Runtime unverified.
 - **2026-12-11, build #19 / 28.0: eleven releases, and the old repo caught up** (`365cf61`): the pool is now
   11 rows over the three 6.9-inch phones — 26.0, 26.2, 27.0, 27.1, 27.2 and 27.2.1 on all three — because
   the owner asked for the extra releases. One asked-for row was left out: the 17 Pro Max on 26.2 was
@@ -1841,7 +1842,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   a Safari agent carries the release and not the model. Built green on `ALoayye` (run `48708124858`,
   artifact `16484403388`, 2,068,365 bytes) but **not downloaded**: the token in
   `.secrets/github-old.txt` was replaced at 04:51 with one for `aloayeigueh-stack`, and `ALoayye/Silo-iOS`
-  now answers 404. `G:\My Drive\Cellu.ipa` still holds build #18 / 27.5. In the same pass the new token
+  now answers 404. `G:\\My Drive\\Cellu.ipa` still holds build #18 / 27.5. In the same pass the new token
   pushed the same tree to `aloayeigueh-stack/Silo-iOS` (`637afa2..365cf61`, a fast-forward — that repo was
   20 builds behind), and its run 144 failed at once with the same billing block as the other account.
 - **2026-12-11, build #18 / 27.5: the pool is the three 6.9-inch phones** (`e918b2d`): `UserAgentPool.entries`
@@ -1851,7 +1852,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   76-entry list are rewritten. A saved Cellu on another phone still browses: `screenPosition` wraps it onto
   one of the three. CI run `48706882456` on `ALoayye` went green, artifact `16482514679`. IPA 2,076,314
   bytes, md5 `3fa02b1b5281b1d4d6f8dbe15f54accc`, `CFBundleShortVersionString` 27.5, build 6.0. Copied to
-  `G:\My Drive\Cellu.ipa` and `silo-ios/artifacts/`. Runtime unverified.
+  `G:\\My Drive\\Cellu.ipa` and `silo-ios/artifacts/`. Runtime unverified.
 - **2026-12-11, new rule: `aloayeigueh-stack` must not fall behind** (`AGENTS.md`, both copies): the owner
   asked that every change and release also goes to the `aloayeigueh-stack` repos. That account still holds
   `aloayeigueh-stack/Silo-iOS` at build-143 (2026-12-07, IPA 2,119,536 bytes, tag `build-143`), and its
@@ -1865,7 +1866,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   `ALoayye`, a fresh account with no repos. `ALoayye/Silo-iOS` was created private and the full history
   (227 commits) was pushed there; CI run `48704860567` went green on `macos-15-intel`, artifact
   `16483291907`. IPA 2,082,847 bytes, md5 `8b5ffaf962e5281871a399f81aa04d60`, `CFBundleShortVersionString`
-  27.0, `CFBundleVersion` 6.0. Copied to `G:\My Drive\Cellu.ipa` and to `silo-ios/artifacts/`. The token
+  27.0, `CFBundleVersion` 6.0. Copied to `G:\\My Drive\\Cellu.ipa` and to `silo-ios/artifacts/`. The token
   is in `.secrets/github-old.txt`. `n2dckjj6nn-arch/Silo-iOS` stays the source of truth for history but
   cannot build until its billing is fixed; pushes go to both repos. Runtime behaviour is still unverified.
 - **2026-12-11, build #17 / 27.0: the screen is the phone's own** (`41697b7`): **not built on `n2dckjj6nn-arch`** (it built on `ALoayye`; see the bullet above). CI run
@@ -2023,7 +2024,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
 - **2026-12-08, rolled back further to build #133 / 19.5 (owner's call).** `build-133` is tag commit
   `97a0322`, release asset `843937953`, 2,091,731 bytes, md5 `11165895dc440e635a9bca9e7346abc3`, plist
   **19.5**, bundle `org.iadvocacy.silo` (same as 20.5, so it installs over it). Downloaded with the old
-  account's token and copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/` copies — all
+  account's token and copied over `G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/` copies — all
   three identical; `Nook.ipa` and `TradeDesk.ipa` untouched. Git was not reverted. Built by run
   `47752282864` on `aloayeigueh-stack`. Note 133 predates the launch-crash fix (that was #132/21.5, `5472b8e`):
   if Cellu crashes on launch again, this is the reason.
@@ -2033,7 +2034,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
   `takeRecycledStore()`, recording the wipe first, and marks books on a recycled store as owed one; run 143
   finally went green on its rerun), then the owner asked for **#136 / 20.5** back. The `build-136` IPA was
   re-downloaded from its release (asset `844367199`), verified at **2,101,383 bytes**, md5
-  `60ad1c31069313154191887a241106de`, plist **20.5**, and copied over `G:\My Drive\Cellu.ipa` and both
+  `60ad1c31069313154191887a241106de`, plist **20.5**, and copied over `G:\\My Drive\\Cellu.ipa` and both
   `silo-ios/artifacts/` copies — all three identical. Git was not reverted; `main` is at `453b5db` (the
   handoff record) and the 21.5 fixes stay on GitHub (`releases/tag/build-142`). **Next build 22.0.**
 - **2026-12-07 second pass, build #128 / 21.0 (`1376945`, `f5bce0c`).** A re-read of #127's tree found
@@ -2076,7 +2077,7 @@ settings. The display name is **Cellu**; the repo, target and bundle id remain `
 - Always pass `--config` to wrangler here, or it picks up TradeDesk's root `wrangler.jsonc` and deploys the
   wrong Worker.
 - The build publishes the IPA as a **GitHub Release** (`releases/latest/download/Silo-unsigned.ipa`), and
-  the IPA also goes to `G:\My Drive\Cellu.ipa`.
+  the IPA also goes to `G:\\My Drive\\Cellu.ipa`.
 - Shipped IPA (from 2026-12-10): **2,081,555 bytes, md5 `4dd173a3fb27655d1eada66704852a40`** — build
   #10 / 24.0, tag `build-10` (`3592b30`), run `48546737656`, artifact `16404794593`; Drive and both
   `silo-ios/artifacts/` copies identical. Supersedes build #9 / 23.5 (2,081,475 / `6226d165…`), build
@@ -2684,21 +2685,25 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for device feedback on Cellu 56.0 (build 85).** It is out: IPA 2,755,825 bytes, md5
-   `5f7d9dc2803c850c906935da9af7810f`, release `build-85` on all four accounts, `G:\My Drive\Cellu.ipa`
-   refreshed. No phone has run it. Check, in this order:
-   **(a) minimizing freezes the Cellu.** Open a Cellu on a page that updates or plays media, tap Minimize,
-   and watch for some minutes: the page must send and receive nothing and play no sound. Open the Cellu
-   again: the same page must come back in place, with the same scroll and page state, not reloaded.
-   **(b) the background does the same.** With a Cellu on screen, press the phone's home button; nothing
-   from the Cellu should move until the app is in front again.
-   **(c) the build 84, 83, 82, 81, 80, 79, 78 and 77 checks still apply:** the MULLVAD section is gone,
-   old Mullvad proxies are dropped, your own proxies are unchanged, Persona Detect now reads the
-   store and reports, probe errors fit the case, workers carry the phone's pixels, Intl answers the
-   Cellu's locale, CSS and JS agree on dark or light, export/import use the phone's screen and
-   colour scheme, non-web links need a tap, blob/data/module workers are patched, the exit hold and
-   neutral persona work, the probe asks only the account server, privacy layer off keeps the leak
-   patches; a VPN move is followed and a moved proxy exit is asked again within 6 h.
+1. **Ask for device feedback on Cellu 60.0 (build 95).** It is out: IPA 2,770,902 bytes, md5
+   `693dc63559212545e847d30aa1a63981`, release `build-95` on all four accounts, `G:\\My Drive\\Cellu.ipa`
+   refreshed. No phone has run it. Check: open a Cellu and use it for a while — the exit region must not
+   be searched or the page rebuilt while you are inside a Cellu, and the exit region is searched once
+   when the app starts. A Cellu with an unknown exit still checks once before its first page opens.
+   **(a) the build 94 checks still apply:** ads and trackers stay blocked after tapping a link to another
+   page, including after a browser check ("Browser check passed"). **(b) the earlier checks still apply:**
+   when two Cellus have the same proxy ticked, the Proxies screen, the editor and Every Cellu name the
+   other Cellu; Test this Cellu warns when its active proxy is shared, and shows "Shared exit" or
+   "Shared network" when another Cellu leaves from the same address, /24, /64 or ASN; the audio gain is a
+   hundredth of a percent, the GPU answer is the phone's own, `matchMedia` follows Settings and
+   `window.webkit` is undefined; a minimized Cellu is completely dead and reopens its page; a new Cellu
+   never gets a retired visitor ID or a variant, canvas or audio reading; the picker lists every user
+   agent row; the Notes Cellu button draws nothing; the MULLVAD section is gone, old Mullvad proxies are
+   dropped, your own proxies are unchanged, Persona Detect reads the store and reports, workers carry the
+   phone's pixels, Intl answers the Cellu's locale, CSS and JS agree on dark or light, export/import use
+   the phone's screen and colour scheme, non-web links need a tap, blob/data/module workers are patched,
+   the exit hold and neutral persona work, the probe asks only the account server, privacy layer off
+   keeps the leak patches.
 2. **Ask for NOOK n115 / 45.5 device feedback.** Install the `ios-45.5` release or `G:\My Drive\Nook.ipa`
    (1,144,352 bytes, md5 `24d25c9ff62897b9791815529f172c4e`). Check: typing a word on the alphabet page
    shows no suggestion strip over the box strip; a key press buzzes and the app's **Key feedback →
@@ -2710,7 +2715,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
    left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
    makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
    downloads the IPA and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump
-   `MARKETING_VERSION` (59.5 → 60.0) and `BUILD_NUMBER` (94 → 95) first. Dispatching before the visibility
+   `MARKETING_VERSION` (60.0 → 60.5) and `BUILD_NUMBER` (95 → 96) first. Dispatching before the visibility
    lands is what killed run #70 and #71: the job dies in 3 s with 0 steps and looks exactly like the
    spending-limit refusal.
 4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
@@ -2739,6 +2744,10 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-19 — Cellu 60.0 / build 95: exit region searched once, and never while inside a Cellu
+
+The owner said Cellu checks for the exit region while they are doing something, and asked that it stop while they are inside a Cellu and search only once. Cause: automatic exit-region probes ran from several places while a Cellu was on screen — `BrowserScreen.onAppear` called `detectDirectRegion()`, `open(tab)` called `detectRegion(for:)`, `SiloApp` asked again on every return to the foreground, the path monitor asked again on a network change, and a changed answer called `refreshDirectSilos()` (or `refreshSilosUsing`) which discarded the live session and rebuilt the page under the reader. `SiloStore` now tracks how many Cellu screens are on screen (`enterCellu()` from `BrowserScreen.onAppear`, `leaveCellu()` from `onDisappear`); automatic direct and proxy probes do not start while a Cellu is on screen, and the automatic direct search runs only once per launch (`directExitSearched`). `BrowserScreen` no longer asks on open or on a new tab; only a page waiting for an unknown exit asks, through `required: true`, and Try again still uses `force: true`. A changed direct exit answer (or a cleared one) that arrives while a Cellu is on screen is saved at once and applied when the Cellu closes, so the open page is not rebuilt. `SiloApp` no longer calls `detectDirectRegion(foreground: true)`; the `foreground` flag is gone. Checks 9ci–9cm added and 9h, 9j, 9t, 9x updated; `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes (16 scripts). Code `0016384` on `ALoayye`, `n2dckjj6nn-arch` and `soryrdh`; one commit `16fba11b` on `aloayeigueh-stack` through the Git Data API. Run `50473418577` / run #76 on `soryrdh` succeeded; the build was downloaded from artifact `17304102157` (`Silo-unsigned-ipa-macos-26`) after `build-public.ps1` hung on the download. IPA 2,770,902 bytes, md5 `693dc63559212545e847d30aa1a63981`, plist 60.0, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\\artifacts\\build-76\\Silo-unsigned.ipa`, all identical; release `build-95` "Cellu 60.0 (build 95)" on all four accounts (old `467650914`, new `473546360`, ALoayyeee `488989869`, soryrdh `488972963`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
+
 ### 2026-12-19 — Cellu 59.5 / build 94: ad blocking stays on when a click opens another page
 
 The owner reported that the blocker is less effective after a tap takes them to another page. Cause: ad blocking was tied to the fingerprint presentation. A browser check stepped the presentation down to .agent or .plain and `plainRuleSets` dropped the ad and tracker lists on that host for the rest of the session; a host swap also removed every rule list in `present()` and reloaded them asynchronously while the clicked page was already loading. `BrowserModel` now keeps the rule lists separate from the presentation: `present()` swaps only scripts and user agent, `compileRules(blocking:)` chooses the full sets or the language header alone, `install` compiles every list first and swaps the set in one step, and `blockingPaused` is true only while a check is on screen. `resumeBlocking()` runs when a check passes or fails, a clicked link to another page resumes blocking before the new page loads (`decidePolicyFor navigationAction`), and a successful main-frame page after a check reloads once with the full lists (`decidePolicyFor navigationResponse`). Compatibility mode still blocks nothing. Checks 9cd–9ch added and 9x set to 59.5; `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes (16 scripts). Code `546c4b0` on `ALoayye`, `n2dckjj6nn-arch` and `soryrdh`; one commit `9d1ac1d8` on `aloayeigueh-stack` through the Git Data API. Run `50458928979` / run #74 on `soryrdh`, dispatched by `build-public.ps1`. IPA 2,769,008 bytes, md5 `084311ec61a60cce62e47cb11b8241bb`, plist 59.5, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\\artifacts\\build-74\\Silo-unsigned.ipa`, all identical; release `build-94` "Cellu 59.5 (build 94)" on all four accounts (old `467307878`, new `473546503`, ALoayyeee `488877770`, soryrdh `488871805`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
@@ -2765,7 +2774,7 @@ The owner reported that Cellu still gave out a retired visitor ID after build 88
 
 ### 2026-12-18 — Cellu 56.0 / build 88: the app is reverted to version 56.0
 
-The owner said: "revert everything back to version 56". The source tree is set back to version 56.0 (build 85, commit `ffc8a39`): builds 86, 87 and the build 88 draft are removed. Every user agent row is in the phone picker again; the build 86 user agent hand-out rules and the build 87 variant rules are gone. `MARKETING_VERSION` is 56.0; `BUILD_NUMBER` is 88 on all four accounts. `bash scripts/isolation-check.sh` passes (checks 9bo–9bs, 9x = 56.0) and `node Tools/check-injected-js.mjs` passes (16 scripts). Run `50278788102` (run number 66 on `soryrdh`, triggered by the push): `ipa (macos-15-intel)` succeeded and `ipa (macos-26)` was cancelled, so the IPA came from artifact `17218349400`. IPA 2,712,862 bytes, md5 `efae6a270cda3bef2be03bfd0e717223`, plist 56.0, `SelfCheck/` folder present; copied to `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa`, `silo-ios\artifacts\Silo.ipa` and `silo-ios\artifacts\build-66\Silo-unsigned.ipa`, all identical; release `build-88` "Cellu 56.0 (build 88)" on all four accounts (old `465844451`, new `473547085`, ALoayyeee `487762293`, soryrdh `487749495`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
+The owner said: "revert everything back to version 56". The source tree is set back to version 56.0 (build 85, commit `ffc8a39`): builds 86, 87 and the build 88 draft are removed. Every user agent row is in the phone picker again; the build 86 user agent hand-out rules and the build 87 variant rules are gone. `MARKETING_VERSION` is 56.0; `BUILD_NUMBER` is 88 on all four accounts. `bash scripts/isolation-check.sh` passes (checks 9bo–9bs, 9x = 56.0) and `node Tools/check-injected-js.mjs` passes (16 scripts). Run `50278788102` (run number 66 on `soryrdh`, triggered by the push): `ipa (macos-15-intel)` succeeded and `ipa (macos-26)` was cancelled, so the IPA came from artifact `17218349400`. IPA 2,712,862 bytes, md5 `efae6a270cda3bef2be03bfd0e717223`, plist 56.0, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\artifacts\build-66\Silo-unsigned.ipa`, all identical; release `build-88` "Cellu 56.0 (build 88)" on all four accounts (old `465844451`, new `473547085`, ALoayyeee `487762293`, soryrdh `487749495`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
 
 ### 2026-12-18 — Cellu 56.0 / build 85: a minimized Cellu is frozen and its internet is cut
 
@@ -2783,14 +2792,14 @@ resumes media; WebContainer reattaches the same web view, so DOM, history and sc
 passes (16 scripts). `BUILD_NUMBER=85` on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and
 `ALoayyeee`; `MARKETING_VERSION` 56.0. Run `50226120631` (run number 59 on `soryrdh`) succeeded; IPA
 2,755,825 bytes, md5 `5f7d9dc2803c850c906935da9af7810f`, plist 56.0, `SelfCheck/` folder present; copied to
-`G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa`, `silo-ios\artifacts\Silo.ipa` and
+`G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and
 `silo-ios\artifacts\build-59\Silo-unsigned.ipa`, all identical; release `build-85` "Cellu 56.0 (build 85)"
 on all four accounts (old `465803259`, new `473547363`, ALoayyeee `487408213`, soryrdh `487405348`),
 downloaded back from all four and hashed the same. **Runtime unverified: no Mac, no device.**
 
 ### 2026-12-17 — Cellu 55.5 / build 84: the audit fixes and the CI build
 
-The owner asked to close the last audit gaps and fix compile errors from the build 83 fixes. Code `cd576e0` on `n2dckjj6nn-arch` and `soryrdh`; one commit `f97bb54` on `aloayeigueh-stack`; run 264 / `50177736878` succeeded on `aloayeigueh-stack` (both `macos-15-intel` and `macos-26` legs succeeded; no Swift compile errors). (1) `SiloStore.apply(_ snapshot:)` runs `normalizeUserAgents()` and `update` marks the replacement variant used with `assignVariant(to: &silo)`. (2) The worker sends `session_invalid` and `blocked` codes; the app ends a session only on those codes. (3) The worker clamps `savedAt` to server time ±300 s. (4) Export origins come from the app-loaded origin; import origins require a dotted host and block reserved IPv4 ranges. (5) History strips query and fragment. (6) `discardStore` and `clearAllData` forget the Cellu's tabs. (7) Popups open only from a tapped link and non-web links allowlist `mailto`, `tel`, `sms`. (8) Shared-agent checks compare retired rows. (9) Dialogs drop their background observer on answer. Checks 9bd–9bn added; `bash scripts/isolation-check.sh` and `node --check Backend/src/worker.js` pass. `BUILD_NUMBER` set to 84 on `n2dckjj6nn-arch`, `soryrdh` and `aloayeigueh-stack`; `MARKETING_VERSION` is 55.5. IPA 2,708,178 bytes, md5 `110a484880fae21f28c24c55185a250a`, plist 55.5, `SelfCheck/` folder in the bundle; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and `build-264\`; release `build-84` "Cellu 55.5 (build 84)" on all four accounts (old `487149300`, new `487151023`, ALoayyeee `487151169`, soryrdh `487150240`), downloaded back from all four and hashed the same. Old and soryrdh visibility is unchanged (public before and after); new and ALoayyeee are private. **Runtime unverified: no Mac, no device.**
+The owner asked to close the last audit gaps and fix compile errors from the build 83 fixes. Code `cd576e0` on `n2dckjj6nn-arch` and `soryrdh`; one commit `f97bb54` on `aloayeigueh-stack`; run 264 / `50177736878` succeeded on `aloayeigueh-stack` (both `macos-15-intel` and `macos-26` legs succeeded; no Swift compile errors). (1) `SiloStore.apply(_ snapshot:)` runs `normalizeUserAgents()` and `update` marks the replacement variant used with `assignVariant(to: &silo)`. (2) The worker sends `session_invalid` and `blocked` codes; the app ends a session only on those codes. (3) The worker clamps `savedAt` to server time ±300 s. (4) Export origins come from the app-loaded origin; import origins require a dotted host and block reserved IPv4 ranges. (5) History strips query and fragment. (6) `discardStore` and `clearAllData` forget the Cellu's tabs. (7) Popups open only from a tapped link and non-web links allowlist `mailto`, `tel`, `sms`. (8) Shared-agent checks compare retired rows. (9) Dialogs drop their background observer on answer. Checks 9bd–9bn added; `bash scripts/isolation-check.sh` and `node --check Backend/src/worker.js` pass. `BUILD_NUMBER` set to 84 on `n2dckjj6nn-arch`, `soryrdh` and `aloayeigueh-stack`; `MARKETING_VERSION` is 55.5. IPA 2,708,178 bytes, md5 `110a484880fae21f28c24c55185a250a`, plist 55.5, `SelfCheck/` folder in the bundle; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa` and `build-264\`; release `build-84` "Cellu 55.5 (build 84)" on all four accounts (old `487149300`, new `487151023`, ALoayyeee `487151169`, soryrdh `487150240`), downloaded back from all four and hashed the same. Old and soryrdh visibility is unchanged (public before and after); new and ALoayyeee are private. **Runtime unverified: no Mac, no device.**
 
 ### 2026-12-16 — Cellu 55.0 / build 83: the built-in Mullvad proxies are removed
 
@@ -2807,7 +2816,7 @@ proxy screens no longer draw the MULLVAD section. Checks 9x updated to 55.0 and 
 passes. `BUILD_NUMBER` set to 83 on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and
 `ALoayyeee`; `MARKETING_VERSION` is 55.0. IPA 2,701,594 bytes, md5
 `fc7c6869ef88159a5359603989fa5733`, plist 55.0 (no 54.5), `SelfCheck/` folder in the bundle; on
-`G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and `build-262\`; release
+`G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa` and `build-262\`; release
 `build-83` "Cellu 55.0 (build 83)" on all four accounts (old `465704873`, new `473547475`,
 ALoayyeee `485405232`, soryrdh `485405377`), downloaded back from all four and hashed the same.
 Old and soryrdh visibility is unchanged (public before and after); new and ALoayyeee are private.
@@ -2836,7 +2845,7 @@ updated to 54.5 and 9as–9av added; `node Tools/check-injected-js.mjs` passes (
 `bash scripts/isolation-check.sh` passes. `BUILD_NUMBER` set to 82 on `n2dckjj6nn-arch`,
 `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 54.5. IPA 2,714,744
 bytes, md5 `4c1afe37915b985f08130125b6545e41`, plist 54.5, `SelfCheck/` folder in the bundle,
-binary carries the new probe messages; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa`
+binary carries the new probe messages; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`
 and `build-260\`; release `build-82` "Cellu 54.5 (build 82)" on all four accounts (old
 `465525256`, new `473547541`, ALoayyeee `485359948`, soryrdh `485360325`), downloaded back from
 all four and hashed the same. Old and soryrdh visibility is unchanged (public before and after);
@@ -2905,7 +2914,7 @@ passes (16 scripts) and `bash scripts/isolation-check.sh` passes. `BUILD_NUMBER`
 `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 54.0.
 IPA 2,717,123 bytes, md5 `c41c0254eeeb5dfb081d8eedd150bb98`, plist 54.0; `SelfCheck/` folder in
 the bundle; binary carries `PluralRules`, `RelativeTimeFormat`, `Segmenter` and
-`toLocaleLowerCase`; on `G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and
+`toLocaleLowerCase`; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa` and
 `build-258\`; release `build-81` "Cellu 54.0 (build 81)" on all four accounts (old `464411377`,
 new `473547673`, ALoayyeee `484508827`, soryrdh `484500099`), downloaded back from all four and
 hashed the same. **Runtime unverified: no Mac, no device.**
@@ -2934,7 +2943,7 @@ updated to 53.5 and 9ah–9an added; `node Tools/check-injected-js.mjs` passes (
 `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 53.5. IPA 2,714,984 bytes,
 md5 `97c9d5ce2e9199c446289242520c1380`, plist 53.5; `SelfCheck/` folder in the bundle; binary
 carries `Service worker registration is not available` and `canonicalIPv6`; on
-`G:\My Drive\Cellu.ipa`, `silo-ios\artifacts\Silo-unsigned.ipa` and `build-256\`; release
+`G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa` and `build-256\`; release
 `build-80` "Cellu 53.5 (build 80)" on all four accounts (old `464401051`, new `473547740`,
 ALoayyeee `484437940`, soryrdh `484438025`), downloaded back from all four and hashed the same.
 **Runtime unverified: no Mac, no device.**
@@ -2968,8 +2977,8 @@ API (latest built commit `e8591f86`, run 241 / `49730654042` success, artifact `
 (`NetworkMatch`), `record(..., exit: ProxyRegion?)`; orange verdict in `ShelfCheckView` and
 `SelfCheckView` with no new-identity button; `sameNetwork` stays out of `isClean`. Checks 9x and
 9ae–9ag added/updated; all pass. IPA 2,711,640 bytes, md5
-`3d02e891d9d814761767e8f5ffa99993`, plist 53.0; on `G:\My Drive\Cellu.ipa` and in
-`silo-ios\artifacts\Silo-unsigned.ipa` and `build-241\`; release `build-79` "Cellu 53.0 (build 79)"
+`3d02e891d9d814761767e8f5ffa99993`, plist 53.0; on `G:\\My Drive\\Cellu.ipa` and in
+`silo-ios\\artifacts\\Silo-unsigned.ipa` and `build-241\`; release `build-79` "Cellu 53.0 (build 79)"
 on all four accounts, downloaded back and hashed the same. **Not run on a phone: no Mac and no device
 here.**
 
@@ -2999,8 +3008,8 @@ phone persona outside device mode; `RegionMap.table` grows from 159 to 250 entri
 plus Kosovo); `ProxyProbe` keeps only `ownServer + "/v1/ip"`; `Fingerprint` keeps the leak patches
 with the privacy layer off and gates only phone claims; `clockScript` is removed. Checks 1a, 9h, 9p,
 22f updated and 9y–9ad added; all pass. IPA 2,697,652 bytes, md5
-`45016cfb70ef6b2ada389221a9e018ba`, plist 52.5; on `G:\My Drive\Cellu.ipa` and in
-`silo-ios\artifacts\Silo-unsigned.ipa` and `build-235\`; release `build-78` "Cellu 52.5 (build 78)"
+`45016cfb70ef6b2ada389221a9e018ba`, plist 52.5; on `G:\\My Drive\\Cellu.ipa` and in
+`silo-ios\\artifacts\\Silo-unsigned.ipa` and `build-235\`; release `build-78` "Cellu 52.5 (build 78)"
 on all four accounts, downloaded back and hashed the same. **Not run on a phone: no Mac and no device
 here.**
 
@@ -3015,8 +3024,8 @@ signature is saved with the region (`silo.directRegionTunnel`) and a mismatch by
 `CelluCheck` calls `retry(with:)` once after adopting a measured exit; and `Silo.matched` treats an
 unusable proxy as no proxy and falls back to `directRegion` (not the phone zone) for a proxy with
 no exit. Isolation checks 9g, 9j updated and 9t–9x added; all pass. IPA 2,682,085 bytes, md5
-`cd072a5bfed2ad71b8fc1abf53ca24ce`, plist 52.0; on `G:\My Drive\Cellu.ipa` and in
-`silo-ios\artifacts\Silo-unsigned.ipa` and `build-227\`; release `build-77` "Cellu 52.0 (build 77)"
+`cd072a5bfed2ad71b8fc1abf53ca24ce`, plist 52.0; on `G:\\My Drive\\Cellu.ipa` and in
+`silo-ios\\artifacts\\Silo-unsigned.ipa` and `build-227\`; release `build-77` "Cellu 52.0 (build 77)"
 on all four accounts, downloaded back and hashed the same. **Not run on a phone: no Mac and no device
 here.**
 
@@ -3128,7 +3137,7 @@ succeeded (artifact `16836263048`, built commit `8ba90710`). The ten files went 
 through the contents API; both commits were pushed to `soryrdh` and `n2dckjj6nn-arch`.
 
 **Shipped.** IPA 2,681,304 bytes, md5 `abbf920311d8a18e202b0cab58f06b23`, plist 51.5; on
-`G:\My Drive\Cellu.ipa`, in `silo-ios\artifacts\Silo-unsigned.ipa` and `silo-ios\artifacts\build-76\`; the
+`G:\\My Drive\\Cellu.ipa`, in `silo-ios\\artifacts\\Silo-unsigned.ipa` and `silo-ios\artifacts\build-76\`; the
 asset downloaded back from all four accounts hashed the same. Release `build-76`, "Cellu 51.5 (build 76)",
 on the four accounts. **Not run on a phone: no Mac and no device here.**
 
@@ -3145,7 +3154,7 @@ through the contents API, and `ecb730f` was pushed to `soryrdh` and `n2dckjj6nn-
 `BUILD_NUMBER` was set to 75 on the three accounts first.
 
 **Shipped.** IPA 2,660,313 bytes, md5 `4bb82a88f117fed9ba0815261269e400`, plist 51.0; on
-`G:\My Drive\Cellu.ipa`, in `silo-ios\artifacts\` and in `artifacts\build-75\`; the asset downloaded
+`G:\\My Drive\\Cellu.ipa`, in `silo-ios\artifacts\` and in `artifacts\build-75\`; the asset downloaded
 back from all four accounts hashed the same. Release `build-75`, "Cellu 51.0 (build 75)", on the
 four accounts. **Not run on a phone: no Mac and no device here.**
 
@@ -3173,7 +3182,7 @@ failed; `n2dckjj6nn-arch` and `soryrdh` were pushed `1a15f00`. `BUILD_NUMBER` wa
 three accounts first.
 
 **Shipped.** IPA 2,649,309 bytes, md5 `f9b0cca6f802f85e9f09ed1fd5cce067`, plist 50.5; on
-`G:\My Drive\Cellu.ipa`, in `silo-ios\artifacts\` and in `artifacts\build-74\`; the asset downloaded
+`G:\\My Drive\\Cellu.ipa`, in `silo-ios\artifacts\` and in `artifacts\build-74\`; the asset downloaded
 back from all four accounts hashed the same. Release `build-74`, "Cellu 50.5 (build 74)", on
 `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`. **Not run on a phone: no Mac and
 no device here.**
@@ -3210,7 +3219,7 @@ account `ALo-hu` cannot help: its token works and two repos were created there, 
 answers `Actions has been disabled for this user`.
 
 **Shipped.** IPA 2,645,739 bytes, md5 `5ccd94f3820eb8f0600d70c28ef21e5c`, plist 50.0; on
-`G:\My Drive\Cellu.ipa`, in `silo-ios\artifacts\` and in `artifacts\build-197\`, all the same md5;
+`G:\\My Drive\\Cellu.ipa`, in `silo-ios\artifacts\` and in `artifacts\build-197\`, all the same md5;
 the asset downloaded back from `aloayeigueh-stack` hashed the same. Release `build-73`, "Cellu 50.0
 (build 73)", on all four accounts. `BUILD_NUMBER` was set to 73 on `n2dckjj6nn-arch`, `soryrdh` and
 `aloayeigueh-stack` first — it was 58, 60 and 58, which would have overwritten the 46.5 and 47.0
@@ -3582,7 +3591,7 @@ served back text the page wrote itself; that allowance is removed, so `read`/`re
 finger still reaches the field, and the audit says so. `isolation-check.sh` check `9d` guards the change.
 Source `ef29293`; run #70 and #71 were cancelled because the visibility switch cancels queued runs, so
 the build came from run #72. IPA 2,642,904 bytes, md5 `6ada77222864a5d3990d60d2d957904d`, plist 49.5, on
-`G:\My Drive\Cellu.ipa`, in `silo-ios\artifacts\` twice, and as the asset of `build-72` on all four
+`G:\\My Drive\\Cellu.ipa`, in `silo-ios\artifacts\` twice, and as the asset of `build-72` on all four
 accounts; the re-downloaded asset hashed the same. Not run on a phone: no Mac and no device here.
 
 ### 2026-12-14 — Cellu 49.0: the clipboard is emptied as the app leaves (build 69)
@@ -3595,7 +3604,7 @@ in front. A third-party keyboard or clipboard manager can still read a copy befo
 is written down in `ISOLATION-AUDIT.md`; `scripts/isolation-check.sh` has a new `9c` check for the clear.
 `publish-release.ps1` also sets the title and notes of a release whose tag already existed, because
 `build-69` was left on two accounts from an older build. Source `ec8ab9f`, built on `n2dckjj6nn-arch` run
-#69; IPA 2,642,849 bytes, md5 `262ddce4765a8ac699e6b53cad50e367`, plist 49.0, on `G:\My Drive\Cellu.ipa`,
+#69; IPA 2,642,849 bytes, md5 `262ddce4765a8ac699e6b53cad50e367`, plist 49.0, on `G:\\My Drive\\Cellu.ipa`,
 in `silo-ios\artifacts\` twice, and as the asset of `build-69` on all four accounts; the re-downloaded asset
 hashed the same. Not run on a phone: no Mac and no device here.
 
@@ -3608,7 +3617,7 @@ patch and the web-view stub. `Worker` and `SharedWorker` are wrapped so the pers
 A memory-only Cellu no longer answers the free-space question with a quota of zero. The phone picker offers
 no release newer than the one this iPhone runs. `node Tools/check-injected-js.mjs` reads 16 scripts, all
 parsing; the CI JavaScript parse step failed once on an interpolation before the fix (`d303098`). IPA
-2,641,873 bytes, md5 `9254f30e2d9de071590009230f8084cf`, plist 48.5, on `G:\My Drive\Cellu.ipa`, in
+2,641,873 bytes, md5 `9254f30e2d9de071590009230f8084cf`, plist 48.5, on `G:\\My Drive\\Cellu.ipa`, in
 `silo-ios\artifacts\` twice, and as the asset of `build-62` on all four accounts; the re-downloaded asset
 hashed the same. Not run on a phone: no Mac and no device here.
 
@@ -4587,7 +4596,7 @@ Asked: "no variant should share the same canvas noise. each canvas noise must be
   differing / 0.11 per channel → **50.0% / 2.54**, all by four steps or more. `Tools/canvas.test.mjs` measures the
   closest pair and fails below 2.0 or below 40%; CI runs it and `isolation-check.sh` has 26a–26e (67 checks).
 - **Shipped:** run #28 green on `soryrdh` from `1dab530` (15:53–16:02 UTC), public window closed after. **IPA
-  2,627,561 bytes, md5 `c46d060d9bedf458234cdc3dcd365c7d`**, on `G:\My Drive\Cellu.ipa` and in `artifacts\`,
+  2,627,561 bytes, md5 `c46d060d9bedf458234cdc3dcd365c7d`**, on `G:\\My Drive\\Cellu.ipa` and in `artifacts\`,
   released as `build-58` ("Cellu 46.5 (build 58)") on all four accounts. Run #27 died in 3 s with 0 steps because
   the dispatch beat the visibility switch; `build-public.ps1` now waits for it.
 
@@ -4605,7 +4614,7 @@ Asked: "no variant should share the same audio noise. each audio noise must be s
   same numbers. `Tools/audio.test.mjs` runs the real injected patch against a fake WebKit and proves 400 distinct
   seeds, gains, sums and sample patterns; CI runs it, and `isolation-check.sh` has 25a–25e (62 checks).
 - **Shipped** through the public window again (15:04–15:13 UTC, private again after): run #24 green on `soryrdh`
-  from `618ce1e`. **IPA 2,627,057 bytes, md5 `8bb0718a585121322b0bf4a14ac6a140`**, on `G:\My Drive\Cellu.ipa`
+  from `618ce1e`. **IPA 2,627,057 bytes, md5 `8bb0718a585121322b0bf4a14ac6a140`**, on `G:\\My Drive\\Cellu.ipa`
   and in `artifacts\`, released as `build-57` ("Cellu 46.0 (build 57)") on all four accounts. The workflow now
   titles a release from `project.yml`; #57's title was fixed by hand.
 
@@ -4625,7 +4634,7 @@ Asked: "it does not load site fully", then "build with this github account" (a t
 - **Shipped anyway, through a public repository — the owner's instruction, and the only free way.** GitHub
   Actions is free and unlimited on public repos, so the spending limit never applies: the mirror went public at
   13:31 UTC, run #22 went green at 13:40, and both repos were private again by 13:47. **IPA 2,625,936 bytes, md5
-  `89c992f9f235be2b9b8beaa8cdb27b30`**, on `G:\My Drive\Cellu.ipa` and in `artifacts\`, released as `build-56`
+  `89c992f9f235be2b9b8beaa8cdb27b30`**, on `G:\\My Drive\\Cellu.ipa` and in `artifacts\`, released as `build-56`
   ("Cellu 45.5 (build 56)") on `soryrdh`, `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` — every
   `/releases/latest` now answers this build. Before publishing, the whole history was scanned for credentials:
   none (no `ghp_`/`sk-`/`PRIVATE KEY`/`.dev.vars`; only a D1 database id in an old `wrangler.toml`). The route is
@@ -5224,7 +5233,7 @@ same screen, so the page must not change size.
   translucent tint over page content is not readable.
 
 Built green on `ALoayye` (run `48756280889`, artifact `16507908135`). IPA 2,060,447 bytes, md5
-`fad625af592920a36778cef3878b5b3a`, version 35.5, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`,
+`fad625af592920a36778cef3878b5b3a`, version 35.5, in `G:\\My Drive\\Cellu.ipa`, in `silo-ios/artifacts/`,
 in `ios-native/artifacts/`, and attached to release `build-36` on `aloayeigueh-stack` (asset `864732787`).
 
 **Next step:** open a Cellu that has to load a page and watch the first seconds: the page must stay put
@@ -5253,7 +5262,7 @@ recursionInfoArray: depth 3040, hottestElided 23, coldestElided 6090
 - `writeCache` used the same pair and had the same fault; it is fixed without an edit of its own.
 
 Built green on `ALoayye` (run `48754859462`, artifact `16504933000`). IPA 2,057,592 bytes, md5
-`eb8309cc6660e4ad4aeb835f2040a370`, version 35.0, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`,
+`eb8309cc6660e4ad4aeb835f2040a370`, version 35.0, in `G:\\My Drive\\Cellu.ipa`, in `silo-ios/artifacts/`,
 in `ios-native/artifacts/`, and attached to release `build-35` on `aloayeigueh-stack` (asset `864682055`).
 
 **Next step:** on the phone, press Duplicate on a Cellu that has loaded a page. It must not close the app.
@@ -5279,7 +5288,7 @@ copy the cookies and the history; the cache was the last thing a copied book had
   cache do.
 
 Built green on `ALoayye` (run `48750675787`). IPA 2,057,496 bytes, md5
-`8400608d1500dbf95c93aa811af78034`, version 34.5, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`,
+`8400608d1500dbf95c93aa811af78034`, version 34.5, in `G:\\My Drive\\Cellu.ipa`, in `silo-ios/artifacts/`,
 and attached to release `build-32` on `aloayeigueh-stack` (asset `864588193`).
 
 **Next step:** on the phone, open a site in a Cellu, duplicate it, then open the copy and check the page
@@ -5308,7 +5317,7 @@ wrote live sign-ins into a file in the app's temporary folder.
   the same way; nothing a duplicate does depends on the removed screen.
 
 Built green on `ALoayye` (run `48749654633`). IPA 2,053,678 bytes, md5
-`5296fcf2725ebe056e011c24ee33df7c`, version 34.0, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`,
+`5296fcf2725ebe056e011c24ee33df7c`, version 34.0, in `G:\\My Drive\\Cellu.ipa`, in `silo-ios/artifacts/`,
 and attached to release `build-31` on `aloayeigueh-stack` (asset `864562845`).
 
 **Next step:** open a Cellu's long-press menu and confirm there is no Export item, then open New Cellu and
@@ -5330,7 +5339,7 @@ The owner asked that a duplicated Cellu copy its cookies and its history.
 - The comment that said a duplicate shared no cookie and no login is rewritten; it is now the opposite.
 
 Built green on `ALoayye` (run `48747486336`). IPA 2,121,205 bytes, md5
-`40bd540a2535b404fbc3d318f5e86b15`, version 33.5, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`, and
+`40bd540a2535b404fbc3d318f5e86b15`, version 33.5, in `G:\\My Drive\\Cellu.ipa`, in `silo-ios/artifacts/`, and
 attached to release `build-30` on `aloayeigueh-stack` (asset `864520337`).
 
 **Next step:** duplicate a signed-in Cellu on the phone and check the copy opens signed in, with the same
@@ -5349,7 +5358,7 @@ be completely transparent.
   and the page menu are untouched.
 
 Built green on `ALoayye` (run `48746526842`). IPA 2,120,203 bytes, md5
-`f373fd6ae6ddcab8d8167e21bebff00e`, version 33.5, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`, and
+`f373fd6ae6ddcab8d8167e21bebff00e`, version 33.5, in `G:\\My Drive\\Cellu.ipa`, in `silo-ios/artifacts/`, and
 attached to release `build-29` on `aloayeigueh-stack` (asset `864499884`).
 
 **Next step:** open Notes on the phone and check the corner is empty. The empty corner is also tappable, so
@@ -5374,7 +5383,7 @@ the persona to German, and asked for an option to detect the exit region for a d
   the switch on, and grants the app-wide permission the Links screen shows if it was off.
 
 Built green on `ALoayye` (run `48744902941`). IPA 2,119,719 bytes, md5
-`8236f516dbb72fa65ce20866c88f4ae8`, version 32.5, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`, and
+`8236f516dbb72fa65ce20866c88f4ae8`, version 32.5, in `G:\\My Drive\\Cellu.ipa`, in `silo-ios/artifacts/`, and
 attached to release `build-28` on `aloayeigueh-stack` (asset `864463044`).
 
 **Next step:** on the phone, turn the VPN to Germany on, open a direct Cellu, and check Persona shows
@@ -5401,7 +5410,7 @@ connection.
 - `Fingerprint` comments corrected: a direct book with a detected exit is patched like a proxied one.
 
 Built green on `ALoayye` (run `48739609088`). IPA 2,116,440 bytes, md5
-`798b030591817ccda40fcb3e93c9741b`, version 32.0, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`, and
+`798b030591817ccda40fcb3e93c9741b`, version 32.0, in `G:\\My Drive\\Cellu.ipa`, in `silo-ios/artifacts/`, and
 attached to release `build-27` on `aloayeigueh-stack` (asset `864334843`).
 
 **Next step:** on the phone, open a Cellu with no proxy and check that Persona shows the country the
@@ -5422,7 +5431,7 @@ could.
 - The import summary names the pages: "12 cookies, 3 pages of history".
 
 Built green on `ALoayye` (run `48737048325`). IPA 2,109,402 bytes, md5
-`c737902aebf389f4a2fc1eb731fefede`, version 31.5, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`, and
+`c737902aebf389f4a2fc1eb731fefede`, version 31.5, in `G:\\My Drive\\Cellu.ipa`, in `silo-ios/artifacts/`, and
 attached to release `build-26` on `aloayeigueh-stack` (asset `864273495`).
 
 **Next step:** on the phone, export one Cellu, make a new Cellu from that file, and check that its History
@@ -5444,7 +5453,7 @@ The owner asked for a history per Cellu, shown from the page menu, and for three
   page and Clear this Cellu's data are gone; clearing data is still on the shelf's long-press menu.
 
 Built green on `ALoayye` (run `48733435615`). IPA 2,106,529 bytes, md5
-`19973ec5642bb670e3d439253014dea1`, version 31.0, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`, and
+`19973ec5642bb670e3d439253014dea1`, version 31.0, in `G:\\My Drive\\Cellu.ipa`, in `silo-ios/artifacts/`, and
 attached to release `build-25` on `aloayeigueh-stack` (asset `864200806`).
 
 **Next step:** on the phone, open a few pages in one Cellu, open the menu, and check that History lists them
@@ -5469,7 +5478,7 @@ never gained a byte, which no real phone does.
   on the shelf should look like.
 
 `Tools/check-injected-js.mjs` passes: 15 scripts parse. Built green on `ALoayye` (run `48720547520`). IPA
-2,086,479 bytes, md5 `8676dcee13de4a254f212713c7225f41`, version 30.5, in `G:\My Drive\Cellu.ipa`, in
+2,086,479 bytes, md5 `8676dcee13de4a254f212713c7225f41`, version 30.5, in `G:\\My Drive\\Cellu.ipa`, in
 `silo-ios/artifacts/`, and attached to release `build-24` on `aloayeigueh-stack` (asset `863907066`).
 
 **Next step:** on the phone, read the storage quota in one Cellu today, and again after a day of use. The figure
@@ -5497,7 +5506,7 @@ book takes its own share off that real number.
 - The doc comments that recorded the old decision were rewritten rather than left to contradict the code.
 
 `Tools/check-injected-js.mjs` passes: 15 scripts parse. Built green on `ALoayye` (run `48719421625`). IPA
-2,086,256 bytes, md5 `469a4a58c690d81b1b234a82b0893ee4`, version 30.0, in `G:\My Drive\Cellu.ipa`, in
+2,086,256 bytes, md5 `469a4a58c690d81b1b234a82b0893ee4`, version 30.0, in `G:\\My Drive\\Cellu.ipa`, in
 `silo-ios/artifacts/`, and attached to release `build-23` on `aloayeigueh-stack` (asset `863854150`).
 
 **What this does not fix:** an empty book still looks new (no cookies, no history), and several new browsers from
@@ -5524,7 +5533,7 @@ meant one exit address for both books.
   page opens, so a copy with a proxy of its own gets that country's clock and language.
 
 Built green on `ALoayye` (run `48717229210`). IPA 2,084,355 bytes, md5
-`937fab66458c51371b471812afd2e36d`, version 29.5, in `G:\My Drive\Cellu.ipa`, in
+`937fab66458c51371b471812afd2e36d`, version 29.5, in `G:\\My Drive\\Cellu.ipa`, in
 `silo-ios/artifacts/`, and attached to release `build-22` on `aloayeigueh-stack` (asset `863806475`); the
 asset was downloaded again and hashed to the same md5.
 
@@ -5551,7 +5560,7 @@ than the hash could match two Cellus; a page that keeps the agent saw one browse
   the values are interpolated as integers and not through a formatting call.
 
 Built green on `ALoayye` (run `48715325178`). IPA 2,084,656 bytes, md5
-`0429dde7933bf90ae66c27a8e28418bb`, version 29.0, in `G:\My Drive\Cellu.ipa`, in `silo-ios/artifacts/`,
+`0429dde7933bf90ae66c27a8e28418bb`, version 29.0, in `G:\\My Drive\\Cellu.ipa`, in `silo-ios/artifacts/`,
 and attached to release `build-21` on `aloayeigueh-stack` (asset `863780349`); the asset was downloaded
 again and hashed to the same md5.
 
@@ -5593,7 +5602,7 @@ token was still valid, so it is now in its own file, `.secrets/github-aloayye.tx
 `ALoayye/Silo-iOS` went through.
 
 CI run `48710724412` (run number 4) went green: the code compiles. IPA 2,083,429 bytes, md5
-`665ac3ffb383a31d6ccebaa2b0a400b3`, version 28.5, copied to `G:\My Drive\Cellu.ipa` and to
+`665ac3ffb383a31d6ccebaa2b0a400b3`, version 28.5, copied to `G:\\My Drive\\Cellu.ipa` and to
 `silo-ios/artifacts/`. The other two accounts still refuse a job for billing.
 
 **Secrets today:** `github-new.txt` → `n2dckjj6nn-arch` (blocked), `github-old.txt` →
@@ -5649,7 +5658,7 @@ Version 28.0. CI on `ALoayye` run `48708124858` went green, artifact `1648440338
 
 **The IPA could not be fetched.** At 04:51 `.secrets/github-old.txt` was replaced with a token for
 `aloayeigueh-stack`; `ALoayye/Silo-iOS` answers 404 to it, and the artifact lives there. So
-`G:\My Drive\Cellu.ipa` still holds build #18 / 27.5 (2,076,314 bytes, md5
+`G:\\My Drive\\Cellu.ipa` still holds build #18 / 27.5 (2,076,314 bytes, md5
 `3fa02b1b5281b1d4d6f8dbe15f54accc`).
 
 **The old repo is now current.** With the new token, `aloayeigueh-stack/Silo-iOS` took the whole tree as a
@@ -5678,7 +5687,7 @@ What a Cellu gets now: one of these three agents, times its own canvas and audio
 each, from its device identity). The agent repeats after three Cellus; the fingerprint does not.
 
 CI run `48706882456` on `ALoayye` went green, artifact `16482514679`. IPA 2,076,314 bytes, md5
-`3fa02b1b5281b1d4d6f8dbe15f54accc`, version 27.5 (build 6.0), copied to `G:\My Drive\Cellu.ipa` and to
+`3fa02b1b5281b1d4d6f8dbe15f54accc`, version 27.5 (build 6.0), copied to `G:\\My Drive\\Cellu.ipa` and to
 `silo-ios/artifacts/`. The injected JavaScript parses, 14 scripts. Nothing was run on a phone.
 
 **Next step:** the owner tries 27.5 on a 17 Pro Max and confirms the picker shows three rows and that a
@@ -5738,7 +5747,7 @@ account payments have failed or your spending limit needs to be increased". A re
 The owner then gave a token for `ALoayye`, an account with no repositories. `ALoayye/Silo-iOS` was created
 private, the full history was pushed (the first push failed because the working clone was shallow; a
 `--unshallow` fetch fixed it), and CI run `48704860567` built the app. IPA 2,082,847 bytes, md5
-`8b5ffaf962e5281871a399f81aa04d60`, version 27.0 (build 6.0), copied to `G:\My Drive\Cellu.ipa` and to
+`8b5ffaf962e5281871a399f81aa04d60`, version 27.0 (build 6.0), copied to `G:\\My Drive\\Cellu.ipa` and to
 `silo-ios/artifacts/`. The token is in `.secrets/github-old.txt`.
 
 **Next step:** pushes now go to both repos. `n2dckjj6nn-arch` still cannot build until its billing is
@@ -5853,7 +5862,7 @@ Proof it works: 16 scripts parse on the current file, and a copy with `new WeakM
 
 Commit `99ddc5b`, run `48701968775` green — step 3, "Check the injected JavaScript parses", success,
 then the build. No app code changed, so the version stays 26.5 and the rebuild is 2,084,784 bytes, md5
-`da34405c781ea9876ae799b88ccf7bd0`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+`da34405c781ea9876ae799b88ccf7bd0`, copied over `G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/`
 copies; the #15 file was `23ffbf337f338f5c7ddadbc3def6dc68` at the same size.
 
 **Next step:** the four findings from the last reading are still open and not started: `innerWidth`
@@ -5884,7 +5893,7 @@ If the height should match too, Default and 123 are the two keys to grow from 42
 ### 2026-12-11 — Cellu: the Drive copy had two names
 
 The owner asked to update the Drive. Builds #13, #14 and #15 had been copied to a second file,
-`G:\My Drive\Silo.ipa`, while `G:\My Drive\Cellu.ipa` stayed at build #12 — so the Drive carried two
+`G:\My Drive\Silo.ipa`, while `G:\\My Drive\\Cellu.ipa` stayed at build #12 — so the Drive carried two
 Cellu IPAs, and the one the rule names was three builds old. `Cellu.ipa` now holds build #15
 (2,084,784 bytes, md5 `23ffbf337f338f5c7ddadbc3def6dc68`) and the duplicate `Silo.ipa` is gone, so there
 is one Cellu IPA again. The build bullets above name `Cellu.ipa` as the copy; the file they really wrote
@@ -5918,7 +5927,7 @@ The owner asked for the rest of the list. Seven items, all fixed.
    Untested: without a device nobody has read the real pair.
 
 Commit `57fa4fa`, version 26.5, run `48699527596` green, build #15: IPA 2,084,784 bytes, md5
-`23ffbf337f338f5c7ddadbc3def6dc68`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+`23ffbf337f338f5c7ddadbc3def6dc68`, copied over `G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/`
 copies — all four md5s matched. Compile + md5 only; nobody has run a page.
 
 **Next step:** the owner installs this build and runs the same page twice — once in a Cellu, once in
@@ -5953,7 +5962,7 @@ already gone.
    build #13, and `screenPatch` and `mediaPatch` both read the profile width, so they agree.
 
 Commit `e5d0759`, version 26.0, run `48697886912` green, build #14: IPA 2,082,949 bytes, md5
-`f583dd7698f846fd6d39ee91e1ad1957`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+`f583dd7698f846fd6d39ee91e1ad1957`, copied over `G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/`
 copies — all four md5s matched. Compile + md5 only; nobody has run a page.
 
 **Next step:** the owner opens a page in a Cellu and checks
@@ -5991,7 +6000,7 @@ media queries can disagree), #6 (`Intl.DateTimeFormat` wrapper shape), #10 (the 
 over the real GPU hash) and #11 (dead `removeGlobals`).
 
 Commit `85b0970`, version 25.5, run `48696388417` green, build #13: IPA 2,081,736 bytes, md5
-`9cda199d510241d29e636436c4866e7b`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+`9cda199d510241d29e636436c4866e7b`, copied over `G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/`
 copies — all four md5s matched. Compile + md5 only; nobody has run a page.
 
 **Next step:** the owner opens a page in a Cellu and checks `Object.getOwnPropertySymbols(window)` (no
@@ -6030,7 +6039,7 @@ actually given. Still blocked by design, and reported rather than changed: `disa
 phone with no card, and `disableWebAuthn` refuses passkey calls.
 
 Commit `1cd455c`, version 25.0, run `48563229918` green, build #12: IPA 2,082,329 bytes, md5
-`284a1fd9d0a32ac8ff42aaf0c9cc7c03`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+`284a1fd9d0a32ac8ff42aaf0c9cc7c03`, copied over `G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/`
 copies — all four md5s matched. Compile + md5 only; nobody has run a page.
 
 **Next step:** the owner opens a page in a Cellu that names an iOS 18 phone and asks for
@@ -6086,7 +6095,7 @@ is true, `ProcessInfo.processInfo.operatingSystemVersion.majorVersion` when it i
 unchanged: native surface from 26, `navigator.gpu` and its interfaces removed below it.
 
 Commit `a49cb6b`, version 24.5, run `48556390005` green, build #11: IPA 2,081,518 bytes, md5
-`bd258307ff7da9cec10501bedf8ce49e`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+`bd258307ff7da9cec10501bedf8ce49e`, copied over `G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/`
 copies — all four md5s matched. Compile + md5 only; nobody has looked at a phone, so whether a real
 iOS 26 phone now resolves an adapter under a 26 agent is the owner's to confirm.
 
@@ -6148,7 +6157,7 @@ The fix keeps the `WebKit` folder and purges only `Caches`, because the store's 
 empties its records. The cache folder is the bulk the Storage screen measures, so the count still falls.
 
 Commit `3592b30`, version 24.0, run `48546737656` green, build #10: IPA 2,081,555 bytes, md5
-`4dd173a3fb27655d1eada66704852a40`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+`4dd173a3fb27655d1eada66704852a40`, copied over `G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/`
 copies — all four md5s matched. Compile + md5 only; a sign-in that survives a relaunch after a clear is
 the owner's to confirm.
 
@@ -6163,7 +6172,7 @@ labels, values, toggles, buttons, error messages, sync status and the short empt
 without the sentence that explained it.
 
 Commit `bbb209e`, version 23.5, run `48543600509` green, build #9: IPA 2,081,475 bytes, md5
-`6226d165b2a5254122b8357a6752732c`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+`6226d165b2a5254122b8357a6752732c`, copied over `G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/`
 copies — all four md5s matched. Compile + md5 only; nobody has looked at a screen.
 
 ### 2026-12-10 — Cellu: a check that names itself only in the page gets plain WebKit
@@ -6180,7 +6189,7 @@ the token it earns keeps matching the browser that earned it. The wider `challen
 raises the banner: "Email verification" is a page, not a wall, and must not be reloaded.
 
 Commit `83e9f6d`, version 23.0, run `48541862224` green, build #8: IPA 2,093,657 bytes, md5
-`f500b5e8edc97338b3af4983215882ff`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+`f500b5e8edc97338b3af4983215882ff`, copied over `G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/`
 copies — all four md5s matched. Compile + md5 only; whether Trustpilot now loads is the owner's to confirm.
 
 **Next step:** the owner opens Trustpilot in a Cellu and logs in. Also open, from the same pass: the
@@ -6200,7 +6209,7 @@ build #128 added. It is gone, with its `silo.storeReconcile` key: the purge list
 already remove what a deleted book leaves behind, and no cleanup is worth a launch crash.
 
 Commit `d25ebde`, version 22.5, run `48536965886` green, build #7: IPA 2,093,579 bytes, md5
-`3dbf5d1e464622594082e0350b723057`, copied over `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/`
+`3dbf5d1e464622594082e0350b723057`, copied over `G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/`
 copies — all four md5s matched. Compile + md5 only: whether it launches is the owner's to confirm.
 
 **Next step:** install build #7 / 22.5 and check that it opens; then the three checks from build #6
@@ -6243,7 +6252,7 @@ Commit `a878774`, then `3c64b27` (the runner image), then `9b6da43` (the compile
 after multiple attempts". Moving `runs-on` to `macos-15-intel` in `3c64b27` made a job start, and it found
 two real errors: `entries` and `forgetPurge` are static members and cannot be called without the type name
 from an instance method. `9b6da43` fixed that, run `48531069514` went green, and **build #6 / 22.0**
-(IPA 2,096,000 bytes, md5 `ced6b6d71e4ca79c7d2571888a2a1e49`) was copied over `G:\My Drive\Cellu.ipa` and
+(IPA 2,096,000 bytes, md5 `ced6b6d71e4ca79c7d2571888a2a1e49`) was copied over `G:\\My Drive\\Cellu.ipa` and
 both `silo-ios/artifacts/` copies — all four md5s matched.
 
 **Next step:** install build #6 on a phone and check three things: "Clear cache" from the long-press menu
@@ -6950,7 +6959,7 @@ rather than appended to.
 
 Nothing above was run on a device or a simulator; the Worker harness (node:sqlite) and a full read are the
 only checks. Next step: pick which findings to fix; a source change ships as #126 / 20.5, one IPA to
-`G:\My Drive\Cellu.ipa`.
+`G:\\My Drive\\Cellu.ipa`.
 
 ### 2026-12-07 — ReviewTrust: a review-integrity checker on this PC (not a repo yet) — see §2.8
 
@@ -7538,7 +7547,7 @@ Requested: to use a Cellu, an account must be active on the app.
   view reading it through the environment would not redraw when the account signed out.
 - Build #111 (`94d6a6f`, run 47498470690, success): 1,941,767 bytes, md5
   `20af98cb292c6f6420b42b687eb928d7`, version 12.5 (plist reads 12.5, 1,609 bytes). Copied to
-  `G:\My Drive\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical. `Nook.ipa`
+  `G:\\My Drive\\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical. `Nook.ipa`
   and `TradeDesk.ipa` untouched.
 - **Not run**: no device, so the gate has never been seen. Two things to check by hand: a fresh install must
   land on the account page and stay there until sign-in, and Sign out in Settings → Account must return to it.
@@ -7555,7 +7564,7 @@ Reported: after installing #109, the MULLVAD proxies were not in Settings → Pr
   exactly what it has, so this does not undo deletions.
 - Build #110 (`3851e5f`, run 47486505500, success): 1,936,640 bytes, md5
   `cb93a9028081af8ec10433541dee1014`, version 12.0 (plist reads 12.0, 1,609 bytes). Copied to
-  `G:\My Drive\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical. `Nook.ipa`
+  `G:\\My Drive\\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical. `Nook.ipa`
   and `TradeDesk.ipa` untouched.
 - **Not run**: no device, so the MULLVAD section has still never been seen — repo handoff open item 20. If it
   is still absent on 12.0, the next suspects are the account being newer than the install (sign out, or
@@ -7580,7 +7589,7 @@ from the iPhone X to the iPhone 18 Pro Max when picking one.
   Cellu already wearing it. `allPositions` is unchanged — saved Cellus keep their phones.
 - Build #109 (`8b94ed0`, run 47484735185, success): 1,936,775 bytes, md5
   `e049c8a74e1937aad1694bc79c281f97`, version 11.5 (plist reads 11.5, 1,609 bytes). Copied to
-  `G:\My Drive\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical. `Nook.ipa`
+  `G:\\My Drive\\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical. `Nook.ipa`
   and `TradeDesk.ipa` untouched.
 - **Not run**: no device, so neither the MULLVAD sections, the seeded list, nor the new picker order was seen —
   repo handoff open items 20 and 21. Nothing here could dial a relay either; they need a Mullvad account.
@@ -7620,7 +7629,7 @@ Asked: fix the leak where a deleted Cellu's files stay on disk until the next la
   still emptied rather than deleted — `remove(forIdentifier:)` on a store a live web view holds crashes the
   app — and the cache-only and clear-data paths are unchanged.
 - Build #107 (`7fa8484`, run 47476206763, success): 1,914,225 bytes, md5 `c7dd3530853ee045a9c992db627cdeeb`, version 10.0 (plist
-  reads 10.0, 1,609 bytes). Copied to `G:\My Drive\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s
+  reads 10.0, 1,609 bytes). Copied to `G:\\My Drive\\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s
   identical. `Nook.ipa` and `TradeDesk.ipa` untouched.
 - Read back from `main`: `SiloStore.swift` and `project.yml` on `main` are byte-identical to the committed
   copies, braces balance, and the built IPA's plist reads 10.0. **Not run**: no device or simulator, so the
@@ -7639,7 +7648,7 @@ Asked: how to fix the leak where the plain presentation reports the app rather t
   `User-Agent` header and `navigator.userAgent`. The spoof presentation, the agent-switch-off case and device
   mode are unchanged.
 - Build #106 (`8c17e6d`, run 47475249902, success): 1,912,404 bytes, md5 `ca6dbd05c490b9304403ff2cee7456fa`, version 9.5 (plist
-  reads 9.5, 1,608 bytes). Copied to `G:\My Drive\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s
+  reads 9.5, 1,608 bytes). Copied to `G:\\My Drive\\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s
   identical. `Nook.ipa` and `TradeDesk.ipa` untouched.
 - Read back from `main`: the three sources and `project.yml` on `main` are byte-identical to the committed
   copies, braces balance, and the built IPA's plist reads 9.5. **Not run**: no device or simulator, so the
@@ -7657,7 +7666,7 @@ Asked: "direct connection should be in proxies settings too".
   The section footer now says a Cellu with no proxy ticked uses Direct connection.
 - Build #105 (`56a1ea0`, run 47471604638, success): 1,912,620 bytes, md5
   `a30147da37548471fc27e0ed31076169`, version 9.0 (plist reads 9.0, 1,608 bytes). Copied to
-  `G:\My Drive\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical. `Nook.ipa` and
+  `G:\\My Drive\\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical. `Nook.ipa` and
   `TradeDesk.ipa` untouched.
 - Read back from `main`: the view and `project.yml` on `main` are byte-identical to the committed
   copies, and the built IPA's plist reads 9.0. **Not run**: no device or simulator, so the row, its
@@ -7676,7 +7685,7 @@ Asked: "the sub head should also be in the proxies in settings".
   the footer now says same-country proxies are grouped.
 - Build #104 (`2964d4a`, run 47467628269, success): 1,910,202 bytes, md5
   `da15539322de0aa575e9b138aba995df`, version 8.5 (plist reads 8.5, 1,608 bytes). Copied to
-  `G:\My Drive\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical.
+  `G:\\My Drive\\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical.
   `Nook.ipa` and `TradeDesk.ipa` untouched.
 - Read back from `main`: the changed view and `project.yml` are byte-identical to the committed copies
   (md5s matched), and the built IPA's plist reads 8.5. **Not run**: no device or simulator, so the head, its
@@ -7698,7 +7707,7 @@ subhead as my proxies, and try to rotate proxy, rotate the proxies inside the su
   row shows "<country> · N" for such a selection.
 - Build #103 (`2591d5d`, run 47465849708, success): 1,893,491 bytes, md5
   `2dbad237655410a252053cc0a01d1677`, version 8.0 (plist reads 8.0, 1,608 bytes). Copied to
-  `G:\My Drive\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical. `Nook.ipa`
+  `G:\\My Drive\\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical. `Nook.ipa`
   and `TradeDesk.ipa` untouched.
 - Checked in Node: both touched files on `main` match the bytes CI built, braces balance, plist reads 8.0.
   **Not run**: no device or simulator, so the grouping, the collapsible head and the in-region rotation were
@@ -7720,7 +7729,7 @@ fix that" and "add a direct connection option in the proxies list".
   ticked when no proxy is ticked; tapping it clears the ticks (`proxyIDs = []`, `activeProxyIndex = 0`).
   "In use now" always names the route; the editor's Connection row reads "Direct connection" rather than
   "None". IPA 1,870,955 / `eb836babdfc60590cd561733691c6777`, version 7.5 (plist reads 7.5, 1,608 bytes).
-- Both IPAs were copied to `G:\My Drive\Cellu.ipa` and both local `silo-ios/artifacts/` files in their own
+- Both IPAs were copied to `G:\\My Drive\\Cellu.ipa` and both local `silo-ios/artifacts/` files in their own
   pass, every copy md5-verified; `Nook.ipa` and `TradeDesk.ipa` untouched.
 - Checked in Node: both touched files on `main` match the bytes CI built, braces balance, plists read the
   right versions. **Not run**: no device or simulator, so neither the missing VPN flag nor the new row was
@@ -7741,7 +7750,7 @@ it were the physical location, so a direct connection still gets flagged."
   never be used as a location.
 - Build #100 (`add5d8c`, Actions run 47459367167, success): 1,865,427 bytes, md5
   `ad962b0bcba456a511fe3036cd306e48`, version 6.5 (plist reads 6.5, 1,608 bytes). Copied to
-  `G:\My Drive\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical.
+  `G:\\My Drive\\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical.
   `Nook.ipa` and `TradeDesk.ipa` untouched.
 - Checked in Node: the two files on `main` match the bytes CI built, braces balance, the plist reads 6.5.
   Not run on a device — no simulator, no phone — so the mismatch is gone in the code, not observed gone.
@@ -7766,7 +7775,7 @@ normal browser, but be able to generate different visitor ID".
   as the record of build #99 and no longer describes the app.
 - Build #99 (`35e8636`, Actions run 47456668705, success): 1,866,183 bytes, md5
   `7c9fab028b2b9c48a2d1acbe32b7ed9f`, version 6.0 (plist reads 6.0, 1,602 bytes). Copied to
-  `G:\My Drive\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical.
+  `G:\\My Drive\\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical.
   `Nook.ipa` and `TradeDesk.ipa` untouched.
 - Checked in Node: the three files on `main` match the bytes CI built, braces balance, the plist reads
   6.0. Not run on a device — no simulator, no phone — so the pass-through itself was never observed.
@@ -7896,7 +7905,7 @@ Asked: "in cellu, arrange the UA accordingly, remove iphone 6-8".
 - Core counts are now 2 or 6; the 4-core entries were all iPhone 7/8 family.
 - Build #98 (`8d0524e`, Actions run 47434343154, success): 1,864,039 bytes, md5
   `cceaefd5a155024a795e4afbef3fb7c4`, version 5.5 (plist reads 5.5, still 1,608 bytes). Copied to
-  `G:\My Drive\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical.
+  `G:\\My Drive\\Cellu.ipa` and both local `silo-ios/artifacts/` files, all four md5s identical.
 - Checked in Node: 76 entries, 76 unique agents, no 6–8 device left. Not run on a device — CI compile and
   the md5 are the only checks, and which phone a saved Cellu lands on was not observed.
 
@@ -8014,7 +8023,7 @@ the GPU constructors before it — what Safari 17.4–18.7 (flag off) and earlie
 
 Pushed as `56e214a` (`Fingerprint.swift`, `UserAgentPool.swift`, `SiloStore.swift`,
 `FingerprintSettingsView.swift`, `SiloEditorView.swift`, `project.yml`). Actions run **47121123171**
-green. IPA **1,865,770 bytes**, md5 `844994ef47d382e627813d413a4c6665`, at `G:\My Drive\Cellu.ipa`
+green. IPA **1,865,770 bytes**, md5 `844994ef47d382e627813d413a4c6665`, at `G:\\My Drive\\Cellu.ipa`
 and both `silo-ios/artifacts/` copies — all four hashes equal; the unpacked plist reads `5.0` and the
 binary carries `iosMajor`.
 
@@ -8037,7 +8046,7 @@ spoof is off. `WebViewHost` gained the `onLayout` callback that feeds it.
 
 Pushed as `6819eb2` (`Fingerprint.swift`, `BrowserModel.swift`, `WebContainer.swift`, `project.yml`).
 Actions run **47115840993** green. IPA **1,862,929 bytes**, md5
-`ee554d65f910ff9e357506b83c23914e`, at `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/` copies —
+`ee554d65f910ff9e357506b83c23914e`, at `G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/` copies —
 all four hashes equal; the unpacked plist reads `4.5` and the binary carries `viewportZoom`.
 Version 4.0 → **4.5**.
 
@@ -8082,7 +8091,7 @@ Version 3.5 → **4.0**.
 Pushed as `6a44b2a` (`Silo/Web/Fingerprint.swift`, `Silo/Models/Silo.swift`,
 `Silo/Models/ProxySettings.swift`, `Silo/Web/ProxyConfigurator.swift`, `project.yml`). Actions run
 47097093870 green. IPA **1,859,970 bytes**, md5 `e14f31e87649f15c7d13eff4525f1af4`, at
-`G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/` copies — all four hashes equal; the unpacked
+`G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/` copies — all four hashes equal; the unpacked
 `Info.plist` reads `4.0`; the binary carries the new `devicePersona` symbol. Nook and TradeDesk IPAs
 untouched.
 
@@ -8109,7 +8118,7 @@ Also: the Device hardening footer said Apple Pay is removed, which stopped being
 
 Pushed as `63adc6d` (`Silo/Web/BrowserModel.swift`, `Silo/Sync/Keychain.swift`,
 `Silo/Views/SiloEditorView.swift`, `project.yml`). Actions run 47044893544 green. IPA **1,859,141 bytes**,
-md5 `bd447749c0cd70383ce80d83213699a6`, at `G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/` copies —
+md5 `bd447749c0cd70383ce80d83213699a6`, at `G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/` copies —
 all four hashes equal; the unpacked `Info.plist` reads `3.5`; the binary carries the new symbols
 (`topViewController` ×2, `offerCancel` ×7, `panel` ×8). Nook and TradeDesk IPAs re-hashed, untouched.
 
@@ -8132,7 +8141,7 @@ so each phone fills its own stretch of the pool. The fresh-install branch also r
 order, so the shipped-order migration cannot step on a shelf that never had an older one. Version 2.5 → **3**.
 
 Pushed as `417958b` (`Silo/Store/SiloStore.swift`, `project.yml`). Actions run 47041958282 green. IPA
-**1,857,616 bytes**, md5 `765d4c06cc77273a08cf0fb8c5af5125`, at `G:\My Drive\Cellu.ipa` and both
+**1,857,616 bytes**, md5 `765d4c06cc77273a08cf0fb8c5af5125`, at `G:\\My Drive\\Cellu.ipa` and both
 `silo-ios/artifacts/` copies — all four hashes equal. The unpacked `Info.plist` is two bytes shorter than
 #92's and differs only where `2.5` became `3`; the binary has `identifierForVendor` twice where #92 had
 none, and `poolStart` three times where #92 had none.
@@ -8156,7 +8165,7 @@ that. Nothing else changed.
 
 Pushed as `93ca617` (`Silo/Models/UserAgentPool.swift`, `project.yml` → version 2.5). Actions run
 47036288986 green. IPA **1,856,703 bytes**, md5 `beb1ebb50948bb9181f77aa03db4fab5`, copied to
-`G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/` copies — all four hashes equal; the `Info.plist`
+`G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/` copies — all four hashes equal; the `Info.plist`
 inside the IPA reads version `2.5`.
 
 Checked in Node, not on a device: 100 entries, 0 duplicate agent strings, the 30 old entries unchanged at
@@ -8179,7 +8188,7 @@ signature, while screen, DPR, cores and GPU still match the UA.
 Pushed as `d3c39fa` (`Silo/Models/Silo.swift`, `Silo/Models/UserAgentPool.swift`,
 `Silo/Web/Fingerprint.swift`, `Silo/Views/SiloEditorView.swift`, `project.yml` → version 2). Actions run
 47032571644 green. IPA **1,848,299 bytes**, md5 `8604c23a12be882df91321265abf53c1`, copied to
-`G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/` copies — all four hashes equal; the `Info.plist`
+`G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/` copies — all four hashes equal; the `Info.plist`
 inside the IPA reads version `2`.
 
 Checked in Node, not on a device: the same Cellu and phone give the same ID and seeds on every run, another
@@ -8288,7 +8297,7 @@ Verified against the artifact rather than the source: the shipped IPA's `Info.pl
 — so the number really is in the app, and the bundle id did not move.
 
 Pushed `4dc13e6` (3 files, +28/−1), run #89 **success**, IPA **1,845,438 bytes, md5
-`f806fbf45710238249672bfe2276ff53`** (asset sha256 `1b0e245f…` matched) copied to `G:\My Drive\Cellu.ipa`;
+`f806fbf45710238249672bfe2276ff53`** (asset sha256 `1b0e245f…` matched) copied to `G:\\My Drive\\Cellu.ipa`;
 Nook and TradeDesk unchanged. Nook and TradeDesk still have no version shown anywhere.
 
 ### 2026-12-02 06:12Z — the Cellu verdict now survives compatibility mode
@@ -8309,7 +8318,7 @@ The view now reads `model.silo.compatibilityMode` rather than the `let silo` sna
 reader who taps Retry plainly mid-check sees the banner change in the same screen.
 
 Pushed `8113147` (2 files, +40/−22), run #88 **success**, IPA **1,844,137 bytes, md5
-`79636244ac15889c933d7d4c401927ee`** (asset sha256 `0084188a…` matched) copied to `G:\My Drive\Cellu.ipa`;
+`79636244ac15889c933d7d4c401927ee`** (asset sha256 `0084188a…` matched) copied to `G:\\My Drive\\Cellu.ipa`;
 Nook and TradeDesk unchanged. Compile only — the compatibility-mode verdicts are unproven on a device.
 
 ### 2026-12-02 06:01Z — Cellu now says whether a browser check passed or failed
@@ -8328,7 +8337,7 @@ navigates to another host, so no stale verdict lands on an unrelated page.
 
 Pushed `36d0dac` (2 files, +115/−3), `iOS IPA` run #87 **success**, IPA **1,841,459 bytes, md5
 `d5dcf50380b0904be37d1658997d1b23`** (asset sha256 `49a733d5…` matched on download) copied to
-`G:\My Drive\Cellu.ipa`; Nook and TradeDesk IPAs re-hashed afterwards and unchanged. Compile only — no Mac,
+`G:\\My Drive\\Cellu.ipa`; Nook and TradeDesk IPAs re-hashed afterwards and unchanged. Compile only — no Mac,
 no device, so the two verdicts are unproven against a real Cloudflare or AWS WAF wall.
 
 The local `silo-ios/` copy turned out **not** to be a git checkout: the push was made by cloning fresh,
@@ -8341,7 +8350,7 @@ User asked to stop Cellu helping a site detect a VPN or a patched browser. `Silo
 changed in four places (WebRTC in every presentation, one consistent clock across the whole Date surface,
 `window.__silo` moved to a symbol, `ApplePaySession` kept but harmless), `project.yml` went to 1.5, pushed as
 `b94f66f`, Actions run 46889062732 green, IPA `1,846,882` / `40c2f57bf2f90c11136cc61bc0f9af06` shipped to
-`G:\My Drive\Cellu.ipa` and both `silo-ios/artifacts/` copies (all four md5s identical).
+`G:\\My Drive\\Cellu.ipa` and both `silo-ios/artifacts/` copies (all four md5s identical).
 
 The timezone patch was tested in a Node sandbox with the Swift string unescaped the way the compiler does it:
 Berlin wall clock from a device on another zone, `GMT+0200 (Mitteleuropäische Sommerzeit)` in July and
@@ -8468,7 +8477,7 @@ the new md5 are just a fresh zip of the same sources — `fddaf00` touched only 
 `GET`, `POST` or preflight; 13 wrong sign-ins give 401 ×12 then 429. The 12 probe `attempts` rows were
 deleted, leaving 1 account and 1 shelf. Deployed from `bun install` + `./node_modules/.bin/wrangler` because
 this host has no Node — the token was supplied per command and is not in any file. **No Swift changed and no
-IPA was built or shipped**, so `G:\My Drive\Cellu.ipa` is still #123 / 19.0 (2,091,738 /
+IPA was built or shipped**, so `G:\\My Drive\\Cellu.ipa` is still #123 / 19.0 (2,091,738 /
 `9bbf78599e0afbf771faf36ba0b6a58d`); Nook and TradeDesk untouched. Still open: the PAT `ghp_h41…` needs
 rotating, and the Cloudflare token pasted into chat on 2026-12-07 needs rotating too.
 
