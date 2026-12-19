@@ -909,7 +909,7 @@ deliberately different so both can live on one phone.
   TradeDesk yet); nothing was bumped for this build.
 - **Next step:** none open; ask the user what to pick up next.
 
-### 2.4 Cellu — `Silo-iOS` (last push 2026-12-17)
+### 2.4 Cellu — `Silo-iOS` (last push 2026-12-19)
 
 An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with notes and per-identity
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
@@ -2710,7 +2710,7 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
    left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
    makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
    downloads the IPA and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump
-   `MARKETING_VERSION` (59.0 → 59.5) and `BUILD_NUMBER` (93 → 94) first. Dispatching before the visibility
+   `MARKETING_VERSION` (59.5 → 60.0) and `BUILD_NUMBER` (94 → 95) first. Dispatching before the visibility
    lands is what killed run #70 and #71: the job dies in 3 s with 0 steps and looks exactly like the
    spending-limit refusal.
 4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
@@ -2739,6 +2739,10 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-19 — Cellu 59.5 / build 94: ad blocking stays on when a click opens another page
+
+The owner reported that the blocker is less effective after a tap takes them to another page. Cause: ad blocking was tied to the fingerprint presentation. A browser check stepped the presentation down to .agent or .plain and `plainRuleSets` dropped the ad and tracker lists on that host for the rest of the session; a host swap also removed every rule list in `present()` and reloaded them asynchronously while the clicked page was already loading. `BrowserModel` now keeps the rule lists separate from the presentation: `present()` swaps only scripts and user agent, `compileRules(blocking:)` chooses the full sets or the language header alone, `install` compiles every list first and swaps the set in one step, and `blockingPaused` is true only while a check is on screen. `resumeBlocking()` runs when a check passes or fails, a clicked link to another page resumes blocking before the new page loads (`decidePolicyFor navigationAction`), and a successful main-frame page after a check reloads once with the full lists (`decidePolicyFor navigationResponse`). Compatibility mode still blocks nothing. Checks 9cd–9ch added and 9x set to 59.5; `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes (16 scripts). Code `546c4b0` on `ALoayye`, `n2dckjj6nn-arch` and `soryrdh`; one commit `9d1ac1d8` on `aloayeigueh-stack` through the Git Data API. Run `50458928979` / run #74 on `soryrdh`, dispatched by `build-public.ps1`. IPA 2,769,008 bytes, md5 `084311ec61a60cce62e47cb11b8241bb`, plist 59.5, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\\artifacts\\build-74\\Silo-unsigned.ipa`, all identical; release `build-94` "Cellu 59.5 (build 94)" on all four accounts (old `467307878`, new `473546503`, ALoayyeee `488877770`, soryrdh `488871805`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
+
 ### 2026-12-18 — Cellu 59.0 / build 93: a shared proxy, and a shared exit, are warned about
 
 The owner asked for two warnings after the Trustpilot probe showed AWS WAF scores two Cellus on one proxy as one network. Code `d7621e0` on `ALoayye`, `n2dckjj6nn-arch` and `soryrdh`; one commit `659e644c` on `aloayeigueh-stack` through the Git Data API. `SiloStore` gains `proxySharers(of:excluding:)`, `sharedProxyWarnings(for:)` and `sharedActiveProxyWarning(for:)`, which name every other Cellu that has a proxy ticked. The Proxies screen shows a "Shared proxy" section with those warnings, the editor's Connection footer repeats them, and Every Cellu shows the line on the Cellu's row. `SelfCheckView` shows an orange warning when the active proxy is assigned to another Cellu, and now also prints explicit "Shared exit" (same address) and "Shared network" (same /24, /64 or ASN) lines in the Exit section; the same-address and same-network verdicts already existed since builds 76 and 79. Checks 9c9–9cc added and 9x set to 59.0; `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes (16 scripts). Run `50317467160` on `soryrdh`: `ipa (macos-15-intel)` succeeded and `ipa (macos-26)` stayed queued, so the IPA came from artifact `17236009829`; the run was cancelled after download. IPA 2,725,223 bytes, md5 `14248297dce366113b67da31f0248b7f`, plist 59.0, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\\artifacts\\build-70\\Silo-unsigned.ipa`, all identical; release `build-93` "Cellu 59.0 (build 93)" on all four accounts (old `467291110`, new `473546544`, ALoayyeee `488051772`, soryrdh `488051900`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**

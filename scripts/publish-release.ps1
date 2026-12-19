@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-93'
-$title = 'Cellu 59.0 (build 93)'
-$notes = 'Cellu 59.0, build 93. Two Cellus on one proxy are warned about: the Proxies screen, the editor and Every Cellu name the other Cellu that shares a proxy, and Test this Cellu names the Cellu sharing the exit address or ASN. Unsigned IPA for sideloading.'
+$tag = 'build-94'
+$title = 'Cellu 59.5 (build 94)'
+$notes = 'Cellu 59.5, build 94. Ad and tracker blocking stays on when a click opens another page: a browser check pauses the lists only while the check is on screen, and the next page loads with them again. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
