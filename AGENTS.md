@@ -166,3 +166,11 @@ XcodeGen, `scripts/isolation-check.sh` has 24a–24e, and it can be run by hand 
 ```
 node Tools/lists.mjs Silo/Resources/easylist-rules.txt 107970 <easylist> <easyprivacy> <peter-lowe>
 ```
+
+## Do not touch the Cellu button on the Notes screen
+
+Owner instruction (2026-12-19): **the Cellu button on the Notes screen must be completely transparent
+and not visible, and must still be there and work.** Do not change it again until the owner says so.
+It is `Image(systemName: "books.vertical")` on the button, with `.buttonStyle(.plain)` and
+`.opacity(0)`, in `Silo/Views/NotesView.swift`. The whole button is transparent, not only the icon,
+because on iOS 26 the toolbar glass drew around a clear label.

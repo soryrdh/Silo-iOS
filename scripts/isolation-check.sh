@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 59.5" \
-  "grep -q 'MARKETING_VERSION: \"60.0\"' project.yml"
+check "9x the app version is 61.0" \
+  "grep -q 'MARKETING_VERSION: \"61.0\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -374,9 +374,9 @@ check "9c0 a kept, synced or link book never keeps a worn or retired slot" \
 check "9c1 an edited Cellu replaces a variant another Cellu wears or the record retired" \
   "sed -n '/func update(_ silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q '!identityIsFree(silo) {' && sed -n '/func update(_ silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'assignVariant(to: &silo)'"
 
-# ---- Build #90: the Cellu button on the Notes screen draws nothing and still works.
-check "9c2 the Cellu button on the Notes screen is clear, tappable and shows no glass" \
-  "sed -n '/placement: .cancellationAction/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q '.buttonStyle(.plain)' && sed -n '/placement: .cancellationAction/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q 'Color.clear' && sed -n '/placement: .cancellationAction/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q '.contentShape(Rectangle())' && sed -n '/placement: .cancellationAction/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q 'section = .books'"
+# ---- Build #97: the Cellu button on the Notes screen is fully transparent and still works.
+check "9c2 the Cellu button on the Notes screen is transparent and still opens the shelf" \
+  "sed -n '/placement: .cancellationAction/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q 'Image(systemName: \"books.vertical\")' && sed -n '/placement: .cancellationAction/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q '.buttonStyle(.plain)' && sed -n '/placement: .cancellationAction/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q '.opacity(0)' && ! sed -n '/placement: .cancellationAction/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q 'Color.clear' && sed -n '/cancellationAction/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q 'section = .books'"
 
 # ---- Build #91: a minimized Cellu is completely dead, sockets included.
 check "9c3 freezing a Cellu blanks its page and thawing loads the saved page again" \

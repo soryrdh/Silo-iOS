@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-95'
-$title = 'Cellu 60.0 (build 95)'
-$notes = 'Cellu 60.0, build 95. The exit region is searched once in a launch and never while you are inside a Cellu, so an open page is not checked or rebuilt while you use it. Unsigned IPA for sideloading.'
+$tag = 'build-97'
+$title = 'Cellu 61.0 (build 97)'
+$notes = 'Cellu 61.0, build 97. The Cellu button on the Notes screen is completely transparent and not visible, but it is still there and still opens the shelf. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
