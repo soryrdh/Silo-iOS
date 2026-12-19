@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-97'
-$title = 'Cellu 61.0 (build 97)'
-$notes = 'Cellu 61.0, build 97. The Cellu button on the Notes screen is completely transparent and not visible, but it is still there and still opens the shelf. Unsigned IPA for sideloading.'
+$tag = 'build-98'
+$title = 'Cellu 61.5 (build 98)'
+$notes = 'Cellu 61.5, build 98. The Cellu button on the Notes screen is invisible and still works: it is a clear overlay, so nothing is drawn and a tap still opens the shelf. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
@@ -25,7 +25,7 @@ foreach ($a in $accounts) {
         "  release $tag already exists (id $($existing.id)), reusing"
         # The tag can be left from an older build, so the title and the notes are
         # written again: a release whose name says another version is a lie.
-        $patch = @{ name = $title; body = $notes } | ConvertTo-Json -Compress
+        $patch = @{ name = $title; body = $notes; make_latest = 'true' } | ConvertTo-Json -Compress
         $tmpPatch = Join-Path $env:TEMP "relpatch-$owner.json"
         [IO.File]::WriteAllText($tmpPatch, $patch, [Text.Encoding]::ASCII)
         try {
@@ -37,7 +37,7 @@ foreach ($a in $accounts) {
     } catch { }
 
     if (-not $existing) {
-        $payload = @{ tag_name = $tag; name = $title; body = $notes; draft = $false; prerelease = $false } | ConvertTo-Json -Compress
+        $payload = @{ tag_name = $tag; name = $title; body = $notes; draft = $false; prerelease = $false; make_latest = 'true' } | ConvertTo-Json -Compress
         $tmp = Join-Path $env:TEMP "rel-$owner.json"
         [IO.File]::WriteAllText($tmp, $payload, [Text.Encoding]::ASCII)
         try {

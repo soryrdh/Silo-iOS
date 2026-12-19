@@ -171,6 +171,8 @@ node Tools/lists.mjs Silo/Resources/easylist-rules.txt 107970 <easylist> <easypr
 
 Owner instruction (2026-12-19): **the Cellu button on the Notes screen must be completely transparent
 and not visible, and must still be there and work.** Do not change it again until the owner says so.
-It is `Image(systemName: "books.vertical")` on the button, with `.buttonStyle(.plain)` and
-`.opacity(0)`, in `Silo/Views/NotesView.swift`. The whole button is transparent, not only the icon,
-because on iOS 26 the toolbar glass drew around a clear label.
+It is a `.overlay(alignment: .topLeading)` button with a `Color.clear` 64×44 label, a rectangle
+content shape and `.buttonStyle(.plain)` in `Silo/Views/NotesView.swift`. Do not move it back into a
+toolbar item: on iOS 26 the toolbar draws its glass capsule for a clear label, and a toolbar button
+with `.opacity(0)` stopped taking taps (build 97). The clear overlay draws nothing and still opens
+the shelf (build 98).
