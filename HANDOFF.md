@@ -73,6 +73,7 @@ was deleted there.
 | 5 | `pine-crt-fvg-swings` | TradingView Pine Script v6 indicators + an OpenMarket port | Pine, TypeScript | none — pasted into TradingView | — | **no** |
 | 6 | `HTML` | **JURAdvoc** marketing site + FunDrek mirror | static HTML/CSS/JS, Cloudflare | `scripts/`, `wrangler.claim.toml` | — | **no** (only `AGENTS.md`) |
 | 7 | `TapCount` | **TapCount** — counts every screen tap, including keyboard taps while typing | Swift/SwiftUI | Actions: `ios.yml` | `TapCount.ipa` | yes |
+| 8 | `X-Silo` | **X-Silo** — a copy of Cellu with its own name, bundle id and variant batch | Swift | Actions: `ios.yml` → GitHub Release | `X-Silo.ipa` | yes |
 
 Two projects are related: **TradeDesk-Web** is the journal and its accounts; **TradeDesk-App** is the
 native UI for that same product. They share an API, not code.
@@ -1116,12 +1117,13 @@ deliberately different so both can live on one phone.
   DATE and TIME boxes have the same width and height, 44 points tall), as do the run 74 compact-form
   check, run 73 time-picker, run 72 Favourite-section, run 70 and run 67 risk-field checks.
 
-### 2.4 Cellu — `Silo-iOS` (last push 2026-12-19)
+### 2.4 Cellu — `Silo-iOS` (last push 2026-12-20)
 
 An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with notes and per-identity
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-20: X-Silo is created as a copy of Cellu** (own repo `X-Silo`, folder `x-silo/`, bundle id `org.iadvocacy.xsilo`, version 1.0 build 1, its own variant batch — see §2.10). Cellu itself is unchanged by that pass except the handoff.
 - **2026-12-20, build #99 / 62.0: the whole Cellu variant batch is replaced with a new one** (code `29188be` on `n2dckjj6nn-arch` and `soryrdh`; one commit `79eb0b86` on `aloayeigueh-stack`; run `50584212630` / run number 280 on `aloayeigueh-stack`, dispatched by `build-public.ps1`): the owner asked that the variant of everything in Cellu that makes each Cellu distinct be replaced with a new batch. The per-variant values in `Silo/Models/UserAgentPool.swift` changed together: canvas seed 1,000 + id → **2,000 + id**; canvas density 40 + (id × 53) % 56 → **42 + (id × 47) % 54** (42% to 95%); canvas step 6 + (id × 17) % 19 → **7 + (id × 23) % 18** (7 to 24); tint (id × 29) % 6 → **(id × 37) % 7** (0 to 6); audio seed walk × 14,287 → **× 18,913**; audio drift 4 + (id × 7) % 40 → **5 + (id × 13) % 40** (5 to 44 millionths); audio gain −100 + (id % 201) → **−100 + (id × 7) % 201** (±100 millionths, still realistic); storage offset 4 + (id × 7) % 39 → **5 + (id × 9) % 38** (5 to 42 GB); storage fill 10 + (id × 11) % 20 → **11 + (id × 13) % 19** (11 to 29 MB/day). Every Cellu keeps its phone and its variant slot; the profile it renders changes on update. Self-tests mirror the new batch: `node Tools/canvas.test.mjs` passes with 988 distinct canvas data URLs and the closest pair **3.016 per channel in 44.0% of pixels** (all by 4+), and `node Tools/audio.test.mjs` passes with 988 distinct audio seeds, sums and sample patterns, gains within ±100 millionths. Checks 9x set to 62.0, 5c, 25c, 25d, 26d, 27b–27d, 28c, 28d, 9ba, 9c8 updated to the new batch, 9cn–9cp added; `node Tools/check-injected-js.mjs` passes (16 scripts) and `bash scripts/isolation-check.sh` passes. `MARKETING_VERSION` 62.0; `BUILD_NUMBER` 99 on all four accounts. **IPA 2,728,283 bytes, md5 `36f879d506c13b6d0a780e197016beee`**, plist 62.0 (no 61.5), `SelfCheck/` folder in the bundle; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\\artifacts\\build-280\\Silo-unsigned.ipa`, all identical; released as `build-99` — "Cellu 62.0 (build 99)" — on `aloayeigueh-stack` (asset `909174852`), `n2dckjj6nn-arch` (asset `909175554`), `ALoayyeee` (id `489731142`, asset `909176108`) and `soryrdh` (id `489731226`, asset `909176447`), downloaded back from all four accounts and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
 - **2026-12-19, build #98 / 61.5: the Cellu button on the Notes screen is invisible and still works** (code `1dbfea6` on `ALoayye`, `n2dckjj6nn-arch` and `soryrdh`; one commit `39e6392` on `aloayeigueh-stack`; run `50540601791` / run number 80 on `soryrdh`, dispatched by `build-public.ps1`): the owner asked that the Cellu button on the Notes screen be completely transparent and not visible, but still be there and work. Build 96 (60.5, `bba30c1`) hid it as an `Image` with `.opacity(0)` and was reverted the same day; build 97 (61.0, `1e118ea`) shipped that toolbar form again, and the owner then reported the button did not work, because on iOS 26 a toolbar button with `.opacity(0)` stops taking taps. Build 98 removes the toolbar item and puts the button in `.overlay(alignment: .topLeading)` as a `Color.clear` 64×44 label with `.contentShape(Rectangle())` and `.buttonStyle(.plain)`: nothing is drawn, there is no toolbar glass, and a tap in the top-left corner of the Notes screen still opens the shelf. Check 9c2 pins the overlay form, and no `opacity(0)` or cancellationAction toolbar item; 9x reads 61.5. `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes (16 scripts). `MARKETING_VERSION` 61.5; `BUILD_NUMBER` 98 on all four accounts and `ALoayye`; `scripts/publish-release.ps1` now sends `make_latest` so a reused old release becomes Latest. Run `50540601791` / run #80 on `soryrdh`; IPA downloaded to `silo-ios\\artifacts\\build-80\\Silo-unsigned.ipa`, **2,770,928 bytes, md5 `ba0050d964fff66e6b0fcb51516c7a0f`**, plist 61.5, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `Silo.ipa`, all identical; release `build-98` "Cellu 61.5 (build 98)" on all four accounts (old `469767595`, new `473546088`, ALoayyeee `489461525`, soryrdh `489460051`), downloaded back from all four and hashed the same; `/releases/latest` is "Cellu 61.5 (build 98)" on all four. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
 - **2026-12-19, build #95 / 60.0: the exit region is searched once and never while inside a Cellu** (code `0016384` on `ALoayye`, `n2dckjj6nn-arch` and `soryrdh`; one commit `16fba11b` on `aloayeigueh-stack` through the Git Data API; run `50473418577` / run number 76 on `soryrdh`): the owner asked that the exit-region check stop while they are inside a Cellu and search only once. `SiloStore` tracks how many Cellu screens are on screen (`enterCellu` / `leaveCellu`); an automatic direct or proxy exit search does not start while a Cellu is on screen, and the automatic direct search runs only once per launch (`directExitSearched`). `BrowserScreen` no longer asks for the exit region when it opens a Cellu or a tab; only a page that is waiting for an unknown exit asks, through `required: true`. A changed direct exit answer that arrives while a Cellu is open is saved at once and applied when the Cellu closes, so the open page is not rebuilt under the reader. `SiloApp` no longer asks again on every return to the foreground. Checks 9ci–9cm added, 9h, 9j, 9t and 9x updated; `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes (16 scripts). `BUILD_NUMBER` set to 95 on all four accounts; `MARKETING_VERSION` is 60.0. **IPA 2,770,902 bytes, md5 `693dc63559212545e847d30aa1a63981`**, plist 60.0, `SelfCheck/` folder present; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\\artifacts\\build-76\\Silo-unsigned.ipa`, all identical; released as `build-95` — "Cellu 60.0 (build 95)" — on `aloayeigueh-stack` (id `467650914`, asset `905498521`), `n2dckjj6nn-arch` (id `473546360`, asset `905499103`), `ALoayyeee` (id `488989869`, asset `905499666`) and `soryrdh` (id `488972963`, asset `905500250`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
@@ -2822,6 +2824,14 @@ field, a reset button and the version in the footer.
 
 ---
 
+### 2.10 X-Silo — `X-Silo` (created 2026-12-20)
+
+A copy of Cellu in its own repository `X-Silo` (on all four accounts) and local folder `x-silo/`. It has
+its own display name, project, target and bundle id `org.iadvocacy.xsilo`, its own version line (started at
+1.0, build 1) and its own variant batch (see the 2026-12-20 X-Silo entry below).
+
+- **2026-12-20, X-Silo 1.0 / build 1: X-Silo is created from Cellu** (repo `X-Silo`, local folder `x-silo`, code commit `a7c3183` on `aloayeigueh-stack`, `n2dckjj6nn-arch`, `ALoayyeee` and `soryrdh`; run `50587057513` / run number 1 on `aloayeigueh-stack`, dispatched by `x-silo/scripts/build-public.ps1`, which made the repo public for the run and set it back to private): the owner asked for a duplicate of the Cellu app called X-Silo, with all the file names and references for the new app reading X-Silo and a new variant batch. (1) The project is a full copy of Cellu in `x-silo/` with `Silo/` renamed `X-Silo/`; the app files `SiloApp.swift`, `Silo.swift`, `SiloStore.swift`, `SiloEditorView.swift`, `SiloListView.swift`, `SiloProxiesView.swift`, `SiloHistory.swift`, `CelluCacheArchive.swift`, `CelluCookies.swift`, `CelluSiteStorage.swift` and `CelluSiteStorageRunner.swift` are renamed with the `X-Silo` prefix. (2) `project.yml` names the project, target, scheme and product `X-Silo`, display name `X-Silo`, bundle id `org.iadvocacy.xsilo`, URL name `org.iadvocacy.xsilo.browser`; UI text, localized strings and the check page say X-Silo; UserDefaults keys use `xsilo.*`, the keychain service is `org.iadvocacy.xsilo.account` and the write queue is `org.iadvocacy.xsilo.writes`. The workflow builds `X-Silo.xcodeproj` / scheme `X-Silo`, uploads `X-Silo-unsigned.ipa` and titles the release `X-Silo <version> (build <n>)`; `build-public.ps1` and `publish-release.ps1` point at repo `X-Silo`, `x-silo/artifacts/X-Silo-unsigned.ipa` and asset `X-Silo-unsigned.ipa`. X-Silo starts its own version line at `MARKETING_VERSION` 1.0, `BUILD_NUMBER` 1 on all four accounts. (3) Its own variant batch in `X-Silo/Models/UserAgentPool.swift`: canvas seed **3,000 + id**; density **41 + (id × 43) % 55** (41% to 95%); step **8 + (id × 19) % 17** (8 to 24); tint **(id × 31) % 7** (0 to 6); audio seed walk **× 21,241**; drift **6 + (id × 17) % 40** (6 to 45 millionths); gain **−100 + (id × 11) % 201** (±100 millionths); storage offset **6 + (id × 11) % 38** (6 to 43 GB); storage fill **12 + (id × 17) % 19** (12 to 30 MB/day). Self-tests updated: `node Tools/canvas.test.mjs` passes with 988 distinct canvas data URLs and the closest pair **3.451 per channel in 44.0% of pixels**; `node Tools/audio.test.mjs` passes with 988 distinct seeds, sums and sample patterns; `node Tools/lists.test.mjs` and `node Tools/check-injected-js.mjs` (16 scripts) pass; `bash scripts/isolation-check.sh` passes with 9x reading 1.0, the formula checks updated, and 9cn–9cq added (X-Silo batch, Cellu batch absent, self-tests mirror it, app named X-Silo). **IPA 2,770,150 bytes, md5 `cade53f85243401d3269702840aab58d`**, app bundle `Payload/X-Silo.app`, Info.plist display name X-Silo, bundle id org.iadvocacy.xsilo, version 1.0, `SelfCheck/` folder present; on `G:\\My Drive\\X-Silo.ipa`, `x-silo\\artifacts\\X-Silo-unsigned.ipa` and `x-silo\\artifacts\\build-1\\X-Silo-unsigned.ipa`, all identical; released as `build-1` — "X-Silo 1.0 (build 1)" — on `aloayeigueh-stack` (id `489744093`, asset `909255914`), `n2dckjj6nn-arch` (id `489745597`, asset `909256358`), `ALoayyeee` (id `489745675`, asset `909256681`) and `soryrdh` (id `489745744`, asset `909256945`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` is public. X-Silo keeps the same default account server as Cellu and its own empty app data. **Runtime unverified: no Mac, no device.**
+
 ## 3. The local folders on this PC
 
 Nothing below is a git clone except `/tmp/nookwork`; the rest are working copies that get mirrored into a
@@ -2832,12 +2842,13 @@ fresh clone when pushing.
 | `C:\Users\Aloay\.config\freebuff-desktop\local-projects\8fe17267-…\` (this folder) | `TradeDesk-Web` (site root files) |
 | `…\ios-native\`, `…\android-native\` | `TradeDesk-App` |
 | `…\silo-ios\` | `Silo-iOS` (older than the repo — the app is called Cellu there now) |
+| `…\x-silo\` | `X-Silo` — the copy of Cellu, with its own repo and git clone (2026-12-20) |
 | `…\myapp\`, `…\preview\`, `…\dexkbook\` | Scratch/older copies. Ignore. |
 | `…\reviewtrust\` | **ReviewTrust** — new, not a repo yet (see §2.8). Shows the posted review-risk results. |
 | `/tmp/nookwork` | Clone of `AutoTypist` used for the NOOK work (ephemeral — re-clone if gone) |
 | `C:\Users\Aloay\ARTEX\` | Local ARTEX pentest lab (`repo\`) and the `silo-api` target clone (`targets\silo-api\`) — see §2.7 |
 | `…\tapcount\` | **TapCount** — its own repo and git clone (see §2.9) |
-| `G:\My Drive\` | Delivery target: `Cellu.ipa`, `Nook.ipa`, `TradeDesk.ipa`, `TapCount.ipa` |
+| `G:\My Drive\` | Delivery target: `Cellu.ipa`, `X-Silo.ipa`, `Nook.ipa`, `TradeDesk.ipa`, `TapCount.ipa` |
 
 ---
 
@@ -2914,21 +2925,28 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
    or light, export/import use the phone's screen and colour scheme, non-web links need a tap,
    blob/data/module workers are patched, the exit hold and neutral persona work, the probe asks only the
    account server, privacy layer off keeps the leak patches.
-2. **Ask for NOOK n116 / 46.0 device feedback.** Install the `ios-46.0` release or `G:\My Drive\Nook.ipa`
+2. **Ask for device feedback on X-Silo 1.0 (build 1).** It is out: IPA 2,770,150 bytes, md5
+   `cade53f85243401d3269702840aab58d`, release `build-1` "X-Silo 1.0 (build 1)" on all four accounts,
+   `G:\\My Drive\\X-Silo.ipa` written. No phone has run it. Check: it installs beside Cellu (bundle id
+   `org.iadvocacy.xsilo`, display name X-Silo), starts with its own empty shelf and its own sign-in, every
+   screen shows X-Silo in place of Cellu, and a new Cellu's fingerprint check shows a canvas hash and
+   audio value that differ from Cellu's for the same phone. The next X-Silo build uses
+   `MARKETING_VERSION` (1.0 → 1.5) and `BUILD_NUMBER` (1 → 2) in `x-silo/`.
+3. **Ask for NOOK n116 / 46.0 device feedback.** Install the `ios-46.0` release or `G:\My Drive\Nook.ipa`
    (1,144,348 bytes, md5 `3d0ec8b6b60a05ec4bebce94864e7be9`). Check the numbers page rows read
    `1 2 3 4 5 6 7 8 9 0`, `/ # $ % & - + @ ( )`, and `#+= ! : ; ' " ? . , ⌦`; the bottom-row delete
    key still works; and the status line reads `build n116`. The n115 suggestion check, the n114 haptic,
    gap-tap, UNDO and forward-delete checks, and the n113 space-bar and double-space checks still apply.
-3. **The next build uses the public-repo route, and it is one command.** The accounts have no macOS minutes
+4. **The next build uses the public-repo route, and it is one command.** The accounts have no macOS minutes
    left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
    makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
    downloads the IPA and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump
    `MARKETING_VERSION` (62.0 → 62.5) and `BUILD_NUMBER` (99 → 100) first. Dispatching before the visibility
    lands is what killed run #70 and #71: the job dies in 3 s with 0 steps and looks exactly like the
    spending-limit refusal.
-4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
+5. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
    push → poll → download → Drive → md5 → report. Nothing waits for permission.
-5. **Do not start work the user hasn't picked.** Report findings with file:line, ranked, and stop.
+6. **Do not start work the user hasn't picked.** Report findings with file:line, ranked, and stop.
 6. **Keep this file true.** When a build tag, md5, or open item changes, change it here too, then push it to
    the repo it describes (`HANDOFF.md` inside each repo stays the project-level brief; this file is the
    portfolio-level one).
@@ -3133,6 +3151,33 @@ build and private again after. **IPA 1,970,103 bytes, md5 `0204f1ee4e0c9ccd7e9b1
 `ios-67` on `aloayeigueh-stack` (id `486563814`, asset `896377234`) and `n2dckjj6nn-arch` (id
 `486565537`, asset `896381708`), downloaded back and hashed the same. Version stays 1.0. **Runtime
 unverified: no Mac, no device.**
+
+### 2026-12-20 — X-Silo 1.0 / build 1: X-Silo is created from Cellu with its own variant batch
+
+The owner asked for a duplicate of the Cellu app called X-Silo, with all file names and references for the
+new app reading X-Silo and a new variant batch. A full copy of Cellu went into `x-silo/`: `Silo/` became
+`X-Silo/`, and the app files were renamed with the `X-Silo` prefix (`X-SiloApp.swift`, `X-Silo.swift`,
+`X-SiloStore.swift`, `X-SiloEditorView.swift`, `X-SiloListView.swift`, `X-SiloProxiesView.swift`,
+`X-SiloHistory.swift`, `X-SiloCacheArchive.swift`, `X-SiloCookies.swift`, `X-SiloSiteStorage.swift`,
+`X-SiloSiteStorageRunner.swift`). The project, target, scheme and product are `X-Silo`, display name
+`X-Silo`, bundle id `org.iadvocacy.xsilo`; UI text and strings say X-Silo; UserDefaults keys use
+`xsilo.*`, keychain service `org.iadvocacy.xsilo.account`, write queue `org.iadvocacy.xsilo.writes`.
+The workflow, `build-public.ps1` and `publish-release.ps1` point at repo `X-Silo` and
+`X-Silo-unsigned.ipa`. Version line starts at 1.0, build 1. The X-Silo variant batch: canvas seed
+`3_000 + id`, density `41 + (id * 43) % 55`, step `8 + (id * 19) % 17`, tint `(id * 31) % 7`, audio seed
+walk `21_241`, drift `6 + (id * 17) % 40`, gain `-100 + (id * 11) % 201`, storage offset
+`6 + (id * 11) % 38`, storage fill `12 + (id * 17) % 19`; canvas and audio self-tests mirror it and pass
+(988 distinct canvas data URLs, closest pair 3.451 per channel in 44.0% of pixels; 988 distinct audio
+seeds, sums and patterns), `lists.test.mjs` and `check-injected-js.mjs` pass, `isolation-check.sh` passes
+with 9x at 1.0 and 9cn–9cq added. Repos `X-Silo` created on `aloayeigueh-stack`, `n2dckjj6nn-arch` and
+`ALoayyeee` (private) and `soryrdh` (public); commit `a7c3183` pushed to all four; `BUILD_NUMBER` 1 on
+all four. Run `50587057513` / run #1 on `aloayeigueh-stack` succeeded (repo public for the run, private
+again after). IPA 2,770,150 bytes, md5 `cade53f85243401d3269702840aab58d`, bundle `Payload/X-Silo.app`,
+plist X-Silo / org.iadvocacy.xsilo / 1.0, `SelfCheck/` present; on `G:\\My Drive\\X-Silo.ipa`,
+`x-silo\\artifacts\\X-Silo-unsigned.ipa` and `x-silo\\artifacts\\build-1\\X-Silo-unsigned.ipa`, all identical;
+release `build-1` "X-Silo 1.0 (build 1)" on all four accounts (old `489744093` asset `909255914`, new
+`489745597` asset `909256358`, ALoayyeee `489745675` asset `909256681`, soryrdh `489745744` asset
+`909256945`), downloaded back from all four and hashed the same. **Runtime unverified: no Mac, no device.**
 
 ### 2026-12-20 — Cellu 62.0 / build 99: the Cellu variant batch is replaced with a new one
 
