@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-98'
-$title = 'Cellu 61.5 (build 98)'
-$notes = 'Cellu 61.5, build 98. The Cellu button on the Notes screen is invisible and still works: it is a clear overlay, so nothing is drawn and a tap still opens the shelf. Unsigned IPA for sideloading.'
+$tag = 'build-99'
+$title = 'Cellu 62.0 (build 99)'
+$notes = 'Cellu 62.0, build 99. Every Cellu gets a new batch of variant values. The canvas seed, strength, step and tint, the audio seed, drift and gain, and the storage offset and daily fill all come from new formulas. Each Cellu stays distinct from the others in canvas, audio and storage. Your Cellus keep their phone and their place in the shelf. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

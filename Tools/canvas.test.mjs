@@ -25,10 +25,10 @@ const lines = source.split('\n');
 const slots = 26;
 const entries = 38;
 const total = slots * entries;
-const seedOf = (id) => 1_000 + id;
-const densityOf = (id) => 40 + (id * 53) % 56;
-const stepOf = (id) => 6 + (id * 17) % 19;
-const tintOf = (id) => (id * 29) % 6;
+const seedOf = (id) => 2_000 + id;
+const densityOf = (id) => 42 + (id * 47) % 54;
+const stepOf = (id) => 7 + (id * 23) % 18;
+const tintOf = (id) => (id * 37) % 7;
 
 const failures = [];
 const fail = (m) => { failures.push(m); console.error('FAIL ' + m); };
@@ -36,10 +36,10 @@ const ok = (m) => console.log('ok   ' + m);
 
 const pool = fs.readFileSync('Silo/Models/UserAgentPool.swift', 'utf8');
 const expects = [
-  ['canvas seed', /canvasSeed\(forVariantID id: Int\) -> Int \{ 1_000 \+ id \}/],
-  ['density', /40 \+ \(id \* 53\) % 56/],
-  ['step cycle', /6 \+ \(id \* 17\) % 19/],
-  ['tint cycle', /\(id \* 29\) % 6/],
+  ['canvas seed', /canvasSeed\(forVariantID id: Int\) -> Int \{ 2_000 \+ id \}/],
+  ['density', /42 \+ \(id \* 47\) % 54/],
+  ['step cycle', /7 \+ \(id \* 23\) % 18/],
+  ['tint cycle', /\(id \* 37\) % 7/],
   ['variants per entry', /variantsPerEntry = 26/]
 ];
 for (const [name, pattern] of expects) {

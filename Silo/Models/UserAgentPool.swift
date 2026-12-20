@@ -382,39 +382,38 @@ enum UserAgentPool {
                              gpu: base.gpu)
     }
 
-    /// How much of a readback this unit shifts: **40% to 95%**, a different share
-    /// for every number in the pool, not for every slot of a phone. Build #50
-    /// started at 8% to 27%; build #56 used 55% to 65%; build #57 used 45% to
-    /// 90%. Build #58 opens it to 40% to 95%, so one Cellu paints a light haze
-    /// and the next a heavy one, and the pool can hold 988 variants without two
-    /// of them looking alike.
+    /// How much of a readback this unit shifts: **42% to 95%**, a different share
+    /// for every number in the pool, not for every slot of a phone. Build #99
+    /// replaces the whole variant batch: the density now walks by 47 over 54
+    /// values, so one Cellu paints a light haze and the next a heavy one, and
+    /// no variant of an older batch lands on the same strength again.
     private static func density(forVariant id: Int) -> Int {
-        40 + (id * 53) % 56
+        42 + (id * 47) % 54
     }
 
-    /// **Six to twenty-four steps**, cycling with the number. They move up or
-    /// down per pixel and are clamped at 0 and 255 instead of wrapped, so a step
-    /// can never turn 254 into 257 or 3 into 250. Build #56 used five to seven,
-    /// #57 six to eighteen; the wider range makes one variant a gentle shift and
-    /// the next a hard one.
+    /// **Seven to twenty-four steps**, cycling with the number (build #99, was
+    /// six to twenty-four by 17 over 19). They move up or down per pixel and are
+    /// clamped at 0 and 255 instead of wrapped, so a step can never turn 254
+    /// into 257 or 3 into 250. One variant is a gentle shift and the next a
+    /// hard one.
     private static func step(forVariant id: Int) -> Int {
-        6 + (id * 17) % 19
+        7 + (id * 23) % 18
     }
 
     /// How far the green and blue channels of a shifted pixel move past the red
-    /// one: **0 to 5 steps** (build #58, was 0 to 3). A real panel is not
-    /// neutral, so two Cellus of one model differ in colour as well as in
-    /// brightness, and a page that kept the picture cannot line them up by a
+    /// one: **0 to 6 steps** (build #99, was 0 to 5 by 29 over 6). A real panel
+    /// is not neutral, so two Cellus of one model differ in colour as well as
+    /// in brightness, and a page that kept the picture cannot line them up by a
     /// shade.
     private static func tint(forVariant id: Int) -> Int {
-        (id * 29) % 6
+        (id * 37) % 7
     }
 
-    /// The audio drift: 4 to 43 millionths per sample, in forty steps over the
-    /// pool (build #58, was twenty-eight). It was one more per slot, so only
-    /// twenty values existed; the drift now follows the whole-pool number too.
+    /// The audio drift: 5 to 44 millionths per sample, in forty steps over the
+    /// pool, walked by 13 (build #99, was 4 to 43 by 7). The drift follows the
+    /// whole-pool number, not the slot alone.
     private static func drift(forVariant id: Int) -> Int {
-        4 + (id * 7) % 40
+        5 + (id * 13) % 40
     }
 
     /// How much this unit's rendered audio is scaled: -100 to +100 millionths,
@@ -426,21 +425,23 @@ enum UserAgentPool {
     /// apart. Held as whole millionths, so no decimal separator of a locale
     /// ever reaches a page.
     private static func audioGain(forVariantID id: Int) -> Int {
-        -100 + (id % 201)
+        -100 + (id * 7) % 201
     }
 
-    /// How full this unit's disk reads: 4 GB to 42 GB, from the whole variant
-    /// number (build #84), not from its slot alone: two Cellus on different
-    /// phones but with the same slot no longer share one starting figure.
-    /// That is what one of these phones holds in photos, apps and messages.
+    /// How full this unit's disk reads: 5 GB to 42 GB, walked by 9 over 38
+    /// values (build #99, was 4 to 42 by 7), from the whole variant number, not
+    /// from its slot alone: two Cellus on different phones but with the same
+    /// slot never share one starting figure. That is what one of these phones
+    /// holds in photos, apps and messages.
     private static func storageOffset(forVariant id: Int) -> Int {
-        4 + (id * 7) % 39
+        5 + (id * 9) % 38
     }
 
-    /// What this unit takes in each day: 10 to 29 MB, from the whole variant
-    /// number (build #84), not from its slot alone.
+    /// What this unit takes in each day: 11 to 29 MB, walked by 13 over 19
+    /// values (build #99, was 10 to 29 by 11), from the whole variant number,
+    /// not from its slot alone.
     private static func storageFill(forVariant id: Int) -> Int {
-        10 + (id * 11) % 20
+        11 + (id * 13) % 19
     }
 
     /// The space this unit has used, in bytes, as of `now`: the share it held
@@ -462,10 +463,11 @@ enum UserAgentPool {
     }
 
     /// Seeds inside the range the patches' mixing step reads, and no two
-    /// variants share one: the canvas seed is 1,000 + the number, the audio
-    /// seed a walk over 4,000,000 numbers that starts at 4,000,000. The step,
-    /// 14,287, is odd and not a multiple of five, so it shares no factor with
-    /// 4,000,000 and the walk reaches every one of them before it repeats.
+    /// variants share one: the canvas seed is 2,000 + the number (build #99,
+    /// was 1,000 + the number), the audio seed a walk over 4,000,000 numbers
+    /// that starts at 4,000,000. The step, 18,913 (build #99, was 14,287), is
+    /// odd and not a multiple of five, so it shares no factor with 4,000,000
+    /// and the walk reaches every one of them before it repeats.
     /// Spreading it this way matters more than the range: with `4,000,000 + id`
     /// two neighbouring variants were neighbours in the same sequence, which is
     /// what made their noise look alike.
@@ -474,10 +476,10 @@ enum UserAgentPool {
     /// where a double's rounded low bits dropped every seed onto one short
     /// cycle and two variants came out one pixel apart. They are mixed into a
     /// 32-bit xorshift now, which neighbouring seeds enter far apart.
-    static func canvasSeed(forVariantID id: Int) -> Int { 1_000 + id }
+    static func canvasSeed(forVariantID id: Int) -> Int { 2_000 + id }
 
     static func audioSeed(forVariantID id: Int) -> Int {
-        4_000_000 + (id * 14_287) % 4_000_000
+        4_000_000 + (id * 18_913) % 4_000_000
     }
 
     /// "iPhone 17 Pro Max · 440×956": the model and the screen it reports.

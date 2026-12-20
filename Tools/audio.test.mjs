@@ -35,9 +35,9 @@ const lines = source.split('\n');
 const slots = 26;
 const entries = 38;
 const total = slots * entries;
-const seedOf = (id) => 4_000_000 + ((id * 14_287) % 4_000_000);
-const gainOf = (id) => -100 + (id % 201);
-const driftOf = (id) => 4 + ((id * 7) % 40);
+const seedOf = (id) => 4_000_000 + ((id * 18_913) % 4_000_000);
+const gainOf = (id) => -100 + ((id * 7) % 201);
+const driftOf = (id) => 5 + ((id * 13) % 40);
 
 const failures = [];
 const fail = (message) => { failures.push(message); console.error('FAIL ' + message); };
@@ -46,10 +46,10 @@ const ok = (message) => console.log('ok   ' + message);
 // --- the Swift still carries the formulas this test mirrors ------------------
 const pool = fs.readFileSync('Silo/Models/UserAgentPool.swift', 'utf8');
 const expects = [
-  ['seed walk', /\(id \* 14_287\) % 4_000_000/],
-  ['gain range', /-100 \+ \(id % 201\)/],
-  ['gain tiny', /private static func audioGain\(forVariantID id: Int\) -> Int \{\s*-100 \+ \(id % 201\)/],
-  ['drift steps', /\(id \* 7\) % 40/],
+  ['seed walk', /\(id \* 18_913\) % 4_000_000/],
+  ['gain range', /-100 \+ \(id \* 7\) % 201/],
+  ['gain tiny', /private static func audioGain\(forVariantID id: Int\) -> Int \{\s*-100 \+ \(id \* 7\) % 201/],
+  ['drift steps', /\(id \* 13\) % 40/],
   ['variants per entry', /variantsPerEntry = 26/]
 ];
 for (const [name, pattern] of expects) {
