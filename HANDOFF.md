@@ -4,7 +4,7 @@ Give this file to any agent (Claude Code, Codex, Cursor, Gemini CLI, a fresh Fre
 touches anything. It says what each repository is, where the work stands today, how each one builds and
 ships, and what to do next. Nothing here needs explaining in a prompt.
 
-Last updated: **2026-12-17**. Owner: `n2dckjj6nn-arch` on GitHub. Every repo below is **private**.
+Last updated: **2026-12-20**. Owner: `n2dckjj6nn-arch` on GitHub. Every repo below is **private**.
 
 **The account move finished on 2026-12-08, verified repo by repo.** All seven repos now live on
 `n2dckjj6nn-arch` (private) with their branches, tags and releases copied: `Silo-iOS` (64 tags, 64
@@ -81,13 +81,115 @@ native UI for that same product. They share an API, not code.
 
 ## 2. Where the work stands today (section heading last touched 2026-12-05; each entry is dated)
 
-### 2.1 NOOK — `AutoTypist` (most recently touched, 2026-12-15)
+### 2.1 NOOK — `AutoTypist` (most recently touched, 2026-12-20)
 
 An iOS custom keyboard plus a small host app, with an Android IME sibling in the same repo. Boxes 1–4 hold
 saved text and box 5 is the clipboard itself; the keyboard types one of them into the focused field, so
 text arrives as typing rather than as a paste.
 
-- **Latest shipped build: `n115` / version 45.5, word suggestions removed** (commit `8de5d37` on
+- **Latest shipped build: `n126` / version 51.0, the space bar trackpad follows Apple's pace and stays on its line** (commit `5f9cdcb` on `n2dckjj6nn-arch` and `soryrdh`, `864dabc` on `aloayeigueh-stack`; built on `aloayeigueh-stack/AutoTypist` run `50583916005`, artifact `17349117282`, IPA **1,171,779 bytes**, md5 `31f33c58a8bf8ee0dfc5adfd27dcc4db`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\\My Drive\\Nook.ipa`, both identical to the artifact, plist 51.0 on the app and the appex, the appex holds `build n126` and not `build n125`. Published on `aloayeigueh-stack` as release `ios-51.0` (id `489727944`, asset `909156507`), created, uploaded and downloaded back while the repo was public, then the repo was set private again; md5 identical. The owner tested n125 and said the cursor still "jumps or goes the wrong way", and asked for the trackpad to move like Apple's iOS keyboard. Researched how Apple's trackpad behaves and how a custom keyboard can match it (anomalyco/hex `TrackpadCursor.swift`; getdictus/dictus-ios issue #950, the simulator study of Apple's keyboard, and PR #1282, the Apple-pace calibration; OpenWhispr `TrackpadModel.swift`). Fixed six faults in `TrackpadCursor.swift` and `KeyboardViewController.swift`: (1) a sideways slide with a little up or down drift changed line, because full speed gain went on dy and the point starts in the middle of a row — a drag mostly along a line (under about 34°) now moves up or down by half its travel with no gain, so it stays on its line; (2) fast sideways slides overshot lines — horizontal gain now uses Apple's measured curve (`applePaceCurve`: 1 at 60 pt/s, 1.22 at 160, 1.9 at 400, 2.75 at 1,000, 3.45 at 2,000, 4 at 2,800) and the speed is read from the finger's moves alone, with a rest over 50 ms counted as one 60 Hz frame, so the first move after the hold and a move after a pause read the real speed; (3) slanted drags went up too far — the same slant damping plus leg tracking (turn threshold 4 pt, steep-run detection) makes a 60 × 30 pt slow slant go one line as Apple's does, and a sustained straight-up move after a sideways drag or a rest still changes line; (4) in a one-line field a downward slip jumped the cursor to the text's end — the trackpad now guesses a one-line field at the hold (no line break in the context, and the return key is go/search/send/done/next/join/route/continue or the keyboard is URL/email/web search) and ignores up and down there, as Apple's does; (5) when the field showed more text after a vertical move the point shifted beside the cursor and could jump — catch-up now keeps the finger's own x on vertical moves (`keepingX`); (6) a lagging field whose context had not changed could falsely align and duplicate the text copy on repeated characters — `catchUp` now returns early when the context is unchanged and no crossing is under way. `moveTrackpad` now follows `pacedSpeed` / `paceGains` / `isMostlyAlong` (the Apple-pace path of Dictus PR #1282), keeps the last 8 samples with same-time samples replacing the last one, and the trackpad font is the body text-style font. The Node port of the model passed 12/12 checks (slow slant one row, fast sideways with 10 pt drift stays on its line, one-line field ignores up/down, right slide never moves left, resting finger no movement, fast first move after hold, straight up after sideways drag and after a rest, down past the last line settles on the last row, repeated text does not grow the copy). `buildTag` n125 → n126 and `MARKETING_VERSION` 50.5 → 51.0. Android stays at `b15`. **Compile and md5 only: no phone has run this.** **Next step:** install n126 and check the held space bar: a slow sideways slide moves one letter at a time and stays on its line; a quick sideways slide goes further and still stays on its line unless clearly up or down; a slow slant like 60 pt sideways and 30 pt up moves one line; in a search/URL field sliding up or down does nothing; a tap still types one space.
+
+- **Previous shipped build: `n125` / version 50.5, the space bar trackpad cursor moves only with the finger and stays in step with the field** (commit `6b3f331` on `n2dckjj6nn-arch` and `soryrdh`, `f47a3aa` on `aloayeigueh-stack`; built on `aloayeigueh-stack/AutoTypist` run `50577108494`, artifact `17345649232`, IPA **1,168,183 bytes**, md5 `af70e92a3d0539e6a0ac6663dc163236`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\\My Drive\\Nook.ipa`, both identical to the artifact, plist 50.5 on the app and the appex, the appex holds `build n125` and not `build n124`. Published on `aloayeigueh-stack` as release `ios-50.5` (id `489684197`, asset `908923316`), created, uploaded and downloaded back while the repo was public, then the repo was set private again; md5 identical. The owner tested n124 and said the cursor "jumps or goes the wrong way". Three faults were fixed: (1) the keep-moving repeat from n123 ran the cursor on by itself after the finger stopped (at finger speed or more, up to about 4x, in the last direction, even from a small jitter), so it flew across the text and went the wrong way — the repeat is removed and the cursor now moves only while the finger moves, like a mouse pointer; (2) `TrackpadCursor.place` moved the point across a wrapped row without moving its y down or up a line (a port fault against anomalyco/hex's `TrackpadCursor`), so the next move snapped back to the old row — fixed with `y += lineHeight` / `y -= lineHeight`; (3) a field that clamps the step past the known text (crossing) to the text's own end or start instead of ignoring it left the keyboard's cursor copy a whole jump away from the field's cursor — `catchUp` now recognises that context one character inside the copy, takes the cursor to that edge and the next `settle` brings the host back beside the point. `moveTrackpad` now reads the context before and after the move like Hex's `trackpadStep`, keeps the last 8 finger samples, and takes the first move's direction from `abs(dy) > abs(dx)`. The 60 Hz timer stays only to settle edge crossings and read the context again every 50 ms. `buildTag` n124 → n125 and `MARKETING_VERSION` 50.0 → 50.5. Android stays at `b15`. The Swift logic was exercised in a Node port of `TrackpadCursor` (single line with down drift, wrapped rows, hold still) but the Swift itself was only compiled by CI. **Compile and md5 only: no phone has run this.** **Next step:** install n125 and check the held space bar: the cursor must move only while the finger moves, stop where the finger stops, stay on the row where the finger is, cross wrapped rows smoothly, not jump when the finger drifts up or down on a single line, and a tap must still type one space.
+
+- **Previous shipped build: `n124` / version 50.0, the space bar trackpad drags a point through the laid-out text like a mouse pointer** (commits `31fac8c` + `bdf2b81` on `n2dckjj6nn-arch` and `soryrdh`, `0b340c6` + `aa64bc8` on `aloayeigueh-stack`; built on `aloayeigueh-stack/AutoTypist` run `50552601042`, artifact `17336291406`, IPA **1,168,794 bytes**, md5 `8492876d248855ad7d43dcaca1505973`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\\My Drive\\Nook.ipa`, both identical to the artifact, plist 50.0 on the app and the appex, the appex holds `build n124` and not `build n123`. Published on `aloayeigueh-stack` as release `ios-50.0` (id `489540466`, asset `908154638`), downloaded back and hashed to the same md5. The repo was public for the build and is private again. The owner asked to research on GitHub how the cursor works with the keyboard trackpad and implement it correctly. The research (anomalyco/hex `TrackpadCursor.swift`, OpenWhispr `TrackpadModel.swift`, Dictus, qingjian, KeyboardKit) showed that every open-source keyboard only has `adjustTextPosition(byCharacterOffset:)`, whose offset is in UTF-16 units, and that the system keyboard drags a point through the text at the text's own scale in two dimensions, the cursor going to the nearest character boundary, with speed gain. The new `ios/NookKeyboard/TrackpadCursor.swift` (n124) replaces the fixed points-per-character counting: it lays the host's context around the cursor out in rows using the system body font's per-character widths (17 pt), wraps lines at the keyboard width less 40 points, uses the font's line height, measures finger speed over its last 30 ms, and moves the cursor by UTF-16 offsets. At the edge of the context the host only shows, it steps the cursor one past the known text (crossing) and reads the context again every 50 ms, adding what the host reveals. The keep-moving-while-held repeat from n123 stays (tick every 60 Hz, starts 0.08 s after the finger stops, never slower than 120 points a second). `buildTag` n123 → n124 and `MARKETING_VERSION` 49.5 → 50.0. Android stays at `b15`. **Compile and md5 only: no phone has run this.** **Next step:** install n124 and check the held space bar: the cursor must follow the finger in any direction like a mouse pointer, move over words and lines, keep moving while held until the finger lifts, cross into lines the field shows further down, and a tap must still type one space.
+
+
+- **Previous shipped build: `n123` / version 49.5, the held space bar keeps moving the cursor until the finger lifts** (commits `d85ee81` + `e1c03a0` on `n2dckjj6nn-arch` and `soryrdh`, `2108301` + `db88e6e` on `aloayeigueh-stack`; built on `aloayeigueh-stack/AutoTypist` run `50549994265`, artifact `17335211340`, IPA **1,146,584 bytes**, md5 `d85a93c8d2ab54a3ca00a5ba1a7513a0`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\\My Drive\\Nook.ipa` (later overwritten by n124), plist 49.5, the appex holds `build n123` and not `build n122`. Published on `aloayeigueh-stack` as release `ios-49.5` (id `489523440`, asset `908100318`, downloaded back and hashed to the same md5). The owner tested n122 and said "when i hold the space key to move the cursor it stops. let it not stop till i stop holding" and "let the cursor be able to move across the screen like how the cursor moves with a mouse in a computer". A 60 Hz timer started moving the cursor in the last direction while held, and the minor-axis damping was removed, but n124 replaced this counting model with the researched pointer model. `buildTag` n122 → n123 and `MARKETING_VERSION` 49.0 → 49.5. Android stays at `b15`. **Compile and md5 only: no phone had run it before n124.**
+
+
+- **Previous shipped build: `n122` / version 49.0, the held space bar moves the cursor smoothly like the system keyboard** (commit `2179908` on `n2dckjj6nn-arch` and `soryrdh`, `c5f83a4` on `aloayeigueh-stack`; built on `aloayeigueh-stack/AutoTypist` run `50547203079`, artifact `17334275017`, IPA **1,145,837 bytes**, md5 `d0c5444cd4acf60918d81d2d6788fbb8`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`, both identical to the artifact, plist 49.0 on the app and the appex, the appex holds `build n122` and not `build n121`. Published on `aloayeigueh-stack` as release `ios-49.0` (id `489503722`, asset `907970013`), downloaded back and hashed to the same md5. The repo was public for the build and is private again. The owner said the space bar cursor movement was not fluid and stuck to lines, and asked for it to move the typing cursor exactly like the Apple keyboard. Trackpad mode no longer jumps whole lines: `applyCursorDrag` now pays the up-or-down slide out as one line's worth of characters (24 points of finger travel, the count taken from the caret's line in `documentContextBeforeInput` / `documentContextAfterInput`, held between 20 and 48, 32 when the context is short) and the sideways slide (9 points a character) through the same running character remainder, so the cursor moves one character at a time on both axes, with the smaller axis damped, and `moveByLines` and its `moveUp:` / `moveDown:` path are gone. Acceleration stays (1x up to 250 pt/s, 3x at 1250 pt/s). `buildTag` n121 → n122 and `MARKETING_VERSION` 48.5 → 49.0. Android stays at `b15`. **Compile and md5 only: no phone has run this.** **Next step:** install n122 and check the held space bar: sliding sideways and up or down must move the cursor smoothly one character at a time through the text, a diagonal must move on both axes, a sideways slide must not drift lines, and a tap must still type one space.
+
+
+- **Previous shipped build: `n121` / version 48.5, 6-point gap above the type and clipboard boxes** (commit `892f73d` on `n2dckjj6nn-arch` and `e223b52` on `aloayeigueh-stack`; built on
+  `aloayeigueh-stack/AutoTypist` run `50127858724`, artifact `17152480580`, IPA **1,145,808 bytes**,
+  md5 `cd04a9eafd2ab4fac0180719fc339280`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 48.5 on the app and the appex, the appex holds `build n121` and not
+  `build n120`. Published on `aloayeigueh-stack` as release `ios-48.5` (id `486860631`, asset
+  `897278858`), downloaded back and hashed to the same md5. The repo was public for the build and is
+  private again. The owner asked for the same gap that sits between the type and clipboard boxes and the
+  alphabet keys to be added above the boxes too. `addTypeBoxStrip` now adds a zero-height spacer before the
+  strip with a `Tuning.typeBoxTopGap` = 6 point gap after it (the strip already has 6 points under it),
+  and `Tuning.panelHeight` grew 252 → 258 so every key keeps its size. `buildTag` n120 → n121 and
+  `MARKETING_VERSION` 48.0 → 48.5. **Compile and md5 only: no phone has run this.** **Next step:** install
+  n121 and check the 6-point gap above the 1–4/clipboard strip on the alphabet, number and symbol pages,
+  that the keys look the same size as n120, and that the status line reads `build n121`.
+- **Previous shipped build: `n120` / version 48.0, app switch for the type boxes** (commit `94212b3` on
+  `n2dckjj6nn-arch` and `soryrdh`, `7c56466` on `aloayeigueh-stack`; built on
+  `aloayeigueh-stack/AutoTypist` run `49998052485`, artifact `17091100528`, IPA **1,145,546 bytes**,
+  md5 `17d3d702065eb37b411289d94ab68f2d`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 48.0 on the app and the appex, the appex holds `build n120` and not
+  `build n119`. Published on `aloayeigueh-stack` as release `ios-48.0` (id `485977304`, asset
+  `894565034`), downloaded back and hashed to the same md5. The repo was public for the build and is
+  private again. The owner asked for an app option to turn off the haptic and an app option to hide
+  the type and clipboard boxes on the alphabet, number and second symbol pages. The haptic switch
+  already existed since n114 as **Key feedback → Vibrate on key press**; its section is now headed
+  **Haptic feedback**, its note says changes apply the next time the keyboard opens, and the same
+  `keyHaptics` payload still turns the keyboard's haptic off. The new **Type boxes → Show type and
+  clipboard boxes** switch (default on, key `showTypeBoxes`) is stored in the app, sent in the
+  payload, and `addTypeBoxStrip` skips the 1–4/clipboard strip on the alphabet, number and symbol
+  pages when it is off; the controls page keeps its own box row. Android stays at `b15`. **Compile
+  and md5 only: no phone has run this.** **Next step:** install n120 and check the new Type boxes
+  switch hides the strip on the three pages and keeps the controls boxes, and that the Haptic
+  feedback switch turns the key buzz off.
+- **Previous shipped build: `n119` / version 47.5, symbols page wider 123 and delete keys** (commit `5ff8568` on
+  `n2dckjj6nn-arch` and `soryrdh`, `4293ab9` on `aloayeigueh-stack`; built on
+  `aloayeigueh-stack/AutoTypist` run `49994902146`, artifact `17088248802`, IPA **1,144,731 bytes**,
+  md5 `6f79718ffde278c7e470647062e34443`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 47.5 on the app and the appex, the appex holds `build n119` and not
+  `build n118`. Published on `aloayeigueh-stack` as release `ios-47.5` (id `485955373`, asset
+  `894481769`), downloaded back and hashed to the same md5. The repo was public for the build and is
+  private again. The owner asked to remove `;` and `!` from the second symbol page and to extend the
+  `123` and delete keys over the space. The third row now reads `123 [ ] < > _ \ ⌫`; the six middle
+  keys keep their width, and `123` and `⌫` each grew by one key plus one gap (a new `wideEnds` row
+  layout in `alternateCharacterRow`). `;` and `!` are still on the numbers page row 3, so a typing
+  run still finds them. The other pages are unchanged. Android stays at `b15`. **Compile and md5 only:
+  no phone has run this.** **Next step:** install n119 and check the symbols page third row, the wider
+  `123` and delete keys, and the status line `build n119`.
+- **Previous shipped build: `n118` / version 47.0, symbols page backspace above return** (commit `82b36a5` on
+  `n2dckjj6nn-arch` and `soryrdh`, `b27800d` on `aloayeigueh-stack`; built on
+  `aloayeigueh-stack/AutoTypist` run `49992043576`, artifact `17087803670`, IPA **1,144,198 bytes**,
+  md5 `fd4fd29a02996076aacbe5fc6b557690`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 47.0 on the app and the appex, the appex holds `build n118` and not
+  `build n117`. Published on `aloayeigueh-stack` as release `ios-47.0` (id `485934115`, asset
+  `894401272`), downloaded back and hashed to the same md5. The repo was public for the build and is
+  private again. On the second symbol page (123 then `#+=`) the owner asked to remove `?`, put delete
+  above return, and widen return over the space delete left. The third row now reads `123 [ ] < > _ \ ; ! ⌫`
+  and the action row reads NOOK, UNDO, space, return with return grown by 52 points plus the 6-point gap,
+  so the space bar keeps its size. `?` is still on the numbers page row 3, so a typing run still finds
+  it. The numbers and alphabet pages are unchanged. Android stays at `b15`. **Compile and md5 only: no
+  phone has run this.** **Next step:** install n118 and check the symbols page rows and bottom row,
+  the status line `build n118`, and that `?` and backspace behave as asked.
+- **Previous shipped build: `n117` / version 46.5, numbers page backspace and UNDO moved** (commit `0ef3949` on
+  `n2dckjj6nn-arch` and `soryrdh`, `8b79e2c` on `aloayeigueh-stack`; built on
+  `aloayeigueh-stack/AutoTypist` run `49988777854`, artifact `17085708674`, IPA **1,144,592 bytes**,
+  md5 `e334fc70ef9e62ed196352c75202e378`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 46.5 on the app and the appex, the appex holds `build n117` and not
+  `build n116`. Published on `aloayeigueh-stack` as release `ios-46.5` (id `485915313`, asset
+  `894320967`), downloaded back and hashed to the same md5. The repo was public for the build and is
+  private again. The owner asked for five things on the numbers page: (1) the last key of the third row
+  is `⌫` (backspace), not `⌦`; (2) forward delete `⌦` is removed completely from the code; (3) the
+  bottom-row delete key is gone from the numbers page, so the row reads NOOK, UNDO, space, return with
+  return grown by 52 points plus the 6-point gap, and the space bar keeps its size; (4) UNDO moved right
+  beside NOOK; and (5) the `#+=` label is drawn at 14 points instead of the row's 21. The symbols page
+  puts UNDO beside NOOK and keeps its delete beside the space bar; the alphabet page is unchanged.
+  Android stays at `b15`. **Compile and md5 only: no phone has run this.** **Next step:** install n117
+  and check the numbers page rows and bottom row, UNDO beside NOOK, the wider return, the smaller `#+=`,
+  and the status line reads `build n117`.
+- **Previous shipped build: `n116` / version 46.0, the number page keys reordered** (commit `04c2232` on
+  `n2dckjj6nn-arch` and `soryrdh`, `4803faf` on `aloayeigueh-stack`; built on
+  `aloayeigueh-stack/AutoTypist` run `49894960540`, artifact `17045961014`, IPA **1,144,348 bytes**,
+  md5 `3d0ec8b6b60a05ec4bebce94864e7be9`), at `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa`,
+  both identical to the artifact, plist 46.0 on the app and the appex, the appex holds `build n116` and not
+  `build n115`. Published on `aloayeigueh-stack` as release `ios-46.0` (id `485419612`, asset
+  `892321302`), downloaded back and hashed to the same md5. The repo was public for the build and is
+  private again. The owner asked for the number section to be arranged: row 1 `1 2 3 4 5 6 7 8 9 0`,
+  row 2 `/ # $ % & - + @ ( )`, row 3 `#+= ! : ; ' " ? . , ⌦`. The existing `#+=` stays first on row 3
+  and `⌦` stays last; the bottom row is unchanged (NOOK, space, ⌫, UNDO, return). The static
+  `digitsRows` list is updated to the same order, so a typing run still finds each moved symbol. No key
+  action changed. Android stays at `b15`. **Compile and md5 only: no phone has run this.** **Next step:**
+  install n116 and check that the three number-page rows read exactly as requested, the bottom-row delete
+  key still works, and the status line reads `build n116`.
+- **Previous shipped build: `n115` / version 45.5, word suggestions removed** (commit `8de5d37` on
   `n2dckjj6nn-arch` and `soryrdh`, `61462e8` on `aloayeigueh-stack`; built on
   `aloayeigueh-stack/AutoTypist` run `49493699365`, artifact `16855764917`, IPA **1,144,352 bytes**,
   md5 `24d25c9ff62897b9791815529f172c4e`), at `G:\My Drive\Nook.ipa`, identical to the artifact, plist
@@ -870,7 +972,7 @@ The site: log trades, see R multiples, find which strategy has an edge. Journal 
   `body.signed-out .rail { display: none }` (measured: main top 800 → 0, scroll height 1600 → 800, card
   legible). Nothing else in this repo is open; it is the stable base the other TradeDesk work builds on.
 
-### 2.3 TradeDesk — `TradeDesk-App` (last push 2026-12-06, the most active of the two)
+### 2.3 TradeDesk — `TradeDesk-App` (last push 2026-12-17, the most active of the two)
 
 Native shells for the same journal: SwiftUI app + WidgetKit extension, and a Kotlin/Compose Android app.
 Bundle ids `org.iadvocacy.tradedesk`, `…tradedesk.widget`, Android `org.iadvocacy.tradedesk.native` —
@@ -892,22 +994,127 @@ deliberately different so both can live on one phone.
   clears a figure, polling stops when nothing is waiting); prints match by **currency code, not country
   code**; a **tapped news alert** opens Calendar → Events on the release's day and fetches its figure
   immediately.
+- **2026-12-18, run 76: the Add Trade form has more space on both sides** (commit `bd583f6`
+  on `n2dckjj6nn-arch` and `aloayeigueh-stack`; run `50188796798`, artifact `17178912027`): the owner
+  asked to add a little more space on the left and right sides. `TradeEditorView.swift` `sideInset`
+  goes from 20 to 26 points, used by the header, the form body and the footer, so both sides stay
+  equal. Nothing else changed (run 74 compact form, run 75 same-size DATE and TIME boxes). Version
+  stays 1.0. **IPA 1,893,804 bytes, md5 `a21bdbd37461f777ad75072fb2b124d2`** on `G:\My Drive\TradeDesk.ipa`
+  and `ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical; released as tag `ios-76` on
+  `aloayeigueh-stack` (id `487206478`, asset `898514591`) and `n2dckjj6nn-arch` (id `487208517`, asset
+  `898523146`), both downloaded back and hashed the same. The `aloayeigueh-stack` repo was public for
+  the build and is private again. **Compile and md5 only: no phone has run this.**
+- **2026-12-17, run 75: the Add Trade date and time boxes are the same size** (commit `c9ce960`
+  on `n2dckjj6nn-arch` and `aloayeigueh-stack`; run `50184486256`, artifact `17176188291`): the owner
+  asked that the DATE and TIME boxes be the same size. `TradeEditorView.swift` `dateTimeGrid` gives both
+  columns `.frame(maxWidth: .infinity, alignment: .leading)` and both boxes the same fixed
+  `.frame(height: 44)`; the DATE picker also names `.datePickerStyle(.compact)` like TIME, and both keep
+  12-point horizontal padding, so the two boxes match regardless of the date or time text. Version
+  stays 1.0. **IPA 1,893,808 bytes, md5 `fa6f335e91596708de7c8ff616c23ea4`** on `G:\My Drive\TradeDesk.ipa`
+  and `ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical; released as tag `ios-75` on
+  `aloayeigueh-stack` (id `487185362`, asset `898423615`) and `n2dckjj6nn-arch` (id `487186958`, asset
+  `898430782`), both downloaded back and hashed the same. The `aloayeigueh-stack` repo was public for
+  the build and is private again. **Compile and md5 only: no phone has run this.**
+- **2026-12-17, run 74: the Add Trade form is compact with uniform side space** (commit `aebdb99`
+  on `n2dckjj6nn-arch` and `aloayeigueh-stack`; run `50181951946`, artifact `17176986417`): the owner
+  asked to compact the Add Trade form and add more space on the left and right sides, uniformly.
+  `TradeEditorView.swift` uses one `sideInset` of 20 points for the header, scroll body and footer
+  (was 14); section stack spacing drops 14 → 10 and outer vertical padding 14 → 10, with tighter
+  account, side-toggle, symbol, price, risk, live-preview, chip, result, notes (84 → 72), chart-link,
+  photo (84 → 72), Add Photos and Save-button paddings. The DATE and TIME cards share 12-point
+  horizontal and 9-point vertical padding, and inner field cards use a 12-point horizontal inset.
+  Version stays 1.0. **IPA 1,891,194 bytes, md5 `260782bc20a954ee57427aefb014362c`** on
+  `G:\My Drive\TradeDesk.ipa` and `ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical;
+  released as tag `ios-74` on `aloayeigueh-stack` (id `487170934`, asset `898365592`) and
+  `n2dckjj6nn-arch` (id `487173375`, asset `898375488`), both downloaded back and hashed the same. The
+  `aloayeigueh-stack` repo was public for the build and is private again. **Compile and md5 only: no
+  phone has run this.**
+- **2026-12-17, run 73: tapping the Add Trade time opens the system clock picker** (commit `6b90058`
+  on `n2dckjj6nn-arch` and `aloayeigueh-stack`; run `50105401086`, artifact `17138944312`): the owner
+  asked that tapping the time input on Add Trade show a clock picker to choose the hour and minutes
+  instead of typing. `TradeEditorView.swift` replaces the editable `TextField` in the TIME row with a
+  compact system `DatePicker` (`displayedComponents: .hourAndMinute`), so a tap opens the system time
+  picker and no keyboard appears; its one time still follows the journal's selected format through the
+  `en_GB` (24-hour) or `en_US` (12-hour) locale. `Clock.date(at:)` and `Clock.timeString(_:)` in
+  `TradeDraft.swift` convert between the stored 24-hour `HH:mm` and the picker's `Date`, and the old
+  `timeText` state and its `onChange` are gone. Version stays 1.0. **IPA 1,891,028 bytes, md5
+  `67a4c874d4d8ad7aeb2a11d9a904ee54`** on `G:\My Drive\TradeDesk.ipa` and
+  `ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical; released as tag `ios-73` on
+  `aloayeigueh-stack` (id `486720325`, asset `896831711`) and `n2dckjj6nn-arch` (id `486722764`, asset
+  `896839015`), both downloaded back and hashed the same. The `aloayeigueh-stack` repo was public for the
+  build and is private again. **Compile and md5 only: no phone has run this.**
+- **2026-12-17, run 72: a Favourite sub-head lists all starred pairs in Settings Pairs** (commit
+  `b14c760` on `n2dckjj6nn-arch` and `aloayeigueh-stack`; run `50100281754`, artifact `17140460421`): the
+  owner asked for a new sub-head 'Favourite' in Settings → Pairs / Economic Cal. → Pairs that shows all
+  the favourites. `PairsDialog` in `SettingsDialogs.swift` now opens its list with a **FAVOURITE**
+  heading and count, then every starred instrument from all groups in their saved order; each starred
+  row keeps the hold-and-drag reorder (`FavoriteDropDelegate`), so favourites can be arranged across
+  groups. The selected group (or search matches) below lists only unstarred instruments, so a favourite
+  appears once; searching filters both sections. When there are no favourites the section says "No
+  favourites yet. Tap a star to add one." Version stays 1.0. **IPA 1,891,306 bytes, md5
+  `6027e304f73a2fc6bb6e4268f6d7c5cc`** on `G:\My Drive\TradeDesk.ipa` and
+  `ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical; released as tag `ios-72` on
+  `aloayeigueh-stack` (id `486687447`, asset `896748359`) and `n2dckjj6nn-arch` (id `486689849`, asset
+  `896757665`), both downloaded back and hashed the same. The `aloayeigueh-stack` repo was public for the
+  build and is private again. **Compile and md5 only: no phone has run this.**
+- **2026-12-17, run 71: the Add Trade time shows one time in the chosen format** (commit `b89337c` on
+  `n2dckjj6nn-arch` and `aloayeigueh-stack`; run `50095470002`, artifact `17138205871`): the owner asked
+  that the time input on the Add Trade form show only one time, written in the selected time format.
+  `TradeEditorView.swift` now has one editable `timeText` field: its text is the 24-hour form (`18:30`)
+  or the 12-hour form (`6:30 PM`), and the separate `Clock.face` preview beside it is removed. `Clock.parse`
+  in `TradeDraft.swift` reads the typed text back into the stored 24-hour `HH:mm` for the session and the
+  save; `timeText` is filled in `prepare` from the trade or `Clock.now()`. Version stays 1.0. **IPA
+  1,887,092 bytes, md5 `96a05b555a6ecd7a8026692f252114aa`** on `G:\My Drive\TradeDesk.ipa` and
+  `ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical; released as tag `ios-71` on
+  `aloayeigueh-stack` (id `486653442`, asset `896644273`) and `n2dckjj6nn-arch` (id `486655177`, asset
+  `896649663`), both downloaded back and hashed the same. The `aloayeigueh-stack` repo was public for the
+  build and is private again. **Compile and md5 only: no phone has run this.**
+- **2026-12-17, run 70: Position Size labels, no picker chevrons, form lower, starred pairs drag to reorder** (code `d979098`, runner change `e32642f` on `n2dckjj6nn-arch` and `aloayeigueh-stack`; run `50091593014`,
+  artifact `17133434198`): the owner asked four changes. (1) On the calculator screen **Position size** now
+  reads **Position Size** on the page title, the summary card, the results card and the tab title
+  (`CalculatorView.swift`, `TradeDeskApp.swift`). (2) The form card that holds currency, instrument, risk,
+  stop loss and Calculate is moved 12 points lower. (3) The Currency and Instrument pickers are now `Menu`
+  controls, so the up/down chevron next to the selected value is gone. (4) In Settings → Pairs / Economic
+  Cal. → Pairs, a starred instrument can be held and dragged over another starred instrument to reorder
+  the favourites; `FavoriteDropDelegate` updates the list while dragging and `patchSettings(["favorites"])`
+  saves that order, which the trade form and calculator follow. The iOS workflow runner was changed from
+  `macos-latest` to `macos-15-intel` after run 68 was cancelled while queued and run 69 sat queued; run 70
+  completed on the intel runner. Version stays 1.0. **IPA 1,885,239 bytes, md5
+  `2d76fe490c0193ae0b87d308b529ce6a`** on `G:\My Drive\TradeDesk.ipa` and
+  `ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical; released as tag `ios-70` on
+  `aloayeigueh-stack` (id `486629675`, asset `896568176`) and `n2dckjj6nn-arch` (id `486631412`, asset
+  `896575895`), both downloaded back and hashed the same. The `aloayeigueh-stack` repo was public for the
+  build and is private again. **Compile and md5 only: no phone has run this.**
+- **2026-12-17, run 67: the risk amount field shows a seven-figure value in full** (commit `1758fbf` on
+  `n2dckjj6nn-arch` and `aloayeigueh-stack`; run `50082952572`, artifact `17131365683`): the owner asked
+  that the amount-risked input on the Add Trade form show up to a seven-figure amount like `10000.00`
+  in full. `TradeEditorView.swift`'s risk `TextField` is now 96 points wide with `.monospacedDigit()`
+  (was 40 points), enough for `9999999.99`; the description beside it wraps in the space left. Version
+  stays 1.0 (unchanged — this app still has no version display). **IPA 1,970,103 bytes, md5
+  `0204f1ee4e0c9ccd7e9b1dca3669c3bc`** on `G:\My Drive\TradeDesk.ipa` and
+  `ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical; released as tag `ios-67` on
+  `aloayeigueh-stack` (id `486563814`, asset `896377234`) and `n2dckjj6nn-arch` (id `486565537`, asset
+  `896381708`), both downloaded back and hashed to the same md5. The `aloayeigueh-stack` repo was public
+  for the build and is private again. **Compile and md5 only: no phone has run this.**
 - Artifacts: `TradeDesk-unsigned-ipa`, `TradeDesk-debug-apk`. Shipped IPA: `G:\My Drive\TradeDesk.ipa`,
-  **1,968,541 bytes, md5 `ebc1f6c73fdb3942e8483155e6d9dd7c`** (rebuilt 2026-12-06 from `11436ab`, run
-  `47599748832`, artifact `15966279647`; the previous build was 1,967,616 / `ba5fe8aa…` from `06d5399`,
-  run `47017225100`).
-- The local `ios-native/artifacts/TradeDesk-unsigned.ipa` **matches the Drive** (1,968,541 /
-  `ebc1f6c73fdb3942e8483155e6d9dd7c`).
+  **1,893,804 bytes, md5 `a21bdbd37461f777ad75072fb2b124d2`** (rebuilt 2026-12-18 from `bd583f6`, run
+  `50188796798`, artifact `17178912027`; the previous build was 1,893,808 / `fa6f335e…` from `c9ce960`,
+  run `50184486256`).
+- The local `ios-native/artifacts/TradeDesk-unsigned.ipa` **matches the Drive** (1,893,804 /
+  `a21bdbd37461f777ad75072fb2b124d2`).
 - Pitfall: `ios.yml` regenerates the light app icon from `www/app-icon-light.jpg`; delete that file and the
   build fails at step one. AGP 8.2.1 / Kotlin 2.2.10 / Gradle 8.2.1 / JDK 17 are pinned.
-- The Drive IPA is **current**: md5 `ebc1f6c73fdb3942e8483155e6d9dd7c`, the artifact of run `47599748832` on
-  `11436ab`, checked on the Drive copy after the write. Nothing stale has shipped.
+- The Drive IPA is **current**: md5 `a21bdbd37461f777ad75072fb2b124d2`, the artifact of run `50188796798` on
+  `bd583f6`, checked on the Drive copy after the write. Nothing stale has shipped.
 - The native app is pure SwiftUI — no `WKWebView`, `www/` is only the source of the light app icon — so a
   `TradeDesk-Web` CSS change is **not** in any IPA. Web styling ships by deploying the site, not by rebuilding
   this app.
 - `MARKETING_VERSION` stays **1.0** and the app still shows no version (rule 11's display is not built into
   TradeDesk yet); nothing was bumped for this build.
-- **Next step:** none open; ask the user what to pick up next.
+- **Next step:** install `TradeDesk.ipa` (or release `ios-76`) and look at the Add Trade form: the left
+  and right space should now be 26 points, the same on both sides. The run 75 check still applies (the
+  DATE and TIME boxes have the same width and height, 44 points tall), as do the run 74 compact-form
+  check, run 73 time-picker, run 72 Favourite-section, run 70 and run 67 risk-field checks.
 
 ### 2.4 Cellu — `Silo-iOS` (last push 2026-12-19)
 
@@ -915,8 +1122,12 @@ An iOS browser on WKWebView where **each browsing identity is a "Cellu"**, with 
 settings. The display name is **Cellu**; the repo, target and bundle id remain `Silo` /
 `org.iadvocacy.*` — that split is deliberate, don't "fix" it.
 
+- **2026-12-20, build #99 / 62.0: the whole Cellu variant batch is replaced with a new one** (code `29188be` on `n2dckjj6nn-arch` and `soryrdh`; one commit `79eb0b86` on `aloayeigueh-stack`; run `50584212630` / run number 280 on `aloayeigueh-stack`, dispatched by `build-public.ps1`): the owner asked that the variant of everything in Cellu that makes each Cellu distinct be replaced with a new batch. The per-variant values in `Silo/Models/UserAgentPool.swift` changed together: canvas seed 1,000 + id → **2,000 + id**; canvas density 40 + (id × 53) % 56 → **42 + (id × 47) % 54** (42% to 95%); canvas step 6 + (id × 17) % 19 → **7 + (id × 23) % 18** (7 to 24); tint (id × 29) % 6 → **(id × 37) % 7** (0 to 6); audio seed walk × 14,287 → **× 18,913**; audio drift 4 + (id × 7) % 40 → **5 + (id × 13) % 40** (5 to 44 millionths); audio gain −100 + (id % 201) → **−100 + (id × 7) % 201** (±100 millionths, still realistic); storage offset 4 + (id × 7) % 39 → **5 + (id × 9) % 38** (5 to 42 GB); storage fill 10 + (id × 11) % 20 → **11 + (id × 13) % 19** (11 to 29 MB/day). Every Cellu keeps its phone and its variant slot; the profile it renders changes on update. Self-tests mirror the new batch: `node Tools/canvas.test.mjs` passes with 988 distinct canvas data URLs and the closest pair **3.016 per channel in 44.0% of pixels** (all by 4+), and `node Tools/audio.test.mjs` passes with 988 distinct audio seeds, sums and sample patterns, gains within ±100 millionths. Checks 9x set to 62.0, 5c, 25c, 25d, 26d, 27b–27d, 28c, 28d, 9ba, 9c8 updated to the new batch, 9cn–9cp added; `node Tools/check-injected-js.mjs` passes (16 scripts) and `bash scripts/isolation-check.sh` passes. `MARKETING_VERSION` 62.0; `BUILD_NUMBER` 99 on all four accounts. **IPA 2,728,283 bytes, md5 `36f879d506c13b6d0a780e197016beee`**, plist 62.0 (no 61.5), `SelfCheck/` folder in the bundle; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\\artifacts\\build-280\\Silo-unsigned.ipa`, all identical; released as `build-99` — "Cellu 62.0 (build 99)" — on `aloayeigueh-stack` (asset `909174852`), `n2dckjj6nn-arch` (asset `909175554`), `ALoayyeee` (id `489731142`, asset `909176108`) and `soryrdh` (id `489731226`, asset `909176447`), downloaded back from all four accounts and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
 - **2026-12-19, build #98 / 61.5: the Cellu button on the Notes screen is invisible and still works** (code `1dbfea6` on `ALoayye`, `n2dckjj6nn-arch` and `soryrdh`; one commit `39e6392` on `aloayeigueh-stack`; run `50540601791` / run number 80 on `soryrdh`, dispatched by `build-public.ps1`): the owner asked that the Cellu button on the Notes screen be completely transparent and not visible, but still be there and work. Build 96 (60.5, `bba30c1`) hid it as an `Image` with `.opacity(0)` and was reverted the same day; build 97 (61.0, `1e118ea`) shipped that toolbar form again, and the owner then reported the button did not work, because on iOS 26 a toolbar button with `.opacity(0)` stops taking taps. Build 98 removes the toolbar item and puts the button in `.overlay(alignment: .topLeading)` as a `Color.clear` 64×44 label with `.contentShape(Rectangle())` and `.buttonStyle(.plain)`: nothing is drawn, there is no toolbar glass, and a tap in the top-left corner of the Notes screen still opens the shelf. Check 9c2 pins the overlay form, and no `opacity(0)` or cancellationAction toolbar item; 9x reads 61.5. `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes (16 scripts). `MARKETING_VERSION` 61.5; `BUILD_NUMBER` 98 on all four accounts and `ALoayye`; `scripts/publish-release.ps1` now sends `make_latest` so a reused old release becomes Latest. Run `50540601791` / run #80 on `soryrdh`; IPA downloaded to `silo-ios\\artifacts\\build-80\\Silo-unsigned.ipa`, **2,770,928 bytes, md5 `ba0050d964fff66e6b0fcb51516c7a0f`**, plist 61.5, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `Silo.ipa`, all identical; release `build-98` "Cellu 61.5 (build 98)" on all four accounts (old `469767595`, new `473546088`, ALoayyeee `489461525`, soryrdh `489460051`), downloaded back from all four and hashed the same; `/releases/latest` is "Cellu 61.5 (build 98)" on all four. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
 - **2026-12-19, build #95 / 60.0: the exit region is searched once and never while inside a Cellu** (code `0016384` on `ALoayye`, `n2dckjj6nn-arch` and `soryrdh`; one commit `16fba11b` on `aloayeigueh-stack` through the Git Data API; run `50473418577` / run number 76 on `soryrdh`): the owner asked that the exit-region check stop while they are inside a Cellu and search only once. `SiloStore` tracks how many Cellu screens are on screen (`enterCellu` / `leaveCellu`); an automatic direct or proxy exit search does not start while a Cellu is on screen, and the automatic direct search runs only once per launch (`directExitSearched`). `BrowserScreen` no longer asks for the exit region when it opens a Cellu or a tab; only a page that is waiting for an unknown exit asks, through `required: true`. A changed direct exit answer that arrives while a Cellu is open is saved at once and applied when the Cellu closes, so the open page is not rebuilt under the reader. `SiloApp` no longer asks again on every return to the foreground. Checks 9ci–9cm added, 9h, 9j, 9t and 9x updated; `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes (16 scripts). `BUILD_NUMBER` set to 95 on all four accounts; `MARKETING_VERSION` is 60.0. **IPA 2,770,902 bytes, md5 `693dc63559212545e847d30aa1a63981`**, plist 60.0, `SelfCheck/` folder present; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\\artifacts\\build-76\\Silo-unsigned.ipa`, all identical; released as `build-95` — "Cellu 60.0 (build 95)" — on `aloayeigueh-stack` (id `467650914`, asset `905498521`), `n2dckjj6nn-arch` (id `473546360`, asset `905499103`), `ALoayyeee` (id `488989869`, asset `905499666`) and `soryrdh` (id `488972963`, asset `905500250`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
+- **2026-12-18, build #88 / 56.0: the app is reverted to version 56.0** (commit `e60416d` / `a6e85f3` on `ALoayye`, `n2dckjj6nn-arch` and `soryrdh`; one commit `336b8988` on `aloayeigueh-stack` through the Git Data API; run `50278788102` / run number 66 on `soryrdh`): the owner asked to revert everything back to version 56. The tree is set to version 56.0 (build 85): builds 86, 87 and the build 88 draft are removed, every user agent row is in the phone picker again, `MARKETING_VERSION` is 56.0 and `BUILD_NUMBER` is 88. `ipa (macos-15-intel)` succeeded and `ipa (macos-26)` was cancelled; IPA taken from artifact `17218349400`. **IPA 2,712,862 bytes, md5 `efae6a270cda3bef2be03bfd0e717223`**, plist 56.0, `SelfCheck/` folder present; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\artifacts\build-66\Silo-unsigned.ipa`, all identical; released as `build-88` — "Cellu 56.0 (build 88)" — on all four accounts (old `465844451`, new `473547085`, ALoayyeee `487762293`, soryrdh `487749495`), downloaded back and hashed the same. **Runtime unverified: no Mac, no device.**
+- **2026-12-18, build #87 / 57.0: a retired visitor identity, its canvas and its audio are never handed out again** (code `0ceeec3` on `n2dckjj6nn-arch`, `soryrdh` and `ALoayye`; one commit `13e5383b` on `aloayeigueh-stack` through the Git Data API; run `50237590671` / run number 63 on `soryrdh`, dispatched by `build-public.ps1`): the owner reported that Cellu still handed out a retired visitor ID and asked that canvas and audio noise be used once. `SiloStore.claimVariant(forAgent:)` now skips any variant the check record holds (`VisitorLedger.holds(variantID:excluding:nil)`), live or retired, as well as every variant used on this install; `seedVariantsForExistingSilos()` records every shelf Cellu's variant as used and replaces an old seed slot that is not free; `add` replaces a worn or record-held slot carried in by a synced shelf or a blueprint; `book(for:)` gives a link book a fresh variant instead of the blueprint's slot; `update` repairs a variant another Cellu wears or the record retired; `duplicate` and `rotateUserAgent` pass the Cellu id to the hand-out. Checks 9by–9c1 added, 9x set to 57.0; `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes (16 scripts). The CI run's `ipa (macos-26)` job succeeded (15 steps); `ipa (macos-15-intel)` failed at step 8 `Install XcodeGen` because of the runner's Homebrew image, not the code, so `build-public.ps1` stopped before downloading; the IPA was taken from artifact `17200558037` (`Silo-unsigned-ipa-macos-26`) and `aloayeigueh-stack`, made public for the run, was set back to private. `BUILD_NUMBER` set to 87 on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 57.0. **IPA 2,759,631 bytes, md5 `45c1d9fd12406d1be0bd08a4d412ee40`**, plist 57.0, `SelfCheck/` folder in the bundle; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\artifacts\build-63\Silo-unsigned.ipa`, all identical; released as `build-87` — "Cellu 57.0 (build 87)" — on `aloayeigueh-stack` (id `465835299`, asset `899663528`), `n2dckjj6nn-arch` (id `473547183`, asset `899664010`), `ALoayyeee` (id `487466229`, asset `899664366`) and `soryrdh` (id `487466313`, asset `899664639`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
+- **2026-12-18, build #86 / 56.5: no two Cellus share one user agent** (code `bb5396a` on `n2dckjj6nn-arch`, `soryrdh` and `ALoayye`; one commit `295bccdc` on `aloayeigueh-stack` through the Git Data API; run `50235202434` / run number 61 on `soryrdh`, dispatched by `build-public.ps1`): the owner reported that Cellus shared a user agent. `UserAgentPool.pickerPositions` now lists one row per browser string (two phones that ran one release send the same agent), so the editor picker no longer offers two choices that are one browser. `VisitorLedger.holds(userAgent:excluding:)` applies the build #84 rule (a check row's phone counts, live or retired) to every hand-out: `nextUserAgentIndex`, `pinnedPhoneIndex`, `makeDraft`, `add`, `update`, `giveNewIdentity` and `normalizeUserAgents` skip a string a check row already carries, and `SiloStore.userAgentIsHeld` hides those rows in `SiloEditorView.phoneChoices`; `normalizeUserAgents` also stays inside this phone's iOS major. Checks 9bt–9bx added, 9x set to 56.5; `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes (16 scripts). `BUILD_NUMBER` set to 86 on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 56.5. **IPA 2,717,792 bytes, md5 `1681f97db57db29c3c7ac474aa193d37`**, plist 56.5, `SelfCheck/` folder in the bundle; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\artifacts\build-61\Silo-unsigned.ipa`, all identical; released as `build-86` — "Cellu 56.5 (build 86)" — on `aloayeigueh-stack` (id `465810366`, asset `899620547`), `n2dckjj6nn-arch` (id `473547281`, asset `899620940`), `ALoayyeee` (id `487456350`, asset `899621295`) and `soryrdh` (id `487455356`, asset `899621738`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
 - **2026-12-18, build #85 / 56.0: a minimized Cellu is frozen and its internet is cut** (code `ffc8a39` on `n2dckjj6nn-arch`, `soryrdh` and `ALoayye`; one commit `7468ddc` on `aloayeigueh-stack` through the Git Data API; run `50226120631` / run number 59 on `soryrdh`, dispatched by `build-public.ps1`): the owner asked that minimizing out of a Cellu "freeze it completely, cut the internet, nothing goes to the cellu until i go back into it". `BrowserModel.freeze()` stops loading, suspends all media playback (`setAllMediaPlaybackSuspended(true, completionHandler: nil)`) and removes the web view from its superview, so WebKit's inactive scheduling policy (`.suspend`, set explicitly on the configuration) fully pauses JavaScript and layout; `BrowserSessions.freeze(_:)` also swaps the Cellu store's `proxyConfigurations` for a dead local HTTP proxy on `127.0.0.1:9` with `allowFailover = false`, so any request that still tries to leave dies at once. `BrowserScreen` calls freeze on Minimize (onDisappear) and when the app goes to the background, and calls `store.sessions.thaw(silo.id)` on open (onAppear / active), which restores the real proxy and resumes media; the same web view is put back on screen, with its DOM, history and scroll. Checks 9bo–9bs added, 9x updated to 56.0; `bash scripts/isolation-check.sh` passes and `node Tools/check-injected-js.mjs` passes. `BUILD_NUMBER` set to 85 on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 56.0. **IPA 2,755,825 bytes, md5 `5f7d9dc2803c850c906935da9af7810f`**, plist 56.0, `SelfCheck/` folder in the bundle; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\artifacts\build-59\Silo-unsigned.ipa`, all identical; released as `build-85` — "Cellu 56.0 (build 85)" — on `aloayeigueh-stack` (id `465803259`, asset `899405460`), `n2dckjj6nn-arch` (id `473547363`, asset `899405850`), `ALoayyeee` (id `487408213`, asset `899406281`) and `soryrdh` (id `487405348`, asset `899406644`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
 - **2026-12-17, build #84 / 55.5: the audit fixes are applied** (code `cd576e0` on `n2dckjj6nn-arch` and `soryrdh`; one commit `f97bb54` on `aloayeigueh-stack`; run `50177736878` / run number 264 on `aloayeigueh-stack`, dispatched by `build-public.ps1`; both `macos-15-intel` and `macos-26` legs succeeded, no Swift compile errors): the owner asked to close the last audit gaps and build on CI. (1) `SiloStore.apply(_ snapshot:)` calls `normalizeUserAgents()`, and `update` marks the new variant used with `assignVariant(to: &silo)` when it replaces a picked phone. (2) The worker sends machine codes `session_invalid` and `blocked`; the app ends a session only on those codes. (3) The worker clamps `savedAt` to server time ±300 s. (4) Export origins always come from the app-loaded origin; `isAllowedOrigin` needs a dotted host and blocks reserved IPv4 ranges. (5) History strips query and fragment with `pageWithoutSecrets`. (6) `discardStore` and `clearAllData` call `BrowserTabs.forget`. (7) A popup opens only from a tapped link, and non-web links allowlist `mailto`, `tel` and `sms`. (8) The shared user-agent check also compares retired rows. (9) A dialog drops its background observer when answered. Checks 9bd–9bn added; `bash scripts/isolation-check.sh` passes and `node --check Backend/src/worker.js` passes. `BUILD_NUMBER` set to 84 on `n2dckjj6nn-arch`, `soryrdh` and `aloayeigueh-stack`; `MARKETING_VERSION` is 55.5. **IPA 2,708,178 bytes, md5 `110a484880fae21f28c24c55185a250a`**, plist 55.5, `SelfCheck/` folder in the bundle; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa` and `silo-ios\artifacts\build-264\Silo-unsigned.ipa`, all identical; released as `build-84` — "Cellu 55.5 (build 84)" — on `aloayeigueh-stack` (id `487149300`, asset `898278366`), `n2dckjj6nn-arch` (id `487151023`, asset `898279044`), `ALoayyeee` (id `487151169`, asset `898279679`) and `soryrdh` (id `487150240`, asset `898280173`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
 - **2026-12-16, build #83 / 55.0: the built-in Mullvad proxies are removed** (code `d46ad1a` on `n2dckjj6nn-arch` and `soryrdh`; the eight changed files on `aloayeigueh-stack` through the Git Data API as one commit `f377bd58`, deleting `Silo/Models/ProxyDefaults.swift`; run `49890994385` / run number 262 on `aloayeigueh-stack`, dispatched by `build-public.ps1`): the owner asked to remove all the Mullvad proxies. (1) `Silo/Models/ProxyDefaults.swift` (489 relays, city zones and the MULLVAD head) is deleted; nothing seeds or re-adds the list. (2) `SiloStore.removeMullvadProxies()` runs at launch and after an account pull: it drops every saved proxy whose provider is `MULLVAD` or whose host ends in `.relays.mullvad.net`, removes those ids from every Cellu's `proxyIDs`, clamps `activeProxyIndex` and discards the Cellu's session, so a Cellu that used one goes back to the device's own connection; `snapshot()` also filters them out so sync never uploads one. (3) Both proxy screens (`ProxyListView`, `SiloProxiesView`) no longer draw the MULLVAD section. Checks 9x updated to 55.0 and 9aw–9ay added; `node Tools/check-injected-js.mjs` passes (16 scripts) and `bash scripts/isolation-check.sh` passes. `BUILD_NUMBER` set to 83 on `n2dckjj6nn-arch`, `soryrdh`, `aloayeigueh-stack` and `ALoayyeee`; `MARKETING_VERSION` is 55.0. **IPA 2,701,594 bytes, md5 `fc7c6869ef88159a5359603989fa5733`**, plist 55.0 (no 54.5), `SelfCheck/` folder in the bundle; on `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa` and `silo-ios\artifacts\build-262\Silo-unsigned.ipa`, all identical; released as `build-83` — "Cellu 55.0 (build 83)" — on `aloayeigueh-stack` (id `465704873`, asset `892268708`), `n2dckjj6nn-arch` (id `473547475`, asset `892269282`), `ALoayyeee` (id `485405232`, asset `892269870`) and `soryrdh` (id `485405377`, asset `892270279`), and the asset downloaded back from all four accounts hashed the same. **Runtime unverified: no Mac, no device.**
@@ -2506,6 +2717,8 @@ allows 5 custom rules per phase and the ruleset is **full** — a new rule means
   a blog post and the /de/blog/ hub carry the new blocks, and a `noindex` success story has neither.
   The new blocks were not viewed in a browser. `AGENTS.md` documents both scripts (run after every
   Webflow export).
+- **2026-12-18, crawl files allowed while Under Attack stays on (`bb56ff1f93c84a8ba84f2aa476fc057b`).** The zone is still on `under_attack`. The two verified-bot skip rules were merged into one (`5bc157f7…`: `cf.verified_bot_category eq "Search Engine Crawler" or cf.client.bot`, skips `securityLevel`), which freed one of the 5 custom-rule slots. A new first rule (`Allow crawl files (robots.txt, sitemaps) while Under Attack stays on`) skips only `securityLevel` for `/robots.txt`, `/sitemap.xml`, `/sitemap_index.xml` and `sitemap-en/-de/-fr/-it.xml`. Checked live: those files answer 200 to plain curl and Googlebot UA; `/de/`, `/fr/`, `/it/` still answer 403 to them; security level still `under_attack`. Verified bots keep their skip for pages; no block rule changed.
+- **2026-12-18, Bing IndexNow submitted (1,156 URLs).** The key file `https://juradvoc.com/42035958403cc04eccaf626cdfbb2704.txt` is served by a tiny Worker `indexnow-key` on the route `juradvoc.com/42035958403cc04eccaf626cdfbb2704.txt` (Snippets are not allowed on the free plan). The path was added to the crawl-files skip rule so Under Attack does not challenge it; checked live: 200 `text/plain` with the key. All 1,156 URLs from `sitemap-en/-de/-fr/-it.xml` (289 each) were POSTed to `https://api.indexnow.org/indexnow` and `https://www.bing.com/indexnow`; both answered 200. This is a crawl request, not proof of indexing; Google is left to the owner.
 - **Next step:** in Search Console (owner only, `aloayeigueh@gmail.com`) resubmit the sitemap index
   `https://juradvoc.com/sitemap.xml`, read Page indexing for the "not indexed" reason, and use Request
   indexing on a few priority pages per language. Then watch the indexed count per language weekly.
@@ -2686,39 +2899,31 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 5. What "proceed further" means right now
 
-1. **Ask for device feedback on Cellu 61.5 (build 98).** It is out: IPA 2,770,928 bytes, md5
-   `ba0050d964fff66e6b0fcb51516c7a0f`, release `build-98` on all four accounts, `G:\\My Drive\\Cellu.ipa`
-   refreshed. No phone has run it. Check: on the Notes screen the Cellu button is not visible, and a tap
-   in the top-left corner still opens the shelf. **(a) the build 95 checks still apply:** open a Cellu
-   and use it for a while — the exit region must not be searched or the page rebuilt while you are inside
-   a Cellu, and the exit region is searched once when the app starts; a Cellu with an unknown exit still
-   checks once before its first page opens. **(b) the build 94 checks still apply:** ads and trackers stay
-   blocked after tapping a link to another page, including after a browser check ("Browser check passed").
-   **(c) the earlier checks still apply:**
-   when two Cellus have the same proxy ticked, the Proxies screen, the editor and Every Cellu name the
-   other Cellu; Test this Cellu warns when its active proxy is shared, and shows "Shared exit" or
-   "Shared network" when another Cellu leaves from the same address, /24, /64 or ASN; the audio gain is a
-   hundredth of a percent, the GPU answer is the phone's own, `matchMedia` follows Settings and
-   `window.webkit` is undefined; a minimized Cellu is completely dead and reopens its page; a new Cellu
-   never gets a retired visitor ID or a variant, canvas or audio reading; the picker lists every user
-   agent row; the Notes Cellu button draws nothing; the MULLVAD section is gone, old Mullvad proxies are
-   dropped, your own proxies are unchanged, Persona Detect reads the store and reports, workers carry the
-   phone's pixels, Intl answers the Cellu's locale, CSS and JS agree on dark or light, export/import use
-   the phone's screen and colour scheme, non-web links need a tap, blob/data/module workers are patched,
-   the exit hold and neutral persona work, the probe asks only the account server, privacy layer off
-   keeps the leak patches.
-2. **Ask for NOOK n115 / 45.5 device feedback.** Install the `ios-45.5` release or `G:\My Drive\Nook.ipa`
-   (1,144,352 bytes, md5 `24d25c9ff62897b9791815529f172c4e`). Check: typing a word on the alphabet page
-   shows no suggestion strip over the box strip; a key press buzzes and the app's **Key feedback →
-   Vibrate on key press** switch turns it off; a typing run never buzzes; a tap in a gap between keys
-   types the nearest key; on the numbers page `⌦` deletes the character after the cursor; on the
-   numbers and symbols pages UNDO deletes the last word; a short box ends complete; and the status line
-   reads `build n115`. The n113 space-bar and double-space checks still apply.
+1. **Ask for device feedback on Cellu 62.0 (build 99).** It is out: IPA 2,728,283 bytes, md5
+   `36f879d506c13b6d0a780e197016beee`, release `build-99` on all four accounts, `G:\\My Drive\\Cellu.ipa`
+   refreshed. No phone has run it. Check: every Cellu still opens its pages and its phone; two Cellus that
+   report the same phone still differ in canvas and audio; the fingerprint check page shows a new canvas
+   hash and audio value for a Cellu after the update, and every Cellu still shows a different one. The
+   earlier checks still apply: the Cellu button on the Notes screen is invisible and a tap in the top-left
+   corner opens the shelf; the exit region is searched once and not while inside a Cellu; ads stay blocked
+   after a link tap; shared-proxy warnings show; the audio gain is a hundredth of a percent; the GPU answer
+   is the phone's own; `matchMedia` follows Settings and `window.webkit` is undefined; a minimized Cellu is
+   dead and reopens its page; a new Cellu never gets a retired visitor ID or a shared canvas, audio or
+   variant; the MULLVAD section is gone and old Mullvad proxies are dropped; Persona Detect reads the store
+   and reports; workers carry the phone's pixels, Intl answers the Cellu's locale, CSS and JS agree on dark
+   or light, export/import use the phone's screen and colour scheme, non-web links need a tap,
+   blob/data/module workers are patched, the exit hold and neutral persona work, the probe asks only the
+   account server, privacy layer off keeps the leak patches.
+2. **Ask for NOOK n116 / 46.0 device feedback.** Install the `ios-46.0` release or `G:\My Drive\Nook.ipa`
+   (1,144,348 bytes, md5 `3d0ec8b6b60a05ec4bebce94864e7be9`). Check the numbers page rows read
+   `1 2 3 4 5 6 7 8 9 0`, `/ # $ % & - + @ ( )`, and `#+= ! : ; ' " ? . , ⌦`; the bottom-row delete
+   key still works; and the status line reads `build n116`. The n115 suggestion check, the n114 haptic,
+   gap-tap, UNDO and forward-delete checks, and the n113 space-bar and double-space checks still apply.
 3. **The next build uses the public-repo route, and it is one command.** The accounts have no macOS minutes
    left until January, so `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-public.ps1`
    makes the mirror public, waits for the switch to be visible to the API, dispatches `ios.yml`, waits,
    downloads the IPA and restores privacy; then `scripts/publish-release.ps1` publishes it. Bump
-   `MARKETING_VERSION` (60.0 → 60.5) and `BUILD_NUMBER` (95 → 96) first. Dispatching before the visibility
+   `MARKETING_VERSION` (62.0 → 62.5) and `BUILD_NUMBER` (99 → 100) first. Dispatching before the visibility
    lands is what killed run #70 and #71: the job dies in 3 s with 0 steps and looks exactly like the
    spending-limit refusal.
 4. **Otherwise take the next bug they name, one at a time,** and ship it in the same turn: edit → commit →
@@ -2747,9 +2952,214 @@ Static output plus `wrangler.claim.toml` for the claim endpoint; deploy with the
 
 ## 7. Session log — newest first
 
+### 2026-12-20 — NOOK: space bar trackpad follows Apple's pace and stays on its line (n126 / 51.0)
+
+Owner tested n125: "When I hold the space bar and slide, the cursor still jumps or goes the wrong way. Look at how Apple's iOS keyboard trackpad moves the cursor and make ours do the same." Research: anomalyco/hex `TrackpadCursor.swift`; getdictus/dictus-ios issue #950 (simulator study of Apple's space-bar trackpad: horizontal gain curve, vertical rows, one-line fields ignore vertical, slant drags go one line), PR #1282 (Apple-pace calibration: rest gap, paced speed, gain curve, 0.5 slant damping, leg tracking), OpenWhispr `TrackpadModel.swift`. Changes in `TrackpadCursor.swift`: `applePaceCurve`, `applePaceGain`, `pacedSpeed`, `restGap`, `motionFrame`, `isMostlyAlong` (dx/dy and path), `slantDamping`, `paceGains`, `steepRun`, `steepRunStart`, `minimumTurn`, `legStart`, `isSingleLine`; `State` takes `singleLine` and ignores dy and past-row waiting when set; `catchUp` takes `keepingX`, keeps the finger's x on vertical layouts, and returns early when the context is unchanged with no crossing. Changes in `KeyboardViewController.swift`: `trackpadWidths` uses `.preferredFont(forTextStyle: .body)`; `beginTrackpadDrag` reads `returnKeyType` / `keyboardType` for the one-line guess and seeds `trackpadPath` with the hold point; `moveTrackpad` uses the rest/same-time path update, `pacedSpeed`, `isMostlyAlong`, `paceGains`, and pre/post catch-up via `catchUpTrackpad(_:at:keepingX:)`; `syncTrackpad` settles once; `trackpadLastPoint` removed. `buildTag` n125 → n126, `MARKETING_VERSION` 50.5 → 51.0. Node port of the model: 12/12 checks passed (slant 60×30 one row; fast sideways 80 pt with 10 pt drift stays on row; one-line ignores up/down; right slide never moves left; hold still; first move after rest reads the finger; straight up after sideways drag and after a rest changes row; down past the last line settles at the finger's column; repeated text does not duplicate the copy). This is a JS port, not the Swift binary.
+
+Commit `5f9cdcb9d9c5d1b57775ad5be5f3305ccfa9f01e` on `n2dckjj6nn-arch/AutoTypist` and `soryrdh/AutoTypist`, `864dabc6230d54b124023c1b6894b2ca51374b22` on `aloayeigueh-stack/AutoTypist`. That repo was set public for the build, run `50583916005` (iOS) completed **success**, artifact `17349117282`; IPA **1,171,779 bytes**, md5 `31f33c58a8bf8ee0dfc5adfd27dcc4db`; both plists read 51.0; the appex binary holds `build n126` and not `build n125`. Copied to `ios/artifacts/Nook-unsigned.ipa` and `G:\\My Drive\\Nook.ipa` (md5 identical). Release `ios-51.0` (id `489727944`), asset `Nook-unsigned.ipa` (id `909156507`, 1,171,779 bytes), created, uploaded and downloaded back while public, then set private again; md5 identical.
+**Compile and md5 only: no phone has run this.** The Drive APK was not touched.
+
+### 2026-12-20 — NOOK: trackpad cursor moves only with the finger and stays in step with the field (n125 / 50.5)
+
+Owner tested n124: "it does not work"; asked what happens, answered "The cursor moves, but it jumps or goes the wrong way". Faults found and fixed in `TrackpadCursor.swift` and `KeyboardViewController.swift`: (1) the n123 keep-moving repeat (0.08 s delay, at least 120 pt/s, gain up to 4x, direction from the last `.changed` event, so a small jitter could set it) ran the point on by itself after the finger rested — removed; the 60 Hz timer only calls `syncTrackpad` every 50 ms now, and `trackpadRepeatVelocity`, `trackpadLastFingerMove`, `trackpadHasDirection`, `trackpadLastTime`, `Tuning.cursorRepeatDelay` and `Tuning.cursorMinRepeatSpeed` are gone; (2) `place` did not move `y` with the row when the point crossed a wrap — added `y += lineHeight` / `y -= lineHeight` (parity with anomalyco/hex `TrackpadCursor`); (3) `catchUp` now detects a host that clamped a crossing step to the text's end or start (context aligned one character inside the copy), sets the cursor to that edge and lets `settle` bring the host back — no more desync and jump. `moveTrackpad` follows Hex's `trackpadStep` order (sync before and after the move, last 8 samples, first-move vertical from the finger delta) through a shared `sync(_:at:)` helper. A Node port of the model showed the fixed single-line down-drift case and wrapped-row slides stay in step and a resting finger no longer moves the cursor.
+
+Commit `6b3f331` on `n2dckjj6nn-arch/AutoTypist` and `soryrdh/AutoTypist`, `f47a3aa` on `aloayeigueh-stack/AutoTypist`. That repo was set public for the build, run `50577108494` (iOS) completed **success**, artifact `17345649232`; IPA **1,168,183 bytes**, md5 `af70e92a3d0539e6a0ac6663dc163236`; both plists read 50.5; the appex binary holds `build n125` and not `build n124`. Copied to `ios/artifacts/Nook-unsigned.ipa` and `G:\\My Drive\\Nook.ipa` (md5 identical). Release `ios-50.5` (id `489684197`), asset `Nook-unsigned.ipa` (id `908923316`, 1,168,183 bytes), created, uploaded and downloaded back while public, then set private again; md5 identical.
+**Compile and md5 only: no phone has run this.** The Drive APK was not touched.
+
+### 2026-12-19 — NOOK: space bar trackpad follows the finger like a mouse pointer (n124 / 50.0, with n123 / 49.5 inside)
+
+Owner: "just look for githubs and research on how the cursor works on keyboard with the keyboard and implement it correctly". Research: anomalyco/hex `TrackpadCursor.swift` (the system keyboard measured as a black box), OpenWhispr `TrackpadModel.swift`, Dictus issue #950, qingjian, KeyboardKit. Findings: a custom keyboard only has `adjustTextPosition(byCharacterOffset:)` and the offset is UTF-16 units; the system trackpad drags a point through the text at the text's own scale in 2-D, the cursor going to the nearest character boundary, with gain from finger speed (about 1.05x at 80 pt/s, 2x at 1,000, 2.6x at 2,000); text is laid out with the body font's per-character widths, wrapped at the keyboard width less 40 points, line height from the font; the host's context lags and is truncated, so the gesture keeps its own layout and re-reads the context when the cursor reaches the known text's edge, stepping one past it (crossing) for the host to reveal more.
+
+New file `ios/NookKeyboard/TrackpadCursor.swift`: `Layout` (rows, wrapping at spaces, per-character x, UTF-16 table), `State` (cursor, point, gain, crossing/catchUp/settle, knowsStart/knowsEnd, edgeTimeout 0.1 s), `TrackpadGlyphWidths` (system font 17 pt width cache). `KeyboardViewController` now keeps a `TrackpadCursor.State`, a 60 Hz timer and the finger's last 12 samples: `moveTrackpad` moves the point by finger travel times gain, sends the UTF-16 offset, and `trackpadTick` keeps the point moving in the last direction while held (from n123: 0.08 s delay, at least 120 pt/s) and calls `syncTrackpad` (settle + catchUp) every 50 ms near an edge. The old points-per-character counting (`applyCursorDrag`, `moveCursor`, `charactersOnCaretLine`, `cursorDragPerStep`, `cursorDragPerLine`, acceleration constants) is removed. `buildTag` n122 → n123 → n124 and `MARKETING_VERSION` 49.0 → 49.5 → 50.0.
+
+n123 (`d85ee81`+`e1c03a0`, stack `2108301`+`db88e6e`) was built as run `50549994265`, IPA 1,146,584 bytes, md5 `d85a93c8d2ab54a3ca00a5ba1a7513a0`, release `ios-49.5` (id `489523440`, asset `908100318`), downloaded back and md5 identical.
+
+n124 commits `31fac8c` (pointer model) and `bdf2b81` (first CI build failed on Swift init: `knowsEnd` had no default and `waitingY` was unused; fixed, and the point now keeps its travel past the known rows again) on `n2dckjj6nn-arch/AutoTypist` and `soryrdh/AutoTypist`; `0b340c6` and `aa64bc8` re-created on `aloayeigueh-stack/AutoTypist`. That repo was set public for the build and set private again (`private: true` read back). Run `50552601042` (iOS) completed **success**; artifact `17336291406`. IPA **1,168,794 bytes**, md5 `8492876d248855ad7d43dcaca1505973`; both plists read 50.0; the appex binary holds `build n124` and not `build n123`. Copied to `ios/artifacts/Nook-unsigned.ipa` and `G:\\My Drive\\Nook.ipa` (md5 identical). Release `ios-50.0` (id `489540466`), asset `Nook-unsigned.ipa` (id `908154638`, 1,168,794 bytes), downloaded back through the API and md5 identical.
+**Compile and md5 only: no phone has run this.** The Drive APK was not touched.
+
+### 2026-12-19 — NOOK: the held space bar moves the cursor smoothly (n122 / 49.0)
+
+Owner: "the space bar on moving the cursor still needs work. it is not very fluid it is stuck to the lines
+on where i am typing i want it to be able to move the typing cursor exactly like apple keyboard". The n112
+trackpad moved sideways a character at a time but moved up and down whole lines only (24 points a line
+through `moveUp:` / `moveDown:`, or a 32-character jump when the host did not answer, and only when the
+vertical slide was larger than the sideways one). `applyCursorDrag` now converts both axes into characters
+and pays them out through one running remainder: sideways 9 points a character, up or down 24 points a
+line's worth of characters, the line length measured from the caret's line in `documentContextBeforeInput`
+/ `documentContextAfterInput` and held between 20 and 48 (32 when the context is short). The smaller axis
+is weighted down so a sideways drag cannot climb a line and a vertical drag cannot drift sideways; a
+diagonal still moves on both axes; acceleration is unchanged. The remainder is clamped to ±1 so pushing
+against either end of the text cannot bank movement. `moveByLines`, `cursorDragLineRemainder` and the
+`moveUp:` / `moveDown:` fallback are removed. `buildTag` n121 → n122, `MARKETING_VERSION` 48.5 → 49.0.
+
+Commit `2179908` on `n2dckjj6nn-arch/AutoTypist` and `soryrdh/AutoTypist`; `c5f83a4` re-created on
+`aloayeigueh-stack/AutoTypist` (its history differs). That repo was set public for the build and set
+private again (`private: true` read back). Run `50547203079` (iOS) completed **success**; artifact
+`17334275017`. IPA **1,145,837 bytes**, md5 `d0c5444cd4acf60918d81d2d6788fbb8`; both plists read 49.0; the appex
+binary holds `build n122` and not `build n121`. Copied to `ios/artifacts/Nook-unsigned.ipa` and
+`G:\My Drive\Nook.ipa` (md5 identical). Release `ios-49.0` (id `489503722`), asset
+`Nook-unsigned.ipa` (id `907970013`, 1,145,837 bytes), downloaded back through the API and md5 identical.
+**Compile and md5 only: no phone has run this.** The Drive APK was not touched.
+
+### 2026-12-17 — NOOK: 6-point gap above the type and clipboard boxes (n121 / 48.5)
+
+Owner: "on the NOOk app, the gap between the type & clipboard boxes and the alphabet keys, add that
+same size on top the type and clipboard boxes". `addTypeBoxStrip` now inserts a zero-height spacer before
+the strip and sets a 6-point custom spacing after it (`Tuning.typeBoxTopGap`), matching the 6-point gap
+already under the strip; `Tuning.panelHeight` 252 → 258 so the keys keep their size, `buildTag` n120 →
+n121, `MARKETING_VERSION` 48.0 → 48.5.
+
+Commit `892f73d` on `n2dckjj6nn-arch/AutoTypist`; `e223b52` re-created on `aloayeigueh-stack/AutoTypist`
+(its history differs). That repo was set public for the build and set private again (`private: true` read
+back). Run `50127858724` (iOS) completed **success**; artifact `17152480580`. IPA **1,145,808 bytes**,
+md5 `cd04a9eafd2ab4fac0180719fc339280`; both plists read 48.5; the appex binary holds `build n121` and not
+`build n120`. Copied to `ios/artifacts/Nook-unsigned.ipa` and `G:\My Drive\Nook.ipa` (md5 identical).
+Release `ios-48.5` (id `486860631`), asset `Nook-unsigned.ipa` (id `897278858`, 1,145,808 bytes),
+downloaded back through the API and md5 identical. **Compile and md5 only: no phone has run this.** The
+Drive APK was not touched.
+
+### 2026-12-18 — TradeDesk iOS run 76: the Add Trade form has more space on both sides
+
+The owner asked to add a little more space on the left and right sides. Code `bd583f6` on
+`n2dckjj6nn-arch` and `aloayeigueh-stack`: `TradeEditorView.swift` `sideInset` goes from 20 to 26
+points for the header, form body and footer, so both sides stay equal. Run 76 (`50188796798`, artifact
+`17178912027`) succeeded on `aloayeigueh-stack`; the repo was public for the build and is private
+again. (The run on `n2dckjj6nn-arch` fails because that repo is private, same as run 75.) **IPA
+1,893,804 bytes, md5 `a21bdbd37461f777ad75072fb2b124d2`** on `G:\My Drive\TradeDesk.ipa` and
+`ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical; release `ios-76` on `aloayeigueh-stack`
+(id `487206478`, asset `898514591`) and `n2dckjj6nn-arch` (id `487208517`, asset `898523146`), both
+downloaded back and hashed the same. Version stays 1.0. **Runtime unverified: no Mac, no device.**
+
+### 2026-12-17 — TradeDesk iOS run 75: the Add Trade date and time boxes are the same size
+
+The owner asked that the DATE and TIME boxes on the Add Trade form be the same size. Code `c9ce960`
+on `n2dckjj6nn-arch` and `aloayeigueh-stack`: `TradeEditorView.swift` `dateTimeGrid` now gives both
+columns `.frame(maxWidth: .infinity, alignment: .leading)` and both boxes the same fixed
+`.frame(height: 44)`; the DATE picker also names `.datePickerStyle(.compact)` like TIME, and both keep
+12-point horizontal padding, replacing the earlier vertical padding. Run 75 (`50184486256`, artifact
+`17176188291`) succeeded on `aloayeigueh-stack`; the repo was public for the build and is private
+again. **IPA 1,893,808 bytes, md5 `fa6f335e91596708de7c8ff616c23ea4`** on `G:\My Drive\TradeDesk.ipa` and
+`ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical; release `ios-75` on `aloayeigueh-stack`
+(id `487185362`, asset `898423615`) and `n2dckjj6nn-arch` (id `487186958`, asset `898430782`), both
+downloaded back and hashed the same. Version stays 1.0. **Runtime unverified: no Mac, no device.**
+
+### 2026-12-17 — TradeDesk iOS run 74: the Add Trade form is compact with uniform side space
+
+The owner asked to compact the Add Trade form and add more space on the left and right sides,
+uniformly. Code `aebdb99` on `n2dckjj6nn-arch` and `aloayeigueh-stack`. `TradeEditorView.swift` now
+uses one `sideInset` of 20 points for the header, scroll body and footer (was 14); the section stack
+spacing drops from 14 to 10 and the outer vertical padding from 14 to 10, with tighter card, chip,
+field, risk-row, live-preview, notes, photo and Save-button paddings. The DATE and TIME cards both use
+12-point horizontal and 9-point vertical padding, and the inner field cards share a 12-point side
+inset. Run 74 (`50181951946`, artifact `17176986417`) succeeded on `aloayeigueh-stack`; the repo was
+public for the build and is private again. **IPA 1,891,194 bytes, md5
+`260782bc20a954ee57427aefb014362c`** on `G:\My Drive\TradeDesk.ipa` and
+`ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical; release `ios-74` on `aloayeigueh-stack`
+(id `487170934`, asset `898365592`) and `n2dckjj6nn-arch` (id `487173375`, asset `898375488`), both
+downloaded back and hashed the same. Version stays 1.0. **Runtime unverified: no Mac, no device.**
+
+### 2026-12-17 — TradeDesk iOS run 73: tapping the Add Trade time opens the system clock picker
+
+The owner asked that tapping the time input on the Add Trade form show a clock picker for hour and
+minutes instead of typing. Code `6b90058` on `n2dckjj6nn-arch` and `aloayeigueh-stack`:
+`TradeEditorView.swift` replaces the TIME `TextField` (and its `timeText` state and `onChange`) with a
+compact `DatePicker` bound to the stored 24-hour `time` through new `Clock.date(at:)` and
+`Clock.timeString(_:)` helpers in `TradeDraft.swift`; `.hourAndMinute` limits it to hour and minute,
+and the picker's locale is `en_GB` or `en_US` to match the journal's 24-hour or 12-hour setting. Run 73
+(`50105401086`, artifact `17138944312`) succeeded; the repo was public for the build and is private
+again. **IPA 1,891,028 bytes, md5 `67a4c874d4d8ad7aeb2a11d9a904ee54`** on `G:\My Drive\TradeDesk.ipa`
+and `ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical; release `ios-73` on
+`aloayeigueh-stack` (id `486720325`, asset `896831711`) and `n2dckjj6nn-arch` (id `486722764`, asset
+`896839015`), both downloaded back and hashed the same. Version stays 1.0. **Runtime unverified: no Mac,
+no device.**
+
+### 2026-12-17 — TradeDesk iOS run 72: a Favourite sub-head lists all starred pairs in Settings Pairs
+
+The owner asked for a new sub-head 'Favourite' in Settings → Pairs / Economic Cal. → Pairs that shows
+all the favourites. Code `b14c760` on `n2dckjj6nn-arch` and `aloayeigueh-stack`: `PairsDialog` in
+`SettingsDialogs.swift` now puts a **FAVOURITE** heading with count at the top of its list, followed by
+all starred instruments from every group in saved order (still draggable with `FavoriteDropDelegate`),
+and the selected group or search matches below show only the unstarred instruments; `favouriteSymbols`
+and `visibleSymbols` do the split and `sectionHeading` draws both headings. With no favourites the
+section shows "No favourites yet. Tap a star to add one." Run 72 (`50100281754`, artifact `17140460421`)
+succeeded; the repo was public for the build and is private again. **IPA 1,891,306 bytes, md5
+`6027e304f73a2fc6bb6e4268f6d7c5cc`** on `G:\My Drive\TradeDesk.ipa` and
+`ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical; release `ios-72` on `aloayeigueh-stack`
+(id `486687447`, asset `896748359`) and `n2dckjj6nn-arch` (id `486689849`, asset `896757665`), both
+downloaded back and hashed the same. Version stays 1.0. **Runtime unverified: no Mac, no device.**
+
+### 2026-12-17 — TradeDesk iOS run 71: the Add Trade time shows one time in the chosen format
+
+The owner asked that on the Add Trade form the time input show only one time, the one that matches
+the selected time format. Code `b89337c` on `n2dckjj6nn-arch` and `aloayeigueh-stack`:
+`TradeEditorView.swift` replaces the 24-hour `TextField("HH:MM", text: $time)` plus the separate
+`Clock.face` preview with one editable `timeText` field whose text is already in the chosen format
+(`18:30` or `6:30 PM`), and `Clock.parse` in `TradeDraft.swift` reads that text back into the stored
+24-hour `HH:mm` for the session and the save; the `prepare` paths set `timeText` from the trade or
+`Clock.now()`. Run 71 (`50095470002`, artifact `17138205871`) succeeded on `macos-15-intel`; the repo
+was public for the build and is private again. **IPA 1,887,092 bytes, md5
+`96a05b555a6ecd7a8026692f252114aa`** on `G:\My Drive\TradeDesk.ipa` and
+`ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical; release `ios-71` on `aloayeigueh-stack`
+(id `486653442`, asset `896644273`) and `n2dckjj6nn-arch` (id `486655177`, asset `896649663`), both
+downloaded back and hashed the same. Version stays 1.0. **Runtime unverified: no Mac, no device.**
+
+### 2026-12-17 — TradeDesk iOS run 70: Position Size labels, no picker chevrons, form lower, starred pairs drag to reorder
+
+The owner asked four changes on the TradeDesk iOS app: say **Position Size** instead of "Position size" on
+the calculator screen and move its main box down a little; remove the up/down symbol next to the chosen
+currency and instrument; and in Settings → Pairs / Economic Cal. → Pairs let a held favourite instrument
+be moved up or down in the arrange list. Code `d979098` on `n2dckjj6nn-arch` and `aloayeigueh-stack`:
+`CalculatorView.swift` and `TradeDeskApp.swift` change all four "Position size" strings to "Position Size";
+the form card gets 12 points of top padding; the two `Picker`s become `Menu`s with plain `Text` labels so no
+chevron draws; and `PairsDialog` gives starred rows `.onDrag` + `.onDrop` with a new `FavoriteDropDelegate`
+that reorders `favorites` live and saves them through `patchSettings(["favorites"])`. Runs 68 and 69 sat
+queued on `macos-latest` (run 68 was cancelled), so runner commit `e32642f` changed `.github/workflows/ios.yml`
+to `macos-15-intel`; run 70 (`50091593014`, artifact `17133434198`) then succeeded. **IPA 1,885,239 bytes,
+md5 `2d76fe490c0193ae0b87d308b529ce6a`** on `G:\My Drive\TradeDesk.ipa` and
+`ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical; release `ios-70` on `aloayeigueh-stack` (id
+`486629675`, asset `896568176`) and `n2dckjj6nn-arch` (id `486631412`, asset `896575895`), both downloaded
+back and hashed the same. The old repo was public for the build and is private again. Version stays 1.0.
+**Runtime unverified: no Mac, no device.**
+
+### 2026-12-17 — TradeDesk iOS run 67: the risk amount field shows a seven-figure value in full
+
+The owner asked that the amount-risked input on the Add Trade form show up to seven figures in full,
+like `10000.00`. Code `1758fbf` on `n2dckjj6nn-arch` and `aloayeigueh-stack`; the risk `TextField` in
+`TradeEditorView.swift` is now 96 points wide with `.monospacedDigit()` (was 40 points), enough for
+`9999999.99`; the description beside it wraps in the remaining space. Built on
+`aloayeigueh-stack/TradeDesk-App` run 67 (`50082952572`, artifact `17131365683`), repo public for the
+build and private again after. **IPA 1,970,103 bytes, md5 `0204f1ee4e0c9ccd7e9b1dca3669c3bc`** on
+`G:\My Drive\TradeDesk.ipa` and `ios-native/artifacts/TradeDesk-unsigned.ipa`, all identical; release
+`ios-67` on `aloayeigueh-stack` (id `486563814`, asset `896377234`) and `n2dckjj6nn-arch` (id
+`486565537`, asset `896381708`), downloaded back and hashed the same. Version stays 1.0. **Runtime
+unverified: no Mac, no device.**
+
+### 2026-12-20 — Cellu 62.0 / build 99: the Cellu variant batch is replaced with a new one
+
+The owner asked that the variant of everything in Cellu that makes each Cellu distinct be replaced with a
+new batch. The per-variant values in `Silo/Models/UserAgentPool.swift` all changed: canvas seed
+`2_000 + id`; density `42 + (id * 47) % 54`; step `7 + (id * 23) % 18`; tint `(id * 37) % 7`; audio seed
+`4_000_000 + (id * 18_913) % 4_000_000`; drift `5 + (id * 13) % 40`; gain `-100 + (id * 7) % 201`
+(±100 millionths); storage offset `5 + (id * 9) % 38`; storage fill `11 + (id * 13) % 19`. Every Cellu
+keeps its phone and slot; its profile changes on update. `Tools/canvas.test.mjs` and
+`Tools/audio.test.mjs` were updated to mirror the new formulas; canvas passes with 988 distinct data
+URLs and the closest pair 3.016 per channel in 44.0% of pixels, audio passes with 988 distinct seeds,
+sums and sample patterns. `isolation-check.sh` passes (9x set to 62.0, 5c, 25c, 25d, 26d, 27b–27d, 28c,
+28d, 9ba, 9c8 updated, 9cn–9cp added); `node Tools/check-injected-js.mjs` passes (16 scripts). Code
+`29188be` on `n2dckjj6nn-arch` and `soryrdh`; one commit `79eb0b86` on `aloayeigueh-stack`.
+`MARKETING_VERSION` 62.0; `BUILD_NUMBER` 99 on all four accounts. Run `50584212630` / run #280 on
+`aloayeigueh-stack`, dispatched by `build-public.ps1`, succeeded; IPA 2,728,283 bytes, md5
+`36f879d506c13b6d0a780e197016beee`, plist 62.0 (no 61.5), `SelfCheck/` folder present; copied to
+`G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and
+`silo-ios\\artifacts\\build-280\\Silo-unsigned.ipa`, all identical; release `build-99` "Cellu 62.0 (build 99)"
+on all four accounts (old `469894929` asset `909174852`, new `473543639` asset `909175554`, ALoayyeee
+`489731142` asset `909176108`, soryrdh `489731226` asset `909176447`), downloaded back from all four and
+hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays
+public. **Runtime unverified: no Mac, no device.**
+
 ### 2026-12-19 — Cellu 61.5 / build 98: the Notes Cellu button is invisible and taps work again
 
-The owner asked that the Cellu button on the Notes screen be completely transparent and not visible, but still there and working. Build 96 (60.5) had hidden it as an `Image` with `.opacity(0)` inside a toolbar item, and build 97 (61.0) shipped that form. The owner reported that the button did not work: on iOS 26 a toolbar button with `.opacity(0)` stops taking taps, while a clear label in the toolbar draws the glass capsule. Build 98 removes the toolbar item and puts the button in `.overlay(alignment: .topLeading)` on the Notes stack, with a `Color.clear` 64×44 label, `.contentShape(Rectangle())` and `.buttonStyle(.plain)`. Nothing is drawn and a tap in the top-left corner still sets `section = .books`. Check 9c2 now asserts the overlay form and refuses `.opacity(0)` or a `cancellationAction` toolbar item; 9x reads 61.5. `AGENTS.md` records the rule. `publish-release.ps1` now sends `make_latest` on the patch and the create call, because the reused old releases on `aloayeigueh-stack` and `n2dckjj6nn-arch` did not become Latest without it. Code `1dbfea6` on `ALoayye`, `n2dckjj6nn-arch` and `soryrdh`; one commit `39e6392` on `aloayeigueh-stack`. `MARKETING_VERSION` 61.5; `BUILD_NUMBER` 98 on all four accounts and `ALoayye`. Checks: `bash scripts/isolation-check.sh` passes, `node Tools/check-injected-js.mjs` passes (16 scripts). Run `50540601791` / run #80 on `soryrdh`, dispatched by `build-public.ps1`, succeeded; IPA 2,770,928 bytes, md5 `ba0050d964fff66e6b0fcb51516c7a0f`, plist 61.5, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa`, `Silo.ipa` and `silo-ios\\artifacts\\build-80\\Silo-unsigned.ipa`, all identical; release `build-98` "Cellu 61.5 (build 98)" on all four accounts (old `469767595`, new `473546088`, ALoayyeee `489461525`, soryrdh `489460051`), downloaded back from all four and hashed the same. `soryrdh` stays public; `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private. **Runtime unverified: no Mac, no device.**
+The owner asked that the Cellu button on the Notes screen be completely transparent and not visible, but still there and working. Build 96 (60.5) had hidden it as an `Image` with `.opacity(0)` inside a toolbar item, and build 97 (61.0) shipped that form. The owner reported that the button did not work: on iOS 26 a toolbar button with `.opacity(0)` stops taking taps, while a clear label in the toolbar draws the glass capsule. Build 98 removes the toolbar item and puts the button in `.overlay(alignment: .topLeading)` on the Notes stack, with a `Color.clear` 64×44 label, `.contentShape(Rectangle())` and `.buttonStyle(.plain)`. Nothing is drawn and a tap in the top-left corner still sets `section = .books`. Check 9c2 now asserts the overlay form and refuses `.opacity(0)` or a `cancellationAction` toolbar item; 9x reads 61.5. `AGENTS.md` records the rule. `publish-release.ps1` now sends `make_latest` on the patch and the create call, because the reused old releases on `aloayeigueh-stack` and `n2dckjj6nn-arch` did not become Latest without it. Code `1dbfea6` on `ALoayye`, `n2dckjj6nn-arch` and `soryrdh`; one commit `39e6392` on `aloayeigueh-stack`. `MARKETING_VERSION` 61.5; `BUILD_NUMBER` 98 on all four accounts and `ALoayye`. Checks: `bash scripts/isolation-check.sh` passes, `node Tools/check-injected-js.mjs` passes (16 scripts). Run `50540601791` / run #80 on `soryrdh`, dispatched by `build-public.ps1`, succeeded; IPA 2,770,928 bytes, md5 `ba0050d964fff66e6b0fcb51516c7a0f`, plist 61.5, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa`, `Silo.ipa` and `silo-ios\\artifacts\\build-80\\Silo-unsigned.ipa`, all identical; release `build-98` "Cellu 61.5 (build 98)" on all four accounts (old `469767595`, new `473546088`, ALoayyeee `489461525`, soryrdh `489460051`), downloaded back from all four and hashed the same. `soryrdh` was made public for the run and restored to private, then set public again? No: `soryrdh` stays public. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private. **Runtime unverified: no Mac, no device.**
 
 ### 2026-12-19 — Cellu 60.0 / build 95: exit region searched once, and never while inside a Cellu
 
@@ -2782,6 +3192,14 @@ The owner reported that Cellu still gave out a retired visitor ID after build 88
 ### 2026-12-18 — Cellu 56.0 / build 88: the app is reverted to version 56.0
 
 The owner said: "revert everything back to version 56". The source tree is set back to version 56.0 (build 85, commit `ffc8a39`): builds 86, 87 and the build 88 draft are removed. Every user agent row is in the phone picker again; the build 86 user agent hand-out rules and the build 87 variant rules are gone. `MARKETING_VERSION` is 56.0; `BUILD_NUMBER` is 88 on all four accounts. `bash scripts/isolation-check.sh` passes (checks 9bo–9bs, 9x = 56.0) and `node Tools/check-injected-js.mjs` passes (16 scripts). Run `50278788102` (run number 66 on `soryrdh`, triggered by the push): `ipa (macos-15-intel)` succeeded and `ipa (macos-26)` was cancelled, so the IPA came from artifact `17218349400`. IPA 2,712,862 bytes, md5 `efae6a270cda3bef2be03bfd0e717223`, plist 56.0, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\artifacts\build-66\Silo-unsigned.ipa`, all identical; release `build-88` "Cellu 56.0 (build 88)" on all four accounts (old `465844451`, new `473547085`, ALoayyeee `487762293`, soryrdh `487749495`), downloaded back from all four and hashed the same. `aloayeigueh-stack`, `n2dckjj6nn-arch` and `ALoayyeee` are private; `soryrdh` stays public. **Runtime unverified: no Mac, no device.**
+
+### 2026-12-18 — Cellu 57.0 / build 87: a retired visitor identity is never handed out again
+
+The owner said Cellu still gave out a retired visitor ID and asked that every variant, canvas and audio noise be used once and then retired for good. Code `0ceeec3` on `n2dckjj6nn-arch`, `soryrdh` and `ALoayye`; one commit `13e5383b` on `aloayeigueh-stack` through the Git Data API. `SiloStore.claimVariant(forAgent:)` now skips a variant the check record holds (live or retired) as well as every variant already used on this install; `seedVariantsForExistingSilos()` marks every shelf Cellu's variant used and replaces an old seed slot that is not free; `add` replaces a worn or record-held slot from a synced shelf or a blueprint; `book(for:)` gives a link book its own fresh variant; `update` repairs a variant another Cellu wears or the record retired; `duplicate` and `rotateUserAgent` pass the Cellu id to the hand-out. Checks 9by–9c1 added and 9x set to 57.0; `bash scripts/isolation-check.sh` passes, `node Tools/check-injected-js.mjs` passes (16 scripts). `BUILD_NUMBER=87` on all four accounts; `MARKETING_VERSION` 57.0. Run `50237590671` (run number 63 on `soryrdh`): `ipa (macos-26)` succeeded (15 steps) and built the IPA; `ipa (macos-15-intel)` failed at step 8 `Install XcodeGen` (Homebrew image on the runner, not the code), so `build-public.ps1` threw before downloading; the IPA came from artifact `17200558037` and `aloayeigueh-stack`, made public for the run, was set back to private. IPA 2,759,631 bytes, md5 `45c1d9fd12406d1be0bd08a4d412ee40`, plist 57.0, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\artifacts\build-63\Silo-unsigned.ipa`, all identical; release `build-87` "Cellu 57.0 (build 87)" on all four accounts (old `465835299`, new `473547183`, ALoayyeee `487466229`, soryrdh `487466313`), downloaded back from all four and hashed the same. **Runtime unverified: no Mac, no device.**
+
+### 2026-12-18 — Cellu 56.5 / build 86: no two Cellus share one user agent
+
+The owner reported that Cellus shared a user agent. `UserAgentPool.pickerPositions` now keeps one row per browser string, so the editor picker no longer lists two phones that send the same agent. `VisitorLedger.holds(userAgent:excluding:)` makes every hand-out (`nextUserAgentIndex`, `pinnedPhoneIndex`, `makeDraft`, `add`, `update`, `giveNewIdentity`, `normalizeUserAgents`) and the editor picker skip a browser string a check row already carries, live or retired; `normalizeUserAgents` also stays inside this phone's iOS major. Code `bb5396a` on `n2dckjj6nn-arch`, `soryrdh` and `ALoayye`; one commit `295bccdc` on `aloayeigueh-stack` through the Git Data API. Checks 9bt–9bx added and 9x set to 56.5; `bash scripts/isolation-check.sh` passes, `node Tools/check-injected-js.mjs` passes (16 scripts). `BUILD_NUMBER=86` on all four accounts; `MARKETING_VERSION` 56.5. Run `50235202434` (run number 61 on `soryrdh`) succeeded; IPA 2,717,792 bytes, md5 `1681f97db57db29c3c7ac474aa193d37`, plist 56.5, `SelfCheck/` folder present; copied to `G:\\My Drive\\Cellu.ipa`, `silo-ios\\artifacts\\Silo-unsigned.ipa`, `silo-ios\\artifacts\\Silo.ipa` and `silo-ios\artifacts\build-61\Silo-unsigned.ipa`, all identical; release `build-86` "Cellu 56.5 (build 86)" on all four accounts (old `465810366`, new `473547281`, ALoayyeee `487456350`, soryrdh `487455356`), downloaded back from all four and hashed the same. **Runtime unverified: no Mac, no device.**
 
 ### 2026-12-18 — Cellu 56.0 / build 85: a minimized Cellu is frozen and its internet is cut
 
@@ -3035,6 +3453,104 @@ no exit. Isolation checks 9g, 9j updated and 9t–9x added; all pass. IPA 2,682,
 `silo-ios\\artifacts\\Silo-unsigned.ipa` and `build-227\`; release `build-77` "Cellu 52.0 (build 77)"
 on all four accounts, downloaded back and hashed the same. **Not run on a phone: no Mac and no device
 here.**
+
+### 2026-12-17 — NOOK: app switch to hide the type boxes, clearer haptic switch (n120 / 48.0)
+
+Owner: "in the NOOK app, add an option to turn off the haptic, add an option to turn off the type and
+clipboard boxes from the alphabet, number and second symbol section." The haptic switch was already
+in the app as **Key feedback → Vibrate on key press** (n114, `keyHaptics`); the section heading is now
+**Haptic feedback** and its note now says changes apply the next time the keyboard opens. The new
+**Type boxes → Show type and clipboard boxes** switch (`showTypeBoxes`, default on) is stored in the
+app and sent in the payload; the keyboard's `addTypeBoxStrip` returns without adding the strip when
+it is off, so the alphabet, number and symbol pages lose the 1–4/clipboard row and their keys take
+the extra height. The controls page still draws its own box row. `buildTag` n119 → n120 and
+`MARKETING_VERSION` 47.5 → 48.0. `ios/README.md` describes both app switches. Android stays at `b15`.
+
+Commit `94212b3` on `n2dckjj6nn-arch/AutoTypist` and `soryrdh/AutoTypist`; `7c56466` re-created on
+`aloayeigueh-stack/AutoTypist` (its history differs). That repo was set public for the build and set
+private again (`private: true` read back). Run `49998052485` (iOS) completed **success**; artifact
+`17091100528`. IPA **1,145,546 bytes**, md5 `17d3d702065eb37b411289d94ab68f2d`; both plists read 48.0; the
+appex binary holds `build n120` and not `build n119`. Copied to `ios/artifacts/Nook-unsigned.ipa` and
+`G:\My Drive\Nook.ipa` (md5 identical). Release `ios-48.0` (id `485977304`), asset `Nook-unsigned.ipa`
+(id `894565034`, 1,145,546 bytes), downloaded back through the API and md5 identical. **Compile and md5
+only: no phone has run this.** The Drive APK was not touched.
+
+### 2026-12-17 — NOOK: symbols page 123 and delete keys wider (n119 / 47.5)
+
+Owner: "on the second symbol section, remove the ; and ! keys, extend the 123 key and the delete key
+to cover the space." The symbols page third row lost `;` and `!` and now reads `123 [ ] < > _ \ ⌫`.
+A new `wideEnds` branch in `alternateCharacterRow` makes the first and last keys each one full key
+plus one gap wider than a middle key, so the six keys between them keep their width and the two edge
+keys cover the two removed keys' space. `;` and `!` remain on the numbers page row 3. `buildTag`
+n118 → n119 and `MARKETING_VERSION` 47.0 → 47.5. Android stays at `b15`.
+
+Commit `5ff8568` on `n2dckjj6nn-arch/AutoTypist` and `soryrdh/AutoTypist`; `4293ab9` re-created on
+`aloayeigueh-stack/AutoTypist` (its history differs). That repo was set public for the build and set
+private again (`private: true` read back). Run `49994902146` (iOS) completed **success**; artifact
+`17088248802`. IPA **1,144,731 bytes**, md5 `6f79718ffde278c7e470647062e34443`; both plists read 47.5; the
+appex binary holds `build n119` and not `build n118`. Copied to `ios/artifacts/Nook-unsigned.ipa` and
+`G:\My Drive\Nook.ipa` (md5 identical). Release `ios-47.5` (id `485955373`), asset `Nook-unsigned.ipa`
+(id `894481769`, 1,144,731 bytes), downloaded back through the API and md5 identical. **Compile and md5
+only: no phone has run this.** The Drive APK was not touched.
+
+### 2026-12-17 — NOOK: symbols page delete above return, ? removed (n118 / 47.0)
+
+Owner: "on the second symbol section, remove the ? key, move the delete key on top of the return key,
+extend the return key to cover the space." The symbols page third row lost `?` and now ends with `⌫`:
+`123 [ ] < > _ \ ; ! ⌫`. Its delete key moved out of the action row, and return grew 58 points left (52
+for delete, 6 for its gap) so the space bar keeps its size. The symbols action row now reads NOOK, UNDO,
+space, return, the same as the numbers page. `?` stays on the numbers page row 3. `buildTag` n117 → n118
+and `MARKETING_VERSION` 46.5 → 47.0. `ios/README.md` now says backspace is on the numbers and symbols
+pages. Android stays at `b15`.
+
+Commit `82b36a5` on `n2dckjj6nn-arch/AutoTypist` and `soryrdh/AutoTypist`; `b27800d` re-created on
+`aloayeigueh-stack/AutoTypist` (its history differs). That repo was set public for the build and set
+private again (`private: true` read back). Run `49992043576` (iOS) completed **success**; artifact
+`17087803670`. IPA **1,144,198 bytes**, md5 `fd4fd29a02996076aacbe5fc6b557690`; both plists read 47.0; the
+appex binary holds `build n118` and not `build n117`. Copied to `ios/artifacts/Nook-unsigned.ipa` and
+`G:\My Drive\Nook.ipa` (md5 identical). Release `ios-47.0` (id `485934115`), asset `Nook-unsigned.ipa`
+(id `894401272`, 1,144,198 bytes), downloaded back through the API and md5 identical. **Compile and md5
+only: no phone has run this.** The Drive APK was not touched.
+
+### 2026-12-17 — NOOK: backspace on the numbers page, UNDO beside NOOK (n117 / 46.5)
+
+Owner: "replace ⌦ with ⌫, remove ⌦ completely, extend the return button to cover the space, move the
+undo button close to the NOOK button, reduce the size of the #+= character on it key." On the numbers
+page row 3 now ends with `⌫` instead of `⌦`, and the forward-delete case and comment are gone. The
+numbers action row no longer has its own delete key (the delete moved to row 3), so it reads NOOK, UNDO,
+space, return; UNDO sits beside NOOK, and return grew 58 points left (52 for the old delete key, 6 for
+its gap) so the space bar keeps its size. The symbols page shares the row builder: it also puts UNDO
+beside NOOK but keeps its delete beside the space bar. The `#+=` label uses `Tuning.moreSymbolsFontSize`
+14 instead of the row's 21. `buildTag` n116 → n117 and `MARKETING_VERSION` 46.0 → 46.5. `ios/README.md`
+now describes backspace on row 3 and UNDO beside NOOK. Android stays at `b15`.
+
+Commit `0ef3949` on `n2dckjj6nn-arch/AutoTypist` and `soryrdh/AutoTypist`; `8b79e2c` re-created on
+`aloayeigueh-stack/AutoTypist` (its history differs). That repo was set public for the push and build and
+set private again (`private: true` read back). Run `49988777854` (iOS) completed **success**; artifact
+`17085708674`. IPA **1,144,592 bytes**, md5 `e334fc70ef9e62ed196352c75202e378`; both plists read 46.5; the
+appex binary holds `build n117` and not `build n116`. Copied to `ios/artifacts/Nook-unsigned.ipa` and
+`G:\My Drive\Nook.ipa` (md5 identical). Release `ios-46.5` (id `485915313`), asset `Nook-unsigned.ipa`
+(id `894320967`, 1,144,592 bytes), downloaded back through the API and md5 identical. **Compile and md5
+only: no phone has run this.** The Drive APK was not touched.
+
+### 2026-12-16 — NOOK: number page keys reordered (n116 / 46.0)
+
+Owner: "in nook, on the number section, it should be arranged like this" with rows `1 2 3 4 5 6 7 8 9 0`,
+`/ # $ % & - + @ ( )` and `! : ; ' " ? . ,`. The numbers page now draws row 2 as `/ # $ % & - + @ ( )`
+and row 3 as `#+= ! : ; ' " ? . , ⌦`. The existing `#+=` key stays first on row 3 and `⌦` stays last,
+so the symbols page stays one tap away and forward delete stays in place. The bottom row is unchanged
+(NOOK, space, ⌫, UNDO, return). `digitsRows`, the list the typing run uses to find each symbol, matches
+the new order. No key action changed. `buildTag` n115 → n116 and `MARKETING_VERSION` 45.5 → 46.0. Android
+stays at `b15`.
+
+Commit `04c2232` on `n2dckjj6nn-arch/AutoTypist` and `soryrdh/AutoTypist`; `4803faf` re-created on
+`aloayeigueh-stack/AutoTypist` (its history differs). That repo was set public for the push and build and
+set private again (`private: true` read back). Run `49894960540` (iOS) completed **success**; artifact
+`17045961014`. IPA **1,144,348 bytes**, md5 `3d0ec8b6b60a05ec4bebce94864e7be9`; both plists read 46.0; the
+appex binary holds `build n116` (no `build n115`). Copied to `ios/artifacts/Nook-unsigned.ipa` and
+`G:\My Drive\Nook.ipa` (md5 identical). Release `ios-46.0` (id `485419612`), asset `Nook-unsigned.ipa`
+(id `892321302`, 1,144,348 bytes), downloaded back through the API and md5 identical. **Compile and md5
+only: no phone has run this.** The Drive APK was not touched.
 
 ### 2026-12-15 — NOOK: word suggestions removed (n115 / 45.5)
 
