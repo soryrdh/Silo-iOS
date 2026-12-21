@@ -2792,6 +2792,21 @@ allows 5 custom rules per phase and the ruleset is **full** — a new rule means
   `JURAdvoc-hostinger-2026-12-21-0823.zip` (56,389,408 bytes, md5 `8d0f1fa9a0aae62e648f3e5bb4a8c447`),
   md5 identical in `G:\\My Drive\\JURAdvoc site backups`. **Google indexing is not instant and not
   guaranteed;** the owner can use Search Console URL Inspection → Request indexing on the four home pages.
+- **2026-12-21, IndexNow resubmitted to Bing and the other IndexNow engines (1,156 URLs).** Owner asked to
+  index the site on Bing and the other search engines that can be reached. The IndexNow key file
+  `https://juradvoc.com/42035958403cc04eccaf626cdfbb2704.txt` was read from outside this machine's
+  network through `https://r.jina.ai/` and returns the key text (plain curl from here answers 403,
+  the same block that hits every `juradvoc.com` page from this egress IP). Submitted the four changed
+  home pages first to the global endpoint `https://api.indexnow.org/indexnow` (HTTP 200), then all
+  1,156 unique URLs from `sitemap-en/-de/-fr/-it.xml` to the global endpoint and to Bing
+  `https://www.bing.com/indexnow`, both HTTP 200. IndexNow shares a submission with every participating
+  engine: Bing (and the engines that use Bing results, such as Yahoo, DuckDuckGo and Ecosia), Yandex,
+  Naver, Seznam.cz, Yep, Amazonbot and the Internet Archive. Google is not an IndexNow participant, so
+  Google stays on Search Console (owner only, `aloayeigueh@gmail.com`). This is a crawl request, not a
+  guarantee of indexing; no engine confirmed that a page is indexed. Zone settings were not changed:
+  `under_attack`, with the WAF rule that lets verified search crawlers skip the rest and the crawl-file
+  skip rule that lists the key file with the robots/sitemap paths; no real Bingbot/YandexBot request was
+  seen in logs.
 - **Next step:** in Search Console (owner only, `aloayeigueh@gmail.com`) open
   Settings → Search generative AI and choose "Exclude my site's links and content from Search
   generative AI features"; then resubmit the sitemap index `https://juradvoc.com/sitemap.xml`, read
@@ -3077,6 +3092,18 @@ Owner: "i input the correct details, it wont login" and "add an app icon". Build
 ### 2026-12-20 — MailTrack 1.0 (build 1): a company mailbox app with open tracking is created and shipped
 
 Owner asked: "Can you create an ios app where i can login my company domain email send ans receiving emails and in the app, when i send an email and the receiver opens it i get a notification." Then "build it". New app in `mailtrack/`: SwiftUI, iOS 17, bundle `org.iadvocacy.mailtrack`, no third-party packages. Signed-in mailbox over raw IMAP (TLS 993) and SMTP (465 implicit TLS or 587 STARTTLS, AUTH PLAIN/LOGIN); inbox of the last 50 messages, message view, compose with a hidden 1x1 tracking pixel, Opens tab, local notification for each new open (poll on open, foreground, every 60 s, and BGAppRefreshTask about every 15 min). Setup guesses servers for Gmail, Outlook/Microsoft 365, Hostinger, Zoho, Yahoo, iCloud and `mail.<domain>`; password in Keychain. Tracker: new Cloudflare Worker `mailtrack-tracker` with D1 `mailtrack`, deployed and checked live with curl (`/api/health`, `POST /api/sent`, `/open/<id>.gif`, `/api/opens`). Repo `soryrdh/MailTrack` created public, pushed (`87d0790`), run `50667781067` succeeded on the macos-15-intel leg, IPA **215,347 bytes**, md5 `59f1db25c6716064b647b1a93671f7f0`, arm64, on `G:\My Drive\MailTrack.ipa` and `mailtrack/artifacts/MailTrack-unsigned.ipa` (identical). Mirrored to `aloayeigueh-stack/MailTrack` and `n2dckjj6nn-arch/MailTrack` (private) with release `build-1` and asset `MailTrack-unsigned.ipa` (old-account asset downloaded back, same md5). **Compile and md5 only: no phone has run it.** Limits: tracking pixel is blocked by many apps and preloaded by Apple Mail; no APNs push; no reply/forward/attachments.
+
+### 2026-12-21 — JURAdvoc: IndexNow resubmitted for Bing, Yandex, Naver, Seznam, Yep, Amazon and the Internet Archive
+
+Owner: "now index on bings and other search engine you can index". The IndexNow key file
+`https://juradvoc.com/42035958403cc04eccaf626cdfbb2704.txt` returns the key when fetched through
+`r.jina.ai`. Posted the four home pages to `api.indexnow.org/indexnow` (HTTP 200), then all 1,156
+unique URLs from the four language sitemaps to `api.indexnow.org/indexnow` and
+`www.bing.com/indexnow` (both HTTP 200). IndexNow shares these with Bing (plus Yahoo, DuckDuckGo, Ecosia
+which use Bing), Yandex, Naver, Seznam.cz, Yep, Amazonbot and the Internet Archive; Google is not a
+participant and needs Search Console (owner only). No engine promised indexing. No site file, zone rule
+or security setting changed; plain requests from this machine still answer 403 (egress IP hits the NL /
+Under Attack rules) and no real crawler request was observed.
 
 ### 2026-12-21 — JURAdvoc: `JURADV0C` is now visible in the home page title, heading, description and body
 
