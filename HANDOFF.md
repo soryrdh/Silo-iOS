@@ -2807,6 +2807,16 @@ allows 5 custom rules per phase and the ruleset is **full** — a new rule means
   `under_attack`, with the WAF rule that lets verified search crawlers skip the rest and the crawl-file
   skip rule that lists the key file with the robots/sitemap paths; no real Bingbot/YandexBot request was
   seen in logs.
+- **2026-12-21, verified bots skip Under Attack mode again (ruleset `9de82ead…` version 22 → 23).**
+  Owner asked to add verified bots to the skip for Under Attack mode, which reverses the 2026-12-20
+  restriction to search crawlers only. The existing rule `5bc157f7…` ("Skip security checks for search
+  engine crawlers only", now "Skip security checks for verified bots and search engine crawlers") was
+  PATCHed in place: expression `(cf.verified_bot_category eq "Search Engine Crawler") or cf.client.bot`,
+  action `skip`, enabled, same action parameters (phases ratelimit/sbfm/managed; products zoneLockdown,
+  uaBlock, bic, securityLevel, hot; ruleset current). Ruleset read-back shows version 23, the rule
+  enabled with the new expression, rule count still 5, and zone security level still `under_attack`.
+  The crawl-file skip rule and the NL/scanner/PHP block rules are unchanged. Checked live: plain
+  `/en/` from this machine still answers 403; a real verified bot request was not tested.
 - **Next step:** in Search Console (owner only, `aloayeigueh@gmail.com`) open
   Settings → Search generative AI and choose "Exclude my site's links and content from Search
   generative AI features"; then resubmit the sitemap index `https://juradvoc.com/sitemap.xml`, read
@@ -3092,6 +3102,18 @@ Owner: "i input the correct details, it wont login" and "add an app icon". Build
 ### 2026-12-20 — MailTrack 1.0 (build 1): a company mailbox app with open tracking is created and shipped
 
 Owner asked: "Can you create an ios app where i can login my company domain email send ans receiving emails and in the app, when i send an email and the receiver opens it i get a notification." Then "build it". New app in `mailtrack/`: SwiftUI, iOS 17, bundle `org.iadvocacy.mailtrack`, no third-party packages. Signed-in mailbox over raw IMAP (TLS 993) and SMTP (465 implicit TLS or 587 STARTTLS, AUTH PLAIN/LOGIN); inbox of the last 50 messages, message view, compose with a hidden 1x1 tracking pixel, Opens tab, local notification for each new open (poll on open, foreground, every 60 s, and BGAppRefreshTask about every 15 min). Setup guesses servers for Gmail, Outlook/Microsoft 365, Hostinger, Zoho, Yahoo, iCloud and `mail.<domain>`; password in Keychain. Tracker: new Cloudflare Worker `mailtrack-tracker` with D1 `mailtrack`, deployed and checked live with curl (`/api/health`, `POST /api/sent`, `/open/<id>.gif`, `/api/opens`). Repo `soryrdh/MailTrack` created public, pushed (`87d0790`), run `50667781067` succeeded on the macos-15-intel leg, IPA **215,347 bytes**, md5 `59f1db25c6716064b647b1a93671f7f0`, arm64, on `G:\My Drive\MailTrack.ipa` and `mailtrack/artifacts/MailTrack-unsigned.ipa` (identical). Mirrored to `aloayeigueh-stack/MailTrack` and `n2dckjj6nn-arch/MailTrack` (private) with release `build-1` and asset `MailTrack-unsigned.ipa` (old-account asset downloaded back, same md5). **Compile and md5 only: no phone has run it.** Limits: tracking pixel is blocked by many apps and preloaded by Apple Mail; no APNs push; no reply/forward/attachments.
+
+### 2026-12-21 — JURAdvoc: verified bots skip Under Attack mode again
+
+Owner: "on cloudflare add veried bot to skip the under attack mode". Rule `5bc157f7…` in the
+`http_request_firewall_custom` ruleset `9de82ead…` was changed from
+`(cf.verified_bot_category eq "Search Engine Crawler")` back to
+`(cf.verified_bot_category eq "Search Engine Crawler") or cf.client.bot`, description "Skip security
+checks for verified bots and search engine crawlers". Ruleset version 22 → 23; rule enabled, action
+skip, parameters unchanged (includes `securityLevel` and `ruleset: current`). Read-back confirmed;
+zone security level stays `under_attack`; other rules and rule count 5 unchanged. This reverses the
+2026-12-20 search-crawlers-only change at the owner's request. Plain requests from this machine still
+answer 403; no real verified bot request was tested.
 
 ### 2026-12-21 — JURAdvoc: IndexNow resubmitted for Bing, Yandex, Naver, Seznam, Yep, Amazon and the Internet Archive
 
