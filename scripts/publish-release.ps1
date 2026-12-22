@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-99'
-$title = 'Cellu 62.0 (build 99)'
-$notes = 'Cellu 62.0, build 99. Every Cellu gets a new batch of variant values. The canvas seed, strength, step and tint, the audio seed, drift and gain, and the storage offset and daily fill all come from new formulas. Each Cellu stays distinct from the others in canvas, audio and storage. Your Cellus keep their phone and their place in the shelf. Unsigned IPA for sideloading.'
+$tag = 'build-100'
+$title = 'Cellu 62.5 (build 100)'
+$notes = 'Cellu 62.5, build 100. Two fixes for the phone tells. (1) Text metrics (measureText width and bounding boxes) now move by a tiny per-unit shift, ±0.02%, so two Cellus on one iPhone no longer answer with the same numbers; the font list stays the real iPhone one. (2) Canvas noise is smaller, like a real panel: 4% to 16% of pixels move by 1 to 3 steps, and green and blue choose their own direction so no fixed colour rule is left. Audio is as in build 99. Your Cellus keep their phone and their place in the shelf. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
