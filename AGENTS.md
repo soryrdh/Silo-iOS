@@ -105,19 +105,22 @@ linear congruential generator on a double, `state * 1103515245 + 12345`. That
 product is 2.4e18, past the 9e15 a double holds exactly, so the low bits were
 rounded away and every seed fell onto one short cycle — two variants produced
 the same noise shifted by a pixel. `canvasPatch` now mixes the seed into a
-32-bit xorshift (`Math.imul`, `>>> 0`), and the step moves **up or down** on 40%
-to 95% of the pixels by six to twenty-four steps, clamped at 0 and 255. Since
-build #58 every variant also adds its own **tint** of 0 to 5 steps to the green
-and blue channels, so two Cellus differ in colour as well as in brightness.
+32-bit xorshift (`Math.imul`, `>>> 0`), and since build #100 the step moves
+**up or down** on 4% to 16% of the pixels by one to three steps, clamped at 0
+and 255. Green and blue pick their own sign on each moved pixel and may add the
+variant's **tint** of 0 to 2 steps to part of them (build #100), so two units of
+one model differ in colour as well as in brightness and no fixed rule ties the
+three channels together. The batch before build #100 moved 42% to 95% of the
+pixels by 7 to 24 steps, which read as edited, not as a phone.
 
 `Tools/canvas.test.mjs` runs the real patch against a fake canvas and measures
-the closest pair in the pool: it fails below 2.0 mean absolute channel
-difference or below 40% of pixels differing. Measured now, at 988 variants:
-**2.661 and 45.3%**, all of them by four steps or more. It finds that pair
-through each variant's nearest neighbours in mean luminance, 40 on each side,
-because all 210,925 pairs take minutes. Run it by hand with
-`node Tools/canvas.test.mjs`; CI runs it before XcodeGen and
-`scripts/isolation-check.sh` has 26a–26e, 27a–27e and 28a–28e.
+the closest pair in the pool: it fails below 0.03 mean absolute channel
+difference, below 4% of pixels differing, or when all three channels still
+follow one fixed rule. Measured now, at 988 variants: **0.049 and 7.1%**.
+It finds that pair through each variant's nearest neighbours in mean
+luminance, 40 on each side, because all 210,925 pairs take minutes. Run it by
+hand with `node Tools/canvas.test.mjs`; CI runs it before XcodeGen and
+`scripts/isolation-check.sh` has 26a–26e, 27a–27e, 28a–28e and 9cr.
 
 Never reintroduce a floating-point LCG in either patch, and never judge this by
 the hash alone: two different hashes can be the same picture.
@@ -133,12 +136,12 @@ variants shared one audio hash** — the owner saw exactly that. The pool holds
 hands the same shaped buffer to `oncomplete`, the `complete` event and the
 promise. Never remove that, and never let a variant reuse a neighbour's numbers:
 
-- the seed walks 4,000,000 numbers by 14,287, so two variants are far apart in
+- the seed walks 4,000,000 numbers by 18,913, so two variants are far apart in
   the sequence rather than neighbours in it;
 - the gain stays inside ±100 millionths (a hundredth of a percent) since
   build #92 — the ±30% of build #58 read as an edited browser, not a phone;
   the seed and the drift are what make every variant sum to its own value;
-- the drift spans 40 values by `4 + (id * 7) % 40`;
+- the drift spans 40 values by `5 + (id * 13) % 40`;
 - both are whole numbers, never a decimal, so no locale's separator reaches a page.
 
 `Tools/audio.test.mjs` runs the real injected patch against a fake WebKit and
@@ -146,6 +149,20 @@ refuses a pool where two variants share a seed, a sum or a sample pattern, or
 where a gain leaves the ±100-millionth range a real phone stays in; CI runs it
 before XcodeGen, and `scripts/isolation-check.sh` has 25a–25e.
 Run it by hand with `node Tools/audio.test.mjs` after touching the patch.
+
+## Text metrics follow the unit too, and the font list stays the real one
+
+`measureText` returns the width and ink box of a string; on one iPhone every
+unit would answer with the same numbers, so `textPatch` in
+`Silo/Web/Fingerprint.swift` scales the seven `TextMetrics.prototype` getters
+by this unit's own tiny shift (build #100): ±0.02%, held in billionths
+(`textShiftBillionths`), so no line break moves and no decimal separator of a
+locale reaches a page. The getters keep their native names. The font list is
+never invented: a real iPhone lists the same fonts, so only the measurements
+move. `Tools/text.test.mjs` runs the real patch against a fake `TextMetrics`
+and refuses two variants with the same shift; CI runs it after
+`canvas.test.mjs`, and `scripts/isolation-check.sh` has 9cq and 9cs.
+
 
 ## A filter rule is dropped, never widened
 

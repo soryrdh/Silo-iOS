@@ -557,6 +557,11 @@ final class SiloStore: ObservableObject {
             if worn.audioSeed == profile.audioSeed && worn.audioGainMillionths == profile.audioGainMillionths {
                 shared.append("audio with \(other.name)")
             }
+            // The text reading is this unit's metric shift (build #100): two
+            // units that agree on it answer measureText with the same numbers.
+            if worn.textShiftBillionths == profile.textShiftBillionths {
+                shared.append("text metrics with \(other.name)")
+            }
         }
         for row in VisitorLedger.load() where row.siloID != silo.id.uuidString {
             if row.variantID == silo.variantID { shared.append("variant ID with \(row.name)") }

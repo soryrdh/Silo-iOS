@@ -66,6 +66,7 @@ enum Fingerprint {
             if reportsPhone && claims {
                 let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
                 parts.append(canvasPatch(phone))
+                parts.append(textPatch(phone))
                 parts.append(gpuPatch(phone))
                 parts.append(audioPatch(phone))
                 parts.append(hardwarePatch(phone))
@@ -79,6 +80,7 @@ enum Fingerprint {
                 // phone is invented — only the noise every Cellu already gets.
                 let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
                 parts.append(canvasPatch(phone))
+                parts.append(textPatch(phone))
                 parts.append(audioPatch(phone))
             }
 
@@ -131,12 +133,14 @@ enum Fingerprint {
         if !silo.compatibilityMode && reportsPhone && claims {
             let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
             workerParts.append(canvasPatch(phone))
+            workerParts.append(textPatch(phone))
             workerParts.append(gpuPatch(phone))
             workerParts.append(audioPatch(phone))
             workerParts.append(hardwarePatch(phone))
         } else if silo.deviceMode && claims {
             let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
             workerParts.append(canvasPatch(phone))
+            workerParts.append(textPatch(phone))
             workerParts.append(audioPatch(phone))
         }
         if let workerScript = assemble(workerParts) {
@@ -169,6 +173,7 @@ enum Fingerprint {
         var parts = [clipboardLock(), pluginPatch()]
         if claims {
             parts.append(canvasPatch(phone))
+            parts.append(textPatch(phone))
             parts.append(audioPatch(phone))
             // A memory-only Cellu meets a bot wall too, and its store answers
             // the free-space question with a quota of zero unless the answer is
@@ -228,6 +233,7 @@ enum Fingerprint {
         if silo.reportsSpoofedUserAgent && claims {
             let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
             parts.append(canvasPatch(phone))
+            parts.append(textPatch(phone))
             parts.append(gpuPatch(phone))
             parts.append(audioPatch(phone))
             parts.append(hardwarePatch(phone))
@@ -238,6 +244,7 @@ enum Fingerprint {
             // changing at the moment it was asked.
             let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
             parts.append(canvasPatch(phone))
+            parts.append(textPatch(phone))
             parts.append(audioPatch(phone))
         }
         // A browser check is where the address behind the proxy is most likely
@@ -1000,21 +1007,24 @@ enum Fingerprint {
     /// the other would otherwise catch the difference.
     ///
     /// How much of the picture moves, and by how many steps, comes from the
-    /// unit too: 40% to 95% of the pixels, six to twenty-four steps (build #58).
-    /// Build #50 used 8% to 27% and one to three, which left the closest two
-    /// variants agreeing on 93% of their pixels; build #56 used 55% to 65% and
-    /// five to seven. The wider range is what makes one Cellu a light haze over
-    /// the picture and the next a heavy one.
+    /// unit too: **4% to 16% of the pixels, one to three steps** (build #100).
+    /// The batch before it moved 42% to 95% of the pixels by 7 to 24 steps,
+    /// which was a haze no real panel produces; real iPhones differ in a few
+    /// pixels and only by a step or two. Distinctness comes from the sequence,
+    /// not from the strength: the xorshift and the per-variant seed below keep
+    /// all 988 variants apart, and one changed pixel changes the hash.
     ///
     /// Two things make the distance real. The step moves **up or down** per
     /// pixel instead of only up: with an upward-only step every variant walked
     /// white to 254 and stopped, so all of them agreed on every bright pixel,
     /// while a signed step keeps one variant at 255 and takes the other to
     /// 255−n. And the sequence is a 32-bit xorshift, not the linear one it used
-    /// to be — see the note in the literal. All three channels move on the same
-    /// pixel, but not by the same amount: the green and blue ones add the unit's
-    /// own tint (build #57), so two Cellus of one model differ in colour as well
-    /// as in brightness, the way two real panels do.
+    /// to be — see the note in the literal. The three channels move on their
+    /// own: green and blue pick **their own sign** and may add the unit's own
+    /// tint (0 to 2 steps) to part of the moved pixels, so the picture differs
+    /// in colour as well as in brightness, and no fixed rule such as
+    /// dG − dR = tint holds on every moved pixel — the relation the previous
+    /// patch left for a page to test (build #100).
     private static func canvasPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
         """
         (function () {
@@ -1064,8 +1074,10 @@ enum Fingerprint {
                   if (next() < density) {
                     var sign = next() < 0.5 ? -1 : 1;
                     data[i] = move(data[i], sign, delta);
-                    data[i + 1] = move(data[i + 1], sign, delta + tint);
-                    data[i + 2] = move(data[i + 2], sign, delta + tint + tint);
+                    var green = next() < 0.5 ? -1 : 1;
+                    var blue = next() < 0.5 ? -1 : 1;
+                    data[i + 1] = move(data[i + 1], green, delta + (next() < 0.5 ? 0 : tint));
+                    data[i + 2] = move(data[i + 2], blue, delta + (next() < 0.5 ? 0 : tint));
                   }
                 }
               } catch (e) {}
@@ -1078,8 +1090,10 @@ enum Fingerprint {
                 state = start;
                 for (var i = 0; i + channels <= data.length; i += stride) {
                   if (next() < density) {
-                    var sign = next() < 0.5 ? -1 : 1;
-                    for (var c = 0; c < channels; c += 1) { data[i + c] = move(data[i + c], sign, delta + tint * c); }
+                    for (var c = 0; c < channels; c += 1) {
+                      var sign = next() < 0.5 ? -1 : 1;
+                      data[i + c] = move(data[i + c], sign, delta + (next() < 0.5 ? 0 : tint));
+                    }
                   }
                 }
               } catch (e) {}
@@ -1200,6 +1214,48 @@ enum Fingerprint {
         """
     }
 
+    /// Text metrics are a font fingerprint too: `measureText` returns the width
+    /// and the ink box of a string, and two units on one iPhone would answer
+    /// with the same numbers for every font. A real iPhone's panel and font
+    /// rasteriser differ in the last digits, so this unit scales every metric
+    /// by its own tiny factor — at most ±0.02% (build #100), which keeps line
+    /// breaks unchanged and moves the numbers a detector hashes.
+    ///
+    /// The shift lives on `TextMetrics.prototype`, so every way a page reads a
+    /// measurement — `measureText(...).width`, a stored `TextMetrics`, the
+    /// bounding boxes — gets the same scaled number, and `Object.keys` on a
+    /// result still finds nothing of ours. The getter prints as native code.
+    private static func textPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
+        """
+        (function () {
+          try {
+            var shift = \(phone.textShiftBillionths) / 1000000000;
+            var proto = (typeof TextMetrics === "function" && TextMetrics.prototype) ? TextMetrics.prototype : null;
+            if (!proto) { return; }
+            var names = ["width", "actualBoundingBoxLeft", "actualBoundingBoxRight",
+                         "actualBoundingBoxAscent", "actualBoundingBoxDescent",
+                         "fontBoundingBoxAscent", "fontBoundingBoxDescent"];
+            for (var i = 0; i < names.length; i += 1) {
+              (function (name) {
+                var descriptor = Object.getOwnPropertyDescriptor(proto, name);
+                if (!descriptor || typeof descriptor.get !== "function") { return; }
+                var get = descriptor.get;
+                Object.defineProperty(proto, name, {
+                  get: tool.mask(function () {
+                    var value = get.call(this);
+                    if (typeof value !== "number" || !isFinite(value)) { return value; }
+                    return value * (1 + shift);
+                  }, "get " + name),
+                  configurable: true,
+                  enumerable: descriptor.enumerable
+                });
+              })(names[i]);
+            }
+          } catch (e) {}
+        })();
+        """
+    }
+
     /// What WebKit reports about the GPU behind the phone the agent names. iOS
     /// answers the debug-renderer query with the same two constants on every
     /// iPhone — "Apple Inc." and "Apple GPU" — and keeps the extension that
@@ -1262,7 +1318,7 @@ enum Fingerprint {
     /// float noise each one's hardware adds, so the offset is a seeded sequence
     /// restarted on every read: stable for the book, different between books.
     ///
-    /// The size of that offset is the unit's own, 4 to 23 millionths. The offset
+    /// The size of that offset is the unit's own, 5 to 44 millionths. The offset
     /// is spread over the array rather than laid on every 89th sample: a flat
     /// pattern of +1 and -1 on a fixed stride is a shape no microphone produces.
     ///

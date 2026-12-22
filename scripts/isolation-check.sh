@@ -9,7 +9,7 @@ check() { # name, command
 
 # 1. Plain page carries the Cellu's own canvas and audio.
 check "1a plainScript adds canvas and audio" \
-  "sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'canvasPatch(phone)' && sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'audioPatch(phone)' && sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'let claims'"
+  "sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'canvasPatch(phone)' && sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'audioPatch(phone)' && sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'textPatch(phone)' && sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'let claims'"
 check "1b plain presentation still keeps the phone's agent" \
   "grep -q 'case .plain: return Fingerprint.plainScript' Silo/Web/BrowserModel.swift"
 
@@ -35,7 +35,7 @@ check "5a strengths read the variant, not the slot" \
 check "5b the pool holds 26 variants per phone, each strength different" \
   "grep -q 'static let variantsPerEntry = 26' Silo/Models/UserAgentPool.swift && ! grep -q 'func mix' Silo/Models/UserAgentPool.swift"
 check "5c every variant has its own density and drift" \
-  "grep -qF '42 + (id * 47) % 54' Silo/Models/UserAgentPool.swift && grep -qF '(id * 13) % 40' Silo/Models/UserAgentPool.swift"
+  "grep -qF '4 + (id * 47) % 13' Silo/Models/UserAgentPool.swift && grep -qF '(id * 13) % 40' Silo/Models/UserAgentPool.swift"
 
 # 6. The phone record is never cleared.
 check "6  used phone record is never reset" \
@@ -173,15 +173,15 @@ check "26b the old double-width linear step is gone" \
 check "26c a canvas step moves up or down, clamped at both ends" \
   "grep -q 'move = function (value, sign, amount)' Silo/Web/Fingerprint.swift && grep -q 'sign < 0 ? 255 - amount : 255' Silo/Web/Fingerprint.swift"
 check "26d every variant has its own density and step" \
-  "grep -qF '42 + (id * 47) % 54' Silo/Models/UserAgentPool.swift && grep -qF '7 + (id * 23) % 18' Silo/Models/UserAgentPool.swift"
+  "grep -qF '4 + (id * 47) % 13' Silo/Models/UserAgentPool.swift && grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift"
 
 # ---- Build #57: 650 variants, each a brand new phone.
 check "27a the pool holds 38 phones at 26 variants, 988 in all" \
   "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 38 && grep -q 'variantsPerEntry = 26' Silo/Models/UserAgentPool.swift"
 check "27b one variant is a light haze and the next a heavy one" \
-  "grep -qF '42 + (id * 47) % 54' Silo/Models/UserAgentPool.swift && grep -qF '7 + (id * 23) % 18' Silo/Models/UserAgentPool.swift"
+  "grep -qF '4 + (id * 47) % 13' Silo/Models/UserAgentPool.swift && grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift"
 check "27c every variant shifts colour by its own tint" \
-  "grep -qF '(id * 37) % 7' Silo/Models/UserAgentPool.swift && grep -q 'canvasTint' Silo/Web/Fingerprint.swift && grep -q 'delta + tint' Silo/Web/Fingerprint.swift"
+  "grep -qF '(id * 37) % 3' Silo/Models/UserAgentPool.swift && grep -q 'canvasTint' Silo/Web/Fingerprint.swift && grep -qF 'delta + (next() < 0.5 ? 0 : tint)' Silo/Web/Fingerprint.swift && ! grep -qF 'delta + tint' Silo/Web/Fingerprint.swift"
 check "27d the audio gain is a hundredth of a percent either way" \
   "grep -qF -- '-100 + (id * 7) % 201' Silo/Models/UserAgentPool.swift && ! grep -q -- '-300_000' Silo/Models/UserAgentPool.swift"
 check "27e the shared-detail check compares the tint too" \
@@ -192,10 +192,10 @@ check "28a the 17 Pro Max has fifteen releases" \
   "test \$(grep -c 'entry(\"iPhone 17 Pro Max\"' Silo/Models/UserAgentPool.swift) -eq 15"
 check "28b the 18 Pro Max has seven releases" \
   "test \$(grep -c 'entry(\"iPhone 18 Pro Max\"' Silo/Models/UserAgentPool.swift) -eq 7"
-check "28c the canvas step reaches twenty-four" \
-  "grep -qF '7 + (id * 23) % 18' Silo/Models/UserAgentPool.swift"
-check "28d every variant has one of seven tints" \
-  "grep -qF '(id * 37) % 7' Silo/Models/UserAgentPool.swift"
+check "28c the canvas step reaches three" \
+  "grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift"
+check "28d every variant has one of three tints" \
+  "grep -qF '(id * 37) % 3' Silo/Models/UserAgentPool.swift"
 check "28e the self-tests agree on 988 variants" \
   "grep -q 'const entries = 38' Tools/canvas.test.mjs && grep -q 'const entries = 38' Tools/audio.test.mjs"
 check "26e the canvas self-test ships and runs in CI" \
@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 62.0" \
-  "grep -q 'MARKETING_VERSION: \"62.0\"' project.yml"
+check "9x the app version is 62.5" \
+  "grep -q 'MARKETING_VERSION: \"62.5\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -430,11 +430,19 @@ check "9cm a waiting page can still ask once for its exit" \
 
 # ---- Build #99: the whole variant batch is replaced with a new one.
 check "9cn every variant detail comes from the new batch" \
-  "sed -n '/func canvasSeed/,/^    }/p' Silo/Models/UserAgentPool.swift | grep -qF '2_000 + id' && grep -qF '42 + (id * 47) % 54' Silo/Models/UserAgentPool.swift && grep -qF '7 + (id * 23) % 18' Silo/Models/UserAgentPool.swift && grep -qF '(id * 37) % 7' Silo/Models/UserAgentPool.swift && grep -qF '5 + (id * 13) % 40' Silo/Models/UserAgentPool.swift && grep -qF -- '-100 + (id * 7) % 201' Silo/Models/UserAgentPool.swift && grep -qF '5 + (id * 9) % 38' Silo/Models/UserAgentPool.swift && grep -qF '11 + (id * 13) % 19' Silo/Models/UserAgentPool.swift && grep -qF '(id * 18_913) % 4_000_000' Silo/Models/UserAgentPool.swift"
+  "sed -n '/func canvasSeed/,/^    }/p' Silo/Models/UserAgentPool.swift | grep -qF '2_000 + id' && grep -qF '4 + (id * 47) % 13' Silo/Models/UserAgentPool.swift && grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift && grep -qF '(id * 37) % 3' Silo/Models/UserAgentPool.swift && grep -qF '5 + (id * 13) % 40' Silo/Models/UserAgentPool.swift && grep -qF -- '-100 + (id * 7) % 201' Silo/Models/UserAgentPool.swift && grep -qF '5 + (id * 9) % 38' Silo/Models/UserAgentPool.swift && grep -qF '11 + (id * 13) % 19' Silo/Models/UserAgentPool.swift && grep -qF '(id * 18_913) % 4_000_000' Silo/Models/UserAgentPool.swift && grep -qF -- '-200000 + (id * 405) % 400001' Silo/Models/UserAgentPool.swift && grep -q 'textShiftBillionths' Silo/Web/Fingerprint.swift"
 check "9co no value of the old batch is left in the pool" \
-  "! grep -qF '40 + (id * 53) % 56' Silo/Models/UserAgentPool.swift && ! grep -qF '6 + (id * 17) % 19' Silo/Models/UserAgentPool.swift && ! grep -qF '(id * 29) % 6' Silo/Models/UserAgentPool.swift && ! grep -qF '4 + (id * 7) % 40' Silo/Models/UserAgentPool.swift && ! grep -q -- '-100 + (id % 201)' Silo/Models/UserAgentPool.swift && ! grep -qF '4 + (id * 7) % 39' Silo/Models/UserAgentPool.swift && ! grep -qF '10 + (id * 11) % 20' Silo/Models/UserAgentPool.swift && ! grep -qF '1_000 + id' Silo/Models/UserAgentPool.swift && ! grep -qF '14_287' Silo/Models/UserAgentPool.swift"
+  "! grep -qF '40 + (id * 53) % 56' Silo/Models/UserAgentPool.swift && ! grep -qF '6 + (id * 17) % 19' Silo/Models/UserAgentPool.swift && ! grep -qF '(id * 29) % 6' Silo/Models/UserAgentPool.swift && ! grep -qF '4 + (id * 7) % 40' Silo/Models/UserAgentPool.swift && ! grep -q -- '-100 + (id % 201)' Silo/Models/UserAgentPool.swift && ! grep -qF '4 + (id * 7) % 39' Silo/Models/UserAgentPool.swift && ! grep -qF '10 + (id * 11) % 20' Silo/Models/UserAgentPool.swift && ! grep -qF '1_000 + id' Silo/Models/UserAgentPool.swift && ! grep -qF '14_287' Silo/Models/UserAgentPool.swift && ! grep -qF '42 + (id * 47) % 54' Silo/Models/UserAgentPool.swift && ! grep -qF '7 + (id * 23) % 18' Silo/Models/UserAgentPool.swift && ! grep -qF '(id * 37) % 7' Silo/Models/UserAgentPool.swift && ! grep -qF 'delta + tint' Silo/Web/Fingerprint.swift"
 check "9cp the canvas and audio self-tests mirror the new batch" \
-  "grep -qF 'const seedOf = (id) => 2_000 + id' Tools/canvas.test.mjs && grep -qF 'const densityOf = (id) => 42 + (id * 47) % 54' Tools/canvas.test.mjs && grep -qF 'const stepOf = (id) => 7 + (id * 23) % 18' Tools/canvas.test.mjs && grep -qF 'const tintOf = (id) => (id * 37) % 7' Tools/canvas.test.mjs && grep -qF 'const seedOf = (id) => 4_000_000 + ((id * 18_913) % 4_000_000)' Tools/audio.test.mjs && grep -qF 'const driftOf = (id) => 5 + ((id * 13) % 40)' Tools/audio.test.mjs"
+  "grep -qF 'const seedOf = (id) => 2_000 + id' Tools/canvas.test.mjs && grep -qF 'const densityOf = (id) => 4 + (id * 47) % 13' Tools/canvas.test.mjs && grep -qF 'const stepOf = (id) => 1 + (id * 23) % 3' Tools/canvas.test.mjs && grep -qF 'const tintOf = (id) => (id * 37) % 3' Tools/canvas.test.mjs && grep -qF 'const seedOf = (id) => 4_000_000 + ((id * 18_913) % 4_000_000)' Tools/audio.test.mjs && grep -qF 'const driftOf = (id) => 5 + ((id * 13) % 40)' Tools/audio.test.mjs && grep -qF 'const shiftOf = (id) => -200000 + (id * 405) % 400001' Tools/text.test.mjs && grep -q 'Tools/text.test.mjs' .github/workflows/ios.yml"
+
+# ---- Build #100: text metrics are per unit, and canvas noise is small like a phone's.
+check "9cq every page script carries this unit's text patch" \
+  "sed -n '/static func textPatch/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'TextMetrics' && test \$(grep -c 'textPatch(phone))' Silo/Web/Fingerprint.swift) -eq 7 && sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'textPatch(phone)' && sed -n '/var workerParts/,/let workerScript/p' Silo/Web/Fingerprint.swift | grep -q 'textPatch(phone)'"
+check "9cr the canvas channels choose their own move" \
+  "grep -q 'green = next() < 0.5' Silo/Web/Fingerprint.swift && grep -q 'blue = next() < 0.5' Silo/Web/Fingerprint.swift && ! grep -qF 'delta + tint' Silo/Web/Fingerprint.swift && grep -qF '4 + (id * 47) % 13' Silo/Models/UserAgentPool.swift && grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift"
+check "9cs the text self-test ships and runs in CI" \
+  "test -f Tools/text.test.mjs && grep -q 'Tools/text.test.mjs' .github/workflows/ios.yml && grep -qF 'const shiftOf = (id) => -200000 + (id * 405) % 400001' Tools/text.test.mjs && grep -q 'worn.textShiftBillionths == profile.textShiftBillionths' Silo/Store/SiloStore.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

@@ -10,7 +10,7 @@
 // It prints, for the pool:
 //   - how many variants give a distinct data URL            (must be all 988)
 //   - the closest pair by mean absolute channel difference  (bigger is better)
-//   - how many pixels that pair differs in at all, and by 4 steps or more
+//   - how many pixels that pair differs in at all, and by 2 steps or more
 //
 //   node Tools/canvas.test.mjs [path-to-Fingerprint.swift]
 
@@ -26,9 +26,9 @@ const slots = 26;
 const entries = 38;
 const total = slots * entries;
 const seedOf = (id) => 2_000 + id;
-const densityOf = (id) => 42 + (id * 47) % 54;
-const stepOf = (id) => 7 + (id * 23) % 18;
-const tintOf = (id) => (id * 37) % 7;
+const densityOf = (id) => 4 + (id * 47) % 13;
+const stepOf = (id) => 1 + (id * 23) % 3;
+const tintOf = (id) => (id * 37) % 3;
 
 const failures = [];
 const fail = (m) => { failures.push(m); console.error('FAIL ' + m); };
@@ -37,9 +37,9 @@ const ok = (m) => console.log('ok   ' + m);
 const pool = fs.readFileSync('Silo/Models/UserAgentPool.swift', 'utf8');
 const expects = [
   ['canvas seed', /canvasSeed\(forVariantID id: Int\) -> Int \{ 2_000 \+ id \}/],
-  ['density', /42 \+ \(id \* 47\) % 54/],
-  ['step cycle', /7 \+ \(id \* 23\) % 18/],
-  ['tint cycle', /\(id \* 37\) % 7/],
+  ['density', /4 \+ \(id \* 47\) % 13/],
+  ['step cycle', /1 \+ \(id \* 23\) % 3/],
+  ['tint cycle', /\(id \* 37\) % 3/],
   ['variants per entry', /variantsPerEntry = 26/]
 ];
 for (const [name, pattern] of expects) {
@@ -234,6 +234,27 @@ const distinct = new Set(urls.values()).size;
 if (distinct !== total) { fail('two variants render the same canvas data URL (' + distinct + ' of ' + total + ')'); }
 else { ok(total + ' variants, ' + total + ' distinct canvas data URLs'); }
 
+// The patch before build #100 gave green and blue a fixed tint over red on
+// every moved pixel (dG - dR = tint, dB - dG = tint). A page could test that
+// relation in one loop. The channels now move on their own, so this refuses a
+// patch that puts the fixed rule back.
+const ruleDeltas = (data) => {
+  const seen = new Set();
+  for (let i = 0; i < data.length; i += 4) {
+    const dr = data[i] - base[i], dg = data[i + 1] - base[i + 1], db = data[i + 2] - base[i + 2];
+    if (dr === 0 && dg === 0 && db === 0) { continue; }
+    seen.add((dg - dr) + ':' + (db - dg));
+    if (seen.size > 1) { return seen.size; }
+  }
+  return seen.size;
+};
+let fixedRule = null;
+for (const id of [0, 1, 2, 41, 137, 600]) {
+  if (ruleDeltas(pixels.get(id)) <= 1) { fixedRule = id; break; }
+}
+if (fixedRule !== null) { fail('variant ' + fixedRule + ' still ties the three channels to one fixed rule'); }
+else { ok('green and blue move on their own, with no fixed relation to red'); }
+
 // How far a variant is from the clean render: the share of the picture it moves.
 for (const id of [0, 1, 2]) {
   const d = distance(pixels.get(id), base);
@@ -269,16 +290,20 @@ console.log('  mean absolute channel difference: ' + d.macd.toFixed(4));
 console.log('  pixels that differ at all:        ' + (d.differing * 100).toFixed(1) + '%');
 console.log('  pixels that differ by 4+:         ' + (d.strong * 100).toFixed(1) + '%');
 
-const MIN_MACD = 2.0;
+// Build #100 lowered the noise to a real phone's range, so the floors are lower
+// too. They still refuse a collapse: a pair that shares a seed or a short cycle
+// (the build #55 bug) agrees on its pixels, well under these floors.
+const MIN_MACD = 0.03;
 if (d.macd < MIN_MACD) { fail('the closest two canvases differ by only ' + d.macd.toFixed(3) + ' per channel'); }
 else { ok('the closest two canvases differ by ' + d.macd.toFixed(3) + ' per channel'); }
 
 // Distinct hashes are not enough: build #55 had 400 of them while the closest
 // two variants still agreed on 96% of their pixels, because every seed collapsed
-// onto one short cycle. The picture itself has to be far apart.
-const MIN_MOVED = 0.40;
+// onto one short cycle. The picture itself has to differ too, and the three
+// channels must not fall back to one fixed rule (checked above).
+const MIN_MOVED = 0.04;
 if (d.differing < MIN_MOVED) { fail('the closest two canvases only differ in ' + (d.differing * 100).toFixed(1) + '% of their pixels'); }
-else { ok('they differ in ' + (d.differing * 100).toFixed(1) + '% of the pixels, all of them by 4 or more'); }
+else { ok('they differ in ' + (d.differing * 100).toFixed(1) + '% of the pixels'); }
 
 if (failures.length > 0) {
   console.error('\n' + failures.length + ' canvas check(s) failed');
