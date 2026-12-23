@@ -4,7 +4,7 @@ $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
 $tag = 'build-104'
 $title = 'Cellu 64.5 (build 104)'
-$notes = 'Cellu 64.5, build 104. The Trustpilot block uses the Cellu\'s own fingerprint. The hidden web view that reads the Trustpilot page no longer sends a fixed Safari agent with the app web view\'s own surface. It now runs the Cellu\'s fingerprint script and sends the Cellu\'s own agent, so the page sees that Cellu. Only the fingerprint is taken from the Cellu: the read still keeps its own memory-only store and does not touch the Cellu\'s cookies or pages. Unsigned IPA for sideloading.'
+$notes = 'Cellu 64.5, build 104. The Trustpilot block uses the fingerprint of its own Cellu. The hidden web view that reads the Trustpilot page no longer sends a fixed Safari agent with the app web view surface. It now runs the fingerprint script of that Cellu and sends the agent of that Cellu, so the page sees that Cellu. Only the fingerprint is taken from the Cellu: the read still keeps its own memory-only store and does not touch the cookies or pages of the Cellu. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
