@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 63.5" \
-  "grep -q 'MARKETING_VERSION: \"63.5\"' project.yml"
+check "9x the app version is 64.0" \
+  "grep -q 'MARKETING_VERSION: \"64.0\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -450,7 +450,7 @@ check "9ct the Trustpilot block is a separate record in its own file" \
 check "9cu the read runs after Save in the Cellu details form" \
   "test \$(grep -c 'store.readTrustpilot(for: saved)' Silo/Views/SiloListView.swift) -eq 2 && grep -q 'store.add(saved)' Silo/Views/SiloListView.swift && grep -q 'store.update(saved)' Silo/Views/SiloListView.swift && grep -q 'func readTrustpilot(for silo: Silo)' Silo/Store/SiloStore.swift && grep -q 'guard self.silos.contains(where: { \$0.id == silo.id })' Silo/Store/SiloStore.swift"
 check "9cv the read goes from the phone to the public Trustpilot page" \
-  "grep -q 'www.trustpilot.com' Silo/Models/TrustpilotDetails.swift && grep -q '/review/' Silo/Models/TrustpilotDetails.swift && grep -q 'URLQueryItem(name: \"languages\", value: \"all\")' Silo/Models/TrustpilotDetails.swift && grep -q 'URLSessionConfiguration.ephemeral' Silo/Store/TrustpilotReader.swift && grep -q 'TrustpilotParser.parse(html:' Silo/Store/TrustpilotReader.swift"
+  "grep -q 'www.trustpilot.com' Silo/Models/TrustpilotDetails.swift && grep -q '/review/' Silo/Models/TrustpilotDetails.swift && grep -q 'URLQueryItem(name: \"languages\", value: \"all\")' Silo/Models/TrustpilotDetails.swift && grep -q 'TrustpilotParser.parse(html:' Silo/Store/TrustpilotReader.swift && ! grep -q 'URLSession' Silo/Store/TrustpilotReader.swift"
 check "9cw every score and the raw response are kept" \
   "grep -q 'var trustScore: Double?' Silo/Models/TrustpilotDetails.swift && grep -q 'var stars: Double?' Silo/Models/TrustpilotDetails.swift && grep -q 'var ratingValue: Double?' Silo/Models/TrustpilotDetails.swift && grep -q 'var distribution: \\[String: Int\\]' Silo/Models/TrustpilotDetails.swift && grep -q 'var rawResponse: String?' Silo/Models/TrustpilotDetails.swift && grep -q 'var rawPageData: String?' Silo/Models/TrustpilotDetails.swift && grep -q 'var rawStructuredData: \\[String\\]' Silo/Models/TrustpilotDetails.swift && grep -q 'profile.fields = flatten(unit' Silo/Models/TrustpilotDetails.swift && grep -q 'review.fields = flatten(raw' Silo/Models/TrustpilotDetails.swift"
 check "9cx the Trustpilot block shows in its own section of the details form" \
@@ -469,6 +469,10 @@ check "9d2 the pickers refuse a detail any row of the record holds" \
   "grep -q 'if CelluLedger.holds(variantID: id, excluding: nil) { continue }' Silo/Store/SiloStore.swift && sed -n '/func identityIsFree/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'CelluLedger.holds' && sed -n '/func identityIsFree/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'CelluLedger.sharedDetails' && grep -q 'shared.append(contentsOf: CelluLedger.sharedDetails(of: silo, phoneIsPossible: freshPhone))' Silo/Store/SiloStore.swift && grep -q 'static func sharedDetails(of silo: Silo, phoneIsPossible: Bool = true)' Silo/Models/CelluLedger.swift"
 check "9d3 a new Cellu takes a never-used phone when the pool has one" \
   "grep -q 'let past = CelluLedger.usedPhones(excluding: nil)' Silo/Store/SiloStore.swift && grep -q 'private func freshPhoneExists' Silo/Store/SiloStore.swift && grep -q 'private func rerollIdentity' Silo/Store/SiloStore.swift && grep -q 'CelluLedger.sharesPhone' Silo/Store/SiloStore.swift && grep -q '!past.indices.contains(\$0) && !past.agents.contains(UserAgentPool.agent(at: \$0))' Silo/Store/SiloStore.swift && sed -n '/static func sharedDetails/,/^    }/p' Silo/Models/CelluLedger.swift | grep -q 'if phoneIsPossible'"
+
+# ---- Build #103: the Trustpilot read runs the AWS WAF browser check in a hidden web view.
+check "9d4 the Trustpilot read loads the page in a hidden web view and parses what it lands on" \
+  "grep -q 'import WebKit' Silo/Store/TrustpilotReader.swift && grep -q 'configuration.websiteDataStore = .nonPersistent()' Silo/Store/TrustpilotReader.swift && grep -q 'view.load(request)' Silo/Store/TrustpilotReader.swift && grep -q 'document.documentElement.outerHTML' Silo/Store/TrustpilotReader.swift && grep -q 'Verifying Connection' Silo/Store/TrustpilotReader.swift && grep -q 'decidePolicyFor navigationResponse' Silo/Store/TrustpilotReader.swift && grep -q 'TrustpilotParser.parse(html: html, sourceURL: finalURL' Silo/Store/TrustpilotReader.swift && grep -q 'view.isHidden = true' Silo/Store/TrustpilotReader.swift && grep -q 'private static var running' Silo/Store/TrustpilotReader.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
