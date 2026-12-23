@@ -67,6 +67,39 @@ XcodeGen, so a syntax error fails the build. Run it by hand with
 A new literal must be complete JavaScript (the helper in `header()` is the one that `assemble` closes).
 Any literal the reader cannot find is reported as a failure, never skipped.
 
+## Build first process — try this first (the one that worked on build #105 / 65.0)
+
+**Before pushing a build, always make the GitHub repo public.** Never dispatch a build on a private
+repo: a run queued while private does not start, and it must be cancelled and dispatched again.
+
+1. Make `aloayeigueh-stack/Silo-iOS` public: `PATCH /repos/aloayeigueh-stack/Silo-iOS` with
+   `{"private":false}`; wait until the API says `"visibility": "public"`, then wait about 10 s.
+2. Push the code to `ALoayye`, `n2dckjj6nn-arch`, `soryrdh` and `aloayeigueh-stack` (separate
+   history through `git commit-tree`).
+3. Run `bash scripts/isolation-check.sh` and `node Tools/check-injected-js.mjs`.
+4. Set `BUILD_NUMBER` on all four accounts (`PATCH .../actions/variables/BUILD_NUMBER`) and bump
+   `MARKETING_VERSION` in `project.yml` (+0.5 per shipped build).
+5. Dispatch `ios.yml` on `main` of `aloayeigueh-stack`:
+   `POST /repos/aloayeigueh-stack/Silo-iOS/actions/workflows/ios.yml/dispatches` with `{"ref":"main"}`.
+6. Poll the run (`GET .../actions/runs/<id>`) until `"status": "completed"`. When one leg is
+   `success` and the other is `cancelled`, the IPA is in the successful leg's artifact.
+7. Download the artifact with header `Accept: application/vnd.github+json` — **not**
+   `application/octet-stream`, which fails and leaves the old IPA in `artifacts/`. Check that the
+   file starts with `PK`.
+8. Unzip it, confirm the plist version, copy the IPA to `artifacts/build-<run>/Silo-unsigned.ipa`,
+   `artifacts/Silo-unsigned.ipa`, `artifacts/Silo.ipa` and `G:\My Drive\Cellu.ipa`, and check
+   that all four md5 sums match.
+9. Run `scripts/publish-release.ps1`, then download each account's asset back and check the md5.
+   Run the script again if an asset carries the wrong file.
+10. Restore the repo to private: `PATCH /repos/aloayeigueh-stack/Silo-iOS` with `{"private":true}`.
+11. Update `HANDOFF.md` (all 9 copies), push to all accounts, and record the run, artifact, size
+    and md5.
+
+Seen pitfalls: `scripts/build-public.ps1` can stop on a network error in its poll loop and restore
+the repo to private; a run left queued then never starts, so cancel it and dispatch again while the
+repo is public (build #104, run 293). The `macos-26` leg is often cancelled; its artifact is then
+missing and the `macos-15-intel` leg's artifact is used (builds #103 and #105).
+
 ## When the accounts are out of macOS minutes, build in a public repo for the duration
 
 A free plan gets about 200 macOS minutes a month (2,000 at the 10× macOS rate), and past that
