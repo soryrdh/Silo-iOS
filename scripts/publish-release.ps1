@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-100'
-$title = 'Cellu 62.5 (build 100)'
-$notes = 'Cellu 62.5, build 100. Two fixes for the phone tells. (1) Text metrics (measureText width and bounding boxes) now move by a tiny per-unit shift, ±0.02%, so two Cellus on one iPhone no longer answer with the same numbers; the font list stays the real iPhone one. (2) Canvas noise is smaller, like a real panel: 4% to 16% of pixels move by 1 to 3 steps, and green and blue choose their own direction so no fixed colour rule is left. Audio is as in build 99. Your Cellus keep their phone and their place in the shelf. Unsigned IPA for sideloading.'
+$tag = 'build-101'
+$title = 'Cellu 63.0 (build 101)'
+$notes = 'Cellu 63.0, build 101. New Trustpilot block. When Save is pressed in the Cellu details form, Cellu reads the public Trustpilot page for the Cellu home page domain from the phone directly. The Trustpilot block is kept apart from the Cellu own details in its own file and its own form section: trust score, stars, review count, best and worst rating, star distribution, profile fields and the reviews, plus every extra field kept, and the raw response (page data, JSON-LD and HTML) stored with it so nothing is left out. The form has a Read Trustpilot again button and a raw view. Your Cellus keep their phone and their place in the shelf. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
