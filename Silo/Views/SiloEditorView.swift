@@ -479,6 +479,21 @@ struct SiloEditorView: View {
             if let confidence = details.confidence {
                 LabeledContent("Confidence", value: confidence.formatted(.percent.precision(.fractionLength(0...1))))
             }
+            if let found = details.visitorFound {
+                LabeledContent("Visitor found", value: found ? "Yes" : "No")
+            }
+            if let requestId = details.requestId, !requestId.isEmpty {
+                LabeledContent("Request ID", value: requestId)
+            }
+            if let revision = details.confidenceRevision, !revision.isEmpty {
+                LabeledContent("Confidence revision", value: revision)
+            }
+            if let agentVersion = details.agentVersion, !agentVersion.isEmpty {
+                LabeledContent("Agent version", value: agentVersion)
+            }
+            if let source = details.source, !source.isEmpty {
+                LabeledContent("Source", value: source == "TP.fp" ? "Trustpilot page (TP.fp)" : "Bundled agent")
+            }
         }
     }
 

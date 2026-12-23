@@ -9,9 +9,12 @@ import WebKit
 /// gets the check page, not the profile. A hidden web view runs the check's
 /// script, receives its cookie, and lands on the real page.
 ///
-/// The block keeps only the Trustpilot fingerprint data: the visitor ID of the
-/// bundled FingerprintJS agent, read on that settled Trustpilot page. Scores,
-/// profile fields and the page are not kept.
+/// The block keeps only the Trustpilot fingerprint data: the visitor ID that
+/// Trustpilot's own Fingerprint Pro check keeps in sessionStorage["TP.fp"] on
+/// that settled Trustpilot page, with all the values of that result. When the
+/// page kept none (for example because its own check did not finish), the
+/// bundled FingerprintJS agent is run on the page and its visitor ID is kept
+/// instead. Scores, profile fields and the page are not kept.
 ///
 /// The hidden web view wears the Cellu's own fingerprint: the same script
 /// (`Fingerprint.script(for:)`) and the same agent its browser uses, so the
@@ -22,15 +25,50 @@ enum TrustpilotReader {
     /// How long the page and its browser check get to settle.
     static let timeout: TimeInterval = 40
 
+    /// How many 250 ms steps the read waits for Trustpilot's own Fingerprint
+    /// Pro result to land in sessionStorage["TP.fp"] after the page settles.
+    static let tpFpSteps = 40
+
     /// The reads in flight, so a read's web view is not released mid-load.
     private static var running: [UUID: Reader] = [:]
 
-    /// The message name the page uses to hand the visitor ID back.
+    /// The message name the page uses to hand the fingerprint back.
     fileprivate static let messageName = "trustpilotFingerprint"
+
+    /// Waits for Trustpilot's own Fingerprint Pro result in
+    /// sessionStorage["TP.fp"] and sends it back whole. When it does not
+    /// appear in time, it sends `{ source: "none" }` and the bundled agent runs.
+    private static var tpFpCall: String {
+        """
+        ;(function () {
+          function send(payload) {
+            try {
+              window.webkit.messageHandlers.\(messageName).postMessage(payload);
+            } catch (error) { }
+          }
+          var tries = 0;
+          function check() {
+            var text = null;
+            try { text = window.sessionStorage.getItem("TP.fp"); } catch (error) { }
+            if (text) {
+              try {
+                var data = JSON.parse(text);
+                if (data && data.visitorId) { send({ source: "TP.fp", raw: text }); return; }
+              } catch (error) { }
+            }
+            tries += 1;
+            if (tries < \(tpFpSteps)) { setTimeout(check, 250); return; }
+            send({ source: "none" });
+          }
+          check();
+        })();
+        """
+    }
 
     /// The bundled FingerprintJS 5.3.0 agent, the one the self-check uses, and
     /// the call that reads a visitor ID on the Trustpilot page. It runs inside
-    /// the app and sends nothing away.
+    /// the app and sends nothing away. It is the fallback for a page whose own
+    /// Fingerprint Pro result never appeared.
     private static var agentCall: String? {
         guard let url = Bundle.main.url(forResource: "fingerprintjs-5.3.0.min", withExtension: "js",
                                         subdirectory: "SelfCheck"),
@@ -100,6 +138,7 @@ enum TrustpilotReader {
         private var status = 0
         private var challengePage = ""
         private var finished = false
+        private var askedAgent = false
         private var timeoutWork: DispatchWorkItem?
 
         init(silo: Silo, domain: String, url: URL, completion: @escaping (TrustpilotDetails) -> Void) {
@@ -192,8 +231,10 @@ enum TrustpilotReader {
             }
         }
 
-        /// Reads the Trustpilot fingerprint on the settled page: the bundled
-        /// FingerprintJS agent, run in the page, answers with its visitor ID.
+        /// Reads the Trustpilot fingerprint on the settled page: first
+        /// Trustpilot's own Fingerprint Pro result in sessionStorage["TP.fp"];
+        /// when the page kept none, the bundled FingerprintJS agent runs in the
+        /// page and answers with its visitor ID.
         private func readFingerprint(in webView: WKWebView) {
             if status == 404 {
                 finish(TrustpilotDetails(state: .notFound, domain: domain, readAt: Date(),
@@ -212,11 +253,29 @@ enum TrustpilotReader {
                 finish(TrustpilotDetails(state: .failed, domain: domain, readAt: Date(), message: message))
                 return
             }
+            webView.evaluateJavaScript(TrustpilotReader.tpFpCall) { [weak self] _, error in
+                guard let self, !self.finished else { return }
+                if let error {
+                    self.finish(TrustpilotDetails(state: .failed, domain: self.domain, readAt: Date(),
+                                                  message: "The Trustpilot fingerprint did not start: \(error.localizedDescription)"))
+                }
+            }
+        }
+
+        /// Runs the bundled agent as the fallback when Trustpilot's own result
+        /// never appeared on the page.
+        private func runAgent() {
+            guard let webView else {
+                finish(TrustpilotDetails(state: .failed, domain: domain, readAt: Date(),
+                                         message: "The Trustpilot page closed before its fingerprint was read."))
+                return
+            }
             guard let call = TrustpilotReader.agentCall else {
                 finish(TrustpilotDetails(state: .failed, domain: domain, readAt: Date(),
                                          message: "The fingerprint agent is missing from the app."))
                 return
             }
+            askedAgent = true
             webView.evaluateJavaScript(call) { [weak self] _, error in
                 guard let self, !self.finished else { return }
                 if let error {
@@ -230,11 +289,29 @@ enum TrustpilotReader {
                                    didReceive message: WKScriptMessage) {
             guard !finished, message.name == TrustpilotReader.messageName,
                   let body = message.body as? [String: Any] else { return }
+            if let source = body["source"] as? String {
+                if source == "TP.fp" {
+                    let raw = body["raw"] as? String ?? ""
+                    guard let details = TrustpilotDetails.fromTPfp(raw, domain: domain) else {
+                        finish(TrustpilotDetails(state: .failed, domain: domain, readAt: Date(),
+                                                 message: "Trustpilot's Fingerprint Pro result gave no visitor ID."))
+                        return
+                    }
+                    finish(details)
+                    return
+                }
+                if source == "none" {
+                    runAgent()
+                    return
+                }
+            }
             if let error = body["error"] as? String, !error.isEmpty {
+                let which = askedAgent ? "The bundled fingerprint agent" : "Trustpilot's fingerprint check"
                 finish(TrustpilotDetails(state: .failed, domain: domain, readAt: Date(),
-                                         message: "The Trustpilot fingerprint did not finish: \(error)"))
+                                         message: "\(which) did not finish: \(error)"))
                 return
             }
+            // The bundled agent's answer (fallback).
             let visitorId = (body["visitorId"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !visitorId.isEmpty else {
                 finish(TrustpilotDetails(state: .failed, domain: domain, readAt: Date(),
@@ -244,6 +321,7 @@ enum TrustpilotReader {
             var details = TrustpilotDetails(state: .found, domain: domain, readAt: Date())
             details.visitorId = visitorId
             details.confidence = body["confidence"] as? Double
+            details.source = "agent"
             finish(details)
         }
 
