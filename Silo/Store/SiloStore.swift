@@ -103,6 +103,14 @@ final class SiloStore: ObservableObject {
     /// goes when the Cellu goes.
     @Published private(set) var history: [String: [HistoryEntry]] = [:]
 
+    /// Trustpilot blocks, one per Cellu, keyed by the Cellu's id. Kept in its
+    /// own file and apart from the Cellu's own record: the Cellu describes the
+    /// browser, this describes the site the Cellu sits on.
+    @Published private(set) var trustpilot: [String: TrustpilotDetails] = [:]
+
+    /// Cellus whose Trustpilot page is being read right now.
+    @Published private(set) var trustpilotReading: Set<String> = []
+
     private static let engineKey = "silo.defaultSearchEngine"
     private static let lastSiloKey = "silo.lastOpenedSilo"
     private static let defaultBookKey = "silo.defaultBook"
@@ -191,6 +199,7 @@ final class SiloStore: ObservableObject {
     private let fileURL: URL
     private let proxiesURL: URL
     private let notesURL: URL
+    private let trustpilotURL: URL
 
     /// One data store per silo, so clearing acts on the same store browsing uses.
     private var dataStores: [UUID: WKWebsiteDataStore] = [:]
@@ -263,11 +272,13 @@ final class SiloStore: ObservableObject {
         fileURL = directory.appendingPathComponent("silos.json")
         proxiesURL = directory.appendingPathComponent("proxies.json")
         notesURL = directory.appendingPathComponent("notes.json")
+        trustpilotURL = directory.appendingPathComponent("trustpilot.json")
         load()
         loadProxies()
         removeMullvadProxies()
         loadNotes()
         loadHistory()
+        loadTrustpilot()
         // A temporary link book that outlived its visit — the app was killed
         // while it was open — is a trace of a page the user asked to leave no
         // trace of, so it goes before anything else reads the shelf.
@@ -1410,6 +1421,74 @@ final class SiloStore: ObservableObject {
         UserDefaults.standard.set(data, forKey: SiloStore.historyKey)
     }
 
+    // MARK: - Trustpilot
+
+    /// Reads the public Trustpilot page for this Cellu's home domain, from this
+    /// phone directly, and stores the answer as the Cellu's own Trustpilot
+    /// block. The details form calls this after Save: the save is already done,
+    /// the read runs apart from it, and the block shows the last read.
+    func readTrustpilot(for silo: Silo) {
+        let key = silo.id.uuidString
+        guard !trustpilotReading.contains(key) else { return }
+        let domain = TrustpilotParser.domain(from: silo.homeURL)
+        guard !domain.isEmpty else {
+            trustpilot[key] = TrustpilotDetails(state: .failed, domain: "", sourceURL: "",
+                                                readAt: Date(),
+                                                message: "This Cellu has no home page address to look up.")
+            persistTrustpilot()
+            return
+        }
+        trustpilotReading.insert(key)
+        TrustpilotReader.read(domain: domain) { [weak self] details in
+            guard let self else { return }
+            self.trustpilotReading.remove(key)
+            // A Cellu deleted while its read was out keeps nothing.
+            guard self.silos.contains(where: { $0.id == silo.id }) else { return }
+            self.trustpilot[key] = details
+            self.persistTrustpilot()
+        }
+    }
+
+    /// Drops the Trustpilot blocks of Cellus that are no longer on the shelf.
+    private func dropTrustpilot(keeping keep: Set<UUID>) {
+        let before = trustpilot.count
+        trustpilot = trustpilot.filter { key, _ in
+            guard let id = UUID(uuidString: key) else { return false }
+            return keep.contains(id)
+        }
+        if trustpilot.count != before { persistTrustpilot() }
+    }
+
+    private func loadTrustpilot() {
+        guard let data = try? Data(contentsOf: trustpilotURL),
+              let saved = try? JSONDecoder().decode([String: TrustpilotDetails].self, from: data) else { return }
+        let live = Set(silos.map(\.id.uuidString))
+        trustpilot = saved.filter { live.contains($0.key) }
+    }
+
+    /// Writes the Trustpilot blocks in their own file, apart from silos.json.
+    /// Memory-only and link Cellus stay out, as they do from the shelf file.
+    private func persistTrustpilot() {
+        let live = Set(silos.filter { !$0.isTemporary && !$0.isEphemeral }.map(\.id.uuidString))
+        let saved = trustpilot.filter { live.contains($0.key) }
+        let url = trustpilotURL
+        SiloStore.writeQueue.async {
+            guard let data = try? JSONEncoder().encode(saved) else { return }
+            try? data.write(to: url, options: [.atomic, .completeFileProtection])
+        }
+    }
+
+    /// Writes the Trustpilot blocks before the app leaves the foreground.
+    func flushTrustpilot() {
+        let live = Set(silos.filter { !$0.isTemporary && !$0.isEphemeral }.map(\.id.uuidString))
+        let saved = trustpilot.filter { live.contains($0.key) }
+        guard let data = try? JSONEncoder().encode(saved) else { return }
+        let url = trustpilotURL
+        SiloStore.writeQueue.sync {
+            try? data.write(to: url, options: [.atomic, .completeFileProtection])
+        }
+    }
+
     /// Gives one Cellu a new identity: a phone no other Cellu wears when the
     /// pool has one, and a fresh canvas and audio pair whatever happens.
     ///
@@ -1509,6 +1588,7 @@ final class SiloStore: ObservableObject {
         BrowserTabs.forget(silo.id)
         history.removeValue(forKey: silo.id.uuidString)
         persistHistory()
+        dropTrustpilot(keeping: Set(silos.map(\.id)))
         discardStore(of: silo)
     }
 
@@ -1523,6 +1603,7 @@ final class SiloStore: ObservableObject {
             discardStore(of: silo)
         }
         persistHistory()
+        dropTrustpilot(keeping: Set(silos.map(\.id)))
     }
 
     /// Deletes every book at once, from Manage Storage. The shelf is left
@@ -1541,6 +1622,7 @@ final class SiloStore: ObservableObject {
             discardStore(of: silo)
         }
         persistHistory()
+        dropTrustpilot(keeping: [])
     }
 
     // MARK: - Proxies
@@ -1748,6 +1830,7 @@ final class SiloStore: ObservableObject {
         discardStore(of: silo)
         silos.removeAll { $0.id == silo.id }
         persist()
+        dropTrustpilot(keeping: Set(silos.map(\.id)))
     }
 
     private func scheduleNotesSave() {
@@ -3011,6 +3094,7 @@ final class SiloStore: ObservableObject {
             book.isEphemeral && !incoming.contains { $0.id == book.id }
         }
         silos = incoming + localOnly
+        dropTrustpilot(keeping: Set(silos.map(\.id)))
         // A pulled shelf can hold two Cellus on one phone (build #85): the same
         // repair a saved shelf gets at launch runs here too.
         normalizeUserAgents()

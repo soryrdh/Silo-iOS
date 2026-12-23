@@ -162,6 +162,7 @@ struct SiloEditorView: View {
 
                 personaSection
                 languageSection
+                trustpilotSection
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -420,6 +421,192 @@ struct SiloEditorView: View {
         }
     }
 
+    // MARK: - Trustpilot
+
+    /// The Trustpilot block: what the public Trustpilot page for this Cellu's
+    /// home domain says. It sits in its own section, apart from the Cellu's own
+    /// details above, and it is read after Save.
+    @ViewBuilder
+    private var trustpilotSection: some View {
+        let key = silo.id.uuidString
+        let details = store.trustpilot[key]
+        let reading = store.trustpilotReading.contains(key)
+        Section {
+            if reading {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Reading Trustpilot for \(trustpilotDomain)…")
+                        .foregroundStyle(.secondary)
+                }
+            } else if let details {
+                trustpilotRows(details)
+            } else {
+                Text("Not read yet. Save this Cellu to read the Trustpilot page of \(trustpilotDomain).")
+                    .foregroundStyle(.secondary)
+            }
+            Button("Read Trustpilot again") {
+                store.readTrustpilot(for: silo)
+            }
+            .disabled(reading || trustpilotDomain.isEmpty)
+        } header: {
+            Text("Trustpilot")
+        } footer: {
+            if let details, !reading {
+                Text("Read \(details.readAt.formatted(date: .abbreviated, time: .shortened)). Kept apart from this Cellu's own details; the full raw response is kept with the block.")
+            } else {
+                Text("Read from this phone after Save, from the public page trustpilot.com/review/\(trustpilotDomain).")
+            }
+        }
+    }
+
+    private var trustpilotDomain: String {
+        TrustpilotParser.domain(from: silo.homeURL)
+    }
+
+    @ViewBuilder
+    private func trustpilotRows(_ details: TrustpilotDetails) -> some View {
+        switch details.state {
+        case .failed:
+            Label(details.message ?? "The Trustpilot read failed.", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        case .notFound:
+            Text(details.message ?? "Trustpilot has no profile for this domain.")
+                .foregroundStyle(.secondary)
+        case .found:
+            if let score = details.score {
+                trustpilotScoreRows(score)
+            }
+            if let profile = details.profile {
+                trustpilotProfileRows(profile)
+            }
+            trustpilotReviewRows(details.reviews)
+        }
+        if details.rawResponse != nil || details.rawPageData != nil || !details.rawStructuredData.isEmpty {
+            NavigationLink {
+                TrustpilotRawView(details: details)
+            } label: {
+                LabeledContent("Raw response", value: details.rawResponse.map { "\($0.count) characters" } ?? "Kept")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func trustpilotScoreRows(_ score: TrustpilotScore) -> some View {
+        if let value = score.trustScore ?? score.ratingValue {
+            LabeledContent("Trust score", value: number(value, fraction: 0...2))
+        }
+        if let value = score.ratingValue, score.trustScore != nil {
+            LabeledContent("Rating value", value: number(value, fraction: 0...2))
+        }
+        if let value = score.stars {
+            LabeledContent("Stars", value: number(value, fraction: 0...2))
+        }
+        if let count = score.numberOfReviews ?? score.reviewCount {
+            LabeledContent("Reviews", value: count.formatted())
+        }
+        if let count = score.reviewCount, let other = score.numberOfReviews, count != other {
+            LabeledContent("Review count (structured data)", value: count.formatted())
+        }
+        if let value = score.bestRating {
+            LabeledContent("Best rating", value: number(value, fraction: 0...1))
+        }
+        if let value = score.worstRating {
+            LabeledContent("Worst rating", value: number(value, fraction: 0...1))
+        }
+        let stars = score.distribution.keys.sorted { (Int($0) ?? 0) > (Int($1) ?? 0) }
+        if !stars.isEmpty {
+            let total = score.distribution.values.reduce(0, +)
+            ForEach(stars, id: \.self) { star in
+                if let count = score.distribution[star] {
+                    let share = total > 0 ? Double(count) / Double(total) : 0
+                    LabeledContent("\(star) star\(star == "1" ? "" : "s")",
+                                   value: "\(count.formatted()) · \(share.formatted(.percent.precision(.fractionLength(0...1))))")
+                }
+            }
+        }
+    }
+
+    private func number(_ value: Double, fraction: ClosedRange<Int>) -> String {
+        value.formatted(.number.precision(.fractionLength(fraction)))
+    }
+
+    @ViewBuilder
+    private func trustpilotProfileRows(_ profile: TrustpilotProfile) -> some View {
+        if let value = profile.displayName {
+            LabeledContent("Business", value: value)
+        }
+        if let value = profile.identifyingName {
+            LabeledContent("Trustpilot name", value: value)
+        }
+        if let value = profile.websiteURL {
+            LabeledContent("Website", value: value)
+        }
+        if let value = profile.isClaimed {
+            LabeledContent("Claimed", value: value ? "Yes" : "No")
+        }
+        if let value = profile.isVerified {
+            LabeledContent("Verified", value: value ? "Yes" : "No")
+        }
+        if !profile.categories.isEmpty {
+            LabeledContent("Categories", value: profile.categories.joined(separator: ", "))
+        }
+        ForEach(profile.fields) { field in
+            LabeledContent(field.name, value: field.value)
+        }
+    }
+
+    @ViewBuilder
+    private func trustpilotReviewRows(_ reviews: [TrustpilotReview]) -> some View {
+        if !reviews.isEmpty {
+            LabeledContent("Reviews on the page", value: reviews.count.formatted())
+            ForEach(reviews) { review in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(review.rating.map { "\($0) / 5" } ?? "No rating")
+                            .font(.subheadline.weight(.semibold))
+                        Spacer()
+                        if review.isVerified == true {
+                            Label("Verified", systemImage: "checkmark.seal.fill")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if let title = review.title, !title.isEmpty {
+                        Text(title)
+                            .font(.subheadline)
+                    }
+                    if let text = review.text, !text.isEmpty {
+                        Text(text)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(reviewAuthorLine(review))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let reply = review.replyText, !reply.isEmpty {
+                        Text("Reply: \(reply)")
+                            .font(.footnote)
+                    }
+                    ForEach(review.fields) { field in
+                        Text("\(field.name): \(field.value)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    private func reviewAuthorLine(_ review: TrustpilotReview) -> String {
+        var parts: [String] = []
+        if let name = review.authorName { parts.append(name) }
+        if let country = review.authorCountry { parts.append(country) }
+        if let count = review.authorReviewCount { parts.append("\(count) reviews") }
+        if let date = review.publishedDate ?? review.updatedDate { parts.append(date) }
+        return parts.joined(separator: " · ")
+    }
+
     // MARK: - Derived
 
 
@@ -456,5 +643,70 @@ struct SiloEditorView: View {
         } else if let settings = URL(string: UIApplication.openSettingsURLString) {
             UIApplication.shared.open(settings)
         }
+    }
+}
+
+/// The raw answers Trustpilot sent, shown as they came: the page data, the
+/// structured data and the whole HTML. They sit beside the parsed block so a
+/// field the parser does not name yet is still there to read.
+private struct TrustpilotRawView: View {
+    let details: TrustpilotDetails
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Source").font(.headline)
+                    Text("Domain: \(details.domain)")
+                    Text("Address: \(details.sourceURL)")
+                    Text("Read: \(details.readAt.formatted(date: .abbreviated, time: .shortened))")
+                    if let message = details.message {
+                        Text(message).foregroundStyle(.orange)
+                    }
+                }
+                .font(.caption)
+                if let data = details.rawPageData, !data.isEmpty {
+                    Text("Page data (__NEXT_DATA__)").font(.headline)
+                    RawTextView(text: data)
+                }
+                if !details.rawStructuredData.isEmpty {
+                    Text("Structured data (JSON-LD)").font(.headline)
+                    ForEach(Array(details.rawStructuredData.enumerated()), id: \.offset) { _, block in
+                        RawTextView(text: block)
+                    }
+                }
+                if let raw = details.rawResponse, !raw.isEmpty {
+                    Text("Raw response (HTML)").font(.headline)
+                    RawTextView(text: raw)
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .navigationTitle("Trustpilot raw")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// A read-only, selectable text view for the long raw answers.
+private struct RawTextView: UIViewRepresentable {
+    let text: String
+
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView()
+        view.isEditable = false
+        view.isSelectable = true
+        view.isScrollEnabled = false
+        view.backgroundColor = .clear
+        view.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        view.textColor = .secondaryLabel
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = 0
+        view.text = text
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {
+        if view.text != text { view.text = text }
     }
 }

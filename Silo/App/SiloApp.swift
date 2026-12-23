@@ -23,6 +23,7 @@ struct SiloApp: App {
                     if phase != .active {
                         store.flushNotes()
                         store.flushBooks()
+                        store.flushTrustpilot()
                         // The clipboard is one box for the phone, so text copied
                         // in one Cellu and pasted in another would link the two
                         // at the site. Cellu has the screen until it goes away,

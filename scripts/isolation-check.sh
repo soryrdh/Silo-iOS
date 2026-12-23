@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 62.5" \
-  "grep -q 'MARKETING_VERSION: \"62.5\"' project.yml"
+check "9x the app version is 63.0" \
+  "grep -q 'MARKETING_VERSION: \"63.0\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -443,6 +443,20 @@ check "9cr the canvas channels choose their own move" \
   "grep -q 'green = next() < 0.5' Silo/Web/Fingerprint.swift && grep -q 'blue = next() < 0.5' Silo/Web/Fingerprint.swift && ! grep -qF 'delta + tint' Silo/Web/Fingerprint.swift && grep -qF '4 + (id * 47) % 13' Silo/Models/UserAgentPool.swift && grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift"
 check "9cs the text self-test ships and runs in CI" \
   "test -f Tools/text.test.mjs && grep -q 'Tools/text.test.mjs' .github/workflows/ios.yml && grep -qF 'const shiftOf = (id) => -200000 + (id * 405) % 400001' Tools/text.test.mjs && grep -q 'worn.textShiftBillionths == profile.textShiftBillionths' Silo/Store/SiloStore.swift"
+
+# ---- Build #101: the Trustpilot block is its own record, read after Save.
+check "9ct the Trustpilot block is a separate record in its own file" \
+  "test -f Silo/Models/TrustpilotDetails.swift && test -f Silo/Store/TrustpilotReader.swift && grep -q 'appendingPathComponent(\"trustpilot.json\")' Silo/Store/SiloStore.swift && grep -q 'var trustpilot: \\[String: TrustpilotDetails\\]' Silo/Store/SiloStore.swift && ! grep -q 'trustpilot' Silo/Models/Silo.swift"
+check "9cu the read runs after Save in the Cellu details form" \
+  "test \$(grep -c 'store.readTrustpilot(for: saved)' Silo/Views/SiloListView.swift) -eq 2 && grep -q 'store.add(saved)' Silo/Views/SiloListView.swift && grep -q 'store.update(saved)' Silo/Views/SiloListView.swift && grep -q 'func readTrustpilot(for silo: Silo)' Silo/Store/SiloStore.swift && grep -q 'guard self.silos.contains(where: { \$0.id == silo.id })' Silo/Store/SiloStore.swift"
+check "9cv the read goes from the phone to the public Trustpilot page" \
+  "grep -q 'www.trustpilot.com' Silo/Models/TrustpilotDetails.swift && grep -q '/review/' Silo/Models/TrustpilotDetails.swift && grep -q 'URLQueryItem(name: \"languages\", value: \"all\")' Silo/Models/TrustpilotDetails.swift && grep -q 'URLSessionConfiguration.ephemeral' Silo/Store/TrustpilotReader.swift && grep -q 'TrustpilotParser.parse(html:' Silo/Store/TrustpilotReader.swift"
+check "9cw every score and the raw response are kept" \
+  "grep -q 'var trustScore: Double?' Silo/Models/TrustpilotDetails.swift && grep -q 'var stars: Double?' Silo/Models/TrustpilotDetails.swift && grep -q 'var ratingValue: Double?' Silo/Models/TrustpilotDetails.swift && grep -q 'var distribution: \\[String: Int\\]' Silo/Models/TrustpilotDetails.swift && grep -q 'var rawResponse: String?' Silo/Models/TrustpilotDetails.swift && grep -q 'var rawPageData: String?' Silo/Models/TrustpilotDetails.swift && grep -q 'var rawStructuredData: \\[String\\]' Silo/Models/TrustpilotDetails.swift && grep -q 'profile.fields = flatten(unit' Silo/Models/TrustpilotDetails.swift && grep -q 'review.fields = flatten(raw' Silo/Models/TrustpilotDetails.swift"
+check "9cx the Trustpilot block shows in its own section of the details form" \
+  "grep -q 'trustpilotSection' Silo/Views/SiloEditorView.swift && grep -q 'Text(\"Trustpilot\")' Silo/Views/SiloEditorView.swift && grep -q 'Kept apart from this Cellu' Silo/Views/SiloEditorView.swift && grep -q 'TrustpilotRawView' Silo/Views/SiloEditorView.swift && grep -q 'Read Trustpilot again' Silo/Views/SiloEditorView.swift"
+check "9cy the block is written, flushed and dropped with its Cellu" \
+  "grep -q 'private func persistTrustpilot' Silo/Store/SiloStore.swift && grep -q 'func flushTrustpilot' Silo/Store/SiloStore.swift && grep -q 'store.flushTrustpilot()' Silo/App/SiloApp.swift && grep -q 'private func dropTrustpilot' Silo/Store/SiloStore.swift && test \$(grep -c 'dropTrustpilot(keeping:' Silo/Store/SiloStore.swift) -ge 5 && grep -q 'func loadTrustpilot' Silo/Store/SiloStore.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
