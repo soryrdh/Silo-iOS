@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 63.0" \
-  "grep -q 'MARKETING_VERSION: \"63.0\"' project.yml"
+check "9x the app version is 63.5" \
+  "grep -q 'MARKETING_VERSION: \"63.5\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -457,6 +457,18 @@ check "9cx the Trustpilot block shows in its own section of the details form" \
   "grep -q 'trustpilotSection' Silo/Views/SiloEditorView.swift && grep -q 'Text(\"Trustpilot\")' Silo/Views/SiloEditorView.swift && grep -q 'Kept apart from this Cellu' Silo/Views/SiloEditorView.swift && grep -q 'TrustpilotRawView' Silo/Views/SiloEditorView.swift && grep -q 'Read Trustpilot again' Silo/Views/SiloEditorView.swift"
 check "9cy the block is written, flushed and dropped with its Cellu" \
   "grep -q 'private func persistTrustpilot' Silo/Store/SiloStore.swift && grep -q 'func flushTrustpilot' Silo/Store/SiloStore.swift && grep -q 'store.flushTrustpilot()' Silo/App/SiloApp.swift && grep -q 'private func dropTrustpilot' Silo/Store/SiloStore.swift && test \$(grep -c 'dropTrustpilot(keeping:' Silo/Store/SiloStore.swift) -ge 5 && grep -q 'func loadTrustpilot' Silo/Store/SiloStore.swift"
+
+# ---- Build #102: the permanent record combines own details and Trustpilot, and no Cellu repeats.
+check "9cz the permanent record keeps own details and the Trustpilot block in its own file" \
+  "test -f Silo/Models/CelluLedger.swift && grep -q 'cellu-ledger.json' Silo/Models/CelluLedger.swift && grep -q 'var trustpilot: TrustpilotDetails? = nil' Silo/Models/CelluLedger.swift && grep -q 'var variantID: Int' Silo/Models/CelluLedger.swift && grep -q 'var canvasSeed: Int' Silo/Models/CelluLedger.swift && grep -q 'var audioSeed: Int' Silo/Models/CelluLedger.swift && grep -q 'var textShiftBillionths: Int' Silo/Models/CelluLedger.swift && grep -q 'var phone: String' Silo/Models/CelluLedger.swift && grep -q 'var deviceID: String' Silo/Models/CelluLedger.swift && ! grep -q 'trustpilot' Silo/Models/Silo.swift"
+check "9d0 the record is written on save and keeps the Trustpilot block" \
+  "grep -c 'CelluLedger.record(' Silo/Store/SiloStore.swift | grep -qE '^[4-9]' && grep -q 'CelluLedger.attachTrustpilot(details, to: silo.id)' Silo/Store/SiloStore.swift && grep -q 'func reconcileLedger()' Silo/Store/SiloStore.swift && grep -q 'reconcileLedger()' Silo/Store/SiloStore.swift && sed -n '/static func record(_ silo: Silo)/,/^    }/p' Silo/Models/CelluLedger.swift | grep -q 'row.trustpilot = rows\\[index\\].trustpilot'"
+check "9d1 a deleted Cellu keeps its row and its Trustpilot block for good" \
+  "grep -q 'static func markRemoved' Silo/Models/CelluLedger.swift && sed -n '/static func markRemoved/,/^    }/p' Silo/Models/CelluLedger.swift | grep -q 'rows\\[index\\].removed = true' && ! sed -n '/static func markRemoved/,/^    }/p' Silo/Models/CelluLedger.swift | grep -q 'trustpilot = nil' && test \$(grep -c 'CelluLedger.markRemoved(' Silo/Store/SiloStore.swift) -ge 4 && grep -q 'CelluLedger.flush()' Silo/Store/SiloStore.swift"
+check "9d2 the pickers refuse a detail any row of the record holds" \
+  "grep -q 'if CelluLedger.holds(variantID: id, excluding: nil) { continue }' Silo/Store/SiloStore.swift && sed -n '/func identityIsFree/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'CelluLedger.holds' && sed -n '/func identityIsFree/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'CelluLedger.sharedDetails' && grep -q 'shared.append(contentsOf: CelluLedger.sharedDetails(of: silo, phoneIsPossible: freshPhone))' Silo/Store/SiloStore.swift && grep -q 'static func sharedDetails(of silo: Silo, phoneIsPossible: Bool = true)' Silo/Models/CelluLedger.swift"
+check "9d3 a new Cellu takes a never-used phone when the pool has one" \
+  "grep -q 'let past = CelluLedger.usedPhones(excluding: nil)' Silo/Store/SiloStore.swift && grep -q 'private func freshPhoneExists' Silo/Store/SiloStore.swift && grep -q 'private func rerollIdentity' Silo/Store/SiloStore.swift && grep -q 'CelluLedger.sharesPhone' Silo/Store/SiloStore.swift && grep -q '!past.indices.contains(\$0) && !past.agents.contains(UserAgentPool.agent(at: \$0))' Silo/Store/SiloStore.swift && sed -n '/static func sharedDetails/,/^    }/p' Silo/Models/CelluLedger.swift | grep -q 'if phoneIsPossible'"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

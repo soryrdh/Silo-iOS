@@ -279,6 +279,7 @@ final class SiloStore: ObservableObject {
         loadNotes()
         loadHistory()
         loadTrustpilot()
+        reconcileLedger()
         // A temporary link book that outlived its visit — the app was killed
         // while it was open — is a trace of a page the user asked to leave no
         // trace of, so it goes before anything else reads the shelf.
@@ -500,7 +501,7 @@ final class SiloStore: ObservableObject {
         // once every pool entry is worn; that is a phone, not an identity.
         var attempts = 0
         while !sharedDetails(of: draft).isEmpty && attempts < 80 {
-            assignVariant(to: &draft)
+            rerollIdentity(of: &draft)
             claimDeviceNumber(for: &draft)
             attempts += 1
         }
@@ -524,7 +525,19 @@ final class SiloStore: ObservableObject {
         if silos.contains(where: { $0.id != silo.id && $0.variantID == silo.variantID }) {
             return false
         }
-        return !VisitorLedger.holds(variantID: silo.variantID, excluding: silo.id)
+        if VisitorLedger.holds(variantID: silo.variantID, excluding: silo.id) {
+            return false
+        }
+        // The permanent record keeps every Cellu this install ever saved, live
+        // or gone, with its Trustpilot block. A detail any row already holds is
+        // never handed out again.
+        if CelluLedger.holds(variantID: silo.variantID, excluding: silo.id) {
+            return false
+        }
+        if !CelluLedger.sharedDetails(of: silo, phoneIsPossible: freshPhoneExists(excluding: silo.id)).isEmpty {
+            return false
+        }
+        return true
     }
 
     /// True when the shelf holds as many Cellus as it may (build #50). A link
@@ -580,6 +593,12 @@ final class SiloStore: ObservableObject {
                 shared.append("device ID with \(row.name)")
             }
         }
+        // And every Cellu this install ever saved, including the ones that have
+        // left the shelf: the record combines their own details with their
+        // Trustpilot block, so a new Cellu never repeats a past one. A shared
+        // phone counts only while the pool still has a phone never handed out.
+        let freshPhone = freshPhoneExists(excluding: silo.id)
+        shared.append(contentsOf: CelluLedger.sharedDetails(of: silo, phoneIsPossible: freshPhone))
         return shared
     }
 
@@ -661,7 +680,9 @@ final class SiloStore: ObservableObject {
             // another Cellu already reports (build #84): a duplicate takes a
             // free phone instead.
             let heldAgents = Set(silos.map { UserAgentPool.agent(at: $0.userAgentIndex) })
-            if heldAgents.contains(UserAgentPool.agent(at: silo.userAgentIndex)) {
+            let pastPhone = freshPhoneExists(excluding: silo.id)
+                && CelluLedger.sharesPhone(index: silo.userAgentIndex, agent: silo.userAgent, excluding: silo.id)
+            if heldAgents.contains(UserAgentPool.agent(at: silo.userAgentIndex)) || pastPhone {
                 silo.userAgentIndex = nextUserAgentIndex(avoiding: silo.userAgentIndex)
                 silo.userAgentChosen = false
             } else {
@@ -678,7 +699,8 @@ final class SiloStore: ObservableObject {
             // way the pair is marked used, so a new Cellu never wears it.
             let id = UserAgentPool.variantID(at: silo.userAgentIndex, variant: slot)
             let worn = silos.contains { $0.variantID == id }
-            if worn || VisitorLedger.holds(variantID: id, excluding: silo.id) {
+            if worn || VisitorLedger.holds(variantID: id, excluding: silo.id)
+                || CelluLedger.holds(variantID: id, excluding: silo.id) {
                 assignVariant(to: &silo)
             } else {
                 usedVariantIDs.insert(id)
@@ -718,6 +740,9 @@ final class SiloStore: ObservableObject {
         silo.pendingHistory = nil
         silos.append(silo)
         persist()
+        // The permanent record keeps this Cellu's own details with its
+        // Trustpilot block, so no later Cellu can repeat them.
+        CelluLedger.record(silo)
         // The history goes in under the new Cellu's identifier, newest first
         // and cut to the same limit a visit keeps. A memory-only Cellu keeps
         // its list in memory only, which `persistHistory` already respects.
@@ -1111,7 +1136,24 @@ final class SiloStore: ObservableObject {
         let supported = UserAgentPool.allPositions.filter { UserAgentPool.iosMajor(at: $0) <= engine }
         let all = supported.isEmpty ? UserAgentPool.allPositions : supported
         let held = Set(silos.map(\.userAgentIndex))
-        var candidates = all.filter { !held.contains($0) && $0 != current }
+        let shelfAgents = Set(silos.map { UserAgentPool.agent(at: $0.userAgentIndex) })
+        // The permanent record's phones, live or gone: the first choice is a
+        // phone it has never handed out, so a new Cellu is a brand-new phone
+        // while the pool has one.
+        let past = CelluLedger.usedPhones(excluding: nil)
+        let offShelf = all.filter { !held.contains($0) && $0 != current }
+        var candidates = offShelf.filter {
+            !past.indices.contains($0) && !past.agents.contains(UserAgentPool.agent(at: $0))
+        }
+        if candidates.isEmpty {
+            candidates = offShelf.filter { !past.agents.contains(UserAgentPool.agent(at: $0)) }
+        }
+        if candidates.isEmpty {
+            candidates = offShelf.filter { !shelfAgents.contains(UserAgentPool.agent(at: $0)) }
+        }
+        if candidates.isEmpty {
+            candidates = offShelf
+        }
         if candidates.isEmpty {
             candidates = all.filter { $0 != current }
         }
@@ -1122,8 +1164,7 @@ final class SiloStore: ObservableObject {
         // so a free position can still send the agent another book already
         // wears. A book takes a free position with an unused string while one
         // exists, so two Cellus look like two phones and not one phone twice.
-        let heldAgents = Set(silos.map { UserAgentPool.agent(at: $0.userAgentIndex) })
-        let distinct = candidates.filter { !heldAgents.contains(UserAgentPool.agent(at: $0)) }
+        let distinct = candidates.filter { !shelfAgents.contains(UserAgentPool.agent(at: $0)) }
         if !distinct.isEmpty { candidates = distinct }
         // A phone this install has never shown is preferred, and among those
         // the choice is random: a known order is a device anyone holding the
@@ -1222,6 +1263,10 @@ final class SiloStore: ObservableObject {
             // never handed out again (build #89), even when this install's own
             // used list has lost it (a synced shelf, a restored backup).
             if VisitorLedger.holds(variantID: id, excluding: nil) { continue }
+            // Nor a variant any row of the permanent record holds, live or
+            // past: that record keeps every Cellu's own details with its
+            // Trustpilot block, so a new Cellu is a brand-new browser.
+            if CelluLedger.holds(variantID: id, excluding: nil) { continue }
             // A variant another Cellu on the shelf wears is never handed out
             // either, whether or not the used list still holds it (build #89).
             if silos.contains(where: { $0.variantID == id }) { continue }
@@ -1253,6 +1298,43 @@ final class SiloStore: ObservableObject {
         silo.userAgentIndex = picked.agent
         silo.variant = picked.slot
         return true
+    }
+
+    /// Moves a Cellu to a phone the permanent record has never handed out when
+    /// one is left, and to a variant no record holds. The phone is kept when the
+    /// record has no other Cellu on it, so editing a Cellu does not change its
+    /// phone. Returns false when every variant has been worn.
+    @discardableResult
+    private func rerollIdentity(of silo: inout Silo) -> Bool {
+        if freshPhoneExists(excluding: silo.id),
+           CelluLedger.sharesPhone(index: silo.userAgentIndex, agent: silo.userAgent, excluding: silo.id) {
+            let chosen = nextUserAgentIndex(avoiding: silo.userAgentIndex)
+            if chosen != silo.userAgentIndex {
+                silo.userAgentIndex = chosen
+                silo.userAgentChosen = false
+            }
+        }
+        return assignVariant(to: &silo)
+    }
+
+    /// True when some phone of the pool is neither worn on the shelf by another
+    /// Cellu nor recorded with a past Cellu, so a new Cellu can take a phone no
+    /// one has seen. This is what "a new phone when possible" means: once every
+    /// phone has been handed out, a shared phone is the only one left.
+    private func freshPhoneExists(excluding siloID: UUID? = nil) -> Bool {
+        let engine = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        let supported = UserAgentPool.allPositions.filter { UserAgentPool.iosMajor(at: $0) <= engine }
+        let pool = supported.isEmpty ? UserAgentPool.allPositions : supported
+        let past = CelluLedger.usedPhones(excluding: siloID)
+        let shelf = silos.filter { $0.id != siloID }
+        let shelfPositions = Set(shelf.map(\.userAgentIndex))
+        let shelfAgents = Set(shelf.map { UserAgentPool.agent(at: $0.userAgentIndex) })
+        return pool.contains { position in
+            !shelfPositions.contains(position)
+                && !past.indices.contains(position)
+                && !past.agents.contains(UserAgentPool.agent(at: position))
+                && !shelfAgents.contains(UserAgentPool.agent(at: position))
+        }
     }
 
     /// A Cellu saved before variants existed has no slot. It keeps the pair its
@@ -1432,10 +1514,12 @@ final class SiloStore: ObservableObject {
         guard !trustpilotReading.contains(key) else { return }
         let domain = TrustpilotParser.domain(from: silo.homeURL)
         guard !domain.isEmpty else {
-            trustpilot[key] = TrustpilotDetails(state: .failed, domain: "", sourceURL: "",
-                                                readAt: Date(),
-                                                message: "This Cellu has no home page address to look up.")
+            let details = TrustpilotDetails(state: .failed, domain: "", sourceURL: "",
+                                            readAt: Date(),
+                                            message: "This Cellu has no home page address to look up.")
+            trustpilot[key] = details
             persistTrustpilot()
+            CelluLedger.attachTrustpilot(details, to: silo.id)
             return
         }
         trustpilotReading.insert(key)
@@ -1446,6 +1530,23 @@ final class SiloStore: ObservableObject {
             guard self.silos.contains(where: { $0.id == silo.id }) else { return }
             self.trustpilot[key] = details
             self.persistTrustpilot()
+            // The Trustpilot block is saved with the Cellu's own details in
+            // the permanent record, so it stays after the Cellu is gone.
+            CelluLedger.attachTrustpilot(details, to: silo.id)
+        }
+    }
+
+    /// Brings the permanent record up to date with this install: every Cellu on
+    /// the shelf has a row with its own details, and every Trustpilot block is
+    /// kept in that row. Rows of Cellus that are gone are left as they are.
+    private func reconcileLedger() {
+        for silo in silos {
+            CelluLedger.record(silo)
+        }
+        for (key, details) in trustpilot {
+            if let id = UUID(uuidString: key) {
+                CelluLedger.attachTrustpilot(details, to: id)
+            }
         }
     }
 
@@ -1487,6 +1588,7 @@ final class SiloStore: ObservableObject {
         SiloStore.writeQueue.sync {
             try? data.write(to: url, options: [.atomic, .completeFileProtection])
         }
+        CelluLedger.flush()
     }
 
     /// Gives one Cellu a new identity: a phone no other Cellu wears when the
@@ -1527,7 +1629,9 @@ final class SiloStore: ObservableObject {
         // Two Cellus never report the same browser (build #84): a phone picked
         // by hand that another Cellu already reports is replaced by a free one.
         let wornAgents = Set(silos.filter { $0.id != silo.id }.map { UserAgentPool.agent(at: $0.userAgentIndex) })
-        if wornAgents.contains(UserAgentPool.agent(at: silo.userAgentIndex)) {
+        let pastPhone = freshPhoneExists(excluding: silo.id)
+            && CelluLedger.sharesPhone(index: silo.userAgentIndex, agent: silo.userAgent, excluding: silo.id)
+        if wornAgents.contains(UserAgentPool.agent(at: silo.userAgentIndex)) || pastPhone {
             silo.userAgentIndex = nextUserAgentIndex(avoiding: silo.userAgentIndex)
             silo.userAgentChosen = false
             // The new phone is a new pair: take a free slot and record it as
@@ -1556,10 +1660,13 @@ final class SiloStore: ObservableObject {
         // (build #48). Without this, choosing a phone in the editor could hand a
         // Cellu the very identity that was retired for being a repeat.
         if !silo.isEphemeral && !identityIsFree(silo) {
-            assignVariant(to: &silo)
+            rerollIdentity(of: &silo)
         }
         silos[index] = silo
         persist()
+        // The record follows the edit: the same row, with the Cellu's own
+        // details as they are now and its Trustpilot block kept.
+        CelluLedger.record(silo)
         // A Cellu that asks for its exit region is the reader's consent for the
         // one request that answers it, so saving that switch on grants the
         // app-wide permission the Links screen shows and asks straight away.
@@ -1582,6 +1689,9 @@ final class SiloStore: ObservableObject {
     func remove(_ silo: Silo) {
         silos.removeAll { $0.id == silo.id }
         persist()
+        // The Cellu leaves the shelf, but its row in the permanent record stays
+        // with its Trustpilot block, so no later Cellu repeats its details.
+        CelluLedger.markRemoved(silo.id)
         forgetPage(for: silo)
         // The pages it had open go with it: a tab is a page that Cellu was on,
         // not something to hand on.
@@ -1600,6 +1710,7 @@ final class SiloStore: ObservableObject {
             forgetPage(for: silo)
             BrowserTabs.forget(silo.id)
             history.removeValue(forKey: silo.id.uuidString)
+            CelluLedger.markRemoved(silo.id)
             discardStore(of: silo)
         }
         persistHistory()
@@ -1619,6 +1730,7 @@ final class SiloStore: ObservableObject {
         for silo in removed {
             forgetPage(for: silo)
             history.removeValue(forKey: silo.id.uuidString)
+            CelluLedger.markRemoved(silo.id)
             discardStore(of: silo)
         }
         persistHistory()
@@ -1714,6 +1826,9 @@ final class SiloStore: ObservableObject {
         copy.storageID = silo.isEphemeral ? UUID() : freshStore()
         silos.append(copy)
         persist()
+        // The copy is a Cellu of its own: a new row in the permanent record,
+        // with no Trustpilot block until its page is read.
+        CelluLedger.record(copy)
         // The pages the original visited, newest first and under the copy's own
         // identifier. The two lists are separate from here on: a visit in one
         // book is not a visit in the other.
@@ -1809,8 +1924,12 @@ final class SiloStore: ObservableObject {
             draft.userAgentChosen = true
         } else {
             let held = Set(silos.map(\.userAgentIndex))
+            let past = CelluLedger.usedPhones()
             let chosen = defaultBookTemplate.userAgentIndex
-            draft.userAgentIndex = held.contains(chosen) ? nextUserAgentIndex() : chosen
+            let chosenAgent = UserAgentPool.agent(at: chosen)
+            let free = !held.contains(chosen) && !past.indices.contains(chosen)
+                && !past.agents.contains(chosenAgent)
+            draft.userAgentIndex = free ? chosen : nextUserAgentIndex()
         }
         // A fresh canvas and audio pair (build #89): the blueprint's slot is
         // its own and was already worn, so a link book takes one never used.
@@ -3151,11 +3270,18 @@ final class SiloStore: ObservableObject {
         // identifier under a new one from the account is not deleted.
         let kept = Set(silos.map(\.id))
         let storesInUse = Set(silos.map(\.storageID))
+        // A book the account no longer carries keeps its row in the permanent
+        // record, with its Trustpilot block, so no later Cellu repeats it.
+        for book in previous where !kept.contains(book.id) {
+            CelluLedger.markRemoved(book.id)
+        }
         for book in previous
         where !kept.contains(book.id) && !storesInUse.contains(book.storageID) {
             forgetPage(for: book)
             discardStore(of: book)
         }
+        // The shelf that arrived from the account goes into the record too.
+        reconcileLedger()
     }
 
     /// Tells the account that something it keeps has changed. Nothing is sent
