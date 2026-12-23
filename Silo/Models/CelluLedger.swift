@@ -9,8 +9,8 @@ import Foundation
 /// - **its fingerprint** — the phone it reports, its variant, device number
 ///   and device ID, and the screen, canvas, audio, text and storage settings
 ///   that variant paints;
-/// - **its Trustpilot fingerprint** — the Trustpilot profile identity and its
-///   scores, only the data that names it.
+/// - **its Trustpilot fingerprint** — the visitor ID the fingerprint agent read
+///   on the Trustpilot page, and its confidence.
 ///
 /// The pickers in `SiloStore` compare a new Cellu against every row, so a new
 /// Cellu is a brand-new browser, and a brand-new phone while the pool has one.
@@ -51,7 +51,7 @@ enum CelluLedger {
         var gpuRenderer: String? = nil
         var storageOffsetGB: Int? = nil
         var storageFillMegabytesPerDay: Int? = nil
-        // The Trustpilot fingerprint: the profile identity and its scores.
+        // The Trustpilot fingerprint: the visitor ID read on the Trustpilot page.
         var trustpilot: TrustpilotDetails? = nil
         /// True once the Cellu has left the shelf. The row stays, and so does
         /// its Trustpilot block.

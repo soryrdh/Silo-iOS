@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-105'
-$title = 'Cellu 65.0 (build 105)'
-$notes = 'Cellu 65.0, build 105. The Trustpilot block keeps only the Trustpilot fingerprint data: the profile identity and its scores. The raw page, the review list and the unnamed extra fields are no longer stored. The permanent Cellu record now keeps the whole Cellu fingerprint together with the Trustpilot fingerprint, and every variant detail is compared with every past Cellu: phone, variant, canvas, audio with its drift, text metrics, storage, device ID and user agent. Unsigned IPA for sideloading.'
+$tag = 'build-106'
+$title = 'Cellu 65.5 (build 106)'
+$notes = 'Cellu 65.5, build 106. The Trustpilot block keeps only the Trustpilot fingerprint data: the visitor ID of the bundled fingerprint agent, read on the settled Trustpilot page, and its confidence. The business scores and the profile identity are no longer stored. The permanent Cellu record keeps the Cellu fingerprint together with the Trustpilot fingerprint, and every variant detail is compared with every past Cellu. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

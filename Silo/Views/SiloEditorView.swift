@@ -473,74 +473,12 @@ struct SiloEditorView: View {
             Text(details.message ?? "Trustpilot has no profile for this domain.")
                 .foregroundStyle(.secondary)
         case .found:
-            if let score = details.score {
-                trustpilotScoreRows(score)
+            if let visitorId = details.visitorId, !visitorId.isEmpty {
+                LabeledContent("Visitor ID", value: visitorId)
             }
-            if let profile = details.profile {
-                trustpilotProfileRows(profile)
+            if let confidence = details.confidence {
+                LabeledContent("Confidence", value: confidence.formatted(.percent.precision(.fractionLength(0...1))))
             }
-        }
-    }
-
-    @ViewBuilder
-    private func trustpilotScoreRows(_ score: TrustpilotScore) -> some View {
-        if let value = score.trustScore ?? score.ratingValue {
-            LabeledContent("Trust score", value: number(value, fraction: 0...2))
-        }
-        if let value = score.ratingValue, score.trustScore != nil {
-            LabeledContent("Rating value", value: number(value, fraction: 0...2))
-        }
-        if let value = score.stars {
-            LabeledContent("Stars", value: number(value, fraction: 0...2))
-        }
-        if let count = score.numberOfReviews ?? score.reviewCount {
-            LabeledContent("Reviews", value: count.formatted())
-        }
-        if let count = score.reviewCount, let other = score.numberOfReviews, count != other {
-            LabeledContent("Review count (structured data)", value: count.formatted())
-        }
-        if let value = score.bestRating {
-            LabeledContent("Best rating", value: number(value, fraction: 0...1))
-        }
-        if let value = score.worstRating {
-            LabeledContent("Worst rating", value: number(value, fraction: 0...1))
-        }
-        let stars = score.distribution.keys.sorted { (Int($0) ?? 0) > (Int($1) ?? 0) }
-        if !stars.isEmpty {
-            let total = score.distribution.values.reduce(0, +)
-            ForEach(stars, id: \.self) { star in
-                if let count = score.distribution[star] {
-                    let share = total > 0 ? Double(count) / Double(total) : 0
-                    LabeledContent("\(star) star\(star == "1" ? "" : "s")",
-                                   value: "\(count.formatted()) · \(share.formatted(.percent.precision(.fractionLength(0...1))))")
-                }
-            }
-        }
-    }
-
-    private func number(_ value: Double, fraction: ClosedRange<Int>) -> String {
-        value.formatted(.number.precision(.fractionLength(fraction)))
-    }
-
-    @ViewBuilder
-    private func trustpilotProfileRows(_ profile: TrustpilotProfile) -> some View {
-        if let value = profile.displayName {
-            LabeledContent("Business", value: value)
-        }
-        if let value = profile.identifyingName {
-            LabeledContent("Trustpilot name", value: value)
-        }
-        if let value = profile.websiteURL {
-            LabeledContent("Website", value: value)
-        }
-        if let value = profile.isClaimed {
-            LabeledContent("Claimed", value: value ? "Yes" : "No")
-        }
-        if let value = profile.isVerified {
-            LabeledContent("Verified", value: value ? "Yes" : "No")
-        }
-        if !profile.categories.isEmpty {
-            LabeledContent("Categories", value: profile.categories.joined(separator: ", "))
         }
     }
 

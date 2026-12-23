@@ -7,8 +7,11 @@ import WebKit
 ///
 /// Trustpilot puts its page behind an AWS WAF browser check: a plain request
 /// gets the check page, not the profile. A hidden web view runs the check's
-/// script, receives its cookie, and lands on the real page. That page is then
-/// parsed by `TrustpilotParser`, the same parser as before.
+/// script, receives its cookie, and lands on the real page.
+///
+/// The block keeps only the Trustpilot fingerprint data: the visitor ID of the
+/// bundled FingerprintJS agent, read on that settled Trustpilot page. Scores,
+/// profile fields and the page are not kept.
 ///
 /// The hidden web view wears the Cellu's own fingerprint: the same script
 /// (`Fingerprint.script(for:)`) and the same agent its browser uses, so the
@@ -22,9 +25,44 @@ enum TrustpilotReader {
     /// The reads in flight, so a read's web view is not released mid-load.
     private static var running: [UUID: Reader] = [:]
 
+    /// The message name the page uses to hand the visitor ID back.
+    fileprivate static let messageName = "trustpilotFingerprint"
+
+    /// The bundled FingerprintJS 5.3.0 agent, the one the self-check uses, and
+    /// the call that reads a visitor ID on the Trustpilot page. It runs inside
+    /// the app and sends nothing away.
+    private static var agentCall: String? {
+        guard let url = Bundle.main.url(forResource: "fingerprintjs-5.3.0.min", withExtension: "js",
+                                        subdirectory: "SelfCheck"),
+              let source = try? String(contentsOf: url, encoding: .utf8), !source.isEmpty else { return nil }
+        return source + """
+
+        ;(function () {
+          function send(payload) {
+            try {
+              window.webkit.messageHandlers.\(messageName).postMessage(payload);
+            } catch (error) { }
+          }
+          try {
+            var fp = window.FingerprintJS;
+            if (!fp || !fp.load) { send({ error: "no agent" }); return; }
+            fp.load().then(function (agent) { return agent.get(); }).then(function (result) {
+              send({ visitorId: String(result.visitorId || ""),
+                     confidence: result.confidence ? result.confidence.score : null });
+            }).catch(function (error) {
+              send({ error: String(error) });
+            });
+          } catch (error) {
+            send({ error: String(error) });
+          }
+        })();
+        """
+    }
+
     /// Opens `trustpilot.com/review/<domain>` in a hidden web view that wears
-    /// this Cellu's fingerprint. The completion always runs on the main queue
-    /// and always carries the page when one came.
+    /// this Cellu's fingerprint, then reads the Trustpilot fingerprint on it.
+    /// The completion always runs on the main queue and always carries the
+    /// page when one came.
     static func read(for silo: Silo, completion: @escaping (TrustpilotDetails) -> Void) {
         let domain = TrustpilotParser.domain(from: silo.homeURL)
         guard let url = TrustpilotParser.address(for: domain) else {
@@ -53,7 +91,7 @@ enum TrustpilotReader {
         return BrowserModel.deviceAgent
     }
 
-    private final class Reader: NSObject, WKNavigationDelegate {
+    private final class Reader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         private let silo: Silo
         private let domain: String
         private let url: URL
@@ -80,13 +118,15 @@ enum TrustpilotReader {
             configuration.websiteDataStore = .nonPersistent()
             configuration.defaultWebpagePreferences.allowsContentJavaScript = true
             // The Cellu's own fingerprint script, at document start, in every
-            // frame, as its browser gets it.
+            // frame, as its browser gets it. The fingerprint agent answers on
+            // the same controller.
             let controller = WKUserContentController()
             if let script = Fingerprint.script(for: silo) {
                 controller.addUserScript(WKUserScript(source: script,
                                                      injectionTime: .atDocumentStart,
                                                      forMainFrameOnly: false))
             }
+            controller.add(self, name: TrustpilotReader.messageName)
             configuration.userContentController = controller
             let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844),
                                  configuration: configuration)
@@ -148,9 +188,63 @@ enum TrustpilotReader {
                                                   message: "The Trustpilot page did not give its content."))
                     return
                 }
-                let details = TrustpilotParser.parse(html: html, domain: self.domain, status: self.status)
-                self.finish(details)
+                self.readFingerprint(in: webView)
             }
+        }
+
+        /// Reads the Trustpilot fingerprint on the settled page: the bundled
+        /// FingerprintJS agent, run in the page, answers with its visitor ID.
+        private func readFingerprint(in webView: WKWebView) {
+            if status == 404 {
+                finish(TrustpilotDetails(state: .notFound, domain: domain, readAt: Date(),
+                                         message: "Trustpilot has no profile for \(domain)."))
+                return
+            }
+            guard status == 200 else {
+                let message: String
+                if status == 403 {
+                    message = "Trustpilot refused the request (HTTP 403)."
+                } else if status == 0 {
+                    message = "Trustpilot did not answer."
+                } else {
+                    message = "Trustpilot answered HTTP \(status)."
+                }
+                finish(TrustpilotDetails(state: .failed, domain: domain, readAt: Date(), message: message))
+                return
+            }
+            guard let call = TrustpilotReader.agentCall else {
+                finish(TrustpilotDetails(state: .failed, domain: domain, readAt: Date(),
+                                         message: "The fingerprint agent is missing from the app."))
+                return
+            }
+            webView.evaluateJavaScript(call) { [weak self] _, error in
+                guard let self, !self.finished else { return }
+                if let error {
+                    self.finish(TrustpilotDetails(state: .failed, domain: self.domain, readAt: Date(),
+                                                  message: "The Trustpilot fingerprint did not start: \(error.localizedDescription)"))
+                }
+            }
+        }
+
+        func userContentController(_ userContentController: WKUserContentController,
+                                   didReceive message: WKScriptMessage) {
+            guard !finished, message.name == TrustpilotReader.messageName,
+                  let body = message.body as? [String: Any] else { return }
+            if let error = body["error"] as? String, !error.isEmpty {
+                finish(TrustpilotDetails(state: .failed, domain: domain, readAt: Date(),
+                                         message: "The Trustpilot fingerprint did not finish: \(error)"))
+                return
+            }
+            let visitorId = (body["visitorId"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !visitorId.isEmpty else {
+                finish(TrustpilotDetails(state: .failed, domain: domain, readAt: Date(),
+                                         message: "The Trustpilot fingerprint gave no visitor ID."))
+                return
+            }
+            var details = TrustpilotDetails(state: .found, domain: domain, readAt: Date())
+            details.visitorId = visitorId
+            details.confidence = body["confidence"] as? Double
+            finish(details)
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -182,6 +276,7 @@ enum TrustpilotReader {
             timeoutWork = nil
             webView?.stopLoading()
             webView?.navigationDelegate = nil
+            webView?.configuration.userContentController.removeScriptMessageHandler(forName: TrustpilotReader.messageName)
             webView = nil
             DispatchQueue.main.async { self.completion(details) }
         }
