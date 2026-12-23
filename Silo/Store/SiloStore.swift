@@ -110,6 +110,8 @@ final class SiloStore: ObservableObject {
 
     /// Cellus whose Trustpilot page is being read right now.
     @Published private(set) var trustpilotReading: Set<String> = []
+    /// Retries after a Trustpilot read answered with a retired visitor ID.
+    private var trustpilotRetries: [String: Int] = [:]
 
     private static let engineKey = "silo.defaultSearchEngine"
     private static let lastSiloKey = "silo.lastOpenedSilo"
@@ -1399,6 +1401,7 @@ final class SiloStore: ObservableObject {
     /// silo is closed and when its data is cleared.
     func rotateUserAgent(for silo: Silo) {
         guard let index = silos.firstIndex(where: { $0.id == silo.id }) else { return }
+        retireIdentity(of: silo.id)
         let current = silos[index].userAgentIndex
         // The store picks this one, so it is no longer a hand-picked phone.
         silos[index].userAgentChosen = false
@@ -1531,12 +1534,56 @@ final class SiloStore: ObservableObject {
             self.trustpilotReading.remove(key)
             // A Cellu deleted while its read was out keeps nothing.
             guard self.silos.contains(where: { $0.id == silo.id }) else { return }
+            // A retired or already-worn visitor ID is never kept (build #109).
+            if details.state == .found, let visitorID = details.visitorId,
+               self.visitorIDIsHeld(visitorID, excluding: silo.id) {
+                self.retireIdentity(of: silo.id)
+                let tries = self.trustpilotRetries[key, default: 0]
+                if tries < 3, let fresh = self.giveNewIdentity(to: silo) {
+                    self.trustpilotRetries[key] = tries + 1
+                    self.readTrustpilot(for: fresh)
+                    return
+                }
+                self.trustpilotRetries.removeValue(forKey: key)
+                let failed = TrustpilotDetails(state: .failed, domain: details.domain,
+                                               readAt: Date(),
+                                               message: "The Trustpilot fingerprint repeated a visitor ID that is retired or already worn.")
+                self.trustpilot[key] = failed
+                self.persistTrustpilot()
+                CelluLedger.attachTrustpilot(failed, to: silo.id)
+                return
+            }
+            self.trustpilotRetries.removeValue(forKey: key)
             self.trustpilot[key] = details
             self.persistTrustpilot()
             // The Trustpilot block is saved with the Cellu's own details in
             // the permanent record, so it stays after the Cellu is gone.
             CelluLedger.attachTrustpilot(details, to: silo.id)
         }
+    }
+
+    /// True when the visitor ID is retired or another Cellu's block has it.
+    private func visitorIDIsHeld(_ visitorID: String, excluding siloID: UUID) -> Bool {
+        let id = visitorID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else { return false }
+        if VisitorLedger.holds(visitorID: id, excluding: siloID) { return true }
+        if CelluLedger.holds(trustpilotVisitorID: id, excluding: siloID) { return true }
+        for (key, details) in trustpilot where key != siloID.uuidString {
+            if details.visitorId == id { return true }
+        }
+        return false
+    }
+
+    /// Retires the Cellu's check rows and its Trustpilot block.
+    private func retireIdentity(of siloID: UUID) {
+        VisitorLedger.retire(siloID)
+        let key = siloID.uuidString
+        if let old = trustpilot[key], old.state == .found,
+           let visitorID = old.visitorId, !visitorID.isEmpty {
+            CelluLedger.retireTrustpilot(visitorID, for: siloID)
+        }
+        if trustpilot.removeValue(forKey: key) != nil { persistTrustpilot() }
+        CelluLedger.clearTrustpilot(siloID)
     }
 
     /// Brings the permanent record up to date with this install: every Cellu on
@@ -1664,6 +1711,10 @@ final class SiloStore: ObservableObject {
         // Cellu the very identity that was retired for being a repeat.
         if !silo.isEphemeral && !identityIsFree(silo) {
             rerollIdentity(of: &silo)
+        }
+        // A changed identity retires its old visitor IDs and Trustpilot block.
+        if previous.variantID != silo.variantID || previous.userAgent != silo.userAgent {
+            retireIdentity(of: silo.id)
         }
         silos[index] = silo
         persist()

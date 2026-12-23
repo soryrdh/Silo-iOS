@@ -53,6 +53,8 @@ enum CelluLedger {
         var storageFillMegabytesPerDay: Int? = nil
         // The Trustpilot fingerprint: the visitor ID read on the Trustpilot page.
         var trustpilot: TrustpilotDetails? = nil
+        // Trustpilot visitor IDs worn before a new identity. Retired for good.
+        var retiredTrustpilotIDs: [String]? = nil
         /// True once the Cellu has left the shelf. The row stays, and so does
         /// its Trustpilot block.
         var removed: Bool? = nil
@@ -98,6 +100,7 @@ enum CelluLedger {
         if let index = rows.firstIndex(where: { $0.siloID == key }) {
             var row = makeRow(from: silo, firstSavedAt: rows[index].firstSavedAt)
             row.trustpilot = rows[index].trustpilot
+            row.retiredTrustpilotIDs = rows[index].retiredTrustpilotIDs
             row.removed = false
             rows[index] = row
         } else {
@@ -116,6 +119,44 @@ enum CelluLedger {
         rows[index].updatedAt = Date()
         cache = rows
         persist(rows)
+    }
+
+    static func retireTrustpilot(_ visitorID: String, for siloID: UUID) {
+        let id = visitorID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else { return }
+        var rows = load()
+        let key = siloID.uuidString
+        guard let index = rows.firstIndex(where: { $0.siloID == key }) else { return }
+        var retired = rows[index].retiredTrustpilotIDs ?? []
+        guard !retired.contains(id) else { return }
+        retired.append(id)
+        rows[index].retiredTrustpilotIDs = retired
+        rows[index].updatedAt = Date()
+        cache = rows
+        persist(rows)
+    }
+
+    /// Drops the Cellu's Trustpilot block when its identity changes.
+    static func clearTrustpilot(_ siloID: UUID) {
+        var rows = load()
+        let key = siloID.uuidString
+        guard let index = rows.firstIndex(where: { $0.siloID == key }),
+              rows[index].trustpilot != nil else { return }
+        rows[index].trustpilot = nil
+        rows[index].updatedAt = Date()
+        cache = rows
+        persist(rows)
+    }
+
+    /// True when the Trustpilot ID is retired or is another Cellu's block.
+    static func holds(trustpilotVisitorID: String, excluding siloID: UUID?) -> Bool {
+        let id = trustpilotVisitorID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else { return false }
+        let key = siloID?.uuidString
+        return load().contains { row in
+            if (row.retiredTrustpilotIDs ?? []).contains(id) { return true }
+            return row.siloID != key && row.trustpilot?.visitorId == id
+        }
     }
 
     /// Marks a Cellu that left the shelf. Its row and its Trustpilot block stay

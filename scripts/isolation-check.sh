@@ -248,8 +248,11 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 66.5" \
-  "grep -q 'MARKETING_VERSION: \"66.5\"' project.yml"
+check "9x the app version is 67.0" \
+  "grep -q 'MARKETING_VERSION: \"67.0\"' project.yml"
+# ---- Build #109: no retired visitor ID is repeated, Cellu or Trustpilot.
+check "9d8 no retired visitor ID is repeated, Cellu or Trustpilot" \
+  "grep -q 'var retiredTrustpilotIDs: \[String\]? = nil' Silo/Models/CelluLedger.swift && grep -q 'static func retireTrustpilot' Silo/Models/CelluLedger.swift && grep -q 'static func clearTrustpilot' Silo/Models/CelluLedger.swift && grep -q 'static func holds(trustpilotVisitorID' Silo/Models/CelluLedger.swift && sed -n '/static func record(_ silo: Silo)/,/^    }/p' Silo/Models/CelluLedger.swift | grep -q 'row.retiredTrustpilotIDs = rows\[index\].retiredTrustpilotIDs' && grep -q 'static func holds(visitorID' Silo/Web/SelfCheck.swift && grep -q 'private func retireIdentity(of' Silo/Store/SiloStore.swift && grep -q 'private func visitorIDIsHeld' Silo/Store/SiloStore.swift && sed -n '/func readTrustpilot(for silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'visitorIDIsHeld' && sed -n '/func readTrustpilot(for silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'giveNewIdentity(to: silo)' && sed -n '/func update(_ silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'retireIdentity(of: silo.id)' && sed -n '/func rotateUserAgent(for silo: Silo)/,/func rememberPage/p' Silo/Store/SiloStore.swift | grep -q 'retireIdentity(of: silo.id)' && sed -n '/func giveNewIdentity(to silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'VisitorLedger.retire(silo.id)'"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \

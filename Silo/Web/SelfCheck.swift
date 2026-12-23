@@ -199,6 +199,17 @@ enum VisitorLedger {
         }
     }
 
+    /// True when the visitor ID is retired, or is another Cellu's live ID.
+    static func holds(visitorID: String, excluding siloID: UUID?) -> Bool {
+        let id = visitorID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else { return false }
+        return load().contains { row in
+            guard row.visitorID == id else { return false }
+            if row.isRetired { return true }
+            return row.siloID != siloID?.uuidString
+        }
+    }
+
     /// Marks every ID this Cellu wore as retired, for the day it is given a new
     /// identity. Nothing is deleted: the point of the record is that an ID
     /// handed out once can never pass as new again.

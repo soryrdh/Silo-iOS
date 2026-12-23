@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-108'
-$title = 'Cellu 66.5 (build 108)'
-$notes = 'Cellu 66.5, build 108. The Trustpilot read leaves by the Cellu''s own proxy, fills the phone''s real screen in its hidden web view, and sends its answer back through a prompt the app answers itself, so the page keeps no app bridge. The Trustpilot block reads the visitor ID that Trustpilot''s own Fingerprint Pro check keeps in sessionStorage["TP.fp"] on the page, with all the values of that result (visitor found, request ID, confidence revision, agent version). The bundled fingerprint agent runs only as the fallback when the page keeps none. The business scores and the profile identity are still not stored. The permanent Cellu record keeps the Cellu fingerprint together with the Trustpilot fingerprint, and every variant detail is compared with every past Cellu. Unsigned IPA for sideloading.'
+$tag = 'build-109'
+$title = 'Cellu 67.0 (build 109)'
+$notes = 'Cellu 67.0, build 109. No retired visitor ID is repeated: when a Cellu takes a new identity its old app visitor ID and its old Trustpilot visitor ID are retired for good, and its Trustpilot block is cleared; a Trustpilot read that returns a retired ID or an ID another Cellu wears makes the Cellu take a new identity and read again, and after three tries the block shows a failure instead of the old ID. Cellu 66.5, build 108. The Trustpilot read leaves by the Cellu''s own proxy, fills the phone''s real screen in its hidden web view, and sends its answer back through a prompt the app answers itself, so the page keeps no app bridge. The Trustpilot block reads the visitor ID that Trustpilot''s own Fingerprint Pro check keeps in sessionStorage["TP.fp"] on the page, with all the values of that result (visitor found, request ID, confidence revision, agent version). The bundled fingerprint agent runs only as the fallback when the page keeps none. The business scores and the profile identity are still not stored. The permanent Cellu record keeps the Cellu fingerprint together with the Trustpilot fingerprint, and every variant detail is compared with every past Cellu. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
