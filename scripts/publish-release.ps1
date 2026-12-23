@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-103'
-$title = 'Cellu 64.0 (build 103)'
-$notes = 'Cellu 64.0, build 103. Trustpilot read fixed. The Trustpilot block used to fail with HTTP 403, because Trustpilot guards its pages with an AWS WAF browser check and a plain download cannot run that check. The read now opens the Trustpilot page in a hidden web view. The check runs, the page loads, and the same parser reads it. The read is still made from this phone directly, still keeps nothing after it ends, and still reads the page in every language Trustpilot shows. Unsigned IPA for sideloading.'
+$tag = 'build-104'
+$title = 'Cellu 64.5 (build 104)'
+$notes = 'Cellu 64.5, build 104. The Trustpilot block uses the Cellu\'s own fingerprint. The hidden web view that reads the Trustpilot page no longer sends a fixed Safari agent with the app web view\'s own surface. It now runs the Cellu\'s fingerprint script and sends the Cellu\'s own agent, so the page sees that Cellu. Only the fingerprint is taken from the Cellu: the read still keeps its own memory-only store and does not touch the Cellu\'s cookies or pages. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

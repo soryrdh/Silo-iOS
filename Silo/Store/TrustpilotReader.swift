@@ -9,22 +9,24 @@ import WebKit
 /// gets the check page, not the profile. A hidden web view runs the check's
 /// script, receives its cookie, and lands on the real page. That page is then
 /// parsed by `TrustpilotParser`, the same parser as before.
+///
+/// The hidden web view wears the Cellu's own fingerprint: the same script
+/// (`Fingerprint.script(for:)`) and the same agent its browser uses, so the
+/// read is that Cellu asking, not the app's bare web view. Only the
+/// fingerprint is taken from the Cellu: the read keeps its own memory-only
+/// store and drops nothing on the Cellu, so its cookies and pages stay apart.
 enum TrustpilotReader {
-    /// A current iPhone Safari agent, so the public page is asked the way a
-    /// browser asks it. It is not the Cellu's agent: this load is the app's
-    /// own, not a page the Cellu visits.
-    static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1"
-
     /// How long the page and its browser check get to settle.
     static let timeout: TimeInterval = 40
 
     /// The reads in flight, so a read's web view is not released mid-load.
     private static var running: [UUID: Reader] = [:]
 
-    /// Opens `trustpilot.com/review/<domain>` in a hidden web view. The
-    /// completion always runs on the main queue and always carries the page
-    /// when one came.
-    static func read(domain: String, completion: @escaping (TrustpilotDetails) -> Void) {
+    /// Opens `trustpilot.com/review/<domain>` in a hidden web view that wears
+    /// this Cellu's fingerprint. The completion always runs on the main queue
+    /// and always carries the page when one came.
+    static func read(for silo: Silo, completion: @escaping (TrustpilotDetails) -> Void) {
+        let domain = TrustpilotParser.domain(from: silo.homeURL)
         guard let url = TrustpilotParser.address(for: domain) else {
             let details = TrustpilotDetails(state: .failed, domain: domain, sourceURL: "",
                                             readAt: Date(),
@@ -33,7 +35,7 @@ enum TrustpilotReader {
             return
         }
         let id = UUID()
-        let reader = Reader(domain: domain, url: url) { details in
+        let reader = Reader(silo: silo, domain: domain, url: url) { details in
             running.removeValue(forKey: id)
             completion(details)
         }
@@ -41,7 +43,18 @@ enum TrustpilotReader {
         reader.start()
     }
 
+    /// The agent the hidden web view sends, chosen the way the Cellu's own
+    /// browser chooses it: the Cellu's spoofed phone, or Safari on this phone
+    /// when the Cellu claims no other phone or runs in compatibility mode.
+    private static func agent(for silo: Silo) -> String {
+        if !silo.compatibilityMode, silo.reportsSpoofedUserAgent {
+            return silo.userAgent
+        }
+        return BrowserModel.deviceAgent
+    }
+
     private final class Reader: NSObject, WKNavigationDelegate {
+        private let silo: Silo
         private let domain: String
         private let url: URL
         private let completion: (TrustpilotDetails) -> Void
@@ -51,7 +64,8 @@ enum TrustpilotReader {
         private var finished = false
         private var timeoutWork: DispatchWorkItem?
 
-        init(domain: String, url: URL, completion: @escaping (TrustpilotDetails) -> Void) {
+        init(silo: Silo, domain: String, url: URL, completion: @escaping (TrustpilotDetails) -> Void) {
+            self.silo = silo
             self.domain = domain
             self.url = url
             self.completion = completion
@@ -60,20 +74,33 @@ enum TrustpilotReader {
 
         func start() {
             // Nothing is kept: the check's cookie and the page go with the
-            // view, as the ephemeral request did before.
+            // view, as the ephemeral request did before. The Cellu's own
+            // store is not touched.
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = .nonPersistent()
             configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+            // The Cellu's own fingerprint script, at document start, in every
+            // frame, as its browser gets it.
+            let controller = WKUserContentController()
+            if let script = Fingerprint.script(for: silo) {
+                controller.addUserScript(WKUserScript(source: script,
+                                                     injectionTime: .atDocumentStart,
+                                                     forMainFrameOnly: false))
+            }
+            configuration.userContentController = controller
             let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844),
                                  configuration: configuration)
-            view.customUserAgent = TrustpilotReader.userAgent
+            let agent = TrustpilotReader.agent(for: silo)
+            view.customUserAgent = agent
+            // CSS answers the same colour scheme the media query patch does.
+            view.overrideUserInterfaceStyle = silo.variant % 2 == 0 ? .dark : .light
             view.navigationDelegate = self
             view.isHidden = true
             webView = view
 
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData,
                                      timeoutInterval: 25)
-            request.setValue(TrustpilotReader.userAgent, forHTTPHeaderField: "User-Agent")
+            request.setValue(agent, forHTTPHeaderField: "User-Agent")
             request.setValue("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
             request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
             view.load(request)

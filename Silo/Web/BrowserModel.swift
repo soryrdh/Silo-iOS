@@ -154,7 +154,7 @@ final class BrowserModel: NSObject, ObservableObject {
     /// What a Cellu that claims no other phone sends. It is not a spoof — this is
     /// the agent Safari on this phone sends — only a refusal to answer with the
     /// app's own web view agent.
-    private static var deviceAgent: String {
+    static var deviceAgent: String {
         UserAgentPool.deviceAgent(version: ProcessInfo.processInfo.operatingSystemVersion,
                                   iPad: UIDevice.current.userInterfaceIdiom == .pad)
     }
