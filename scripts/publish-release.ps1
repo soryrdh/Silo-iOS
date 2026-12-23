@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-102'
-$title = 'Cellu 63.5 (build 102)'
-$notes = 'Cellu 63.5, build 102. Permanent Cellu record. Cellu now keeps one permanent record of every Cellu it ever saved. Each row combines the Cellu own details (phone, variant, device number and ID, canvas, audio and text settings) with its Trustpilot block (scores, profile, reviews and raw response). The record stays when a Cellu is deleted. A new Cellu is checked against every row, live or past: it gets a phone the record has never handed out when the pool has one, and a browser variant no row holds, so a new Cellu is a brand-new browser and, when possible, a brand-new phone. Editing a Cellu keeps its own identity. Your Cellus keep their phone and their place in the shelf. Unsigned IPA for sideloading.'
+$tag = 'build-103'
+$title = 'Cellu 64.0 (build 103)'
+$notes = 'Cellu 64.0, build 103. Trustpilot read fixed. The Trustpilot block used to fail with HTTP 403, because Trustpilot guards its pages with an AWS WAF browser check and a plain download cannot run that check. The read now opens the Trustpilot page in a hidden web view. The check runs, the page loads, and the same parser reads it. The read is still made from this phone directly, still keeps nothing after it ends, and still reads the page in every language Trustpilot shows. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
