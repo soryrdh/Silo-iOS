@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-101'
-$title = 'Cellu 63.0 (build 101)'
-$notes = 'Cellu 63.0, build 101. New Trustpilot block. When Save is pressed in the Cellu details form, Cellu reads the public Trustpilot page for the Cellu home page domain from the phone directly. The Trustpilot block is kept apart from the Cellu own details in its own file and its own form section: trust score, stars, review count, best and worst rating, star distribution, profile fields and the reviews, plus every extra field kept, and the raw response (page data, JSON-LD and HTML) stored with it so nothing is left out. The form has a Read Trustpilot again button and a raw view. Your Cellus keep their phone and their place in the shelf. Unsigned IPA for sideloading.'
+$tag = 'build-102'
+$title = 'Cellu 63.5 (build 102)'
+$notes = 'Cellu 63.5, build 102. Permanent Cellu record. Cellu now keeps one permanent record of every Cellu it ever saved. Each row combines the Cellu own details (phone, variant, device number and ID, canvas, audio and text settings) with its Trustpilot block (scores, profile, reviews and raw response). The record stays when a Cellu is deleted. A new Cellu is checked against every row, live or past: it gets a phone the record has never handed out when the pool has one, and a browser variant no row holds, so a new Cellu is a brand-new browser and, when possible, a brand-new phone. Editing a Cellu keeps its own identity. Your Cellus keep their phone and their place in the shelf. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
