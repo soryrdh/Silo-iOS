@@ -452,7 +452,7 @@ struct SiloEditorView: View {
             Text("Trustpilot")
         } footer: {
             if let details, !reading {
-                Text("Read \(details.readAt.formatted(date: .abbreviated, time: .shortened)). Kept apart from this Cellu's own details; the full raw response is kept with the block.")
+                Text("Read \(details.readAt.formatted(date: .abbreviated, time: .shortened)). Kept apart from this Cellu's own details; only the Trustpilot fingerprint data is kept.")
             } else {
                 Text("Read from this phone after Save, from the public page trustpilot.com/review/\(trustpilotDomain).")
             }
@@ -478,14 +478,6 @@ struct SiloEditorView: View {
             }
             if let profile = details.profile {
                 trustpilotProfileRows(profile)
-            }
-            trustpilotReviewRows(details.reviews)
-        }
-        if details.rawResponse != nil || details.rawPageData != nil || !details.rawStructuredData.isEmpty {
-            NavigationLink {
-                TrustpilotRawView(details: details)
-            } label: {
-                LabeledContent("Raw response", value: details.rawResponse.map { "\($0.count) characters" } ?? "Kept")
             }
         }
     }
@@ -550,61 +542,6 @@ struct SiloEditorView: View {
         if !profile.categories.isEmpty {
             LabeledContent("Categories", value: profile.categories.joined(separator: ", "))
         }
-        ForEach(profile.fields) { field in
-            LabeledContent(field.name, value: field.value)
-        }
-    }
-
-    @ViewBuilder
-    private func trustpilotReviewRows(_ reviews: [TrustpilotReview]) -> some View {
-        if !reviews.isEmpty {
-            LabeledContent("Reviews on the page", value: reviews.count.formatted())
-            ForEach(reviews) { review in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(review.rating.map { "\($0) / 5" } ?? "No rating")
-                            .font(.subheadline.weight(.semibold))
-                        Spacer()
-                        if review.isVerified == true {
-                            Label("Verified", systemImage: "checkmark.seal.fill")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    if let title = review.title, !title.isEmpty {
-                        Text(title)
-                            .font(.subheadline)
-                    }
-                    if let text = review.text, !text.isEmpty {
-                        Text(text)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    Text(reviewAuthorLine(review))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if let reply = review.replyText, !reply.isEmpty {
-                        Text("Reply: \(reply)")
-                            .font(.footnote)
-                    }
-                    ForEach(review.fields) { field in
-                        Text("\(field.name): \(field.value)")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-        }
-    }
-
-    private func reviewAuthorLine(_ review: TrustpilotReview) -> String {
-        var parts: [String] = []
-        if let name = review.authorName { parts.append(name) }
-        if let country = review.authorCountry { parts.append(country) }
-        if let count = review.authorReviewCount { parts.append("\(count) reviews") }
-        if let date = review.publishedDate ?? review.updatedDate { parts.append(date) }
-        return parts.joined(separator: " · ")
     }
 
     // MARK: - Derived
@@ -646,67 +583,3 @@ struct SiloEditorView: View {
     }
 }
 
-/// The raw answers Trustpilot sent, shown as they came: the page data, the
-/// structured data and the whole HTML. They sit beside the parsed block so a
-/// field the parser does not name yet is still there to read.
-private struct TrustpilotRawView: View {
-    let details: TrustpilotDetails
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Source").font(.headline)
-                    Text("Domain: \(details.domain)")
-                    Text("Address: \(details.sourceURL)")
-                    Text("Read: \(details.readAt.formatted(date: .abbreviated, time: .shortened))")
-                    if let message = details.message {
-                        Text(message).foregroundStyle(.orange)
-                    }
-                }
-                .font(.caption)
-                if let data = details.rawPageData, !data.isEmpty {
-                    Text("Page data (__NEXT_DATA__)").font(.headline)
-                    RawTextView(text: data)
-                }
-                if !details.rawStructuredData.isEmpty {
-                    Text("Structured data (JSON-LD)").font(.headline)
-                    ForEach(Array(details.rawStructuredData.enumerated()), id: \.offset) { _, block in
-                        RawTextView(text: block)
-                    }
-                }
-                if let raw = details.rawResponse, !raw.isEmpty {
-                    Text("Raw response (HTML)").font(.headline)
-                    RawTextView(text: raw)
-                }
-            }
-            .padding()
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .navigationTitle("Trustpilot raw")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-/// A read-only, selectable text view for the long raw answers.
-private struct RawTextView: UIViewRepresentable {
-    let text: String
-
-    func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
-        view.isEditable = false
-        view.isSelectable = true
-        view.isScrollEnabled = false
-        view.backgroundColor = .clear
-        view.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        view.textColor = .secondaryLabel
-        view.textContainerInset = .zero
-        view.textContainer.lineFragmentPadding = 0
-        view.text = text
-        return view
-    }
-
-    func updateUIView(_ view: UITextView, context: Context) {
-        if view.text != text { view.text = text }
-    }
-}

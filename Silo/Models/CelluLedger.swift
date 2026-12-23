@@ -6,10 +6,11 @@ import Foundation
 /// leaves the shelf: the point of the record is to remember an identity that
 /// was handed out once. Each row combines two things that belong to that Cellu:
 ///
-/// - **its own details** — the phone it reports, its variant, device number and
-///   device ID, and the canvas, audio and text settings that variant paints;
-/// - **its Trustpilot block** — every score, profile field and review, with the
-///   raw response, exactly as it was read.
+/// - **its fingerprint** — the phone it reports, its variant, device number
+///   and device ID, and the screen, canvas, audio, text and storage settings
+///   that variant paints;
+/// - **its Trustpilot fingerprint** — the Trustpilot profile identity and its
+///   scores, only the data that names it.
 ///
 /// The pickers in `SiloStore` compare a new Cellu against every row, so a new
 /// Cellu is a brand-new browser, and a brand-new phone while the pool has one.
@@ -40,7 +41,17 @@ enum CelluLedger {
         var audioDriftMillionths: Int
         var audioGainMillionths: Int
         var textShiftBillionths: Int
-        // The Trustpilot block, verbatim, including its raw response.
+        // The rest of the phone's fingerprint: screen, cores, GPU and storage.
+        // Optional so rows written by earlier builds still decode.
+        var width: Int? = nil
+        var height: Int? = nil
+        var scale: Int? = nil
+        var cores: Int? = nil
+        var gpuVendor: String? = nil
+        var gpuRenderer: String? = nil
+        var storageOffsetGB: Int? = nil
+        var storageFillMegabytesPerDay: Int? = nil
+        // The Trustpilot fingerprint: the profile identity and its scores.
         var trustpilot: TrustpilotDetails? = nil
         /// True once the Cellu has left the shelf. The row stays, and so does
         /// its Trustpilot block.
@@ -169,14 +180,20 @@ enum CelluLedger {
                 && row.canvasTint == profile.canvasTint {
                 shared.append("canvas with \(past)")
             }
-            if row.audioSeed == profile.audioSeed && row.audioGainMillionths == profile.audioGainMillionths {
+            if row.audioSeed == profile.audioSeed
+                && row.audioDriftMillionths == profile.audioDriftMillionths
+                && row.audioGainMillionths == profile.audioGainMillionths {
                 shared.append("audio with \(past)")
             }
             if row.textShiftBillionths == profile.textShiftBillionths {
                 shared.append("text metrics with \(past)")
             }
+            if row.storageOffsetGB == profile.storageOffsetGB
+                && row.storageFillMegabytesPerDay == profile.storageFillMegabytesPerDay {
+                shared.append("storage with \(past)")
+            }
             if row.deviceID == device { shared.append("device ID with \(past)") }
-            if phoneIsPossible, row.phone == silo.userAgent {
+            if phoneIsPossible, row.phone == silo.userAgent || row.phoneIndex == silo.userAgentIndex {
                 shared.append("user agent with \(past)")
             }
         }
@@ -213,7 +230,15 @@ enum CelluLedger {
                    audioSeed: profile.audioSeed,
                    audioDriftMillionths: profile.audioDriftMillionths,
                    audioGainMillionths: profile.audioGainMillionths,
-                   textShiftBillionths: profile.textShiftBillionths)
+                   textShiftBillionths: profile.textShiftBillionths,
+                   width: profile.width,
+                   height: profile.height,
+                   scale: profile.scale,
+                   cores: profile.cores,
+                   gpuVendor: profile.gpu.vendor,
+                   gpuRenderer: profile.gpu.renderer,
+                   storageOffsetGB: profile.storageOffsetGB,
+                   storageFillMegabytesPerDay: profile.storageFillMegabytesPerDay)
     }
 
     private static func persist(_ rows: [Row]) {

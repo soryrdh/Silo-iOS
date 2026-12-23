@@ -575,10 +575,13 @@ final class SiloStore: ObservableObject {
                 && worn.canvasTint == profile.canvasTint {
                 shared.append("canvas with \(other.name)")
             }
-            // The audio reading is the seed and the gain together (build #55):
-            // the seed sets the drift laid on each float, the gain how loud the
-            // whole render is, and a page's audio hash comes from both.
-            if worn.audioSeed == profile.audioSeed && worn.audioGainMillionths == profile.audioGainMillionths {
+            // The audio reading is the seed, the drift and the gain together:
+            // the seed sets the drift laid on each float, the drift how far it
+            // moves, the gain how loud the whole render is, and a page's audio
+            // hash comes from all three.
+            if worn.audioSeed == profile.audioSeed
+                && worn.audioDriftMillionths == profile.audioDriftMillionths
+                && worn.audioGainMillionths == profile.audioGainMillionths {
                 shared.append("audio with \(other.name)")
             }
             // The text reading is this unit's metric shift (build #100): two
@@ -1514,7 +1517,7 @@ final class SiloStore: ObservableObject {
         guard !trustpilotReading.contains(key) else { return }
         let domain = TrustpilotParser.domain(from: silo.homeURL)
         guard !domain.isEmpty else {
-            let details = TrustpilotDetails(state: .failed, domain: "", sourceURL: "",
+            let details = TrustpilotDetails(state: .failed, domain: "",
                                             readAt: Date(),
                                             message: "This Cellu has no home page address to look up.")
             trustpilot[key] = details

@@ -28,7 +28,7 @@ enum TrustpilotReader {
     static func read(for silo: Silo, completion: @escaping (TrustpilotDetails) -> Void) {
         let domain = TrustpilotParser.domain(from: silo.homeURL)
         guard let url = TrustpilotParser.address(for: domain) else {
-            let details = TrustpilotDetails(state: .failed, domain: domain, sourceURL: "",
+            let details = TrustpilotDetails(state: .failed, domain: domain,
                                             readAt: Date(),
                                             message: "This Cellu has no home page address to look up.")
             DispatchQueue.main.async { completion(details) }
@@ -109,11 +109,11 @@ enum TrustpilotReader {
                 guard let self else { return }
                 if self.challengePage.isEmpty {
                     self.finish(TrustpilotDetails(state: .failed, domain: self.domain,
-                                                  sourceURL: self.url.absoluteString, readAt: Date(),
+                                                  readAt: Date(),
                                                   message: "Trustpilot did not answer in \(Int(TrustpilotReader.timeout)) seconds."))
                 } else {
                     self.finish(TrustpilotDetails(state: .failed, domain: self.domain,
-                                                  sourceURL: self.url.absoluteString, readAt: Date(),
+                                                  readAt: Date(),
                                                   message: "Trustpilot's browser check did not finish in \(Int(TrustpilotReader.timeout)) seconds."))
                 }
             }
@@ -144,14 +144,11 @@ enum TrustpilotReader {
                 }
                 guard !html.isEmpty else {
                     self.finish(TrustpilotDetails(state: .failed, domain: self.domain,
-                                                  sourceURL: self.url.absoluteString, readAt: Date(),
+                                                  readAt: Date(),
                                                   message: "The Trustpilot page did not give its content."))
                     return
                 }
-                let finalURL = webView.url?.absoluteString ?? self.url.absoluteString
-                var details = TrustpilotParser.parse(html: html, sourceURL: finalURL,
-                                                     domain: self.domain, status: self.status)
-                details.readAt = Date()
+                let details = TrustpilotParser.parse(html: html, domain: self.domain, status: self.status)
                 self.finish(details)
             }
         }
@@ -166,7 +163,7 @@ enum TrustpilotReader {
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             finish(TrustpilotDetails(state: .failed, domain: domain,
-                                     sourceURL: url.absoluteString, readAt: Date(),
+                                     readAt: Date(),
                                      message: "The Trustpilot page stopped before it loaded."))
         }
 
@@ -174,7 +171,7 @@ enum TrustpilotReader {
             // A cancelled load is a page that is being replaced by another.
             if (error as NSError).code == NSURLErrorCancelled { return }
             finish(TrustpilotDetails(state: .failed, domain: domain,
-                                     sourceURL: url.absoluteString, readAt: Date(),
+                                     readAt: Date(),
                                      message: "The read did not finish: \(error.localizedDescription)"))
         }
 

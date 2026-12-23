@@ -1,28 +1,29 @@
 import Foundation
 
-/// The Trustpilot block of one Cellu: what the public Trustpilot page for the
-/// Cellu's home domain says. It is kept apart from the Cellu's own details
-/// (`Silo`): the Cellu's record describes the browser, this record describes
-/// the site the Cellu sits on.
+/// The Trustpilot block of one Cellu: only the Trustpilot fingerprint data —
+/// what names the business on Trustpilot and the scores it shows. The raw
+/// HTML, the page data, the review list and the unnamed extra fields are not
+/// kept: nothing that does not identify the profile is stored.
 struct TrustpilotDetails: Codable, Hashable {
     enum State: String, Codable { case found, notFound, failed }
 
     var state: State = .failed
     var domain: String = ""
-    var sourceURL: String = ""
     var readAt: Date = Date()
     /// Why the read failed, or what the page said when it has no profile.
     var message: String? = nil
     var score: TrustpilotScore? = nil
     var profile: TrustpilotProfile? = nil
-    var reviews: [TrustpilotReview] = []
-    /// The page exactly as Trustpilot sent it, so a field this parser does not
-    /// know yet is still kept.
-    var rawResponse: String? = nil
-    /// The page's JSON-LD blocks, verbatim.
-    var rawStructuredData: [String] = []
-    /// The page's own page data (`__NEXT_DATA__`), verbatim.
-    var rawPageData: String? = nil
+
+    /// The Trustpilot fingerprint: the profile's identity on one line, so the
+    /// permanent record can hold it and compare it with another Cellu.
+    var fingerprint: String {
+        guard let profile else { return "" }
+        let parts = [profile.websiteURL ?? "", profile.identifyingName ?? "", profile.displayName ?? ""]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty }
+        return parts.isEmpty ? "" : domain.lowercased() + "|" + parts.joined(separator: "|")
+    }
 }
 
 /// Every score the page gives: the trust score the header shows, the star
@@ -39,6 +40,7 @@ struct TrustpilotScore: Codable, Hashable {
     var distribution: [String: Int] = [:]
 }
 
+/// The profile's own identity: the names, the site and the Trustpilot marks.
 struct TrustpilotProfile: Codable, Hashable {
     var displayName: String? = nil
     var identifyingName: String? = nil
@@ -46,38 +48,10 @@ struct TrustpilotProfile: Codable, Hashable {
     var isClaimed: Bool? = nil
     var isVerified: Bool? = nil
     var categories: [String] = []
-    /// Every other field the page gave for the profile, flattened.
-    var fields: [TrustpilotField] = []
-}
-
-/// One leaf of the page's data that has no row of its own, kept as name and
-/// value so nothing the page said is dropped.
-struct TrustpilotField: Codable, Hashable, Identifiable {
-    var name: String
-    var value: String
-    var id: String { name }
-}
-
-struct TrustpilotReview: Codable, Hashable, Identifiable {
-    var id: String
-    var rating: Int? = nil
-    var title: String? = nil
-    var text: String? = nil
-    var publishedDate: String? = nil
-    var updatedDate: String? = nil
-    var authorName: String? = nil
-    var authorCountry: String? = nil
-    var authorReviewCount: Int? = nil
-    var isVerified: Bool? = nil
-    var replyText: String? = nil
-    var replyDate: String? = nil
-    /// Every other field the page gave for this review, flattened.
-    var fields: [TrustpilotField] = []
 }
 
 /// Reads the public Trustpilot page: its JSON-LD score block and its own page
-/// data. The raw answers travel with the block, so a field this parser does
-/// not name yet is still kept.
+/// data, and keeps only the Trustpilot fingerprint data it finds there.
 enum TrustpilotParser {
     /// The host the Trustpilot page is read for: the Cellu's home page domain.
     static func domain(from homeURL: String) -> String {
@@ -101,13 +75,11 @@ enum TrustpilotParser {
         return parts.url
     }
 
-    static func parse(html: String, sourceURL: String, domain: String, status: Int) -> TrustpilotDetails {
-        var details = TrustpilotDetails(state: .failed, domain: domain, sourceURL: sourceURL, readAt: Date())
-        details.rawResponse = html.isEmpty ? nil : html
+    static func parse(html: String, domain: String, status: Int) -> TrustpilotDetails {
+        var details = TrustpilotDetails(state: .failed, domain: domain, readAt: Date())
 
         let pageData = firstMatch("<script[^>]*\\bid=[\"']__NEXT_DATA__[\"'][^>]*>([\\s\\S]*?)</script>", in: html)
-        details.rawPageData = pageData
-        details.rawStructuredData = allMatches("<script[^>]*\\btype=[\"']application/ld\\+json[\"'][^>]*>([\\s\\S]*?)</script>", in: html)
+        let structuredBlocks = allMatches("<script[^>]*\\btype=[\"']application/ld\\+json[\"'][^>]*>([\\s\\S]*?)</script>", in: html)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
 
@@ -147,7 +119,7 @@ enum TrustpilotParser {
         }
 
         var structured: [[String: Any]] = []
-        for block in details.rawStructuredData {
+        for block in structuredBlocks {
             if let data = block.data(using: .utf8),
                let object = try? JSONSerialization.jsonObject(with: data),
                let dict = object as? [String: Any] {
@@ -182,17 +154,11 @@ enum TrustpilotParser {
 
         if let unit { details.profile = profile(from: unit) }
 
-        var reviews = reviewList(in: page)
-        if reviews.isEmpty {
-            reviews = structuredReviews(from: structured)
-        }
-        details.reviews = reviews
-
-        if hasScore || !reviews.isEmpty || details.profile != nil {
+        if hasScore || details.profile != nil {
             details.state = .found
         } else {
             details.state = .failed
-            details.message = "The Trustpilot page had no score data. Trustpilot may have changed the page."
+            details.message = "The Trustpilot page had no fingerprint data. Trustpilot may have changed the page."
         }
         return details
     }
@@ -209,14 +175,6 @@ enum TrustpilotParser {
         profile.isClaimed = bool(unit["isClaimed"])
         profile.isVerified = bool(unit["isVerified"]) ?? bool(verification["isVerified"])
         profile.categories = categoryNames(unit["categories"])
-        // The keys named above have their own rows; every other leaf is kept
-        // as a field. The score keys live in the score block.
-        let skip: Set<String> = [
-            "displayName", "identifyingName", "websiteUrl", "websiteURL", "isClaimed",
-            "isVerified", "categories", "labels.verification.isVerified",
-            "trustScore", "stars", "numberOfReviews"
-        ]
-        profile.fields = flatten(unit, prefix: "", skipping: skip)
         return profile
     }
 
@@ -291,137 +249,6 @@ enum TrustpilotParser {
             return counts
         }
         return [:]
-    }
-
-    // MARK: - Reviews
-
-    private static func reviewList(in page: [String: Any]) -> [TrustpilotReview] {
-        let dicts = (page["reviews"] as? [[String: Any]]) ?? largestReviewArray(in: page) ?? []
-        return dicts.enumerated().compactMap { index, raw in review(from: raw, index: index) }
-    }
-
-    private static func looksLikeReview(_ dict: [String: Any]) -> Bool {
-        if dict["rating"] == nil { return false }
-        return dict["consumer"] != nil || dict["dates"] != nil || dict["title"] != nil || dict["text"] != nil
-    }
-
-    private static func largestReviewArray(in value: Any) -> [[String: Any]]? {
-        var best: [[String: Any]]? = nil
-        if let dict = value as? [String: Any] {
-            for key in dict.keys.sorted() {
-                guard let child = dict[key] else { continue }
-                if let array = child as? [[String: Any]], !array.isEmpty, array.allSatisfy(looksLikeReview) {
-                    if best == nil || array.count > (best?.count ?? 0) { best = array }
-                } else if let found = largestReviewArray(in: child), !found.isEmpty {
-                    if best == nil || found.count > (best?.count ?? 0) { best = found }
-                }
-            }
-        } else if let array = value as? [Any] {
-            for child in array {
-                if let found = largestReviewArray(in: child), !found.isEmpty {
-                    if best == nil || found.count > (best?.count ?? 0) { best = found }
-                }
-            }
-        }
-        return best
-    }
-
-    private static func review(from raw: [String: Any], index: Int) -> TrustpilotReview? {
-        guard looksLikeReview(raw) else { return nil }
-        var review = TrustpilotReview(id: string(raw["id"]) ?? "review-\(index)")
-        review.rating = int(raw["rating"])
-        review.title = string(raw["title"])
-        review.text = string(raw["text"]) ?? string(raw["reviewBody"])
-        let dates = raw["dates"] as? [String: Any] ?? [:]
-        review.publishedDate = string(dates["publishedDate"]) ?? string(raw["datePublished"])
-        review.updatedDate = string(dates["updatedDate"])
-        let consumer = raw["consumer"] as? [String: Any] ?? [:]
-        review.authorName = string(consumer["displayName"])
-            ?? string((raw["author"] as? [String: Any])?["name"])
-            ?? string(raw["author"])
-        review.authorCountry = string(consumer["countryCode"])
-        review.authorReviewCount = int(consumer["numberOfReviews"])
-        let labels = raw["labels"] as? [String: Any] ?? [:]
-        let verification = labels["verification"] as? [String: Any] ?? [:]
-        review.isVerified = bool(verification["isVerified"]) ?? bool(raw["isVerified"])
-        let reply = raw["reply"] as? [String: Any] ?? [:]
-        review.replyText = string(reply["message"]) ?? string(reply["text"])
-        review.replyDate = string(reply["publishedDate"])
-        // Everything not named above stays as a field, so no part of a review
-        // the page gave is dropped.
-        let skip: Set<String> = [
-            "id", "rating", "title", "text", "reviewBody",
-            "dates.publishedDate", "dates.updatedDate", "datePublished",
-            "consumer.displayName", "consumer.countryCode", "consumer.numberOfReviews",
-            "author.name", "labels.verification.isVerified", "isVerified",
-            "reply.message", "reply.text", "reply.publishedDate"
-        ]
-        review.fields = flatten(raw, prefix: "", skipping: skip)
-        return review
-    }
-
-    private static func structuredReviews(from structured: [[String: Any]]) -> [TrustpilotReview] {
-        var output: [TrustpilotReview] = []
-        for dict in structured {
-            guard let list = dict["review"] as? [[String: Any]] else { continue }
-            for (index, raw) in list.enumerated() {
-                let rating = double((raw["reviewRating"] as? [String: Any])?["ratingValue"])
-                var review = TrustpilotReview(id: string(raw["@id"]) ?? "structured-\(index)")
-                review.rating = rating.map { Int($0.rounded()) }
-                review.title = string(raw["name"]) ?? string(raw["headline"])
-                review.text = string(raw["reviewBody"]) ?? string(raw["description"])
-                review.publishedDate = string(raw["datePublished"])
-                review.authorName = string((raw["author"] as? [String: Any])?["name"]) ?? string(raw["author"])
-                let skip: Set<String> = [
-                    "@id", "name", "headline", "reviewBody", "description", "datePublished",
-                    "author.name", "reviewRating.ratingValue"
-                ]
-                review.fields = flatten(raw, prefix: "", skipping: skip)
-                output.append(review)
-            }
-        }
-        return output
-    }
-
-    // MARK: - Flattening
-
-    private static func flatten(_ value: [String: Any], prefix: String, skipping skip: Set<String>) -> [TrustpilotField] {
-        var fields: [TrustpilotField] = []
-        for key in value.keys.sorted() {
-            let path = prefix.isEmpty ? key : prefix + "." + key
-            if skip.contains(path) { continue }
-            guard let child = value[key] else { continue }
-            if let dict = child as? [String: Any] {
-                fields.append(contentsOf: flatten(dict, prefix: path, skipping: skip))
-            } else if let array = child as? [Any] {
-                fields.append(contentsOf: flattenArray(array, path: path, skipping: skip))
-            } else if let text = string(child) {
-                fields.append(TrustpilotField(name: path, value: text))
-            }
-        }
-        return fields
-    }
-
-    private static func flattenArray(_ array: [Any], path: String, skipping skip: Set<String>) -> [TrustpilotField] {
-        guard !array.isEmpty else { return [] }
-        let scalars = array.allSatisfy { !($0 is [String: Any]) && !($0 is [Any]) }
-        if scalars {
-            let parts = array.compactMap { string($0) }
-            return parts.isEmpty ? [] : [TrustpilotField(name: path, value: parts.joined(separator: ", "))]
-        }
-        var fields: [TrustpilotField] = []
-        for (index, item) in array.enumerated() {
-            let childPath = "\(path)[\(index)]"
-            if skip.contains(childPath) { continue }
-            if let dict = item as? [String: Any] {
-                fields.append(contentsOf: flatten(dict, prefix: childPath, skipping: skip))
-            } else if let nested = item as? [Any] {
-                fields.append(contentsOf: flattenArray(nested, path: childPath, skipping: skip))
-            } else if let text = string(item) {
-                fields.append(TrustpilotField(name: childPath, value: text))
-            }
-        }
-        return fields
     }
 
     // MARK: - Reading JSON
