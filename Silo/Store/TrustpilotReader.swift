@@ -18,9 +18,12 @@ import WebKit
 ///
 /// The hidden web view wears the Cellu's own fingerprint: the same script
 /// (`Fingerprint.script(for:)`) and the same agent its browser uses, so the
-/// read is that Cellu asking, not the app's bare web view. Only the
-/// fingerprint is taken from the Cellu: the read keeps its own memory-only
-/// store and drops nothing on the Cellu, so its cookies and pages stay apart.
+/// read is that Cellu asking, not the app's bare web view. It also leaves by
+/// the Cellu's own proxy and uses the phone's real screen size, and the answer
+/// comes back through a JavaScript prompt the app answers itself, so the
+/// bridge that `Surface.bridge` removes is never needed (build 108). The read
+/// keeps its own memory-only store and drops nothing on the Cellu, so its
+/// cookies and pages stay apart.
 enum TrustpilotReader {
     /// How long the page and its browser check get to settle.
     static let timeout: TimeInterval = 40
@@ -32,7 +35,9 @@ enum TrustpilotReader {
     /// The reads in flight, so a read's web view is not released mid-load.
     private static var running: [UUID: Reader] = [:]
 
-    /// The message name the page uses to hand the fingerprint back.
+    /// The prompt name the page uses to hand the fingerprint back. It is a
+    /// JavaScript prompt the app answers itself, so no `window.webkit` bridge
+    /// stays in the page (build 108).
     fileprivate static let messageName = "trustpilotFingerprint"
 
     /// Waits for Trustpilot's own Fingerprint Pro result in
@@ -43,7 +48,7 @@ enum TrustpilotReader {
         ;(function () {
           function send(payload) {
             try {
-              window.webkit.messageHandlers.\(messageName).postMessage(payload);
+              window.prompt("\(messageName)", JSON.stringify(payload));
             } catch (error) { }
           }
           var tries = 0;
@@ -78,7 +83,7 @@ enum TrustpilotReader {
         ;(function () {
           function send(payload) {
             try {
-              window.webkit.messageHandlers.\(messageName).postMessage(payload);
+              window.prompt("\(messageName)", JSON.stringify(payload));
             } catch (error) { }
           }
           try {
@@ -98,10 +103,12 @@ enum TrustpilotReader {
     }
 
     /// Opens `trustpilot.com/review/<domain>` in a hidden web view that wears
-    /// this Cellu's fingerprint, then reads the Trustpilot fingerprint on it.
+    /// this Cellu's fingerprint, leaves by this Cellu's proxy and fills the
+    /// phone's real screen, then reads the Trustpilot fingerprint on it.
     /// The completion always runs on the main queue and always carries the
     /// page when one came.
-    static func read(for silo: Silo, completion: @escaping (TrustpilotDetails) -> Void) {
+    static func read(for silo: Silo, proxy: ProxySettings? = nil,
+                     completion: @escaping (TrustpilotDetails) -> Void) {
         let domain = TrustpilotParser.domain(from: silo.homeURL)
         guard let url = TrustpilotParser.address(for: domain) else {
             let details = TrustpilotDetails(state: .failed, domain: domain,
@@ -111,7 +118,7 @@ enum TrustpilotReader {
             return
         }
         let id = UUID()
-        let reader = Reader(silo: silo, domain: domain, url: url) { details in
+        let reader = Reader(silo: silo, proxy: proxy, domain: domain, url: url) { details in
             running.removeValue(forKey: id)
             completion(details)
         }
@@ -129,8 +136,9 @@ enum TrustpilotReader {
         return BrowserModel.deviceAgent
     }
 
-    private final class Reader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+    private final class Reader: NSObject, WKNavigationDelegate, WKUIDelegate {
         private let silo: Silo
+        private let proxy: ProxySettings?
         private let domain: String
         private let url: URL
         private let completion: (TrustpilotDetails) -> Void
@@ -141,8 +149,10 @@ enum TrustpilotReader {
         private var askedAgent = false
         private var timeoutWork: DispatchWorkItem?
 
-        init(silo: Silo, domain: String, url: URL, completion: @escaping (TrustpilotDetails) -> Void) {
+        init(silo: Silo, proxy: ProxySettings?, domain: String, url: URL,
+             completion: @escaping (TrustpilotDetails) -> Void) {
             self.silo = silo
+            self.proxy = proxy
             self.domain = domain
             self.url = url
             self.completion = completion
@@ -154,26 +164,33 @@ enum TrustpilotReader {
             // view, as the ephemeral request did before. The Cellu's own
             // store is not touched.
             let configuration = WKWebViewConfiguration()
-            configuration.websiteDataStore = .nonPersistent()
+            // The read keeps its own memory-only store, and that store leaves
+            // by the Cellu's own proxy, as its browser does (build 108).
+            let store = WKWebsiteDataStore.nonPersistent()
+            ProxyConfigurator.apply(proxy, to: store)
+            configuration.websiteDataStore = store
             configuration.defaultWebpagePreferences.allowsContentJavaScript = true
             // The Cellu's own fingerprint script, at document start, in every
-            // frame, as its browser gets it. The fingerprint agent answers on
-            // the same controller.
+            // frame, as its browser gets it. Its bridge-hiding patch removes
+            // window.webkit, so the answer comes back through a prompt the app
+            // answers itself, not through a script message handler (build 108).
             let controller = WKUserContentController()
             if let script = Fingerprint.script(for: silo) {
                 controller.addUserScript(WKUserScript(source: script,
                                                      injectionTime: .atDocumentStart,
                                                      forMainFrameOnly: false))
             }
-            controller.add(self, name: TrustpilotReader.messageName)
             configuration.userContentController = controller
-            let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844),
+            // The real screen, as the Cellu's own web view fills it (build 108).
+            let screen = UIScreen.main.bounds
+            let view = WKWebView(frame: CGRect(x: 0, y: 0, width: screen.width, height: screen.height),
                                  configuration: configuration)
             let agent = TrustpilotReader.agent(for: silo)
             view.customUserAgent = agent
             // CSS answers the same colour scheme the media query patch does.
             view.overrideUserInterfaceStyle = silo.variant % 2 == 0 ? .dark : .light
             view.navigationDelegate = self
+            view.uiDelegate = self
             view.isHidden = true
             webView = view
 
@@ -285,10 +302,26 @@ enum TrustpilotReader {
             }
         }
 
-        func userContentController(_ userContentController: WKUserContentController,
-                                   didReceive message: WKScriptMessage) {
-            guard !finished, message.name == TrustpilotReader.messageName,
-                  let body = message.body as? [String: Any] else { return }
+        // MARK: - WKUIDelegate
+
+        /// Answers the page's own prompt, and takes the fingerprint answer from
+        /// the prompt the reader calls with `TrustpilotReader.messageName`.
+        func webView(_ webView: WKWebView,
+                     runJavaScriptTextInputPanelWithPrompt prompt: String,
+                     defaultText: String?,
+                     initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping (String?) -> Void) {
+            completionHandler(nil)
+            guard !finished, prompt == TrustpilotReader.messageName,
+                  let text = defaultText,
+                  let data = text.data(using: .utf8),
+                  let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+            handle(body)
+        }
+
+        /// Handles the answer the page sent back. The bundled agent's answer is
+        /// the fallback when Trustpilot's own result never came.
+        private func handle(_ body: [String: Any]) {
             if let source = body["source"] as? String {
                 if source == "TP.fp" {
                     let raw = body["raw"] as? String ?? ""
@@ -354,7 +387,7 @@ enum TrustpilotReader {
             timeoutWork = nil
             webView?.stopLoading()
             webView?.navigationDelegate = nil
-            webView?.configuration.userContentController.removeScriptMessageHandler(forName: TrustpilotReader.messageName)
+            webView?.uiDelegate = nil
             webView = nil
             DispatchQueue.main.async { self.completion(details) }
         }

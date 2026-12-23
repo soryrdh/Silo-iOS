@@ -1526,7 +1526,7 @@ final class SiloStore: ObservableObject {
             return
         }
         trustpilotReading.insert(key)
-        TrustpilotReader.read(for: silo) { [weak self] details in
+        TrustpilotReader.read(for: silo, proxy: proxy(for: silo)) { [weak self] details in
             guard let self else { return }
             self.trustpilotReading.remove(key)
             // A Cellu deleted while its read was out keeps nothing.

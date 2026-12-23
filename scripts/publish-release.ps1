@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-107'
-$title = 'Cellu 66.0 (build 107)'
-$notes = 'Cellu 66.0, build 107. The Trustpilot block reads the visitor ID that Trustpilot''s own Fingerprint Pro check keeps in sessionStorage["TP.fp"] on the page, with all the values of that result (visitor found, request ID, confidence revision, agent version). The bundled fingerprint agent runs only as the fallback when the page keeps none. The business scores and the profile identity are still not stored. The permanent Cellu record keeps the Cellu fingerprint together with the Trustpilot fingerprint, and every variant detail is compared with every past Cellu. Unsigned IPA for sideloading.'
+$tag = 'build-108'
+$title = 'Cellu 66.5 (build 108)'
+$notes = 'Cellu 66.5, build 108. The Trustpilot read leaves by the Cellu''s own proxy, fills the phone''s real screen in its hidden web view, and sends its answer back through a prompt the app answers itself, so the page keeps no app bridge. The Trustpilot block reads the visitor ID that Trustpilot''s own Fingerprint Pro check keeps in sessionStorage["TP.fp"] on the page, with all the values of that result (visitor found, request ID, confidence revision, agent version). The bundled fingerprint agent runs only as the fallback when the page keeps none. The business scores and the profile identity are still not stored. The permanent Cellu record keeps the Cellu fingerprint together with the Trustpilot fingerprint, and every variant detail is compared with every past Cellu. Unsigned IPA for sideloading.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),
