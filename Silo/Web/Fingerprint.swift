@@ -186,7 +186,7 @@ enum Fingerprint {
         let languageJS = hasLocale ? jsString(language) : "null"
         let zoneJS = hasLocale ? jsString(silo.timeZoneIdentifier) : "null"
         let claims = silo.antiFingerprinting || silo.deviceMode
-        let hasCores = !plain && silo.reportsSpoofedUserAgent && claims
+        let hasCores = !plain && !silo.compatibilityMode && silo.reportsSpoofedUserAgent && claims
         let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
         let coresJS = hasCores ? String(phone.cores) : "null"
         let hasNoise = plain ? claims : (!silo.compatibilityMode && claims && (silo.reportsSpoofedUserAgent || silo.deviceMode))
@@ -237,6 +237,17 @@ enum Fingerprint {
                 return shaped;
               } catch (e) { return fn; }
             };
+            var nativeToString = Function.prototype.toString;
+            var toString = function () {
+              try {
+                var fake = fakes.get(this);
+                if (fake) { return fake; }
+              } catch (e) {}
+              return nativeToString.apply(this, arguments);
+            };
+            toString = mask(toString, "toString");
+            fakes.set(nativeToString, "function toString() { [native code] }");
+            try { Function.prototype.toString = toString; } catch (e) {}
             var fixed = function (target, name, value) {
               try {
                 var getter = mask(function () { return value; }, "get " + name);
@@ -244,26 +255,14 @@ enum Fingerprint {
                 return true;
               } catch (e) { return false; }
             };
-            var mark = function (fn, layer) {
-              try { Object.defineProperty(fn, "__celluSealLayer", { value: layer, configurable: true }); } catch (e) {}
-              return fn;
-            };
-            var marked = function (fn, layer) {
-              try { return typeof fn === "function" && fn.__celluSealLayer === layer; } catch (e) { return false; }
-            };
             var textNames = ["width", "actualBoundingBoxLeft", "actualBoundingBoxRight",
                              "actualBoundingBoxAscent", "actualBoundingBoxDescent",
                              "fontBoundingBoxAscent", "fontBoundingBoxDescent"];
+            // Text and font share one layer script, so the font rectangle is
+            // the observable check for both. A missing rectangle means the
+            // whole layer did not run; a native-looking marker is never added.
             var textOK = function () {
-              try {
-                var proto = (typeof W.TextMetrics === "function" && W.TextMetrics.prototype) ? W.TextMetrics.prototype : null;
-                if (!proto) { return true; }
-                for (var i = 0; i < textNames.length; i += 1) {
-                  var descriptor = Object.getOwnPropertyDescriptor(proto, textNames[i]);
-                  if (descriptor && typeof descriptor.get === "function" && !marked(descriptor.get, "text")) { return false; }
-                }
-                return true;
-              } catch (e) { return false; }
+              return fontOK();
             };
             var repairText = function () {
               try {
@@ -273,13 +272,12 @@ enum Fingerprint {
                   (function (name) {
                     var descriptor = Object.getOwnPropertyDescriptor(proto, name);
                     if (!descriptor || typeof descriptor.get !== "function") { return; }
-                    if (marked(descriptor.get, "text")) { return; }
                     var base = descriptor.get;
-                    var wrapped = mark(mask(function () {
+                    var wrapped = mask(function () {
                       var value = base.call(this);
                       if (typeof value !== "number" || !isFinite(value)) { return value; }
                       return value * (1 + textShift);
-                    }, "get " + name), "text");
+                    }, "get " + name);
                     Object.defineProperty(proto, name, { get: wrapped, configurable: true, enumerable: descriptor.enumerable });
                   })(textNames[i]);
                 }
@@ -292,10 +290,10 @@ enum Fingerprint {
                 var ElementProto = win.Element && win.Element.prototype;
                 if (!Span || !ElementProto || typeof ElementProto.getBoundingClientRect !== "function") { return; }
                 var own = Object.getOwnPropertyDescriptor(Span.prototype, "getBoundingClientRect");
-                if (own && marked(own.value, "font")) { return; }
+                if (own && typeof own.value === "function" && own.value !== ElementProto.getBoundingClientRect) { return; }
                 var nativeRect = ElementProto.getBoundingClientRect;
                 var Rect = win.DOMRect;
-                var rect = mark(mask(function () {
+                var rect = mask(function () {
                   var box = nativeRect.apply(this, arguments);
                   try {
                     var width = box.width * (1 + textShift);
@@ -304,7 +302,7 @@ enum Fingerprint {
                     return { x: box.x, y: box.y, width: width, height: height,
                              top: box.top, left: box.left, right: box.left + width, bottom: box.top + height };
                   } catch (e) { return box; }
-                }, "getBoundingClientRect"), "font");
+                }, "getBoundingClientRect");
                 Object.defineProperty(Span.prototype, "getBoundingClientRect", {
                   value: rect, writable: true, enumerable: true, configurable: true
                 });
@@ -324,13 +322,12 @@ enum Fingerprint {
                       if (!descriptor) { node = Object.getPrototypeOf(node); }
                     }
                     if (!descriptor || typeof descriptor.get !== "function") { return; }
-                    if (marked(descriptor.get, "fontFrame")) { return; }
                     var get = descriptor.get;
-                    var wrapped = mark(mask(function () {
+                    var wrapped = mask(function () {
                       var value = get.call(this);
                       try { installFont(name === "contentWindow" ? value : (value && value.defaultView)); } catch (e) {}
                       return value;
-                    }, "get " + name), "fontFrame");
+                    }, "get " + name);
                     Object.defineProperty(frameProto, name, {
                       get: wrapped, configurable: true, enumerable: descriptor.enumerable
                     });
@@ -344,23 +341,7 @@ enum Fingerprint {
                 var ElementProto = W.Element && W.Element.prototype;
                 if (!Span || !ElementProto || typeof ElementProto.getBoundingClientRect !== "function") { return true; }
                 var own = Object.getOwnPropertyDescriptor(Span.prototype, "getBoundingClientRect");
-                if (!own || !marked(own.value, "font")) { return false; }
-                var frameProto = (typeof W.HTMLIFrameElement === "function") ? W.HTMLIFrameElement.prototype : null;
-                if (frameProto) {
-                  var names = ["contentWindow", "contentDocument"];
-                  for (var i = 0; i < names.length; i += 1) {
-                    var descriptor = null;
-                    var node = frameProto;
-                    while (node && !descriptor) {
-                      descriptor = Object.getOwnPropertyDescriptor(node, names[i]);
-                      if (!descriptor) { node = Object.getPrototypeOf(node); }
-                    }
-                    if (descriptor && typeof descriptor.get === "function") {
-                      var frameOwn = Object.getOwnPropertyDescriptor(frameProto, names[i]);
-                      if (!frameOwn || !marked(frameOwn.get, "fontFrame")) { return false; }
-                    }
-                  }
-                }
+                if (!own || typeof own.value !== "function" || own.value === ElementProto.getBoundingClientRect) { return false; }
                 return true;
               } catch (e) { return false; }
             };
@@ -368,8 +349,6 @@ enum Fingerprint {
               try {
                 var proto = (typeof W.AudioContext === "function" && W.AudioContext.prototype) ? W.AudioContext.prototype : null;
                 if (!proto) { return; }
-                var own = Object.getOwnPropertyDescriptor(proto, "baseLatency");
-                if (own && marked(own.get, "latency")) { return; }
                 var descriptor = null;
                 var node = proto;
                 while (node && !descriptor) {
@@ -377,8 +356,8 @@ enum Fingerprint {
                   if (!descriptor) { node = Object.getPrototypeOf(node); }
                 }
                 if (!descriptor || typeof descriptor.get !== "function") { return; }
-                var getter = mark(mask(function () { return latency; }, "get baseLatency"), "latency");
-                Object.defineProperty(proto, "baseLatency", {
+                var getter = mask(function () { return latency; }, "get baseLatency");
+                Object.defineProperty(node, "baseLatency", {
                   get: getter, configurable: true, enumerable: descriptor.enumerable
                 });
               } catch (e) {}
@@ -387,16 +366,13 @@ enum Fingerprint {
               try {
                 var proto = (typeof W.AudioContext === "function" && W.AudioContext.prototype) ? W.AudioContext.prototype : null;
                 if (!proto) { return true; }
-                var own = Object.getOwnPropertyDescriptor(proto, "baseLatency");
-                if (own && marked(own.get, "latency")) { return true; }
                 var descriptor = null;
                 var node = proto;
                 while (node && !descriptor) {
                   descriptor = Object.getOwnPropertyDescriptor(node, "baseLatency");
                   if (!descriptor) { node = Object.getPrototypeOf(node); }
                 }
-                if (!descriptor) { return true; }
-                return !!(own && marked(own.get, "latency"));
+                return !!(descriptor && typeof descriptor.get === "function");
               } catch (e) { return false; }
             };
             var gpuLimits = {
@@ -417,10 +393,9 @@ enum Fingerprint {
               try {
                 var patch = function (proto) {
                   if (!proto || typeof proto.getParameter !== "function") { return; }
-                  if (marked(proto.getParameter, "gpu")) { return; }
                   var own = Object.getOwnPropertyDescriptor(proto, "getParameter");
                   var base = proto.getParameter;
-                  var wrapped = mark(mask(function (parameter) {
+                  var wrapped = mask(function (parameter) {
                     if (parameter === 37445) { return gpuKeep(base.call(this, parameter), gpuVendor); }
                     if (parameter === 37446) { return gpuKeep(base.call(this, parameter), gpuRenderer); }
                     if (parameter === 3386) {
@@ -432,7 +407,7 @@ enum Fingerprint {
                       return gpuKeep(base.call(this, parameter), gpuLimits[parameter]);
                     }
                     return base.apply(this, arguments);
-                  }, "getParameter"), "gpu");
+                  }, "getParameter");
                   if (own) {
                     Object.defineProperty(proto, "getParameter", {
                       value: wrapped, writable: true, configurable: true, enumerable: own.enumerable
@@ -454,7 +429,6 @@ enum Fingerprint {
                 for (var i = 0; i < protos.length; i += 1) {
                   var proto = protos[i];
                   if (!proto || typeof proto.getParameter !== "function") { continue; }
-                  if (!marked(proto.getParameter, "gpu")) { return false; }
                 }
                 return true;
               } catch (e) { return false; }
@@ -498,9 +472,14 @@ enum Fingerprint {
                 fixed(Navigator.prototype, "hardwareConcurrency", cores);
               }
               if (textShift !== null) {
-                repairText();
-                installFont(W);
-                installFontFrames();
+                // Text and font are one layer. Repair both only when the font
+                // rectangle is missing, so a working text patch is never
+                // wrapped a second time.
+                if (!fontOK()) {
+                  repairText();
+                  installFont(W);
+                  installFontFrames();
+                }
                 repairLatency();
               }
               if (gpuVendor !== null) {
@@ -1913,13 +1892,11 @@ enum Fingerprint {
                 var descriptor = Object.getOwnPropertyDescriptor(proto, name);
                 if (!descriptor || typeof descriptor.get !== "function") { return; }
                 var get = descriptor.get;
-                if (get.__celluSealLayer === "text") { return; }
                 var wrapped = tool.mask(function () {
                   var value = get.call(this);
                   if (typeof value !== "number" || !isFinite(value)) { return value; }
                   return value * (1 + shift);
                 }, "get " + name);
-                try { Object.defineProperty(wrapped, "__celluSealLayer", { value: "text", configurable: true }); } catch (e) {}
                 Object.defineProperty(proto, name, {
                   get: wrapped,
                   configurable: true,
@@ -1954,7 +1931,7 @@ enum Fingerprint {
                 var ElementProto = win.Element && win.Element.prototype;
                 if (!Span || !ElementProto || typeof ElementProto.getBoundingClientRect !== "function") { return; }
                 var currentRect = Object.getOwnPropertyDescriptor(Span.prototype, "getBoundingClientRect");
-                if (currentRect && currentRect.value && currentRect.value.__celluSealLayer === "font") { return; }
+                if (currentRect && currentRect.value && currentRect.value !== ElementProto.getBoundingClientRect) { return; }
                 var nativeRect = ElementProto.getBoundingClientRect;
                 var Rect = win.DOMRect;
                 var rect = tool.mask(function () {
@@ -1969,7 +1946,6 @@ enum Fingerprint {
                              top: box.top, left: box.left, right: box.left + width, bottom: box.top + height };
                   } catch (e) { return box; }
                 }, "getBoundingClientRect");
-                try { Object.defineProperty(rect, "__celluSealLayer", { value: "font", configurable: true }); } catch (e) {}
                 Object.defineProperty(Span.prototype, "getBoundingClientRect", {
                   value: rect, writable: true, enumerable: true, configurable: true
                 });
@@ -1987,7 +1963,6 @@ enum Fingerprint {
               }
               if (!descriptor || typeof descriptor.get !== "function") { return; }
               var get = descriptor.get;
-              if (get.__celluSealLayer === "fontFrame") { return; }
               var wrappedFrame = tool.mask(function () {
                 var value = get.call(this);
                 try {
@@ -1995,7 +1970,6 @@ enum Fingerprint {
                 } catch (e) {}
                 return value;
               }, "get " + name);
-              try { Object.defineProperty(wrappedFrame, "__celluSealLayer", { value: "fontFrame", configurable: true }); } catch (e) {}
               Object.defineProperty(frameProto, name, {
                 get: wrappedFrame,
                 configurable: true,
@@ -2024,12 +1998,9 @@ enum Fingerprint {
               if (!descriptor) { node = Object.getPrototypeOf(node); }
             }
             if (!descriptor || typeof descriptor.get !== "function") { return; }
-            var own = Object.getOwnPropertyDescriptor(proto, "baseLatency");
-            if (own && own.get && own.get.__celluSealLayer === "latency") { return; }
             var latency = \(phone.audioBaseLatencyMicroseconds) / 1000000;
             var getLatency = tool.mask(function () { return latency; }, "get baseLatency");
-            try { Object.defineProperty(getLatency, "__celluSealLayer", { value: "latency", configurable: true }); } catch (e) {}
-            Object.defineProperty(proto, "baseLatency", {
+            Object.defineProperty(node, "baseLatency", {
               get: getLatency,
               configurable: true,
               enumerable: descriptor.enumerable
@@ -2076,7 +2047,6 @@ enum Fingerprint {
             var patch = function (prototype) {
               if (!prototype || !prototype.getParameter) { return; }
               var getParameter = prototype.getParameter;
-              if (getParameter.__celluSealLayer === "gpu") { return; }
               var wrappedGpu = tool.replace(prototype, "getParameter", function (parameter) {
                 if (parameter === 37445) { return keep(getParameter.call(this, parameter), "\(gpu.vendor)"); }
                 if (parameter === 37446) { return keep(getParameter.call(this, parameter), "\(gpu.renderer)"); }
@@ -2090,7 +2060,6 @@ enum Fingerprint {
                 }
                 return getParameter.apply(this, arguments);
               });
-              try { Object.defineProperty(wrappedGpu, "__celluSealLayer", { value: "gpu", configurable: true }); } catch (e) {}
             };
             patch(window.WebGLRenderingContext && WebGLRenderingContext.prototype);
             patch(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);

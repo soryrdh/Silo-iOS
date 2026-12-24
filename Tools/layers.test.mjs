@@ -37,7 +37,11 @@ need(fingerprint, /var repairGpu = function \(\)/, 'seal has no GPU-layer repair
 need(fingerprint, /var repairLatency = function \(\)/, 'seal has no audio-latency repair');
 need(fingerprint, /if \(!textOK\(\)\) \{ return false; \}[\s\S]*?if \(!fontOK\(\)\) \{ return false; \}[\s\S]*?if \(!latencyOK\(\)\) \{ return false; \}/, 'seal does not check text, font and latency');
 need(fingerprint, /gpuVendor !== null && !gpuOK\(\)/, 'seal does not check the GPU layer');
-need(fingerprint, /__celluSealLayer[\s\S]*?"text"[\s\S]*?"font"[\s\S]*?"gpu"[\s\S]*?"latency"/, 'layer patches do not carry seal markers for text, font, GPU and latency');
+forbid(fingerprint, /__celluSealLayer|get\.__cellu|value:"text"|marked\(/, 'the script carries a detectable custom marker');
+need(fingerprint, /let hasCores = !plain && !silo\.compatibilityMode && silo\.reportsSpoofedUserAgent && claims/, 'the seal claims cores in compatibility mode');
+need(fingerprint, /var textOK = function \(\)[\s\S]*?fontOK\(\)/, 'text layer has no native-only check');
+need(fingerprint, /if \(!fontOK\(\)\) \{[\s\S]*?repairText\(\)[\s\S]*?installFont\(W\)/, 'seal does not guard text and font repairs');
+need(fingerprint, /static func sealScript[\s\S]*?Function\.prototype\.toString = toString/, 'seal wrappers print as native code');
 need(fingerprint, /static func expectedCore\(for silo: Silo\) -> \[String: Any\]/, 'Fingerprint.swift has no expectedCore');
 need(fingerprint, /static func coreProbeScript\(\) -> String/, 'Fingerprint.swift has no coreProbeScript');
 need(fingerprint, /static func repairScript\(for silo: Silo\) -> String\?/, 'Fingerprint.swift has no repairScript');
