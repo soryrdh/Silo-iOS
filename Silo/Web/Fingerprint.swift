@@ -143,6 +143,9 @@ enum Fingerprint {
             workerParts.append(textPatch(phone))
             workerParts.append(audioPatch(phone))
         }
+        // A worker can open a socket or a request of its own, so it carries
+        // the quiet hook that closes them when the Cellu is minimized (build #111).
+        workerParts.append(quietScript(for: silo))
         if let workerScript = assemble(workerParts) {
             parts.append(workerPatch(source: workerScript))
         }
@@ -386,6 +389,277 @@ enum Fingerprint {
             } catch (e) {}
           } catch (e) {}
         })();
+        """
+    }
+
+    /// The name a Cellu's quiet hook listens for (build #111). It comes from the
+    /// Cellu's own identifier, which no page ever sees, so a page cannot guess it.
+    static func quietToken(for silo: Silo) -> String {
+        "q" + silo.id.uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    }
+
+    /// The script that lets a minimized Cellu close what its page has open
+    /// without reloading the page (build #111).
+    ///
+    /// The dead proxy of a minimized Cellu stops new connections, but a
+    /// WebSocket, an event stream, a fetch or an XHR already open lives in the
+    /// network process and keeps running after the view leaves the window. This
+    /// hook keeps the handles a page makes (socket, event stream, fetch
+    /// controller, request and worker) in its own closure, looks like native
+    /// code for every wrapper it installs, and closes them all when
+    /// `quietFreezeCall(for:)` announces the Cellu's token. Nothing is added to
+    /// window or document: the page cannot list the listener, and the token is
+    /// not a value it can guess. The hook runs in the page's frames and in its
+    /// workers too; a frame or worker passes the token on to its own children.
+    static func quietScript(for silo: Silo) -> String {
+        quietTemplate().replacingOccurrences(of: "__CELLU_QUIET_TOKEN__", with: quietToken(for: silo))
+    }
+
+    /// The script call that runs the quiet hook in the top frame of a page.
+    static func quietFreezeCall(for silo: Silo) -> String {
+        "window.dispatchEvent(new Event('" + quietToken(for: silo) + "'))"
+    }
+
+    private static func quietTemplate() -> String {
+        return """
+
+(function () {
+  try {
+    var token = "__CELLU_QUIET_TOKEN__";
+    var root = typeof window !== "undefined" ? window : self;
+    var nativeToString = Function.prototype.toString;
+    var fakes = new WeakMap();
+    var mask = function (fn, name, length) {
+      try {
+        if (typeof fn !== "function") { return fn; }
+        fakes.set(fn, "function " + (name || "anonymous") + "() { [native code] }");
+        try { Object.defineProperty(fn, "name", { value: name || "", configurable: true }); } catch (e) {}
+        if (typeof length === "number") {
+          try { Object.defineProperty(fn, "length", { value: length, configurable: true }); } catch (e) {}
+        }
+      } catch (e) {}
+      return fn;
+    };
+    var toString = function () {
+      try {
+        var fake = fakes.get(this);
+        if (fake) { return fake; }
+      } catch (e) {}
+      return nativeToString.apply(this, arguments);
+    };
+    toString = mask(toString, "toString", 0);
+    try { fakes.set(nativeToString, "function toString() { [native code] }"); } catch (e) {}
+    try { Function.prototype.toString = toString; } catch (e) {}
+    var sockets = [];
+    var streams = [];
+    var requests = [];
+    var controllers = [];
+    var workers = [];
+    var prune = function () {
+      try {
+        if (sockets.length > 64) {
+          sockets = sockets.filter(function (socket) { return socket.readyState === 0 || socket.readyState === 1; });
+        }
+      } catch (e) {}
+      try {
+        if (controllers.length > 256) {
+          controllers = controllers.filter(function (ref) {
+            try { return ref && (typeof ref.deref !== "function" || ref.deref()); } catch (e) { return false; }
+          });
+        }
+      } catch (e) {}
+    };
+    var quiet = function () {
+      var open = sockets;
+      sockets = [];
+      for (var i = 0; i < open.length; i++) {
+        try {
+          var socket = open[i];
+          if (socket.readyState === 0 || socket.readyState === 1) {
+            socket.close(1001, "frozen");
+          }
+        } catch (e) {
+          try { open[i].close(); } catch (e2) {}
+        }
+      }
+      var feeds = streams;
+      streams = [];
+      for (var j = 0; j < feeds.length; j++) {
+        try { feeds[j].close(); } catch (e) {}
+      }
+      var waiting = requests;
+      requests = [];
+      for (var k = 0; k < waiting.length; k++) {
+        try { waiting[k].abort(); } catch (e) {}
+      }
+      var pending = controllers;
+      controllers = [];
+      for (var m = 0; m < pending.length; m++) {
+        try {
+          var item = pending[m];
+          var controller = item && typeof item.deref === "function" ? item.deref() : item;
+          if (controller && typeof controller.abort === "function") { controller.abort(); }
+        } catch (e) {}
+      }
+    };
+    var tell = function (scope) {
+      try {
+        if (!scope) { return; }
+        var frames = scope.frames;
+        if (frames && typeof frames.length === "number") {
+          for (var i = 0; i < frames.length; i++) {
+            try { frames[i].postMessage(token, "*"); } catch (e) {}
+          }
+        }
+      } catch (e) {}
+      try {
+        for (var j = 0; j < workers.length; j++) {
+          try { workers[j].postMessage(token); } catch (e) {}
+        }
+      } catch (e) {}
+    };
+    var handle = function () {
+      quiet();
+      tell(root);
+    };
+    try {
+      if (typeof root.WebSocket === "function") {
+        var NativeWS = root.WebSocket;
+        var WS = function (url, protocols) {
+          var socket = arguments.length > 1 ? new NativeWS(url, protocols) : new NativeWS(url);
+          sockets.push(socket);
+          prune();
+          return socket;
+        };
+        WS.prototype = NativeWS.prototype;
+        try { Object.defineProperty(NativeWS.prototype, "constructor", { value: WS, writable: true, configurable: true }); } catch (e) {}
+        var wsNames = ["CONNECTING", "OPEN", "CLOSING", "CLOSED"];
+        for (var w = 0; w < wsNames.length; w++) {
+          try {
+            if (typeof NativeWS[wsNames[w]] === "number") {
+              Object.defineProperty(WS, wsNames[w], { value: NativeWS[wsNames[w]], enumerable: true, writable: false, configurable: false });
+            }
+          } catch (e) {}
+        }
+        root.WebSocket = mask(WS, "WebSocket", 1);
+      }
+    } catch (e) {}
+    try {
+      if (typeof root.EventSource === "function") {
+        var NativeES = root.EventSource;
+        var ES = function (url, config) {
+          var source = arguments.length > 1 ? new NativeES(url, config) : new NativeES(url);
+          streams.push(source);
+          return source;
+        };
+        ES.prototype = NativeES.prototype;
+        try { Object.defineProperty(NativeES.prototype, "constructor", { value: ES, writable: true, configurable: true }); } catch (e) {}
+        root.EventSource = mask(ES, "EventSource", 1);
+      }
+    } catch (e) {}
+    try {
+      if (typeof root.fetch === "function") {
+        var nativeFetch = root.fetch;
+        var quietFetch = function (input, init) {
+          var controller = typeof AbortController === "function" ? new AbortController() : null;
+          if (!controller) { return nativeFetch.apply(root, arguments); }
+          var options = {};
+          if (init && typeof init === "object") {
+            for (var key in init) {
+              try { options[key] = init[key]; } catch (e) {}
+            }
+          }
+          var ownSignal = init && typeof init === "object" ? init.signal : undefined;
+          var carriedSignal = null;
+          try {
+            if (input && typeof input === "object" && input.signal && typeof input.signal.addEventListener === "function") {
+              carriedSignal = input.signal;
+            }
+          } catch (e) {}
+          var link = function (signal) {
+            if (!signal) { return; }
+            try {
+              if (signal.aborted) {
+                controller.abort(signal.reason);
+              } else if (typeof signal.addEventListener === "function") {
+                signal.addEventListener("abort", function () {
+                  try { controller.abort(signal.reason); } catch (e) { try { controller.abort(); } catch (e2) {} }
+                });
+              }
+            } catch (e) {}
+          };
+          link(ownSignal);
+          link(carriedSignal);
+          options.signal = controller.signal;
+          try {
+            if (typeof WeakRef === "function") { controllers.push(new WeakRef(controller)); }
+            else { controllers.push(controller); }
+          } catch (e) { controllers.push(controller); }
+          prune();
+          return nativeFetch.call(root, input, options);
+        };
+        root.fetch = mask(quietFetch, "fetch", 1);
+      }
+    } catch (e) {}
+    try {
+      if (typeof root.XMLHttpRequest === "function" && root.XMLHttpRequest.prototype) {
+        var proto = root.XMLHttpRequest.prototype;
+        var nativeSend = proto.send;
+        if (typeof nativeSend === "function") {
+          var quietSend = function () {
+            var request = this;
+            try {
+              if (request && requests.indexOf(request) === -1) {
+                requests.push(request);
+                request.addEventListener("loadend", function () {
+                  var at = requests.indexOf(request);
+                  if (at !== -1) { requests.splice(at, 1); }
+                });
+              }
+            } catch (e) {}
+            return nativeSend.apply(this, arguments);
+          };
+          mask(quietSend, "send", nativeSend.length);
+          try { Object.defineProperty(proto, "send", { value: quietSend, writable: true, configurable: true, enumerable: true }); } catch (e) {}
+        }
+      }
+    } catch (e) {}
+    try {
+      if (typeof root.Worker === "function") {
+        var NativeWorker = root.Worker;
+        var QW = function (url, options) {
+          var worker = arguments.length > 1 ? new NativeWorker(url, options) : new NativeWorker(url);
+          workers.push(worker);
+          return worker;
+        };
+        QW.prototype = NativeWorker.prototype;
+        try { Object.defineProperty(NativeWorker.prototype, "constructor", { value: QW, writable: true, configurable: true }); } catch (e) {}
+        root.Worker = mask(QW, "Worker", 1);
+      }
+    } catch (e) {}
+    try {
+      if (typeof root.SharedWorker === "function") {
+        var NativeShared = root.SharedWorker;
+        var QS = function (url, options) {
+          var shared = arguments.length > 1 ? new NativeShared(url, options) : new NativeShared(url);
+          workers.push(shared);
+          return shared;
+        };
+        QS.prototype = NativeShared.prototype;
+        root.SharedWorker = mask(QS, "SharedWorker", 1);
+      }
+    } catch (e) {}
+    try { root.addEventListener(token, handle, false); } catch (e) {}
+    try {
+      root.addEventListener("message", function (event) {
+        try {
+          if (event && event.data === token) { handle(); }
+        } catch (e) {}
+      }, false);
+    } catch (e) {}
+  } catch (e) {}
+})();
+
         """
     }
 

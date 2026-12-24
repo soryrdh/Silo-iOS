@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 67.5" \
-  "grep -q 'MARKETING_VERSION: \"67.5\"' project.yml"
+check "9x the app version is 68.0" \
+  "grep -q 'MARKETING_VERSION: \"68.0\"' project.yml"
 # ---- Build #109: no retired visitor ID is repeated, Cellu or Trustpilot.
 check "9d8 no retired visitor ID is repeated, Cellu or Trustpilot" \
   "grep -q 'var retiredTrustpilotIDs: \[String\]? = nil' Silo/Models/CelluLedger.swift && grep -q 'static func retireTrustpilot' Silo/Models/CelluLedger.swift && grep -q 'static func clearTrustpilot' Silo/Models/CelluLedger.swift && grep -q 'static func holds(trustpilotVisitorID' Silo/Models/CelluLedger.swift && sed -n '/static func record(_ silo: Silo)/,/^    }/p' Silo/Models/CelluLedger.swift | grep -q 'row.retiredTrustpilotIDs = rows\[index\].retiredTrustpilotIDs' && grep -q 'static func holds(visitorID' Silo/Web/SelfCheck.swift && grep -q 'private func retireIdentity(of' Silo/Store/SiloStore.swift && grep -q 'private func visitorIDIsHeld' Silo/Store/SiloStore.swift && sed -n '/func readTrustpilot(for silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'visitorIDIsHeld' && sed -n '/func readTrustpilot(for silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'giveNewIdentity(to: silo)' && sed -n '/func update(_ silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'retireIdentity(of: silo.id)' && sed -n '/func rotateUserAgent(for silo: Silo)/,/func rememberPage/p' Silo/Store/SiloStore.swift | grep -q 'retireIdentity(of: silo.id)' && sed -n '/func giveNewIdentity(to silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'VisitorLedger.retire(silo.id)'"
@@ -361,7 +361,7 @@ check "9bo minimizing a Cellu freezes its pages and blocks its store" \
 check "9bp opening a Cellu restores its proxy and thaws its pages" \
   "sed -n '/func thaw(_ id: UUID)/,/^    }/p' Silo/Web/BrowserSessions.swift | grep -q 'ProxyConfigurator.apply(store?.proxy(for: model.silo)' && sed -n '/func thaw(_ id: UUID)/,/^    }/p' Silo/Web/BrowserSessions.swift | grep -q 'model.thaw()'"
 check "9bq freeze suspends media, stops loading and leaves the window" \
-  "sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'webView.stopLoading()' && sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'setAllMediaPlaybackSuspended(true' && sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'removeFromSuperview()' && grep -q 'inactiveSchedulingPolicy = .suspend' Silo/Web/BrowserModel.swift"
+  "sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'webView.stopLoading()' && sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'setAllMediaPlaybackSuspended(true' && sed -n '/func finishFreeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'removeFromSuperview()' && grep -q 'inactiveSchedulingPolicy = .suspend' Silo/Web/BrowserModel.swift"
 check "9br the dead proxy goes nowhere and never fails over" \
   "grep -q '127.0.0.1' Silo/Web/ProxyConfigurator.swift && grep -q 'allowFailover = false' Silo/Web/ProxyConfigurator.swift && grep -q 'static func block(_ store: WKWebsiteDataStore)' Silo/Web/ProxyConfigurator.swift"
 check "9bs BrowserScreen freezes on minimize and background and thaws on open" \
@@ -381,12 +381,16 @@ check "9c1 an edited Cellu replaces a variant another Cellu wears or the record 
 check "9c2 the Cellu button on the Notes screen is an invisible overlay that still opens the shelf" \
   "sed -n '/overlay(alignment: .topLeading)/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q 'section = .books' && sed -n '/overlay(alignment: .topLeading)/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q 'Color.clear' && sed -n '/overlay(alignment: .topLeading)/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q '.contentShape(Rectangle())' && sed -n '/overlay(alignment: .topLeading)/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q '.buttonStyle(.plain)' && ! grep -qE '^[[:space:]]*\.opacity\(0\)' Silo/Views/NotesView.swift && ! grep -q 'ToolbarItem(placement: .cancellationAction)' Silo/Views/NotesView.swift"
 
+# ---- Build #111: a minimized Cellu still closes what it has open, and a lost page comes back.
+check "9e0 a minimized Cellu closes its open connections and loads a lost page again" \
+  "grep -q 'static func quietScript' Silo/Web/Fingerprint.swift && grep -q 'Fingerprint.quietFreezeCall(for: silo)' Silo/Web/BrowserModel.swift && sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'evaluateJavaScript(Fingerprint.quietFreezeCall' && sed -n '/func finishFreeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'webView.removeFromSuperview()' && sed -n '/func thaw()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'if lost ||' && sed -n '/func webViewWebContentProcessDidTerminate/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'lostWhileFrozen = true' && grep -q 'workerParts.append(quietScript(for: silo))' Silo/Web/Fingerprint.swift && grep -q 'root.WebSocket' Silo/Web/Fingerprint.swift && grep -q 'root.EventSource' Silo/Web/Fingerprint.swift && grep -q 'quietFetch' Silo/Web/Fingerprint.swift && grep -q 'quietSend' Silo/Web/Fingerprint.swift"
+
 # ---- Build #91: a minimized Cellu is completely dead, sockets included.
 # ---- Build #110: closing and opening a Cellu does not refresh its page.
 check "9d9 a minimized Cellu keeps its page and reopening it does not reload it" \
   "sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'frozenURL = webView.url' && ! sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'about:blank' && sed -n '/func thaw()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'shown == \"about:blank\"' && grep -q 'func isShowing' Silo/Web/BrowserModel.swift && sed -n '/func open(_ input: String)/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'if isShowing(input) { return }' && grep -q 'webView.removeFromSuperview()' Silo/Web/BrowserModel.swift && grep -q 'ProxyConfigurator.block(dataStore)' Silo/Web/BrowserSessions.swift"
 check "9c4 a frozen Cellu whose process dies is not reloaded" \
-  "sed -n '/func webViewWebContentProcessDidTerminate/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'guard !isFrozen else { return }'"
+  "sed -n '/func webViewWebContentProcessDidTerminate/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'lostWhileFrozen = true' && sed -n '/func webViewWebContentProcessDidTerminate/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'return'"
 
 # ---- Build #92: the fingerprint agrees with the real phone and with itself.
 check "9c5 hiding the app bridge removes the whole webkit object" \

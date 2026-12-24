@@ -49,6 +49,13 @@ final class BrowserModel: NSObject, ObservableObject {
     /// in memory when the Cellu is minimized (build #110); this address is
     /// loaded again only if the web view lost its page while it was frozen.
     private var frozenURL: URL?
+    /// True when the content process died while this Cellu was minimized, so
+    /// the Cellu loads its page again when it is opened instead of opening
+    /// blank (build #111).
+    private var lostWhileFrozen = false
+    /// True once the page had its chance to close its open connections and the
+    /// view left the window (build #111).
+    private var freezeFinished = false
 
     /// What the page is told about the browser, and everything that has to
     /// agree with it: the script, the rules and the user agent in the request.
@@ -123,6 +130,11 @@ final class BrowserModel: NSObject, ObservableObject {
                                                  injectionTime: .atDocumentStart,
                                                  forMainFrameOnly: false))
         }
+        // The hook that closes the page's open connections when the Cellu is
+        // minimized (build #111). It runs in every presentation and every frame.
+        controller.addUserScript(WKUserScript(source: Fingerprint.quietScript(for: silo),
+                                             injectionTime: .atDocumentStart,
+                                             forMainFrameOnly: false))
         configuration.userContentController = controller
 
         webView = WKWebView(frame: .zero, configuration: configuration)
@@ -277,6 +289,10 @@ final class BrowserModel: NSObject, ObservableObject {
                                                   injectionTime: .atDocumentStart,
                                                   forMainFrameOnly: false))
         }
+        // The quiet hook travels with every presentation (build #111).
+        controller.addUserScript(WKUserScript(source: Fingerprint.quietScript(for: silo),
+                                             injectionTime: .atDocumentStart,
+                                             forMainFrameOnly: false))
 
         // The agent travels in the request and in the page together, so
         // whichever one a site reads first it reads the same phone.
@@ -428,29 +444,58 @@ final class BrowserModel: NSObject, ObservableObject {
     ///
     /// The page is not blanked (build #110): it stays in memory with its DOM,
     /// its typed data, its history and its scroll, and opening the Cellu again
-    /// does not reload it. Only the internet is cut, by the store's dead proxy,
-    /// and JavaScript is suspended by the view leaving the window.
+    /// does not reload it. The internet is still cut (build #111): the store's
+    /// dead proxy stops every new connection, and before the view leaves the
+    /// window the page is asked, through the quiet hook, to close what it has
+    /// open — every WebSocket, event stream, fetch and XHR, in its frames and in
+    /// its workers. A socket that stays open sends and receives after the
+    /// minimize; a closed one does not, and it is closed before JavaScript is
+    /// suspended. JavaScript is then suspended by the view leaving the window.
     func freeze() {
         guard !isFrozen else { return }
         isFrozen = true
         frozenURL = webView.url
+        lostWhileFrozen = false
+        freezeFinished = false
         webView.stopLoading()
         webView.setAllMediaPlaybackSuspended(true, completionHandler: nil)
+        // Close the page's connections while its script can still run, then let
+        // the view go. The page gets half a second at most; a page whose process
+        // is gone answers at once, and the wait covers a script that hangs.
+        webView.evaluateJavaScript(Fingerprint.quietFreezeCall(for: silo)) { [weak self] _, _ in
+            self?.finishFreeze()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            self?.finishFreeze()
+        }
+    }
+
+    /// Takes a frozen web view out of the window once its page has had its
+    /// moment to close its connections (build #111). A late answer after the
+    /// Cellu is open again does nothing.
+    private func finishFreeze() {
+        guard isFrozen, !freezeFinished else { return }
+        freezeFinished = true
+        webView.stopLoading()
         webView.removeFromSuperview()
     }
 
     /// The Cellu was opened again: `BrowserSessions.thaw(_:)` puts the real proxy
     /// back before this runs. The page is left as it was and is not reloaded
-    /// (build #110). It is loaded again only when the web view lost its page
-    /// while it was frozen (build #91).
+    /// (build #110). When the page died while the Cellu was minimized, or the
+    /// view holds no page, the address it was on is loaded again, so the Cellu
+    /// never opens blank (build #111).
     func thaw() {
         guard isFrozen else { return }
         isFrozen = false
+        freezeFinished = false
         webView.setAllMediaPlaybackSuspended(false, completionHandler: nil)
         let page = frozenURL
         frozenURL = nil
         let shown = webView.url?.absoluteString ?? ""
-        if shown.isEmpty || shown == "about:blank" {
+        let lost = lostWhileFrozen
+        lostWhileFrozen = false
+        if lost || shown.isEmpty || shown == "about:blank" {
             if let page, page.absoluteString != "about:blank" {
                 webView.load(URLRequest(url: page))
             }
@@ -667,7 +712,12 @@ extension BrowserModel: WKNavigationDelegate {
         isLoading = false
         // A frozen Cellu stays dead: a process that died while it was minimized
         // is not asked for the page again until the Cellu is opened (build #91).
-        guard !isFrozen else { return }
+        // The death is remembered, so opening the Cellu loads its page again
+        // instead of showing a blank view (build #111).
+        if isFrozen {
+            lostWhileFrozen = true
+            return
+        }
         guard prepared else { return }
         guard recoveryReloads < 2 else {
             // The same page has now taken the process down twice; asking for it
