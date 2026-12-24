@@ -511,17 +511,6 @@ final class BrowserModel: NSObject, ObservableObject {
                                           "enable javascript and cookies to continue",
                                           "pardon our interruption", "ddos-guard"]
 
-    /// Titles only a wall uses. The banner is shown for the wider list above,
-    /// but the ladder only moves on a title that cannot be an ordinary page: a
-    /// page called "Email verification" is a page, not a wall, and reloading it
-    /// twice as a plain browser would be a fault, not a fix.
-    private static let wallTitles = ["just a moment", "verifying connection",
-                                     "verifying you are human", "checking your browser",
-                                     "checking if the site connection is secure",
-                                     "attention required", "one more step",
-                                     "pardon our interruption", "ddos-guard",
-                                     "enable javascript and cookies to continue"]
-
     private func updateChallengeState() {
         // Compatibility mode is watched too: it has no spoof to trade away, but
         // a reader who turned it on still wants to know how the check ended.
@@ -537,23 +526,11 @@ final class BrowserModel: NSObject, ObservableObject {
         let suspected = titleHit || urlHit
         challengeSuspected = suspected
         if suspected {
+            // The Cellu keeps its full persona (build #114). A wall that names
+            // itself in the page or its address only starts the watch (build
+            // #119): the check counts as passed when the real page settles, and
+            // as failed only if the watch runs out with the wall still there.
             if !challengeWasSeen { beginChallengeWatch(host: webView.url?.host?.lowercased()) }
-            // A check that names itself only in the page is then given plain
-            // WebKit. AWS WAF, which guards Trustpilot, sends no header at all —
-            // the 403 interstitial carries the check in its title and nothing
-            // else — so without this the check ran against the spoofed phone
-            // and never let the reader through.
-            //
-            // It goes straight to plain rather than through the chosen agent
-            // first: a wall that names itself in the page gives no second
-            // signal, so a refusal in the agent presentation would sit on
-            // screen with the ladder never knowing to move again. Plain WebKit
-            // is where the banner's "Retry plainly" already led.
-            let wallTitle = Self.wallTitles.contains { title.contains($0) }
-            if wallTitle || urlHit, presentation != .plain, !silo.compatibilityMode,
-               let url = webView.url, let host = url.host?.lowercased(), !host.isEmpty {
-                stepDown(host: host, url: url, skipAgent: true)
-            }
         } else {
             resolveChallengeIfCleared()
         }
@@ -595,42 +572,6 @@ final class BrowserModel: NSObject, ObservableObject {
         updateChallengeState()
     }
 
-    /// Names that a page carries when a browser check or a human-verification
-    /// widget is on it without a wall title or a wall header (build #112).
-    private static let checkHints = ["challenges.cloudflare.com", "turnstile", "hcaptcha",
-                                     "recaptcha", "arkoselabs", "funcaptcha", "geetest",
-                                     "captcha-delivery", "datadome", "perimeterx",
-                                     "px-cdn", "px-cloud", "fingerprintjs", "fingerprint.com"]
-
-    /// Looks for a check that never named itself in the title, the address or
-    /// a header: a script, frame or stylesheet from a known check vendor, or
-    /// the global object such a vendor's script creates. When one is found the
-    /// host is answered plainly, as a page-named wall is, and the check is
-    /// watched so its pass or fail is reported (build #112).
-    private func probeForCheck() {
-        guard !isFrozen, prepared, presentation != .plain, !silo.compatibilityMode else { return }
-        let hints = Self.checkHints.map { "'" + $0 + "'" }.joined(separator: ",")
-        let script = "(function () { try { var hints = [" + hints + "];"
-            + " var nodes = document.querySelectorAll('script[src], iframe[src], link[href]');"
-            + " for (var i = 0; i < nodes.length; i++) {"
-            + " var src = String(nodes[i].src || nodes[i].href || '').toLowerCase();"
-            + " if (!src) { continue; }"
-            + " for (var j = 0; j < hints.length; j++) { if (src.indexOf(hints[j]) !== -1) { return hints[j]; } }"
-            + " }"
-            + " var globals = ['turnstile', 'hcaptcha', 'grecaptcha', 'AWSWAFIntegration', '_pxAppId', 'ddClient'];"
-            + " for (var k = 0; k < globals.length; k++) {"
-            + " try { if (globals[k] in window && window[globals[k]]) { return globals[k]; } } catch (e) {}"
-            + " }"
-            + " } catch (e) {} return ''; })()"
-        webView.evaluateJavaScript(script) { [weak self] value, _ in
-            guard let self, let hit = value as? String, !hit.isEmpty,
-                  !self.isFrozen, self.presentation != .plain, !self.silo.compatibilityMode,
-                  let url = self.webView.url, let host = url.host?.lowercased(), !host.isEmpty else { return }
-            if !self.challengeWasSeen { self.beginChallengeWatch(host: host) }
-            self.stepDown(host: host, url: url, skipAgent: true)
-        }
-    }
-
     /// The check let the browser through: the page that settled is no longer a
     /// challenge. The confirmation has to be real but brief, because what the
     /// reader wants is the page behind the check.
@@ -647,16 +588,6 @@ final class BrowserModel: NSObject, ObservableObject {
             guard let self, self.challengeWatch == ticket, self.challengeVerdict == .passed else { return }
             self.challengeVerdict = nil
         }
-    }
-
-    /// The ladder ran out — the book's spoofed phone, then this phone's own
-    /// agent, then plain WebKit — and the host still answered with a wall.
-    private func failChallenge() {
-        challengeWasSeen = false
-        challengeSuspected = false
-        challengeWatch += 1
-        challengeVerdict = .failed
-        resumeBlocking()
     }
 
     /// The reader answered the banner, so it should not stay on screen.
@@ -702,7 +633,6 @@ extension BrowserModel: WKNavigationDelegate {
         recoveryReloads = 0
         updateChallengeState()
         verifyPersonaAfterLoad()
-        if !challengeSuspected { probeForCheck() }
         onPageSettled?(webView.url?.absoluteString)
     }
 
@@ -810,13 +740,10 @@ extension BrowserModel: WKNavigationDelegate {
     }
 
     /// A bot wall answered this book with a challenge page. The check is never
-    /// blocked and never left without an answer: the book's chosen agent is
-    /// handed to it, on WebKit's own surfaces, so the check is told exactly
-    /// what browser it is talking to instead of a real one wearing a made-up
-    /// phone's numbers. A host that still refuses is answered by plain WebKit.
-    ///
-    /// Either way the host keeps the presentation that got it through, because
-    /// the token it earns is tied to the browser that earned it.
+    /// blocked: it loads in the Cellu's own persona (build #114) and is watched.
+    /// The header only starts the watch (build #119). It counts as passed when
+    /// the real page settles, and as failed only if the watch runs out before
+    /// the wall clears. A header alone never marks the check failed.
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         guard navigationResponse.isForMainFrame,
@@ -827,8 +754,8 @@ extension BrowserModel: WKNavigationDelegate {
             decisionHandler(.allow)
             return
         }
-        // Cloudflare and AWS WAF both mark their challenge pages in a header,
-        // and that header is the signal the ladder acts on.
+        // Cloudflare and AWS WAF both mark their challenge pages in a header.
+        // The header is the signal that starts the watch, not a verdict.
         let header = { (name: String) in
             response.value(forHTTPHeaderField: name)?.lowercased() ?? ""
         }
@@ -854,27 +781,11 @@ extension BrowserModel: WKNavigationDelegate {
             return
         }
         // A wall that names itself in a header may leave no trace in the page
-        // title at all, so the watch starts here as well.
+        // title at all, so the watch starts here as well (build #119). The
+        // challenge is shown as the site sent it, in the Cellu's own persona:
+        // nothing steps down to the real phone (build #114). The verdict comes
+        // from whether the check clears or only times out.
         if !challengeWasSeen { beginChallengeWatch(host: host) }
-
-        // Compatibility mode has no presentation left to try. The check is
-        // watched, not answered: the page is shown as the site sent it, and the
-        // verdict comes from whether the check clears or only times out.
-        if silo.compatibilityMode {
-            decisionHandler(.allow)
-            return
-        }
-
-        // Step one is the phone this book chose; step two, when the check still
-        // refuses, is plain WebKit.
-        if stepDown(host: host, url: url) {
-            decisionHandler(.cancel)
-            return
-        }
-
-        // Every presentation this book has has now been tried and the host is
-        // still refusing it. That is a failed check, not a pending one.
-        if wafWall || cloudflareWall || challengeSuspected { failChallenge() }
         decisionHandler(.allow)
     }
 
