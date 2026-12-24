@@ -73,12 +73,18 @@ const entryCount = (pool.match(/entry\("iPhone/g) || []).length;
 if (entryCount !== entries) { fail('the pool has ' + entryCount + ' iPhone entries, expected ' + entries); }
 if (failures.length === 0) { ok('the Swift, store, ledger and CI match the formulas this test mirrors'); }
 
-// Every claims branch of script, plainScript and agentScript must carry both
-// new patches: five injection sites each.
-for (const [name, count] of [['fontPreferencesPatch', 5], ['audioBaseLatencyPatch', 5]]) {
-  const found = (fingerprint.match(new RegExp('\\.append\\(' + name + '\\(phone\\)\\)', 'g')) || []).length;
-  if (found !== count) { fail(name + ' is injected ' + found + ' times, expected ' + count); }
-  else { ok(name + ' is in all ' + count + ' claims branches'); }
+// Both patches must travel in the layered persona, and the old combined
+// builders must be gone (build #115).
+const layersSource = fingerprint.slice(fingerprint.indexOf('static func scriptLayers'), fingerprint.indexOf('private static func workerPatch'));
+for (const name of ['fontPreferencesPatch', 'audioBaseLatencyPatch']) {
+  const layers = fingerprint.slice(fingerprint.indexOf('static func scriptLayers'), fingerprint.indexOf('static func expectedCore'));
+  if (!layers.includes(name + '(phone)')) { fail(name + ' is missing from the layered persona'); }
+  else { ok(name + ' is in the layered persona'); }
+}
+if (/static func script\(for|static func plainScript|static func agentScript/.test(fingerprint)) {
+  fail('Fingerprint.swift still has an old combined script builder');
+} else {
+  ok('Fingerprint.swift has no old combined script builder');
 }
 if (/canvasDensityPercent|audioDriftMillionths|audioGainMillionths/.test(fingerprint)) {
   fail('Fingerprint.swift still reads an old coarse variant field');

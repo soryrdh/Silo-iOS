@@ -17,7 +17,7 @@ import WebKit
 /// instead. Scores, profile fields and the page are not kept.
 ///
 /// The hidden web view wears the Cellu's own fingerprint: the same script
-/// (`Fingerprint.script(for:)`) and the same agent its browser uses, so the
+/// (`ScriptInstaller.install`) and the same agent its browser uses, so the
 /// read is that Cellu asking, not the app's bare web view. It also leaves by
 /// the Cellu's own proxy and uses the phone's real screen size, and the answer
 /// comes back through a JavaScript prompt the app answers itself, so the

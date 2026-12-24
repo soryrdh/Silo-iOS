@@ -17,262 +17,11 @@ import Foundation
 /// top of the real free space the engine answered — see `storagePatch`.
 enum Fingerprint {
 
-    /// Builds the script a silo's pages get. Every part is a fragment of one
-    /// outer function, so the helper never lands on window where a page could
-    /// find it, and a silo that patches nothing gets no script at all.
-    static func script(for silo: Silo) -> String? {
-        // Leak patches run in every mode, the privacy layer on or off
-        // (build #78): the app bridge, the web view's tells, the clipboard,
-        // the plugin list, WebRTC and the persona clock and language are never
-        // this phone's real ones. The layer switch controls only the phone
-        // claims: user agent, canvas, GPU, audio, cores and storage. Device
-        // mode still takes its own canvas and audio noise (`claims` below).
-        let claims = silo.antiFingerprinting || silo.deviceMode
-        var parts: [String] = []
-        // Every book, in every mode: iOS shows its paste prompt, and keeps the
-        // name of the app the text came from, only for a read. A page never
-        // needs a read it did not write itself, so that is the one read served.
-        parts.append(clipboardLock())
-        parts.append(pluginPatch())
-        // A book in device mode reports this phone as it is, language and clock
-        // included, so a direct one has nothing here to rewrite. A direct book
-        // on a detected connection gets the exit country's persona instead, so
-        // its locale and clock are rewritten like a proxied book's - and so is
-        // a device-mode book behind a proxy (build #104): one country's clock
-        // behind another country's address is the tell this layer exists for.
-        if !reportsPhoneItself(silo) {
-            parts.append(localePatch(silo.localeIdentifier))
-            parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
-        }
-        // With the user agent switch off the page keeps WebKit's own agent, so
-        // there is nothing to patch. Compatibility mode drops it the same way.
-        let reportsPhone = silo.reportsSpoofedUserAgent
-        if reportsPhone {
-            parts.append(userAgentPatch(silo.userAgent))
-        }
-
-        // WebRTC describes the route rather than the device: a page that opens
-        // a connection can read the address the phone really has, behind any
-        // proxy. It is applied in every mode, the privacy layer off and
-        // compatibility mode included (build #78).
-        parts.append(webRTCPatch())
-
-        // Compatibility mode drops the phone claims a bot check treats as
-        // tampering; the leak patches above stay closed.
-        if !silo.compatibilityMode {
-            // The agent, the screen, the canvas, the GPU, the audio and the core
-            // count describe one phone, so they travel together: whenever a page
-            // is told a phone's agent it is told that phone's hardware too.
-            if reportsPhone && claims {
-                let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
-                parts.append(canvasPatch(phone))
-                parts.append(textPatch(phone))
-                parts.append(fontPreferencesPatch(phone))
-                parts.append(gpuPatch(phone))
-                parts.append(audioPatch(phone))
-                parts.append(audioBaseLatencyPatch(phone))
-                parts.append(hardwarePatch(phone))
-                parts.append(storagePatch(phone, created: silo.createdAt))
-            } else if silo.deviceMode && claims {
-                // A book in device mode reports this iPhone, but it is still its
-                // own visitor: the canvas and the audio carry this book's own
-                // noise, seeded by its variant, which is the pair a page hashes
-                // to tell two visitors apart. The agent, the screen, the GPU
-                // and the core count stay the phone's own, so nothing about the
-                // phone is invented — only the noise every Cellu already gets.
-                let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
-                parts.append(canvasPatch(phone))
-                parts.append(textPatch(phone))
-                parts.append(fontPreferencesPatch(phone))
-                parts.append(audioPatch(phone))
-                parts.append(audioBaseLatencyPatch(phone))
-            }
-
-            // Hardening answers as the phone this page is told about answers. A
-            // request is never made to return null, and never blocked, while
-            // that phone's Safari would have served it: the surface stays
-            // exactly as WebKit built it. Only a release that never had the API
-            // loses it, which is what a real Safari of that release looks like.
-            // A Cellu that keeps nothing on disk is a memory-only store, and a
-            // memory-only store answers the free-space question with a quota of
-            // zero - the one number every incognito detector reads (build #62).
-            // Its own share is taken off a real figure instead, so the space a
-            // page is told it may use is a phone's.
-            if silo.isEphemeral && !reportsPhone && claims {
-                parts.append(storagePatch(UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant),
-                                          created: silo.createdAt))
-            }
-
-            let claimed = claimedRelease(for: silo)
-            if silo.disableWebGPU { parts.append(webGPUPatch(claimedIOS: claimed.major)) }
-            if silo.disableWebTransport { parts.append(webTransportPatch(claimedIOS: claimed)) }
-            if silo.disableApplePay { parts.append(applePayPatch()) }
-        }
-
-        // The web view's own tells go in every presentation, compatibility mode
-        // included (builds #51, #78): removing the app's bridge and the APIs a
-        // Safari tab never had is not a claim about the phone, so no check can
-        // read it as tampering. The rest answers as this phone answers.
-        parts.append(Surface.bridge())
-        parts.append(Surface.tells(darkScheme: silo.variant % 2 == 0,
-                                   applePay: !silo.disableApplePay))
-
-        // A page's workers are a page too (build #62). Before this, a Worker
-        // built a global of its own with WebKit's agent, core count, language
-        // and clock, so a site that hashed a worker saw this app where the top
-        // frame showed a phone. The same persona goes into every same-origin
-        // worker script, which is what `workerPatch` wraps. Locale and clock
-        // travel even with the privacy layer off (build #78).
-        var workerParts: [String] = []
-        if reportsPhone { workerParts.append(userAgentPatch(silo.userAgent)) }
-        if !reportsPhoneItself(silo) {
-            workerParts.append(localePatch(silo.localeIdentifier))
-            workerParts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
-        }
-        // A worker can draw on an OffscreenCanvas and hash the pixels there, so
-        // the phone's canvas, GPU and audio travel with its agent (build 81).
-        // Without them a worker read WebKit's own pixels, the same on every
-        // Cellu. A book in device mode keeps the same canvas and audio noise a
-        // page gets, so its visitor ID does not change inside a worker.
-        if !silo.compatibilityMode && reportsPhone && claims {
-            let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
-            workerParts.append(canvasPatch(phone))
-            workerParts.append(textPatch(phone))
-            workerParts.append(gpuPatch(phone))
-            workerParts.append(audioPatch(phone))
-            workerParts.append(hardwarePatch(phone))
-        } else if silo.deviceMode && claims {
-            let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
-            workerParts.append(canvasPatch(phone))
-            workerParts.append(textPatch(phone))
-            workerParts.append(audioPatch(phone))
-        }
-        // A worker can open a socket or a request of its own, so it carries
-        // the quiet hook that closes them when the Cellu is minimized (build #111).
-        workerParts.append(quietScript(for: silo))
-        if let workerScript = assemble(workerParts) {
-            parts.append(workerPatch(source: workerScript))
-        }
-
-        return assemble(parts)
-    }
-
-    /// The script a plain web view gets while a site verifies the browser:
-    /// locale and time zone only. Nothing about the browser is invented, so a
-    /// check that compares the page with the request behind it finds them
-    /// agreeing. Locale stays the book's, which is what the Accept-Language
-    /// header still says, so a proxy keeps matching its country. The agent is
-    /// not touched here either: the web view is given this phone's own Safari
-    /// agent, so the page and the request carry one agent that names Safari on
-    /// this device instead of the app's web view.
-    static func plainScript(for silo: Silo) -> String? {
-        // The leak patches run with the privacy layer on or off (build #78):
-        // clipboard, plugins, WebRTC, the app bridge, the web view's tells and
-        // the persona clock and language. The layer switch controls only the
-        // phone claims: canvas, audio and storage.
-        let claims = silo.antiFingerprinting || silo.deviceMode
-        // A plain page still carries this book's own canvas and audio noise
-        // (build #49). Without it, every Cellu that met a bot wall answered with
-        // WebKit's own canvas and audio - one device for all of them, whatever
-        // their address. The agent, the screen, the GPU and the cores stay
-        // WebKit's own, which is what a check compares.
-        let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
-        var parts = [clipboardLock(), pluginPatch()]
-        if claims {
-            parts.append(canvasPatch(phone))
-            parts.append(textPatch(phone))
-            parts.append(fontPreferencesPatch(phone))
-            parts.append(audioPatch(phone))
-            parts.append(audioBaseLatencyPatch(phone))
-            // A memory-only Cellu meets a bot wall too, and its store answers
-            // the free-space question with a quota of zero unless the answer is
-            // patched (build #62). Nothing about the phone is claimed here:
-            // only the disk.
-            if silo.isEphemeral { parts.append(storagePatch(phone, created: silo.createdAt)) }
-        }
-        if !reportsPhoneItself(silo) {
-            parts.append(localePatch(silo.localeIdentifier))
-            parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
-        }
-        // The real address behind the proxy is not part of what is being
-        // verified, and it is the loudest VPN tell there is. Every Cellu answers
-        // it closed (build #49): the switch that used to open it made every such
-        // Cellu one device to a page.
-        parts.append(webRTCPatch())
-        // A bot wall is exactly where the app's own bridge is looked for, so the
-        // surface travels with the plain script too (build #51).
-        parts.append(Surface.bridge())
-        parts.append(Surface.tells(darkScheme: silo.variant % 2 == 0,
-                                   applePay: !silo.disableApplePay))
-        return assemble(parts)
-    }
-
-    /// The script a site's browser check is answered with: the phone this book
-    /// chose, and nothing else invented. The agent arrives in the request and
-    /// in the page as the same string, and the screen, the canvas, the GPU and
-    /// the core count stay exactly as WebKit built them. A check that compares
-    /// the page with the request behind it is therefore handed one coherent
-    /// browser - the phone the user picked - instead of a real browser wearing
-    /// a made-up phone's numbers, which is what it was catching out.
-    ///
-    /// Locale and time zone stay the book's own, matching the Accept-Language
-    /// header, so a proxy still lines up with its country.
-    ///
-    /// The one thing added is subtraction: a surface this book restricts is taken
-    /// away here too when the claimed release never had it. A check that reads
-    /// navigator.gpu on a page told iOS 18 must find the hole a real iPhone 18
-    /// has, not this engine's own hardware behind the agent.
-    static func agentScript(for silo: Silo) -> String? {
-        // Leak patches run with the privacy layer on or off (build #78);
-        // clipboard, plugins, WebRTC, the bridge, the surface tells and the
-        // persona clock and language are never the real phone's. The layer
-        // switch controls only the phone claims below.
-        let claims = silo.antiFingerprinting || silo.deviceMode
-        var parts = [clipboardLock(), pluginPatch()]
-        if silo.reportsSpoofedUserAgent {
-            parts.append(userAgentPatch(silo.userAgent))
-        }
-        if !reportsPhoneItself(silo) {
-            parts.append(localePatch(silo.localeIdentifier))
-            parts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
-        }
-        // A check is exactly where the real GPU is looked for, so the phone's
-        // canvas, GPU and audio travel with its agent here as well: a page
-        // handed an iPhone 15 agent must not hash this engine's own hardware.
-        if silo.reportsSpoofedUserAgent && claims {
-            let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
-            parts.append(canvasPatch(phone))
-            parts.append(textPatch(phone))
-            parts.append(fontPreferencesPatch(phone))
-            parts.append(gpuPatch(phone))
-            parts.append(audioPatch(phone))
-            parts.append(audioBaseLatencyPatch(phone))
-            parts.append(hardwarePatch(phone))
-            parts.append(storagePatch(phone, created: silo.createdAt))
-        } else if silo.deviceMode && claims {
-            // The check is handed the same canvas and audio as the page, so its
-            // visitor ID is the one the book keeps for its whole life instead of
-            // changing at the moment it was asked.
-            let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
-            parts.append(canvasPatch(phone))
-            parts.append(textPatch(phone))
-            parts.append(fontPreferencesPatch(phone))
-            parts.append(audioPatch(phone))
-            parts.append(audioBaseLatencyPatch(phone))
-        }
-        // A browser check is where the address behind the proxy is most likely
-        // to be read out of ICE, so the guard travels with it.
-        parts.append(webRTCPatch())
-        let claimed = claimedRelease(for: silo)
-        if silo.disableWebGPU { parts.append(webGPUPatch(claimedIOS: claimed.major)) }
-        if silo.disableWebTransport { parts.append(webTransportPatch(claimedIOS: claimed)) }
-        // A check is handed the same surface a page is (build #51).
-        parts.append(Surface.bridge())
-        parts.append(Surface.tells(darkScheme: silo.variant % 2 == 0,
-                                   applePay: !silo.disableApplePay))
-        return assemble(parts)
-    }
-
+    /// The persona, cut into independent layer scripts (build #114).
+    /// Each layer is its own script with its own helper closure, so a failure
+    /// in one layer cannot stop the others, and a page never receives an
+    /// unpatched surface just because one patch could not run. This is the only
+    /// script source; the old combined builders are gone (build #115).
     /// The same persona as `script(for:)`, cut into independent layers (build
     /// #114). Each layer is its own script with its own helper closure, so a
     /// failure in one layer cannot stop the others, and a page never receives
@@ -411,16 +160,13 @@ enum Fingerprint {
         """
     }
 
-    /// The whole persona again, for a page where the app's probe found a
-    /// missing value (build #114). Runs through `evaluateJavaScript`, after the
-    /// page loaded, so it must be valid on its own.
+    /// The seal alone, for a page where the app's probe found a missing value
+    /// (build #115). The seal repairs the scalar identity plus text, font,
+    /// GPU and audio-latency layers without re-running patches that already
+    /// took effect, so a repair cannot double-scale a value. Runs through
+    /// `evaluateJavaScript`, after the page loaded, so it is valid on its own.
     static func repairScript(for silo: Silo) -> String? {
-        let layers = silo.compatibilityMode ? plainLayers(for: silo) : scriptLayers(for: silo)
-        var body = layers.joined(separator: "\n")
-        if let seal = sealScript(for: silo, plain: silo.compatibilityMode, watch: false) {
-            body += (body.isEmpty ? "" : "\n") + seal
-        }
-        return body.isEmpty ? nil : body
+        sealScript(for: silo, plain: silo.compatibilityMode, watch: false)
     }
 
     /// The last JS layer (build #114). It checks the scalar identity directly
@@ -443,6 +189,20 @@ enum Fingerprint {
         let hasCores = !plain && silo.reportsSpoofedUserAgent && claims
         let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
         let coresJS = hasCores ? String(phone.cores) : "null"
+        let hasNoise = plain ? claims : (!silo.compatibilityMode && claims && (silo.reportsSpoofedUserAgent || silo.deviceMode))
+        let shiftJS = hasNoise ? "\(phone.textShiftBillionths) / 1000000000" : "null"
+        let latencyJS = hasNoise ? "\(phone.audioBaseLatencyMicroseconds) / 1000000" : "null"
+        let hasGPU = !plain && !silo.compatibilityMode && claims && silo.reportsSpoofedUserAgent
+        let gpu = phone.gpu
+        let gpuVendorJS = hasGPU ? jsString(gpu.vendor) : "null"
+        let gpuRendererJS = hasGPU ? jsString(gpu.renderer) : "null"
+        let gpuTextureJS = hasGPU ? String(gpu.maxTextureSize) : "null"
+        let gpuRenderbufferJS = hasGPU ? String(gpu.maxRenderbufferSize) : "null"
+        let gpuViewportJS = hasGPU ? String(gpu.maxViewport) : "null"
+        let gpuVertexJS = hasGPU ? String(gpu.vertexUniforms) : "null"
+        let gpuFragmentJS = hasGPU ? String(gpu.fragmentUniforms) : "null"
+        let gpuTextureUnitsJS = hasGPU ? String(gpu.textureUnits) : "null"
+        let gpuCubeJS = hasGPU ? String(gpu.cubeMapSize) : "null"
         let watchJS = watch ? "true" : "false"
         return """
         (function () {
@@ -454,6 +214,17 @@ enum Fingerprint {
             var language = \(languageJS);
             var zone = \(zoneJS);
             var cores = \(coresJS);
+            var textShift = \(shiftJS);
+            var latency = \(latencyJS);
+            var gpuVendor = \(gpuVendorJS);
+            var gpuRenderer = \(gpuRendererJS);
+            var gpuTexture = \(gpuTextureJS);
+            var gpuRenderbuffer = \(gpuRenderbufferJS);
+            var gpuViewport = \(gpuViewportJS);
+            var gpuVertex = \(gpuVertexJS);
+            var gpuFragment = \(gpuFragmentJS);
+            var gpuTextureUnits = \(gpuTextureUnitsJS);
+            var gpuCube = \(gpuCubeJS);
             var watch = \(watchJS);
             var fakes = new WeakMap();
             var shape = function (body) { return { call() { return body.apply(this, arguments); } }.call; };
@@ -470,6 +241,221 @@ enum Fingerprint {
               try {
                 var getter = mask(function () { return value; }, "get " + name);
                 Object.defineProperty(target, name, { get: getter, configurable: true, enumerable: true });
+                return true;
+              } catch (e) { return false; }
+            };
+            var mark = function (fn, layer) {
+              try { Object.defineProperty(fn, "__celluSealLayer", { value: layer, configurable: true }); } catch (e) {}
+              return fn;
+            };
+            var marked = function (fn, layer) {
+              try { return typeof fn === "function" && fn.__celluSealLayer === layer; } catch (e) { return false; }
+            };
+            var textNames = ["width", "actualBoundingBoxLeft", "actualBoundingBoxRight",
+                             "actualBoundingBoxAscent", "actualBoundingBoxDescent",
+                             "fontBoundingBoxAscent", "fontBoundingBoxDescent"];
+            var textOK = function () {
+              try {
+                var proto = (typeof W.TextMetrics === "function" && W.TextMetrics.prototype) ? W.TextMetrics.prototype : null;
+                if (!proto) { return true; }
+                for (var i = 0; i < textNames.length; i += 1) {
+                  var descriptor = Object.getOwnPropertyDescriptor(proto, textNames[i]);
+                  if (descriptor && typeof descriptor.get === "function" && !marked(descriptor.get, "text")) { return false; }
+                }
+                return true;
+              } catch (e) { return false; }
+            };
+            var repairText = function () {
+              try {
+                var proto = (typeof W.TextMetrics === "function" && W.TextMetrics.prototype) ? W.TextMetrics.prototype : null;
+                if (!proto) { return; }
+                for (var i = 0; i < textNames.length; i += 1) {
+                  (function (name) {
+                    var descriptor = Object.getOwnPropertyDescriptor(proto, name);
+                    if (!descriptor || typeof descriptor.get !== "function") { return; }
+                    if (marked(descriptor.get, "text")) { return; }
+                    var base = descriptor.get;
+                    var wrapped = mark(mask(function () {
+                      var value = base.call(this);
+                      if (typeof value !== "number" || !isFinite(value)) { return value; }
+                      return value * (1 + textShift);
+                    }, "get " + name), "text");
+                    Object.defineProperty(proto, name, { get: wrapped, configurable: true, enumerable: descriptor.enumerable });
+                  })(textNames[i]);
+                }
+              } catch (e) {}
+            };
+            var installFont = function (win) {
+              try {
+                if (!win) { return; }
+                var Span = win.HTMLSpanElement;
+                var ElementProto = win.Element && win.Element.prototype;
+                if (!Span || !ElementProto || typeof ElementProto.getBoundingClientRect !== "function") { return; }
+                var own = Object.getOwnPropertyDescriptor(Span.prototype, "getBoundingClientRect");
+                if (own && marked(own.value, "font")) { return; }
+                var nativeRect = ElementProto.getBoundingClientRect;
+                var Rect = win.DOMRect;
+                var rect = mark(mask(function () {
+                  var box = nativeRect.apply(this, arguments);
+                  try {
+                    var width = box.width * (1 + textShift);
+                    var height = box.height * (1 + textShift);
+                    if (typeof Rect === "function") { return new Rect(box.x, box.y, width, height); }
+                    return { x: box.x, y: box.y, width: width, height: height,
+                             top: box.top, left: box.left, right: box.left + width, bottom: box.top + height };
+                  } catch (e) { return box; }
+                }, "getBoundingClientRect"), "font");
+                Object.defineProperty(Span.prototype, "getBoundingClientRect", {
+                  value: rect, writable: true, enumerable: true, configurable: true
+                });
+              } catch (e) {}
+            };
+            var installFontFrames = function () {
+              try {
+                var frameProto = (typeof W.HTMLIFrameElement === "function") ? W.HTMLIFrameElement.prototype : null;
+                if (!frameProto) { return; }
+                var names = ["contentWindow", "contentDocument"];
+                for (var i = 0; i < names.length; i += 1) {
+                  (function (name) {
+                    var descriptor = null;
+                    var node = frameProto;
+                    while (node && !descriptor) {
+                      descriptor = Object.getOwnPropertyDescriptor(node, name);
+                      if (!descriptor) { node = Object.getPrototypeOf(node); }
+                    }
+                    if (!descriptor || typeof descriptor.get !== "function") { return; }
+                    if (marked(descriptor.get, "fontFrame")) { return; }
+                    var get = descriptor.get;
+                    var wrapped = mark(mask(function () {
+                      var value = get.call(this);
+                      try { installFont(name === "contentWindow" ? value : (value && value.defaultView)); } catch (e) {}
+                      return value;
+                    }, "get " + name), "fontFrame");
+                    Object.defineProperty(frameProto, name, {
+                      get: wrapped, configurable: true, enumerable: descriptor.enumerable
+                    });
+                  })(names[i]);
+                }
+              } catch (e) {}
+            };
+            var fontOK = function () {
+              try {
+                var Span = W.HTMLSpanElement;
+                var ElementProto = W.Element && W.Element.prototype;
+                if (!Span || !ElementProto || typeof ElementProto.getBoundingClientRect !== "function") { return true; }
+                var own = Object.getOwnPropertyDescriptor(Span.prototype, "getBoundingClientRect");
+                if (!own || !marked(own.value, "font")) { return false; }
+                var frameProto = (typeof W.HTMLIFrameElement === "function") ? W.HTMLIFrameElement.prototype : null;
+                if (frameProto) {
+                  var names = ["contentWindow", "contentDocument"];
+                  for (var i = 0; i < names.length; i += 1) {
+                    var descriptor = null;
+                    var node = frameProto;
+                    while (node && !descriptor) {
+                      descriptor = Object.getOwnPropertyDescriptor(node, names[i]);
+                      if (!descriptor) { node = Object.getPrototypeOf(node); }
+                    }
+                    if (descriptor && typeof descriptor.get === "function") {
+                      var frameOwn = Object.getOwnPropertyDescriptor(frameProto, names[i]);
+                      if (!frameOwn || !marked(frameOwn.get, "fontFrame")) { return false; }
+                    }
+                  }
+                }
+                return true;
+              } catch (e) { return false; }
+            };
+            var repairLatency = function () {
+              try {
+                var proto = (typeof W.AudioContext === "function" && W.AudioContext.prototype) ? W.AudioContext.prototype : null;
+                if (!proto) { return; }
+                var own = Object.getOwnPropertyDescriptor(proto, "baseLatency");
+                if (own && marked(own.get, "latency")) { return; }
+                var descriptor = null;
+                var node = proto;
+                while (node && !descriptor) {
+                  descriptor = Object.getOwnPropertyDescriptor(node, "baseLatency");
+                  if (!descriptor) { node = Object.getPrototypeOf(node); }
+                }
+                if (!descriptor || typeof descriptor.get !== "function") { return; }
+                var getter = mark(mask(function () { return latency; }, "get baseLatency"), "latency");
+                Object.defineProperty(proto, "baseLatency", {
+                  get: getter, configurable: true, enumerable: descriptor.enumerable
+                });
+              } catch (e) {}
+            };
+            var latencyOK = function () {
+              try {
+                var proto = (typeof W.AudioContext === "function" && W.AudioContext.prototype) ? W.AudioContext.prototype : null;
+                if (!proto) { return true; }
+                var own = Object.getOwnPropertyDescriptor(proto, "baseLatency");
+                if (own && marked(own.get, "latency")) { return true; }
+                var descriptor = null;
+                var node = proto;
+                while (node && !descriptor) {
+                  descriptor = Object.getOwnPropertyDescriptor(node, "baseLatency");
+                  if (!descriptor) { node = Object.getPrototypeOf(node); }
+                }
+                if (!descriptor) { return true; }
+                return !!(own && marked(own.get, "latency"));
+              } catch (e) { return false; }
+            };
+            var gpuLimits = {
+              3379: gpuTexture,
+              34024: gpuRenderbuffer,
+              36347: gpuVertex,
+              36348: gpuFragment,
+              34930: gpuTextureUnits,
+              34076: gpuCube
+            };
+            var gpuKeep = function (native, wanted) {
+              if (typeof wanted === "string") {
+                return (typeof native === "string" && native !== "" && native !== "WebKit WebGL") ? native : wanted;
+              }
+              return (typeof native === "number" && native > 0) ? native : wanted;
+            };
+            var repairGpu = function () {
+              try {
+                var patch = function (proto) {
+                  if (!proto || typeof proto.getParameter !== "function") { return; }
+                  if (marked(proto.getParameter, "gpu")) { return; }
+                  var own = Object.getOwnPropertyDescriptor(proto, "getParameter");
+                  var base = proto.getParameter;
+                  var wrapped = mark(mask(function (parameter) {
+                    if (parameter === 37445) { return gpuKeep(base.call(this, parameter), gpuVendor); }
+                    if (parameter === 37446) { return gpuKeep(base.call(this, parameter), gpuRenderer); }
+                    if (parameter === 3386) {
+                      var nativeViewport = base.call(this, parameter);
+                      if (nativeViewport && nativeViewport.length === 2 && nativeViewport[0] > 0) { return nativeViewport; }
+                      return new Int32Array([gpuViewport, gpuViewport]);
+                    }
+                    if (Object.prototype.hasOwnProperty.call(gpuLimits, parameter)) {
+                      return gpuKeep(base.call(this, parameter), gpuLimits[parameter]);
+                    }
+                    return base.apply(this, arguments);
+                  }, "getParameter"), "gpu");
+                  if (own) {
+                    Object.defineProperty(proto, "getParameter", {
+                      value: wrapped, writable: true, configurable: true, enumerable: own.enumerable
+                    });
+                  } else {
+                    proto.getParameter = wrapped;
+                  }
+                };
+                patch(W.WebGLRenderingContext && W.WebGLRenderingContext.prototype);
+                patch(W.WebGL2RenderingContext && W.WebGL2RenderingContext.prototype);
+              } catch (e) {}
+            };
+            var gpuOK = function () {
+              try {
+                var protos = [
+                  W.WebGLRenderingContext && W.WebGLRenderingContext.prototype,
+                  W.WebGL2RenderingContext && W.WebGL2RenderingContext.prototype
+                ];
+                for (var i = 0; i < protos.length; i += 1) {
+                  var proto = protos[i];
+                  if (!proto || typeof proto.getParameter !== "function") { continue; }
+                  if (!marked(proto.getParameter, "gpu")) { return false; }
+                }
                 return true;
               } catch (e) { return false; }
             };
@@ -511,6 +497,15 @@ enum Fingerprint {
               if (cores !== null && navigator.hardwareConcurrency !== cores) {
                 fixed(Navigator.prototype, "hardwareConcurrency", cores);
               }
+              if (textShift !== null) {
+                repairText();
+                installFont(W);
+                installFontFrames();
+                repairLatency();
+              }
+              if (gpuVendor !== null) {
+                repairGpu();
+              }
               try {
                 if (location.protocol !== "file:" && W.webkit !== undefined) {
                   try { delete W.webkit; } catch (e) {}
@@ -539,6 +534,12 @@ enum Fingerprint {
                 } catch (e) { return false; }
               }
               if (cores !== null && navigator.hardwareConcurrency !== cores) { return false; }
+              if (textShift !== null) {
+                if (!textOK()) { return false; }
+                if (!fontOK()) { return false; }
+                if (!latencyOK()) { return false; }
+              }
+              if (gpuVendor !== null && !gpuOK()) { return false; }
               try {
                 if (location.protocol !== "file:" && W.webkit !== undefined) { return false; }
               } catch (e) {}
@@ -1912,12 +1913,15 @@ enum Fingerprint {
                 var descriptor = Object.getOwnPropertyDescriptor(proto, name);
                 if (!descriptor || typeof descriptor.get !== "function") { return; }
                 var get = descriptor.get;
+                if (get.__celluSealLayer === "text") { return; }
+                var wrapped = tool.mask(function () {
+                  var value = get.call(this);
+                  if (typeof value !== "number" || !isFinite(value)) { return value; }
+                  return value * (1 + shift);
+                }, "get " + name);
+                try { Object.defineProperty(wrapped, "__celluSealLayer", { value: "text", configurable: true }); } catch (e) {}
                 Object.defineProperty(proto, name, {
-                  get: tool.mask(function () {
-                    var value = get.call(this);
-                    if (typeof value !== "number" || !isFinite(value)) { return value; }
-                    return value * (1 + shift);
-                  }, "get " + name),
+                  get: wrapped,
                   configurable: true,
                   enumerable: descriptor.enumerable
                 });
@@ -1949,6 +1953,8 @@ enum Fingerprint {
                 var Span = win.HTMLSpanElement;
                 var ElementProto = win.Element && win.Element.prototype;
                 if (!Span || !ElementProto || typeof ElementProto.getBoundingClientRect !== "function") { return; }
+                var currentRect = Object.getOwnPropertyDescriptor(Span.prototype, "getBoundingClientRect");
+                if (currentRect && currentRect.value && currentRect.value.__celluSealLayer === "font") { return; }
                 var nativeRect = ElementProto.getBoundingClientRect;
                 var Rect = win.DOMRect;
                 var rect = tool.mask(function () {
@@ -1963,6 +1969,7 @@ enum Fingerprint {
                              top: box.top, left: box.left, right: box.left + width, bottom: box.top + height };
                   } catch (e) { return box; }
                 }, "getBoundingClientRect");
+                try { Object.defineProperty(rect, "__celluSealLayer", { value: "font", configurable: true }); } catch (e) {}
                 Object.defineProperty(Span.prototype, "getBoundingClientRect", {
                   value: rect, writable: true, enumerable: true, configurable: true
                 });
@@ -1980,14 +1987,17 @@ enum Fingerprint {
               }
               if (!descriptor || typeof descriptor.get !== "function") { return; }
               var get = descriptor.get;
+              if (get.__celluSealLayer === "fontFrame") { return; }
+              var wrappedFrame = tool.mask(function () {
+                var value = get.call(this);
+                try {
+                  install(name === "contentWindow" ? value : (value && value.defaultView));
+                } catch (e) {}
+                return value;
+              }, "get " + name);
+              try { Object.defineProperty(wrappedFrame, "__celluSealLayer", { value: "fontFrame", configurable: true }); } catch (e) {}
               Object.defineProperty(frameProto, name, {
-                get: tool.mask(function () {
-                  var value = get.call(this);
-                  try {
-                    install(name === "contentWindow" ? value : (value && value.defaultView));
-                  } catch (e) {}
-                  return value;
-                }, "get " + name),
+                get: wrappedFrame,
                 configurable: true,
                 enumerable: descriptor.enumerable
               });
@@ -2014,9 +2024,13 @@ enum Fingerprint {
               if (!descriptor) { node = Object.getPrototypeOf(node); }
             }
             if (!descriptor || typeof descriptor.get !== "function") { return; }
+            var own = Object.getOwnPropertyDescriptor(proto, "baseLatency");
+            if (own && own.get && own.get.__celluSealLayer === "latency") { return; }
             var latency = \(phone.audioBaseLatencyMicroseconds) / 1000000;
+            var getLatency = tool.mask(function () { return latency; }, "get baseLatency");
+            try { Object.defineProperty(getLatency, "__celluSealLayer", { value: "latency", configurable: true }); } catch (e) {}
             Object.defineProperty(proto, "baseLatency", {
-              get: tool.mask(function () { return latency; }, "get baseLatency"),
+              get: getLatency,
               configurable: true,
               enumerable: descriptor.enumerable
             });
@@ -2062,7 +2076,8 @@ enum Fingerprint {
             var patch = function (prototype) {
               if (!prototype || !prototype.getParameter) { return; }
               var getParameter = prototype.getParameter;
-              tool.replace(prototype, "getParameter", function (parameter) {
+              if (getParameter.__celluSealLayer === "gpu") { return; }
+              var wrappedGpu = tool.replace(prototype, "getParameter", function (parameter) {
                 if (parameter === 37445) { return keep(getParameter.call(this, parameter), "\(gpu.vendor)"); }
                 if (parameter === 37446) { return keep(getParameter.call(this, parameter), "\(gpu.renderer)"); }
                 if (parameter === 3386) {
@@ -2075,6 +2090,7 @@ enum Fingerprint {
                 }
                 return getParameter.apply(this, arguments);
               });
+              try { Object.defineProperty(wrappedGpu, "__celluSealLayer", { value: "gpu", configurable: true }); } catch (e) {}
             };
             patch(window.WebGLRenderingContext && WebGLRenderingContext.prototype);
             patch(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);

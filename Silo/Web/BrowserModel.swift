@@ -65,10 +65,6 @@ final class BrowserModel: NSObject, ObservableObject {
     enum Presentation {
         /// The book's whole phone: agent, screen, canvas, GPU, audio and cores.
         case spoof
-        /// The phone the book chose, on WebKit's own unmodified surfaces — the
-        /// answer a site's browser check is given, so the check is told what
-        /// this browser is instead of being shut out.
-        case agent
         /// Plain WebKit surfaces, claiming no other phone: locale and time zone
         /// only, and the agent is this device's own Safari agent rather than
         /// WebKit's in-app one, which would name the app.
@@ -172,15 +168,6 @@ final class BrowserModel: NSObject, ObservableObject {
     static var deviceAgent: String {
         UserAgentPool.deviceAgent(version: ProcessInfo.processInfo.operatingSystemVersion,
                                   iPad: UIDevice.current.userInterfaceIdiom == .pad)
-    }
-
-    /// The script that matches a presentation, so the two can never disagree.
-    private func script(for presentation: Presentation) -> String? {
-        switch presentation {
-        case .spoof: return Fingerprint.script(for: silo)
-        case .agent: return Fingerprint.agentScript(for: silo)
-        case .plain: return Fingerprint.plainScript(for: silo)
-        }
     }
 
     // MARK: - Loading
@@ -327,7 +314,7 @@ final class BrowserModel: NSObject, ObservableObject {
     /// `blocking` asks for the ad and tracker lists with the language header;
     /// only a browser check on screen, and compatibility mode, run on the
     /// header alone. The choice is separate from the presentation, so a check
-    /// that steps the book down to .agent or .plain no longer turns blocking
+    /// no longer turns blocking
     /// off on the pages the reader opens after it.
     private func compileRules(blocking: Bool, completion: @escaping () -> Void) {
         let silo = self.silo

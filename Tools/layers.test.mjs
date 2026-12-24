@@ -23,9 +23,21 @@ const forbid = (text, pattern, message) => { if (pattern.test(text)) { fail(mess
 
 // --- layers and seal --------------------------------------------------------
 need(fingerprint, /static func scriptLayers\(for silo: Silo\) -> \[String\]/, 'Fingerprint.swift has no scriptLayers');
+forbid(fingerprint, /static func script\(for silo: Silo\)/, 'Fingerprint.swift still has the old combined script builder');
+forbid(fingerprint, /static func plainScript\(for silo: Silo\)/, 'Fingerprint.swift still has the old plain builder');
+forbid(fingerprint, /static func agentScript\(for silo: Silo\)/, 'Fingerprint.swift still has the old agent builder');
+forbid(browser, /private func script\(for presentation: Presentation\)/, 'BrowserModel still has the old script(for:) dispatch');
+forbid(browser, /Fingerprint\.script\(for:|Fingerprint\.plainScript|Fingerprint\.agentScript/, 'BrowserModel still calls an old script builder');
 need(fingerprint, /static func plainLayers\(for silo: Silo\) -> \[String\]/, 'Fingerprint.swift has no plainLayers');
 need(fingerprint, /static func sealScript\(for silo: Silo, plain: Bool = false, watch: Bool = true\) -> String\?/, 'Fingerprint.swift has no sealScript');
 need(fingerprint, /private static func workerSeal\(for silo: Silo\) -> String/, 'Fingerprint.swift has no workerSeal');
+need(fingerprint, /var repairText = function \(\)/, 'seal has no text-layer repair');
+need(fingerprint, /var installFont = function \(win\)/, 'seal has no font-layer repair');
+need(fingerprint, /var repairGpu = function \(\)/, 'seal has no GPU-layer repair');
+need(fingerprint, /var repairLatency = function \(\)/, 'seal has no audio-latency repair');
+need(fingerprint, /if \(!textOK\(\)\) \{ return false; \}[\s\S]*?if \(!fontOK\(\)\) \{ return false; \}[\s\S]*?if \(!latencyOK\(\)\) \{ return false; \}/, 'seal does not check text, font and latency');
+need(fingerprint, /gpuVendor !== null && !gpuOK\(\)/, 'seal does not check the GPU layer');
+need(fingerprint, /__celluSealLayer[\s\S]*?"text"[\s\S]*?"font"[\s\S]*?"gpu"[\s\S]*?"latency"/, 'layer patches do not carry seal markers for text, font, GPU and latency');
 need(fingerprint, /static func expectedCore\(for silo: Silo\) -> \[String: Any\]/, 'Fingerprint.swift has no expectedCore');
 need(fingerprint, /static func coreProbeScript\(\) -> String/, 'Fingerprint.swift has no coreProbeScript');
 need(fingerprint, /static func repairScript\(for silo: Silo\) -> String\?/, 'Fingerprint.swift has no repairScript');
@@ -77,6 +89,7 @@ need(browser, /didFinish navigation: WKNavigation![\s\S]*?verifyPersonaAfterLoad
 need(browser, /didSameDocumentNavigation navigation: WKNavigation![\s\S]*?verifyPersonaAfterLoad\(\)/, 'didSameDocumentNavigation does not verify the persona');
 need(browser, /personaFailures > 2[\s\S]*?failClosedPersona\(\)/, 'verification does not close the page after repeated failure');
 need(browser, /private func failClosedPersona\(\)[\s\S]*?stopLoading\(\)[\s\S]*?loadHTMLString\(/, 'failClosedPersona does not replace the page');
+need(fingerprint, /static func repairScript\(for silo: Silo\) -> String\? \{\s*sealScript\(for: silo, plain: silo\.compatibilityMode, watch: false\)\s*\}/, 'repairScript re-runs the patches instead of the seal alone');
 need(browser, /Fingerprint\.repairScript\(for: self\.silo\)[\s\S]*?evaluateJavaScript\(repair\)/, 'verification does not run the repair script');
 if (failures.length === 0) { ok('the app verifies the persona after load, repairs it and closes on failure'); }
 

@@ -8,10 +8,10 @@ check() { # name, command
 }
 
 # 1. Plain page carries the Cellu's own canvas and audio.
-check "1a plainScript adds canvas and audio" \
-  "sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'canvasPatch(phone)' && sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'audioPatch(phone)' && sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'textPatch(phone)' && sed -n '/static func plainScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'let claims'"
-check "1b plain presentation still keeps the phone's agent" \
-  "grep -q 'case .plain: return Fingerprint.plainScript' Silo/Web/BrowserModel.swift"
+check "1a plain layers add canvas and audio" \
+  "sed -n '/static func plainLayers/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'canvasPatch(phone)' && sed -n '/static func plainLayers/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'audioPatch(phone)' && sed -n '/static func plainLayers/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'textPatch(phone)' && sed -n '/static func plainLayers/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'let claims'"
+check "1b plain presentation gets the layered scripts" \
+  "grep -q 'ScriptInstaller.install(on: controller, for: silo, plain: next == .plain)' Silo/Web/BrowserModel.swift && ! grep -q 'Fingerprint.plainScript' Silo/Web/BrowserModel.swift"
 
 # 2. A pulled shelf is repaired before use.
 check "2  apply(snapshot) repairs stores and identities" \
@@ -103,9 +103,9 @@ check "21h the cameras an iPhone has are listed" \
 check "21i WebGPU names no chip" \
   "grep -q \"requestAdapter'\" Silo/Web/Surface.swift"
 check "21j the bridge is hidden in every script the app builds" \
-  "test \$(grep -c 'Surface.bridge()' Silo/Web/Fingerprint.swift) -ge 3"
+  "test \$(grep -c 'Surface.bridge()' Silo/Web/Fingerprint.swift) -ge 2"
 check "21k the surface travels with the page and the check" \
-  "test \$(grep -c 'Surface.tells(darkScheme' Silo/Web/Fingerprint.swift) -ge 3"
+  "test \$(grep -c 'Surface.tells(darkScheme' Silo/Web/Fingerprint.swift) -ge 2"
 check "21l the colour habit is the Cellu's own" \
   "grep -q 'darkScheme: silo.variant % 2 == 0' Silo/Web/Fingerprint.swift"
 check "21m a patched function still reads as native" \
@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 69.5" \
-  "grep -q 'MARKETING_VERSION: \"69.5\"' project.yml"
+check "9x the app version is 70.0" \
+  "grep -q 'MARKETING_VERSION: \"70.0\"' project.yml"
 # ---- Build #109: no retired visitor ID is repeated, Cellu or Trustpilot.
 check "9d8 no retired visitor ID is repeated, Cellu or Trustpilot" \
   "grep -q 'var retiredTrustpilotIDs: \[String\]? = nil' Silo/Models/CelluLedger.swift && grep -q 'static func retireTrustpilot' Silo/Models/CelluLedger.swift && grep -q 'static func clearTrustpilot' Silo/Models/CelluLedger.swift && grep -q 'static func holds(trustpilotVisitorID' Silo/Models/CelluLedger.swift && sed -n '/static func record(_ silo: Silo)/,/^    }/p' Silo/Models/CelluLedger.swift | grep -q 'row.retiredTrustpilotIDs = rows\[index\].retiredTrustpilotIDs' && grep -q 'static func holds(visitorID' Silo/Web/SelfCheck.swift && grep -q 'private func retireIdentity(of' Silo/Store/SiloStore.swift && grep -q 'private func visitorIDIsHeld' Silo/Store/SiloStore.swift && sed -n '/func readTrustpilot(for silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'visitorIDIsHeld' && sed -n '/func readTrustpilot(for silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'giveNewIdentity(to: silo)' && sed -n '/func update(_ silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'retireIdentity(of: silo.id)' && sed -n '/func rotateUserAgent(for silo: Silo)/,/func rememberPage/p' Silo/Store/SiloStore.swift | grep -q 'retireIdentity(of: silo.id)' && sed -n '/func giveNewIdentity(to silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'VisitorLedger.retire(silo.id)'"
@@ -266,7 +266,7 @@ check "9ab the page is held until the exit is known" \
 check "9ac the persona table covers every ISO country and Kosovo" \
   "test \$(grep -c '^        \"[A-Z][A-Z]\": (' Silo/Models/ProxySettings.swift) -ge 250"
 check "9ad the leak patches run with the privacy layer off" \
-  "grep -q 'let claims = silo.antiFingerprinting || silo.deviceMode' Silo/Web/Fingerprint.swift && ! grep -q 'return clockScript' Silo/Web/Fingerprint.swift && test \$(grep -c 'Surface.bridge()' Silo/Web/Fingerprint.swift) -ge 3 && test \$(grep -c 'webRTCPatch()' Silo/Web/Fingerprint.swift) -ge 3"
+  "grep -q 'let claims = silo.antiFingerprinting || silo.deviceMode' Silo/Web/Fingerprint.swift && ! grep -q 'return clockScript' Silo/Web/Fingerprint.swift && test \$(grep -c 'Surface.bridge()' Silo/Web/Fingerprint.swift) -ge 2 && test \$(grep -c 'webRTCPatch()' Silo/Web/Fingerprint.swift) -ge 2"
 
 # ---- Build #79: nearby exits are kept and compared.
 check "9ae the probe keeps the exit ASN and the address in one form" \
@@ -283,8 +283,8 @@ check "9ai a non-web scheme opens only from a tapped link" \
   "grep -q 'navigationType == .linkActivated' Silo/Web/BrowserModel.swift"
 check "9aj blob and data workers are patched, modules are rewritten, service workers are refused" \
   "grep -q 'resolved.protocol === \"blob:\" || resolved.protocol === \"data:\"' Silo/Web/Fingerprint.swift && grep -q 'absolutize(body, url)' Silo/Web/Fingerprint.swift && grep -q 'isModule = !!(options && options.type === \"module\")' Silo/Web/Fingerprint.swift && grep -q 'Service worker registration is not available' Silo/Web/Fingerprint.swift"
-check "9ak the agent presentation claims the phone's core count" \
-  "sed -n '/static func agentScript/,/private static func workerPatch/p' Silo/Web/Fingerprint.swift | grep -q 'hardwarePatch(phone)'"
+check "9ak the layered persona claims the phone's core count" \
+  "sed -n '/static func scriptLayers/,/static func plainLayers/p' Silo/Web/Fingerprint.swift | grep -q 'hardwarePatch(phone)'"
 check "9al IPv6 exits are canonicalized before comparison" \
   "grep -q 'canonicalIPv6' Silo/Models/ProxySettings.swift && grep -q 'inet_pton(AF_INET6' Silo/Models/ProxySettings.swift && grep -q 'inet_ntop(AF_INET6' Silo/Models/ProxySettings.swift"
 check "9am the self-check page reads its own folder only" \
@@ -454,7 +454,7 @@ check "9cp the canvas and audio self-tests mirror the new batch" \
 
 # ---- Build #100: text metrics are per unit, and canvas noise is small like a phone's.
 check "9cq every page script carries this unit's text patch" \
-  "sed -n '/static func textPatch/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'TextMetrics' && test \$(grep -c 'textPatch(phone))' Silo/Web/Fingerprint.swift) -ge 7 && sed -n '/static func plainLayers/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'textPatch(phone)' && sed -n '/var workerParts/,/let workerScript/p' Silo/Web/Fingerprint.swift | grep -q 'textPatch(phone)'"
+  "sed -n '/static func textPatch/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'TextMetrics' && test \$(grep -c 'textPatch(phone)' Silo/Web/Fingerprint.swift) -ge 3 && sed -n '/static func plainLayers/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'textPatch(phone)' && sed -n '/var workerParts/,/let workerScript/p' Silo/Web/Fingerprint.swift | grep -q 'textPatch(phone)'"
 check "9cr the canvas channels choose their own move" \
   "grep -q 'green = next() < 0.5' Silo/Web/Fingerprint.swift && grep -q 'blue = next() < 0.5' Silo/Web/Fingerprint.swift && ! grep -qF 'delta + tint' Silo/Web/Fingerprint.swift && grep -qF '400 + (id * 457) % 1201' Silo/Models/UserAgentPool.swift && grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift"
 check "9cs the text self-test ships and runs in CI" \
@@ -508,7 +508,7 @@ check "9e5 another Cellu cannot match a past one on any variant detail" \
 
 # ---- Build #113: the readings a modern fingerprint agent still takes on Safari are per variant too.
 check "9e6 font preferences and audio latency carry this variant's own numbers in every script" \
-  "grep -q 'private static func fontPreferencesPatch' Silo/Web/Fingerprint.swift && grep -q 'var width = box.width \* (1 + shift)' Silo/Web/Fingerprint.swift && grep -q 'contentWindow' Silo/Web/Fingerprint.swift && grep -q 'contentDocument' Silo/Web/Fingerprint.swift && grep -q 'private static func audioBaseLatencyPatch' Silo/Web/Fingerprint.swift && grep -q 'phone.audioBaseLatencyMicroseconds) / 1000000' Silo/Web/Fingerprint.swift && test \$(grep -c 'append(fontPreferencesPatch(phone))' Silo/Web/Fingerprint.swift) -eq 5 && test \$(grep -c 'append(audioBaseLatencyPatch(phone))' Silo/Web/Fingerprint.swift) -eq 5 && grep -q 'phone.canvasDensityHundredths) / 10000' Silo/Web/Fingerprint.swift && grep -q 'phone.audioDriftBillionths) / 1000000000' Silo/Web/Fingerprint.swift && grep -q 'phone.audioGainBillionths) / 1000000000' Silo/Web/Fingerprint.swift"
+  "grep -q 'private static func fontPreferencesPatch' Silo/Web/Fingerprint.swift && grep -q 'var width = box.width \* (1 + shift)' Silo/Web/Fingerprint.swift && grep -q 'contentWindow' Silo/Web/Fingerprint.swift && grep -q 'contentDocument' Silo/Web/Fingerprint.swift && grep -q 'private static func audioBaseLatencyPatch' Silo/Web/Fingerprint.swift && grep -q 'phone.audioBaseLatencyMicroseconds) / 1000000' Silo/Web/Fingerprint.swift && test \$(grep -c 'fontPreferencesPatch(phone)' Silo/Web/Fingerprint.swift) -ge 3 && test \$(grep -c 'audioBaseLatencyPatch(phone)' Silo/Web/Fingerprint.swift) -ge 3 && grep -q 'phone.canvasDensityHundredths) / 10000' Silo/Web/Fingerprint.swift && grep -q 'phone.audioDriftBillionths) / 1000000000' Silo/Web/Fingerprint.swift && grep -q 'phone.audioGainBillionths) / 1000000000' Silo/Web/Fingerprint.swift"
 
 # ---- Build #114: independent layers, a seal script, and no fallback to the real phone.
 check "9e7 the persona is cut into independent layers and a seal script in every Cellu web view" \
@@ -517,6 +517,10 @@ check "9e8 no failed check or broken script falls back to the real phone" \
   "! grep -q 'return new Native(url, options)' Silo/Web/Fingerprint.swift && grep -q 'Worker is not available.' Silo/Web/Fingerprint.swift && sed -n '/private func stepDown/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'return false' && ! sed -n '/private func stepDown/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'present(' && ! grep -q 'agentHosts\|plainHosts' Silo/Web/BrowserModel.swift && grep -q 'verifyPersonaAfterLoad()' Silo/Web/BrowserModel.swift && grep -q 'failClosedPersona()' Silo/Web/BrowserModel.swift && grep -q 'This page was closed because the Cellu identity did not apply.' Silo/Web/BrowserModel.swift && grep -q 'closePage' Silo/Web/Fingerprint.swift && grep -q 'location.replace(\"about:blank\")' Silo/Web/Fingerprint.swift && grep -q 'Canvas is not available.' Silo/Web/Fingerprint.swift && grep -q 'Audio is not available.' Silo/Web/Fingerprint.swift && grep -q 'WebRTC is not available.' Silo/Web/Fingerprint.swift && grep -q 'window.stop()' Silo/Web/Surface.swift"
 check "9e9 the layer and fail-closed self-test ships and runs in CI" \
   "test -f Tools/layers.test.mjs && grep -q 'Tools/layers.test.mjs' .github/workflows/ios.yml"
+check "9ea the old combined script builders are gone and the layered scripts are the only source" \
+  "! grep -q 'static func script(for' Silo/Web/Fingerprint.swift && ! grep -q 'static func plainScript' Silo/Web/Fingerprint.swift && ! grep -q 'static func agentScript' Silo/Web/Fingerprint.swift && ! grep -q 'private func script(for' Silo/Web/BrowserModel.swift && ! grep -q 'Fingerprint.script(for:' Silo/Web/BrowserModel.swift Silo/Store/TrustpilotReader.swift Silo/Store/CelluSiteStorageRunner.swift Silo/Web/SelfCheck.swift && ! grep -q 'Fingerprint.plainScript\|Fingerprint.agentScript' Silo/Web/BrowserModel.swift && sed -n '/static func repairScript/,/^    }/p' Silo/Web/Fingerprint.swift | grep -q 'sealScript(for: silo, plain: silo.compatibilityMode, watch: false)'"
+check "9eb the seal checks and repairs the text, font, GPU and audio-latency layers too" \
+  "sed -n '/static func sealScript/,/private static func workerSeal/p' Silo/Web/Fingerprint.swift | grep -q 'repairText()' && sed -n '/static func sealScript/,/private static func workerSeal/p' Silo/Web/Fingerprint.swift | grep -q 'installFont(W)' && sed -n '/static func sealScript/,/private static func workerSeal/p' Silo/Web/Fingerprint.swift | grep -q 'repairGpu()' && sed -n '/static func sealScript/,/private static func workerSeal/p' Silo/Web/Fingerprint.swift | grep -q 'repairLatency()' && sed -n '/static func sealScript/,/private static func workerSeal/p' Silo/Web/Fingerprint.swift | grep -q 'textOK()' && sed -n '/static func sealScript/,/private static func workerSeal/p' Silo/Web/Fingerprint.swift | grep -q 'fontOK()' && sed -n '/static func sealScript/,/private static func workerSeal/p' Silo/Web/Fingerprint.swift | grep -q 'gpuOK()' && sed -n '/static func sealScript/,/private static func workerSeal/p' Silo/Web/Fingerprint.swift | grep -q 'latencyOK()' && grep -q '__celluSealLayer' Silo/Web/Fingerprint.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
