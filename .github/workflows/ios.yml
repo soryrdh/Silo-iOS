@@ -80,6 +80,13 @@ jobs:
       - name: Check no two variants share text metrics
         run: node Tools/text.test.mjs
 
+      # Build #113: every scalar of the pool is its own. Storage used to repeat
+      # every 38 ids, canvas density every 13, audio drift every 40; this proves
+      # all 988 variants carry distinct values and distinct pairs, and that the
+      # font-preferences and audio-latency patches are in every script.
+      - name: Check every variant of the pool is unique
+        run: node Tools/variants.test.mjs
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

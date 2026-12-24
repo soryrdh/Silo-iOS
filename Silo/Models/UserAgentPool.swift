@@ -68,10 +68,11 @@ enum UserAgentPool {
         let canvasSeed: Int
         /// Starting value of this phone's audio analyser noise.
         let audioSeed: Int
-        /// How many of every hundred canvas pixels this unit shifts. Held as a
-        /// whole number, so the script divides it and no decimal separator of a
-        /// locale ever reaches a page.
-        let canvasDensityPercent: Int
+        /// How many hundredths of a percent of canvas pixels this unit shifts:
+        /// 400 to 1600 is 4.00% to 16.00% (build #113). Held as a whole number,
+        /// so the script divides it and no decimal separator of a locale ever
+        /// reaches a page, and every variant has its own value.
+        let canvasDensityHundredths: Int
         /// How many steps of one it shifts them by.
         let canvasStep: Int
         /// How much extra the green and blue channels of a shifted pixel move,
@@ -84,13 +85,20 @@ enum UserAgentPool {
         /// iPhone do not answer with the same font measurements. Held as whole
         /// numbers, so no decimal separator of a locale ever reaches a page.
         let textShiftBillionths: Int
-        /// How far this unit's audio floats drift, in millionths.
-        let audioDriftMillionths: Int
-        /// How much this unit's whole rendered audio is scaled, in millionths:
-        /// the compressor of one phone is a little louder than the next one's,
-        /// and a page's audio hash is read from the buffer it renders. Spread
-        /// over ±8% so no two variants of the pool share an audio reading.
-        let audioGainMillionths: Int
+        /// How far this unit's audio floats drift, in billionths (a thousandth
+        /// of a millionth): 5,000 to 44,018 is 5 to 44.018 millionths
+        /// (build #113). Held as a whole number, and every variant has its own
+        /// value.
+        let audioDriftBillionths: Int
+        /// How much this unit's whole rendered audio is scaled, in billionths
+        /// (a thousandth of a millionth): -100,000 to +100,002 is -100 to
+        /// +100.002 millionths (build #113). Every variant has its own value.
+        let audioGainBillionths: Int
+        /// `AudioContext.baseLatency` in microseconds: 5,000 to 20,012
+        /// (build #113). The audio buffer a phone reports differs by a few
+        /// microseconds between units and a fingerprint agent reads it; every
+        /// variant has its own value.
+        let audioBaseLatencyMicroseconds: Int
         /// How full this unit's disk was when its book was made, in whole
         /// gigabytes: the share taken off the space a page is told it may use.
         /// Two phones of one model differ here by how much their owner has put
@@ -378,25 +386,25 @@ enum UserAgentPool {
         return DeviceProfile(width: base.width, height: base.height, scale: base.scale, cores: base.cores,
                              canvasSeed: canvasSeed(forVariantID: id),
                              audioSeed: audioSeed(forVariantID: id),
-                             canvasDensityPercent: density(forVariant: id),
+                             canvasDensityHundredths: density(forVariant: id),
                              canvasStep: step(forVariant: id),
                              canvasTint: tint(forVariant: id),
                              textShiftBillionths: textShift(forVariant: id),
-                             audioDriftMillionths: drift(forVariant: id),
-                             audioGainMillionths: audioGain(forVariantID: id),
+                             audioDriftBillionths: drift(forVariant: id),
+                             audioGainBillionths: audioGain(forVariantID: id),
+                             audioBaseLatencyMicroseconds: baseLatency(forVariantID: id),
                              storageOffsetGB: storageOffset(forVariant: id),
                              storageFillMegabytesPerDay: storageFill(forVariant: id),
                              gpu: base.gpu)
     }
 
-    /// How much of a readback this unit shifts: **4% to 16%**, a different share
-    /// for every number in the pool, not for every slot of a phone. Build #100
-    /// turns the noise down to what a real panel shows: the batch before it
-    /// moved 42% to 95% of the picture, which was a haze no phone produces. The
-    /// density now walks by 47 over 13 values; distinctness comes from the
-    /// sequence, not from the share of pixels moved.
+    /// How much of a readback this unit shifts: **4.00% to 16.00%**, walked by
+    /// 457 over 1,201 values of one hundredth of a percent (build #113; build
+    /// #100 had 13 whole-percent values, so 76 variants shared one share). The
+    /// 1,201 is prime and larger than the pool, so all 988 variants have their
+    /// own density, and every variant's canvas strength triple is different.
     private static func density(forVariant id: Int) -> Int {
-        4 + (id * 47) % 13
+        400 + (id * 457) % 1201
     }
 
     /// **One to three steps**, cycling with the number (build #100, was seven
@@ -426,39 +434,45 @@ enum UserAgentPool {
         -200000 + (id * 405) % 400001
     }
 
-    /// The audio drift: 5 to 44 millionths per sample, in forty steps over the
-    /// pool, walked by 13 (build #99, was 4 to 43 by 7). The drift follows the
-    /// whole-pool number, not the slot alone.
+    /// The audio drift: 5 to 44.018 millionths per sample, held in billionths
+    /// and walked by 13,007 over 39,019 values (build #113; build #99 had 40
+    /// whole-millionth values, so 25 variants shared one drift). The 39,019 is
+    /// prime, so all 988 variants have their own drift.
     private static func drift(forVariant id: Int) -> Int {
-        5 + (id * 13) % 40
+        5_000 + (id * 13_007) % 39_019
     }
 
-    /// How much this unit's rendered audio is scaled: -100 to +100 millionths,
-    /// a hundredth of a percent either way. Build #58 held ±30%, which gave
-    /// every variant its own sum but was a spread no real phone produces: real
-    /// iPhones differ here only in the low digits, so a sum 30% off read as an
-    /// edited browser rather than a device (build 92). The seed and the drift
-    /// already give every variant its own sum; the gain only keeps neighbours
-    /// apart. Held as whole millionths, so no decimal separator of a locale
-    /// ever reaches a page.
+    /// How much this unit's rendered audio is scaled: -100 to +100.002
+    /// millionths, a hundredth of a percent either way. Held in billionths and
+    /// walked by 9,301 over 200,003 values (build #113; build #100 held whole
+    /// millionths over 201 values, so 5 variants shared one gain). The 200,003
+    /// is prime, so all 988 variants have their own gain, and no decimal
+    /// separator of a locale ever reaches a page.
     private static func audioGain(forVariantID id: Int) -> Int {
-        -100 + (id * 7) % 201
+        -100_000 + (id * 9_301) % 200_003
     }
 
-    /// How full this unit's disk reads: 5 GB to 42 GB, walked by 9 over 38
-    /// values (build #99, was 4 to 42 by 7), from the whole variant number, not
-    /// from its slot alone: two Cellus on different phones but with the same
-    /// slot never share one starting figure. That is what one of these phones
-    /// holds in photos, apps and messages.
+    /// `AudioContext.baseLatency` in microseconds: 5,000 to 20,012, walked by
+    /// 4,001 over 15,013 values (build #113). The 15,013 is prime, so all 988
+    /// variants answer with their own latency; a fingerprint agent hashes it.
+    private static func baseLatency(forVariantID id: Int) -> Int {
+        5_000 + (id * 4_001) % 15_013
+    }
+
+    /// How full this unit's disk reads: 5 GB to 93 GB, walked by 9 over 89
+    /// values, from the whole variant number (build #113; build #99 had 38
+    /// values, so the storage pair repeated every 38 ids). 89 is prime, so the
+    /// starting figure of every slot of a phone is different.
     private static func storageOffset(forVariant id: Int) -> Int {
-        5 + (id * 9) % 38
+        5 + (id * 9) % 89
     }
 
-    /// What this unit takes in each day: 11 to 29 MB, walked by 13 over 19
-    /// values (build #99, was 10 to 29 by 11), from the whole variant number,
-    /// not from its slot alone.
+    /// What this unit takes in each day: 11 to 47 MB, walked by 13 over 37
+    /// values, from the whole variant number (build #113; build #99 had 19
+    /// values). 37 is prime and shares no factor with 89, so the pair (offset,
+    /// fill) is different for all 988 variants.
     private static func storageFill(forVariant id: Int) -> Int {
-        11 + (id * 13) % 19
+        11 + (id * 13) % 37
     }
 
     /// The space this unit has used, in bytes, as of `now`: the share it held
@@ -602,10 +616,11 @@ enum UserAgentPool {
                      profile: DeviceProfile(width: width, height: height, scale: scale, cores: cores,
                                             canvasSeed: seed(agent, "canvas", 100_003),
                                             audioSeed: seed(agent, "audio", 100_003),
-                                            canvasDensityPercent: 52, canvasStep: 5, canvasTint: 0,
+                                            canvasDensityHundredths: 520, canvasStep: 5, canvasTint: 0,
                                             textShiftBillionths: 0,
-                                            audioDriftMillionths: 2,
-                                            audioGainMillionths: 0,
+                                            audioDriftBillionths: 2_000,
+                                            audioGainBillionths: 0,
+                                            audioBaseLatencyMicroseconds: 10_000,
                                             storageOffsetGB: 0, storageFillMegabytesPerDay: 0,
                                             gpu: appleGPU))
     }

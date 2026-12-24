@@ -26,7 +26,7 @@ const slots = 26;
 const entries = 38;
 const total = slots * entries;
 const seedOf = (id) => 2_000 + id;
-const densityOf = (id) => 4 + (id * 47) % 13;
+const densityOf = (id) => 400 + (id * 457) % 1201;
 const stepOf = (id) => 1 + (id * 23) % 3;
 const tintOf = (id) => (id * 37) % 3;
 
@@ -37,7 +37,7 @@ const ok = (m) => console.log('ok   ' + m);
 const pool = fs.readFileSync('Silo/Models/UserAgentPool.swift', 'utf8');
 const expects = [
   ['canvas seed', /canvasSeed\(forVariantID id: Int\) -> Int \{ 2_000 \+ id \}/],
-  ['density', /4 \+ \(id \* 47\) % 13/],
+  ['density', /400 \+ \(id \* 457\) % 1201/],
   ['step cycle', /1 \+ \(id \* 23\) % 3/],
   ['tint cycle', /\(id \* 37\) % 3/],
   ['variants per entry', /variantsPerEntry = 26/]
@@ -191,7 +191,7 @@ function install(id) {
   const world = makeWorld();
   const code = '(function (tool, window, document, HTMLCanvasElement, CanvasRenderingContext2D) {\n' + literal
     .replace('\\(phone.canvasSeed)', String(seedOf(id)))
-    .replace('\\(phone.canvasDensityPercent)', String(densityOf(id)))
+    .replace('\\(phone.canvasDensityHundredths)', String(densityOf(id)))
     .replace('\\(phone.canvasStep)', String(stepOf(id)))
     .replace('\\(phone.canvasTint)', String(tintOf(id)))
     + '\n})';

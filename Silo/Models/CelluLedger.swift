@@ -35,11 +35,17 @@ enum CelluLedger {
         var storageID: String
         var canvasSeed: Int
         var canvasDensityPercent: Int
+        // Exact per-variant values (build #113). Optional so rows written by
+        // earlier builds still decode; the fields above stay as rounded copies.
+        var canvasDensityHundredths: Int? = nil
         var canvasStep: Int
         var canvasTint: Int
         var audioSeed: Int
         var audioDriftMillionths: Int
+        var audioDriftBillionths: Int? = nil
         var audioGainMillionths: Int
+        var audioGainBillionths: Int? = nil
+        var audioBaseLatencyMicroseconds: Int? = nil
         var textShiftBillionths: Int
         // The rest of the phone's fingerprint: screen, cores, GPU and storage.
         // Optional so rows written by earlier builds still decode.
@@ -215,16 +221,23 @@ enum CelluLedger {
         for row in load() where row.siloID != key {
             let past = "past Cellu \(row.name)"
             if row.variantID == silo.variantID { shared.append("variant with \(past)") }
+            let rowDensity = row.canvasDensityHundredths ?? row.canvasDensityPercent * 100
             if row.canvasSeed == profile.canvasSeed
-                && row.canvasDensityPercent == profile.canvasDensityPercent
+                && rowDensity == profile.canvasDensityHundredths
                 && row.canvasStep == profile.canvasStep
                 && row.canvasTint == profile.canvasTint {
                 shared.append("canvas with \(past)")
             }
+            let rowDrift = row.audioDriftBillionths ?? row.audioDriftMillionths * 1000
+            let rowGain = row.audioGainBillionths ?? row.audioGainMillionths * 1000
             if row.audioSeed == profile.audioSeed
-                && row.audioDriftMillionths == profile.audioDriftMillionths
-                && row.audioGainMillionths == profile.audioGainMillionths {
+                && rowDrift == profile.audioDriftBillionths
+                && rowGain == profile.audioGainBillionths {
                 shared.append("audio with \(past)")
+            }
+            if let latency = row.audioBaseLatencyMicroseconds,
+               latency == profile.audioBaseLatencyMicroseconds {
+                shared.append("audio latency with \(past)")
             }
             if row.textShiftBillionths == profile.textShiftBillionths {
                 shared.append("text metrics with \(past)")
@@ -265,12 +278,16 @@ enum CelluLedger {
                    deviceID: silo.deviceIdentifier,
                    storageID: silo.storageID.uuidString,
                    canvasSeed: profile.canvasSeed,
-                   canvasDensityPercent: profile.canvasDensityPercent,
+                   canvasDensityPercent: profile.canvasDensityHundredths / 100,
+                   canvasDensityHundredths: profile.canvasDensityHundredths,
                    canvasStep: profile.canvasStep,
                    canvasTint: profile.canvasTint,
                    audioSeed: profile.audioSeed,
-                   audioDriftMillionths: profile.audioDriftMillionths,
-                   audioGainMillionths: profile.audioGainMillionths,
+                   audioDriftMillionths: profile.audioDriftBillionths / 1000,
+                   audioDriftBillionths: profile.audioDriftBillionths,
+                   audioGainMillionths: profile.audioGainBillionths / 1000,
+                   audioGainBillionths: profile.audioGainBillionths,
+                   audioBaseLatencyMicroseconds: profile.audioBaseLatencyMicroseconds,
                    textShiftBillionths: profile.textShiftBillionths,
                    width: profile.width,
                    height: profile.height,

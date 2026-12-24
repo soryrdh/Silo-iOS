@@ -67,8 +67,10 @@ enum Fingerprint {
                 let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
                 parts.append(canvasPatch(phone))
                 parts.append(textPatch(phone))
+                parts.append(fontPreferencesPatch(phone))
                 parts.append(gpuPatch(phone))
                 parts.append(audioPatch(phone))
+                parts.append(audioBaseLatencyPatch(phone))
                 parts.append(hardwarePatch(phone))
                 parts.append(storagePatch(phone, created: silo.createdAt))
             } else if silo.deviceMode && claims {
@@ -81,7 +83,9 @@ enum Fingerprint {
                 let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
                 parts.append(canvasPatch(phone))
                 parts.append(textPatch(phone))
+                parts.append(fontPreferencesPatch(phone))
                 parts.append(audioPatch(phone))
+                parts.append(audioBaseLatencyPatch(phone))
             }
 
             // Hardening answers as the phone this page is told about answers. A
@@ -177,7 +181,9 @@ enum Fingerprint {
         if claims {
             parts.append(canvasPatch(phone))
             parts.append(textPatch(phone))
+            parts.append(fontPreferencesPatch(phone))
             parts.append(audioPatch(phone))
+            parts.append(audioBaseLatencyPatch(phone))
             // A memory-only Cellu meets a bot wall too, and its store answers
             // the free-space question with a quota of zero unless the answer is
             // patched (build #62). Nothing about the phone is claimed here:
@@ -237,8 +243,10 @@ enum Fingerprint {
             let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
             parts.append(canvasPatch(phone))
             parts.append(textPatch(phone))
+            parts.append(fontPreferencesPatch(phone))
             parts.append(gpuPatch(phone))
             parts.append(audioPatch(phone))
+            parts.append(audioBaseLatencyPatch(phone))
             parts.append(hardwarePatch(phone))
             parts.append(storagePatch(phone, created: silo.createdAt))
         } else if silo.deviceMode && claims {
@@ -248,7 +256,9 @@ enum Fingerprint {
             let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
             parts.append(canvasPatch(phone))
             parts.append(textPatch(phone))
+            parts.append(fontPreferencesPatch(phone))
             parts.append(audioPatch(phone))
+            parts.append(audioBaseLatencyPatch(phone))
         }
         // A browser check is where the address behind the proxy is most likely
         // to be read out of ICE, so the guard travels with it.
@@ -1346,7 +1356,7 @@ enum Fingerprint {
             };
             var start = mix(seed) || 1;
             var state = start;
-            var density = \(phone.canvasDensityPercent) / 100;
+            var density = \(phone.canvasDensityHundredths) / 10000;
             var delta = \(phone.canvasStep);
             var tint = \(phone.canvasTint);
             var next = function () {
@@ -1555,6 +1565,103 @@ enum Fingerprint {
         """
     }
 
+    /// Text in the page is measured by two routes: canvas `measureText`, which
+    /// `textPatch` scales, and a span's box in the DOM, which a fingerprint
+    /// agent hashes as its font preferences (build #113). The same tiny shift
+    /// is put on a span's rectangle, so every variant answers that reading with
+    /// its own numbers while the font list stays the phone's real one. Fingerprint
+    /// scripts measure those spans inside a hidden same-origin iframe, so the
+    /// frame's own window gets the same patch when the page reads it (build
+    /// #113). Only spans are touched, so ordinary layout is left alone.
+    private static func fontPreferencesPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
+        """
+        (function () {
+          try {
+            var shift = \(phone.textShiftBillionths) / 1000000000;
+            var marked = new WeakSet();
+            var install = function (win) {
+              try {
+                if (!win || marked.has(win)) { return; }
+                marked.add(win);
+                var Span = win.HTMLSpanElement;
+                var ElementProto = win.Element && win.Element.prototype;
+                if (!Span || !ElementProto || typeof ElementProto.getBoundingClientRect !== "function") { return; }
+                var nativeRect = ElementProto.getBoundingClientRect;
+                var Rect = win.DOMRect;
+                var rect = tool.mask(function () {
+                  var box = nativeRect.apply(this, arguments);
+                  try {
+                    var width = box.width * (1 + shift);
+                    var height = box.height * (1 + shift);
+                    if (typeof Rect === "function") {
+                      return new Rect(box.x, box.y, width, height);
+                    }
+                    return { x: box.x, y: box.y, width: width, height: height,
+                             top: box.top, left: box.left, right: box.left + width, bottom: box.top + height };
+                  } catch (e) { return box; }
+                }, "getBoundingClientRect");
+                Object.defineProperty(Span.prototype, "getBoundingClientRect", {
+                  value: rect, writable: true, enumerable: true, configurable: true
+                });
+              } catch (e) {}
+            };
+            install(window);
+            var frameProto = (typeof HTMLIFrameElement === "function") ? HTMLIFrameElement.prototype : null;
+            if (!frameProto) { return; }
+            ["contentWindow", "contentDocument"].forEach(function (name) {
+              var descriptor = null;
+              var node = frameProto;
+              while (node && !descriptor) {
+                descriptor = Object.getOwnPropertyDescriptor(node, name);
+                if (!descriptor) { node = Object.getPrototypeOf(node); }
+              }
+              if (!descriptor || typeof descriptor.get !== "function") { return; }
+              var get = descriptor.get;
+              Object.defineProperty(frameProto, name, {
+                get: tool.mask(function () {
+                  var value = get.call(this);
+                  try {
+                    install(name === "contentWindow" ? value : (value && value.defaultView));
+                  } catch (e) {}
+                  return value;
+                }, "get " + name),
+                configurable: true,
+                enumerable: descriptor.enumerable
+              });
+            });
+          } catch (e) {}
+        })();
+        """
+    }
+
+    /// The audio buffer latency a page reads from `AudioContext.baseLatency`
+    /// differs a few microseconds between phones, and a fingerprint agent hashes
+    /// it. Every variant answers with its own value (build #113), so two Cellus
+    /// stay apart even where canvas and audio readback are skipped.
+    private static func audioBaseLatencyPatch(_ phone: UserAgentPool.DeviceProfile) -> String {
+        """
+        (function () {
+          try {
+            var proto = (typeof AudioContext === "function" && AudioContext.prototype) ? AudioContext.prototype : null;
+            if (!proto) { return; }
+            var descriptor = null;
+            var node = proto;
+            while (node && !descriptor) {
+              descriptor = Object.getOwnPropertyDescriptor(node, "baseLatency");
+              if (!descriptor) { node = Object.getPrototypeOf(node); }
+            }
+            if (!descriptor || typeof descriptor.get !== "function") { return; }
+            var latency = \(phone.audioBaseLatencyMicroseconds) / 1000000;
+            Object.defineProperty(proto, "baseLatency", {
+              get: tool.mask(function () { return latency; }, "get baseLatency"),
+              configurable: true,
+              enumerable: descriptor.enumerable
+            });
+          } catch (e) {}
+        })();
+        """
+    }
+
     /// What WebKit reports about the GPU behind the phone the agent names. iOS
     /// answers the debug-renderer query with the same two constants on every
     /// iPhone — "Apple Inc." and "Apple GPU" — and keeps the extension that
@@ -1639,8 +1746,8 @@ enum Fingerprint {
         (function () {
           try {
             var seed = \(phone.audioSeed);
-            var drift = \(phone.audioDriftMillionths) / 1000000;
-            var gain = \(phone.audioGainMillionths) / 1000000;
+            var drift = \(phone.audioDriftBillionths) / 1000000000;
+            var gain = \(phone.audioGainBillionths) / 1000000000;
             // The same 32-bit xorshift the canvas patch uses, for the same
             // reason: a linear congruential step on a double rounds its low bits
             // away and drops every seed onto one short cycle. See canvasPatch.

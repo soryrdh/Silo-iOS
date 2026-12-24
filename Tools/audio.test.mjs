@@ -36,8 +36,8 @@ const slots = 26;
 const entries = 38;
 const total = slots * entries;
 const seedOf = (id) => 4_000_000 + ((id * 18_913) % 4_000_000);
-const gainOf = (id) => -100 + ((id * 7) % 201);
-const driftOf = (id) => 5 + ((id * 13) % 40);
+const gainOf = (id) => -100_000 + ((id * 9_301) % 200_003);
+const driftOf = (id) => 5_000 + ((id * 13_007) % 39_019);
 
 const failures = [];
 const fail = (message) => { failures.push(message); console.error('FAIL ' + message); };
@@ -47,9 +47,10 @@ const ok = (message) => console.log('ok   ' + message);
 const pool = fs.readFileSync('Silo/Models/UserAgentPool.swift', 'utf8');
 const expects = [
   ['seed walk', /\(id \* 18_913\) % 4_000_000/],
-  ['gain range', /-100 \+ \(id \* 7\) % 201/],
-  ['gain tiny', /private static func audioGain\(forVariantID id: Int\) -> Int \{\s*-100 \+ \(id \* 7\) % 201/],
-  ['drift steps', /\(id \* 13\) % 40/],
+  ['gain range', /-100_000 \+ \(id \* 9_301\) % 200_003/],
+  ['gain tiny', /private static func audioGain\(forVariantID id: Int\) -> Int \{\s*-100_000 \+ \(id \* 9_301\) % 200_003/],
+  ['drift steps', /\(id \* 13_007\) % 39_019/],
+  ['base latency', /5_000 \+ \(id \* 4_001\) % 15_013/],
   ['variants per entry', /variantsPerEntry = 26/]
 ];
 for (const [name, pattern] of expects) {
@@ -176,8 +177,8 @@ function makeWorld() {
 function script(id) {
   return literal
     .replace('\\(phone.audioSeed)', String(seedOf(id)))
-    .replace('\\(phone.audioDriftMillionths)', String(driftOf(id)))
-    .replace('\\(phone.audioGainMillionths)', String(gainOf(id)));
+    .replace('\\(phone.audioDriftBillionths)', String(driftOf(id)))
+    .replace('\\(phone.audioGainBillionths)', String(gainOf(id)));
 }
 
 function install(id) {
@@ -224,8 +225,10 @@ else { ok(total + ' variants, ' + total + ' distinct audio seeds'); }
 
 const sorted = [...gains].sort((a, b) => a - b);
 const loudest = Math.max(...gains.map(Math.abs));
-if (loudest > 100) { fail('an audio gain is ' + loudest + ' millionths, past the hundredth of a percent a phone shows'); }
-else { ok('all ' + total + ' audio gains stay within ±' + loudest + ' millionths (a hundredth of a percent)'); }
+if (loudest > 100_000) { fail('an audio gain is ' + loudest + ' billionths, past the hundredth of a percent a phone shows'); }
+else { ok('all ' + total + ' audio gains stay within ±' + (loudest / 1000).toFixed(3) + ' millionths (a hundredth of a percent)'); }
+if (new Set(gains).size !== total) { fail(total + ' variants share only ' + new Set(gains).size + ' audio gains'); }
+else { ok(total + ' variants, ' + total + ' distinct audio gains'); }
 
 // --- 2 and 3. one variant, three ways of waiting ----------------------------
 const first = await viaPromise(install(0));

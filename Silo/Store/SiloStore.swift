@@ -572,7 +572,7 @@ final class SiloStore: ObservableObject {
             // tint how the colour of it shifts, and two Cellus that agree on all
             // four are the same picture.
             if worn.canvasSeed == profile.canvasSeed
-                && worn.canvasDensityPercent == profile.canvasDensityPercent
+                && worn.canvasDensityHundredths == profile.canvasDensityHundredths
                 && worn.canvasStep == profile.canvasStep
                 && worn.canvasTint == profile.canvasTint {
                 shared.append("canvas with \(other.name)")
@@ -582,14 +582,24 @@ final class SiloStore: ObservableObject {
             // moves, the gain how loud the whole render is, and a page's audio
             // hash comes from all three.
             if worn.audioSeed == profile.audioSeed
-                && worn.audioDriftMillionths == profile.audioDriftMillionths
-                && worn.audioGainMillionths == profile.audioGainMillionths {
+                && worn.audioDriftBillionths == profile.audioDriftBillionths
+                && worn.audioGainBillionths == profile.audioGainBillionths {
                 shared.append("audio with \(other.name)")
             }
+            if worn.audioBaseLatencyMicroseconds == profile.audioBaseLatencyMicroseconds {
+                shared.append("audio latency with \(other.name)")
+            }
             // The text reading is this unit's metric shift (build #100): two
-            // units that agree on it answer measureText with the same numbers.
+            // units that agree on it answer measureText and span boxes with
+            // the same numbers.
             if worn.textShiftBillionths == profile.textShiftBillionths {
                 shared.append("text metrics with \(other.name)")
+            }
+            // The storage reading is the starting figure and the daily fill
+            // together (build #113).
+            if worn.storageOffsetGB == profile.storageOffsetGB
+                && worn.storageFillMegabytesPerDay == profile.storageFillMegabytesPerDay {
+                shared.append("storage with \(other.name)")
             }
         }
         for row in VisitorLedger.load() where row.siloID != silo.id.uuidString {
