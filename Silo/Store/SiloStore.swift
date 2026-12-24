@@ -2056,6 +2056,15 @@ final class SiloStore: ObservableObject {
         notifySync()
     }
 
+    /// The home page a new Cellu starts on: the link saved in Settings >
+    /// Links (build #118). It is the same link a tapped note opens with the
+    /// Default Book's options, so both ways of making a Cellu start alike.
+    var defaultHomeURL: String {
+        let saved = defaultBookTemplate.homeURL
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return saved.isEmpty ? "https://fingerprint.com/" : saved
+    }
+
     /// Whether a tapped link builds a book that disappears when it is closed.
     func setLinksDeleteWhenClosed(_ value: Bool) {
         linksDeleteWhenClosed = value
