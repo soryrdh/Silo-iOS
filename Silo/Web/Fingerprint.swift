@@ -423,56 +423,56 @@ enum Fingerprint {
     private static func quietTemplate() -> String {
         return """
 
-(function () {
-  try {
-    var token = "__CELLU_QUIET_TOKEN__";
-    var root = typeof window !== "undefined" ? window : self;
-    var nativeToString = Function.prototype.toString;
-    var fakes = new WeakMap();
-    var mask = function (fn, name, length) {
-      try {
+        (function () {
+          try {
+            var token = "__CELLU_QUIET_TOKEN__";
+            var root = typeof window !== "undefined" ? window : self;
+            var nativeToString = Function.prototype.toString;
+            var fakes = new WeakMap();
+            var mask = function (fn, name, length) {
+              try {
         if (typeof fn !== "function") { return fn; }
         fakes.set(fn, "function " + (name || "anonymous") + "() { [native code] }");
         try { Object.defineProperty(fn, "name", { value: name || "", configurable: true }); } catch (e) {}
         if (typeof length === "number") {
           try { Object.defineProperty(fn, "length", { value: length, configurable: true }); } catch (e) {}
         }
-      } catch (e) {}
-      return fn;
-    };
-    var toString = function () {
-      try {
+              } catch (e) {}
+              return fn;
+            };
+            var toString = function () {
+              try {
         var fake = fakes.get(this);
         if (fake) { return fake; }
-      } catch (e) {}
-      return nativeToString.apply(this, arguments);
-    };
-    toString = mask(toString, "toString", 0);
-    try { fakes.set(nativeToString, "function toString() { [native code] }"); } catch (e) {}
-    try { Function.prototype.toString = toString; } catch (e) {}
-    var sockets = [];
-    var streams = [];
-    var requests = [];
-    var controllers = [];
-    var workers = [];
-    var prune = function () {
-      try {
+              } catch (e) {}
+              return nativeToString.apply(this, arguments);
+            };
+            toString = mask(toString, "toString", 0);
+            try { fakes.set(nativeToString, "function toString() { [native code] }"); } catch (e) {}
+            try { Function.prototype.toString = toString; } catch (e) {}
+            var sockets = [];
+            var streams = [];
+            var requests = [];
+            var controllers = [];
+            var workers = [];
+            var prune = function () {
+              try {
         if (sockets.length > 64) {
           sockets = sockets.filter(function (socket) { return socket.readyState === 0 || socket.readyState === 1; });
         }
-      } catch (e) {}
-      try {
+              } catch (e) {}
+              try {
         if (controllers.length > 256) {
           controllers = controllers.filter(function (ref) {
             try { return ref && (typeof ref.deref !== "function" || ref.deref()); } catch (e) { return false; }
           });
         }
-      } catch (e) {}
-    };
-    var quiet = function () {
-      var open = sockets;
-      sockets = [];
-      for (var i = 0; i < open.length; i++) {
+              } catch (e) {}
+            };
+            var quiet = function () {
+              var open = sockets;
+              sockets = [];
+              for (var i = 0; i < open.length; i++) {
         try {
           var socket = open[i];
           if (socket.readyState === 0 || socket.readyState === 1) {
@@ -481,29 +481,29 @@ enum Fingerprint {
         } catch (e) {
           try { open[i].close(); } catch (e2) {}
         }
-      }
-      var feeds = streams;
-      streams = [];
-      for (var j = 0; j < feeds.length; j++) {
+              }
+              var feeds = streams;
+              streams = [];
+              for (var j = 0; j < feeds.length; j++) {
         try { feeds[j].close(); } catch (e) {}
-      }
-      var waiting = requests;
-      requests = [];
-      for (var k = 0; k < waiting.length; k++) {
+              }
+              var waiting = requests;
+              requests = [];
+              for (var k = 0; k < waiting.length; k++) {
         try { waiting[k].abort(); } catch (e) {}
-      }
-      var pending = controllers;
-      controllers = [];
-      for (var m = 0; m < pending.length; m++) {
+              }
+              var pending = controllers;
+              controllers = [];
+              for (var m = 0; m < pending.length; m++) {
         try {
           var item = pending[m];
           var controller = item && typeof item.deref === "function" ? item.deref() : item;
           if (controller && typeof controller.abort === "function") { controller.abort(); }
         } catch (e) {}
-      }
-    };
-    var tell = function (scope) {
-      try {
+              }
+            };
+            var tell = function (scope) {
+              try {
         if (!scope) { return; }
         var frames = scope.frames;
         if (frames && typeof frames.length === "number") {
@@ -511,19 +511,19 @@ enum Fingerprint {
             try { frames[i].postMessage(token, "*"); } catch (e) {}
           }
         }
-      } catch (e) {}
-      try {
+              } catch (e) {}
+              try {
         for (var j = 0; j < workers.length; j++) {
           try { workers[j].postMessage(token); } catch (e) {}
         }
-      } catch (e) {}
-    };
-    var handle = function () {
-      quiet();
-      tell(root);
-    };
-    try {
-      if (typeof root.WebSocket === "function") {
+              } catch (e) {}
+            };
+            var handle = function () {
+              quiet();
+              tell(root);
+            };
+            try {
+              if (typeof root.WebSocket === "function") {
         var NativeWS = root.WebSocket;
         var WS = function (url, protocols) {
           var socket = arguments.length > 1 ? new NativeWS(url, protocols) : new NativeWS(url);
@@ -542,10 +542,10 @@ enum Fingerprint {
           } catch (e) {}
         }
         root.WebSocket = mask(WS, "WebSocket", 1);
-      }
-    } catch (e) {}
-    try {
-      if (typeof root.EventSource === "function") {
+              }
+            } catch (e) {}
+            try {
+              if (typeof root.EventSource === "function") {
         var NativeES = root.EventSource;
         var ES = function (url, config) {
           var source = arguments.length > 1 ? new NativeES(url, config) : new NativeES(url);
@@ -555,10 +555,10 @@ enum Fingerprint {
         ES.prototype = NativeES.prototype;
         try { Object.defineProperty(NativeES.prototype, "constructor", { value: ES, writable: true, configurable: true }); } catch (e) {}
         root.EventSource = mask(ES, "EventSource", 1);
-      }
-    } catch (e) {}
-    try {
-      if (typeof root.fetch === "function") {
+              }
+            } catch (e) {}
+            try {
+              if (typeof root.fetch === "function") {
         var nativeFetch = root.fetch;
         var quietFetch = function (input, init) {
           var controller = typeof AbortController === "function" ? new AbortController() : null;
@@ -599,10 +599,10 @@ enum Fingerprint {
           return nativeFetch.call(root, input, options);
         };
         root.fetch = mask(quietFetch, "fetch", 1);
-      }
-    } catch (e) {}
-    try {
-      if (typeof root.XMLHttpRequest === "function" && root.XMLHttpRequest.prototype) {
+              }
+            } catch (e) {}
+            try {
+              if (typeof root.XMLHttpRequest === "function" && root.XMLHttpRequest.prototype) {
         var proto = root.XMLHttpRequest.prototype;
         var nativeSend = proto.send;
         if (typeof nativeSend === "function") {
@@ -622,10 +622,10 @@ enum Fingerprint {
           mask(quietSend, "send", nativeSend.length);
           try { Object.defineProperty(proto, "send", { value: quietSend, writable: true, configurable: true, enumerable: true }); } catch (e) {}
         }
-      }
-    } catch (e) {}
-    try {
-      if (typeof root.Worker === "function") {
+              }
+            } catch (e) {}
+            try {
+              if (typeof root.Worker === "function") {
         var NativeWorker = root.Worker;
         var QW = function (url, options) {
           var worker = arguments.length > 1 ? new NativeWorker(url, options) : new NativeWorker(url);
@@ -635,10 +635,10 @@ enum Fingerprint {
         QW.prototype = NativeWorker.prototype;
         try { Object.defineProperty(NativeWorker.prototype, "constructor", { value: QW, writable: true, configurable: true }); } catch (e) {}
         root.Worker = mask(QW, "Worker", 1);
-      }
-    } catch (e) {}
-    try {
-      if (typeof root.SharedWorker === "function") {
+              }
+            } catch (e) {}
+            try {
+              if (typeof root.SharedWorker === "function") {
         var NativeShared = root.SharedWorker;
         var QS = function (url, options) {
           var shared = arguments.length > 1 ? new NativeShared(url, options) : new NativeShared(url);
@@ -647,18 +647,18 @@ enum Fingerprint {
         };
         QS.prototype = NativeShared.prototype;
         root.SharedWorker = mask(QS, "SharedWorker", 1);
-      }
-    } catch (e) {}
-    try { root.addEventListener(token, handle, false); } catch (e) {}
-    try {
-      root.addEventListener("message", function (event) {
+              }
+            } catch (e) {}
+            try { root.addEventListener(token, handle, false); } catch (e) {}
+            try {
+              root.addEventListener("message", function (event) {
         try {
           if (event && event.data === token) { handle(); }
         } catch (e) {}
-      }, false);
-    } catch (e) {}
-  } catch (e) {}
-})();
+              }, false);
+            } catch (e) {}
+          } catch (e) {}
+        })();
 
         """
     }
