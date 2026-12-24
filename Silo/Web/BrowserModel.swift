@@ -22,6 +22,9 @@ final class BrowserModel: NSObject, ObservableObject {
     private var challengeHost: String?
     private var challengeWasSeen = false
     private var challengeWatch = 0
+    /// Watches the page title for a wall that paints after the load finished,
+    /// or that changes in place without a new navigation (build #112).
+    private var titleObservation: NSKeyValueObservation?
 
     /// How long a check may sit on screen before it counts as a failure. The
     /// ladder itself re-presents and reloads up to twice, so this is longer
@@ -139,6 +142,12 @@ final class BrowserModel: NSObject, ObservableObject {
 
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
+        // A wall that paints after the load, or a check page that changes its
+        // title in place, used to be missed because the title was read only
+        // when a navigation finished (build #112).
+        titleObservation = webView.observe(\.title, options: [.new]) { [weak self] _, _ in
+            self?.titleChanged()
+        }
         // CSS answers the same colour scheme the media query patch does (build
         // 81): the app itself is always dark, so a Cellu that claimed light
         // still answered CSS with dark, and every Cellu shared that value.
@@ -161,6 +170,10 @@ final class BrowserModel: NSObject, ObservableObject {
             // `navigator.userAgent` at once, so the two cannot disagree.
             webView.customUserAgent = Self.deviceAgent
         }
+    }
+
+    deinit {
+        titleObservation?.invalidate()
     }
 
     /// What a Cellu that claims no other phone sends. It is not a spoof — this is
@@ -344,10 +357,10 @@ final class BrowserModel: NSObject, ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let sets = effective ? RuleBuilder.ruleSets(for: silo) : RuleBuilder.plainRuleSets(for: silo)
             DispatchQueue.main.async {
-                guard let self, generation == self.rulesGeneration else {
-                    completion()
-                    return
-                }
+                // A choice overtaken by a newer one is dropped, and so is its
+                // completion: loading the old target again would reload the
+                // page in the middle of a check (build #112).
+                guard let self, generation == self.rulesGeneration else { return }
                 self.install(sets, blocking: effective, generation: generation, completion: completion)
             }
         }
@@ -377,18 +390,15 @@ final class BrowserModel: NSObject, ObservableObject {
             }
         }
         group.notify(queue: .main) { [weak self] in
-            guard let self else {
-                completion()
-                return
-            }
             // A set that finishes after a newer choice was made is dropped,
-            // so a page that wants full lists never inherits the header alone.
-            if generation == self.rulesGeneration {
-                let controller = self.webView.configuration.userContentController
-                controller.removeAllContentRuleLists()
-                for list in lists { controller.add(list) }
-                self.blockingPaused = !blocking
-            }
+            // so a page that wants full lists never inherits the header alone,
+            // and its completion does not load a page the newer choice replaced
+            // (build #112).
+            guard let self, generation == self.rulesGeneration else { return }
+            let controller = self.webView.configuration.userContentController
+            controller.removeAllContentRuleLists()
+            for list in lists { controller.add(list) }
+            self.blockingPaused = !blocking
             completion()
         }
     }
@@ -625,8 +635,54 @@ final class BrowserModel: NSObject, ObservableObject {
         let ticket = challengeWatch
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.challengeTimeout) { [weak self] in
             guard let self, self.challengeWatch == ticket, self.challengeWasSeen else { return }
-            self.challengeWasSeen = false
+            // The verdict says slow, not final: the check may still clear, and
+            // the pass is reported when the real page settles (build #112).
             self.challengeVerdict = .failed
+        }
+    }
+
+    /// The title of the page changed without a new navigation: a wall that
+    /// paints after the load, or a check page that swaps itself in place
+    /// (build #112). A change while a page is still loading is left to
+    /// `didFinish`, so an empty title mid-load cannot end a check as passed.
+    private func titleChanged() {
+        guard !isFrozen, prepared, !webView.isLoading else { return }
+        updateChallengeState()
+    }
+
+    /// Names that a page carries when a browser check or a human-verification
+    /// widget is on it without a wall title or a wall header (build #112).
+    private static let checkHints = ["challenges.cloudflare.com", "turnstile", "hcaptcha",
+                                     "recaptcha", "arkoselabs", "funcaptcha", "geetest",
+                                     "captcha-delivery", "datadome", "perimeterx",
+                                     "px-cdn", "px-cloud", "fingerprintjs", "fingerprint.com"]
+
+    /// Looks for a check that never named itself in the title, the address or
+    /// a header: a script, frame or stylesheet from a known check vendor, or
+    /// the global object such a vendor's script creates. When one is found the
+    /// host is answered plainly, as a page-named wall is, and the check is
+    /// watched so its pass or fail is reported (build #112).
+    private func probeForCheck() {
+        guard !isFrozen, prepared, presentation != .plain, !silo.compatibilityMode else { return }
+        let hints = Self.checkHints.map { "'" + $0 + "'" }.joined(separator: ",")
+        let script = "(function () { try { var hints = [" + hints + "];"
+            + " var nodes = document.querySelectorAll('script[src], iframe[src], link[href]');"
+            + " for (var i = 0; i < nodes.length; i++) {"
+            + " var src = String(nodes[i].src || nodes[i].href || '').toLowerCase();"
+            + " if (!src) { continue; }"
+            + " for (var j = 0; j < hints.length; j++) { if (src.indexOf(hints[j]) !== -1) { return hints[j]; } }"
+            + " }"
+            + " var globals = ['turnstile', 'hcaptcha', 'grecaptcha', 'AWSWAFIntegration', '_pxAppId', 'ddClient'];"
+            + " for (var k = 0; k < globals.length; k++) {"
+            + " try { if (globals[k] in window && window[globals[k]]) { return globals[k]; } } catch (e) {}"
+            + " }"
+            + " } catch (e) {} return ''; })()"
+        webView.evaluateJavaScript(script) { [weak self] value, _ in
+            guard let self, let hit = value as? String, !hit.isEmpty,
+                  !self.isFrozen, self.presentation != .plain, !self.silo.compatibilityMode,
+                  let url = self.webView.url, let host = url.host?.lowercased(), !host.isEmpty else { return }
+            if !self.challengeWasSeen { self.beginChallengeWatch(host: host) }
+            self.stepDown(host: host, url: url, skipAgent: true)
         }
     }
 
@@ -686,11 +742,20 @@ extension BrowserModel: WKNavigationDelegate {
         syncState()
     }
 
+    /// A single-page app changed its address without loading a new document; a
+    /// check that appears that way is checked here as well as by the title
+    /// watch (build #112).
+    func webView(_ webView: WKWebView, didSameDocumentNavigation navigation: WKNavigation!) {
+        guard !isFrozen, prepared, !webView.isLoading else { return }
+        updateChallengeState()
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         syncState()
         isLoading = false
         recoveryReloads = 0
         updateChallengeState()
+        if !challengeSuspected { probeForCheck() }
         onPageSettled?(webView.url?.absoluteString)
     }
 

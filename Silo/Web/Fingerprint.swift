@@ -422,32 +422,58 @@ enum Fingerprint {
 
     private static func quietTemplate() -> String {
         return """
-
         (function () {
           try {
             var token = "__CELLU_QUIET_TOKEN__";
             var root = typeof window !== "undefined" ? window : self;
             var nativeToString = Function.prototype.toString;
             var fakes = new WeakMap();
+            // A patched function must not differ from a native one in its own
+            // properties (build #112): a method replacement has no own `prototype`,
+            // so it is built the same way as in the main script. A plain function
+            // expressed in JavaScript would carry `prototype` and give a check an
+            // easy way to see that the browser was edited.
+            var shape = function (body) {
+              return { call() { return body.apply(this, arguments); } }.call;
+            };
             var mask = function (fn, name, length) {
               try {
-        if (typeof fn !== "function") { return fn; }
-        fakes.set(fn, "function " + (name || "anonymous") + "() { [native code] }");
-        try { Object.defineProperty(fn, "name", { value: name || "", configurable: true }); } catch (e) {}
-        if (typeof length === "number") {
-          try { Object.defineProperty(fn, "length", { value: length, configurable: true }); } catch (e) {}
-        }
+                if (typeof fn !== "function") { return fn; }
+                var shaped = shape(fn);
+                fakes.set(shaped, "function " + (name || "anonymous") + "() { [native code] }");
+                try { Object.defineProperty(shaped, "name", { value: name || "", configurable: true }); } catch (e) {}
+                if (typeof length === "number") {
+                  try { Object.defineProperty(shaped, "length", { value: length, configurable: true }); } catch (e) {}
+                }
+                return shaped;
               } catch (e) {}
               return fn;
             };
-            var toString = function () {
+            // A constructor stays constructable, so it keeps a real function. Its
+            // prototype is the native one, read-only and hidden as a native
+            // constructor's prototype is.
+            var maskConstructor = function (fn, name, length, proto) {
               try {
-        var fake = fakes.get(this);
-        if (fake) { return fake; }
+                fakes.set(fn, "function " + (name || "anonymous") + "() { [native code] }");
+                try { Object.defineProperty(fn, "name", { value: name || "", configurable: true }); } catch (e) {}
+                if (typeof length === "number") {
+                  try { Object.defineProperty(fn, "length", { value: length, configurable: true }); } catch (e) {}
+                }
+                if (proto) {
+                  try {
+                    Object.defineProperty(fn, "prototype", { value: proto, writable: false, enumerable: false, configurable: false });
+                  } catch (e) {}
+                }
+              } catch (e) {}
+              return fn;
+            };
+            var toString = mask(function () {
+              try {
+                var fake = fakes.get(this);
+                if (fake) { return fake; }
               } catch (e) {}
               return nativeToString.apply(this, arguments);
-            };
-            toString = mask(toString, "toString", 0);
+            }, "toString", 0);
             try { fakes.set(nativeToString, "function toString() { [native code] }"); } catch (e) {}
             try { Function.prototype.toString = toString; } catch (e) {}
             var sockets = [];
@@ -457,65 +483,65 @@ enum Fingerprint {
             var workers = [];
             var prune = function () {
               try {
-        if (sockets.length > 64) {
-          sockets = sockets.filter(function (socket) { return socket.readyState === 0 || socket.readyState === 1; });
-        }
+                if (sockets.length > 64) {
+                  sockets = sockets.filter(function (socket) { return socket.readyState === 0 || socket.readyState === 1; });
+                }
               } catch (e) {}
               try {
-        if (controllers.length > 256) {
-          controllers = controllers.filter(function (ref) {
-            try { return ref && (typeof ref.deref !== "function" || ref.deref()); } catch (e) { return false; }
-          });
-        }
+                if (controllers.length > 256) {
+                  controllers = controllers.filter(function (ref) {
+                    try { return ref && (typeof ref.deref !== "function" || ref.deref()); } catch (e) { return false; }
+                  });
+                }
               } catch (e) {}
             };
             var quiet = function () {
               var open = sockets;
               sockets = [];
               for (var i = 0; i < open.length; i++) {
-        try {
-          var socket = open[i];
-          if (socket.readyState === 0 || socket.readyState === 1) {
-            socket.close(1001, "frozen");
-          }
-        } catch (e) {
-          try { open[i].close(); } catch (e2) {}
-        }
+                try {
+                  var socket = open[i];
+                  if (socket.readyState === 0 || socket.readyState === 1) {
+                    socket.close(1001, "frozen");
+                  }
+                } catch (e) {
+                  try { open[i].close(); } catch (e2) {}
+                }
               }
               var feeds = streams;
               streams = [];
               for (var j = 0; j < feeds.length; j++) {
-        try { feeds[j].close(); } catch (e) {}
+                try { feeds[j].close(); } catch (e) {}
               }
               var waiting = requests;
               requests = [];
               for (var k = 0; k < waiting.length; k++) {
-        try { waiting[k].abort(); } catch (e) {}
+                try { waiting[k].abort(); } catch (e) {}
               }
               var pending = controllers;
               controllers = [];
               for (var m = 0; m < pending.length; m++) {
-        try {
-          var item = pending[m];
-          var controller = item && typeof item.deref === "function" ? item.deref() : item;
-          if (controller && typeof controller.abort === "function") { controller.abort(); }
-        } catch (e) {}
+                try {
+                  var item = pending[m];
+                  var controller = item && typeof item.deref === "function" ? item.deref() : item;
+                  if (controller && typeof controller.abort === "function") { controller.abort(); }
+                } catch (e) {}
               }
             };
             var tell = function (scope) {
               try {
-        if (!scope) { return; }
-        var frames = scope.frames;
-        if (frames && typeof frames.length === "number") {
-          for (var i = 0; i < frames.length; i++) {
-            try { frames[i].postMessage(token, "*"); } catch (e) {}
-          }
-        }
+                if (!scope) { return; }
+                var frames = scope.frames;
+                if (frames && typeof frames.length === "number") {
+                  for (var i = 0; i < frames.length; i++) {
+                    try { frames[i].postMessage(token, "*"); } catch (e) {}
+                  }
+                }
               } catch (e) {}
               try {
-        for (var j = 0; j < workers.length; j++) {
-          try { workers[j].postMessage(token); } catch (e) {}
-        }
+                for (var j = 0; j < workers.length; j++) {
+                  try { workers[j].postMessage(token); } catch (e) {}
+                }
               } catch (e) {}
             };
             var handle = function () {
@@ -524,142 +550,141 @@ enum Fingerprint {
             };
             try {
               if (typeof root.WebSocket === "function") {
-        var NativeWS = root.WebSocket;
-        var WS = function (url, protocols) {
-          var socket = arguments.length > 1 ? new NativeWS(url, protocols) : new NativeWS(url);
-          sockets.push(socket);
-          prune();
-          return socket;
-        };
-        WS.prototype = NativeWS.prototype;
-        try { Object.defineProperty(NativeWS.prototype, "constructor", { value: WS, writable: true, configurable: true }); } catch (e) {}
-        var wsNames = ["CONNECTING", "OPEN", "CLOSING", "CLOSED"];
-        for (var w = 0; w < wsNames.length; w++) {
-          try {
-            if (typeof NativeWS[wsNames[w]] === "number") {
-              Object.defineProperty(WS, wsNames[w], { value: NativeWS[wsNames[w]], enumerable: true, writable: false, configurable: false });
-            }
-          } catch (e) {}
-        }
-        root.WebSocket = mask(WS, "WebSocket", 1);
+                var NativeWS = root.WebSocket;
+                var WS = function (url, protocols) {
+                  var socket = arguments.length > 1 ? new NativeWS(url, protocols) : new NativeWS(url);
+                  sockets.push(socket);
+                  prune();
+                  return socket;
+                };
+                maskConstructor(WS, "WebSocket", 1, NativeWS.prototype);
+                try { Object.defineProperty(NativeWS.prototype, "constructor", { value: WS, writable: true, configurable: true }); } catch (e) {}
+                var wsNames = ["CONNECTING", "OPEN", "CLOSING", "CLOSED"];
+                for (var w = 0; w < wsNames.length; w++) {
+                  try {
+                    if (typeof NativeWS[wsNames[w]] === "number") {
+                      Object.defineProperty(WS, wsNames[w], { value: NativeWS[wsNames[w]], enumerable: true, writable: false, configurable: false });
+                    }
+                  } catch (e) {}
+                }
+                root.WebSocket = WS;
               }
             } catch (e) {}
             try {
               if (typeof root.EventSource === "function") {
-        var NativeES = root.EventSource;
-        var ES = function (url, config) {
-          var source = arguments.length > 1 ? new NativeES(url, config) : new NativeES(url);
-          streams.push(source);
-          return source;
-        };
-        ES.prototype = NativeES.prototype;
-        try { Object.defineProperty(NativeES.prototype, "constructor", { value: ES, writable: true, configurable: true }); } catch (e) {}
-        root.EventSource = mask(ES, "EventSource", 1);
+                var NativeES = root.EventSource;
+                var ES = function (url, config) {
+                  var source = arguments.length > 1 ? new NativeES(url, config) : new NativeES(url);
+                  streams.push(source);
+                  return source;
+                };
+                maskConstructor(ES, "EventSource", 1, NativeES.prototype);
+                try { Object.defineProperty(NativeES.prototype, "constructor", { value: ES, writable: true, configurable: true }); } catch (e) {}
+                root.EventSource = ES;
               }
             } catch (e) {}
             try {
               if (typeof root.fetch === "function") {
-        var nativeFetch = root.fetch;
-        var quietFetch = function (input, init) {
-          var controller = typeof AbortController === "function" ? new AbortController() : null;
-          if (!controller) { return nativeFetch.apply(root, arguments); }
-          var options = {};
-          if (init && typeof init === "object") {
-            for (var key in init) {
-              try { options[key] = init[key]; } catch (e) {}
-            }
-          }
-          var ownSignal = init && typeof init === "object" ? init.signal : undefined;
-          var carriedSignal = null;
-          try {
-            if (input && typeof input === "object" && input.signal && typeof input.signal.addEventListener === "function") {
-              carriedSignal = input.signal;
-            }
-          } catch (e) {}
-          var link = function (signal) {
-            if (!signal) { return; }
-            try {
-              if (signal.aborted) {
-                controller.abort(signal.reason);
-              } else if (typeof signal.addEventListener === "function") {
-                signal.addEventListener("abort", function () {
-                  try { controller.abort(signal.reason); } catch (e) { try { controller.abort(); } catch (e2) {} }
-                });
-              }
-            } catch (e) {}
-          };
-          link(ownSignal);
-          link(carriedSignal);
-          options.signal = controller.signal;
-          try {
-            if (typeof WeakRef === "function") { controllers.push(new WeakRef(controller)); }
-            else { controllers.push(controller); }
-          } catch (e) { controllers.push(controller); }
-          prune();
-          return nativeFetch.call(root, input, options);
-        };
-        root.fetch = mask(quietFetch, "fetch", 1);
+                var nativeFetch = root.fetch;
+                var quietFetch = function (input, init) {
+                  var controller = typeof AbortController === "function" ? new AbortController() : null;
+                  if (!controller) { return nativeFetch.apply(root, arguments); }
+                  var options = {};
+                  if (init && typeof init === "object") {
+                    for (var key in init) {
+                      try { options[key] = init[key]; } catch (e) {}
+                    }
+                  }
+                  var ownSignal = init && typeof init === "object" ? init.signal : undefined;
+                  var carriedSignal = null;
+                  try {
+                    if (input && typeof input === "object" && input.signal && typeof input.signal.addEventListener === "function") {
+                      carriedSignal = input.signal;
+                    }
+                  } catch (e) {}
+                  var link = function (signal) {
+                    if (!signal) { return; }
+                    try {
+                      if (signal.aborted) {
+                        controller.abort(signal.reason);
+                      } else if (typeof signal.addEventListener === "function") {
+                        signal.addEventListener("abort", function () {
+                          try { controller.abort(signal.reason); } catch (e) { try { controller.abort(); } catch (e2) {} }
+                        });
+                      }
+                    } catch (e) {}
+                  };
+                  link(ownSignal);
+                  link(carriedSignal);
+                  options.signal = controller.signal;
+                  try {
+                    if (typeof WeakRef === "function") { controllers.push(new WeakRef(controller)); }
+                    else { controllers.push(controller); }
+                  } catch (e) { controllers.push(controller); }
+                  prune();
+                  return nativeFetch.call(root, input, options);
+                };
+                root.fetch = mask(quietFetch, "fetch", 1);
               }
             } catch (e) {}
             try {
               if (typeof root.XMLHttpRequest === "function" && root.XMLHttpRequest.prototype) {
-        var proto = root.XMLHttpRequest.prototype;
-        var nativeSend = proto.send;
-        if (typeof nativeSend === "function") {
-          var quietSend = function () {
-            var request = this;
-            try {
-              if (request && requests.indexOf(request) === -1) {
-                requests.push(request);
-                request.addEventListener("loadend", function () {
-                  var at = requests.indexOf(request);
-                  if (at !== -1) { requests.splice(at, 1); }
-                });
-              }
-            } catch (e) {}
-            return nativeSend.apply(this, arguments);
-          };
-          mask(quietSend, "send", nativeSend.length);
-          try { Object.defineProperty(proto, "send", { value: quietSend, writable: true, configurable: true, enumerable: true }); } catch (e) {}
-        }
+                var proto = root.XMLHttpRequest.prototype;
+                var nativeSend = proto.send;
+                if (typeof nativeSend === "function") {
+                  var quietSend = mask(function () {
+                    var request = this;
+                    try {
+                      if (request && requests.indexOf(request) === -1) {
+                        requests.push(request);
+                        request.addEventListener("loadend", function () {
+                          var at = requests.indexOf(request);
+                          if (at !== -1) { requests.splice(at, 1); }
+                        });
+                      }
+                    } catch (e) {}
+                    return nativeSend.apply(this, arguments);
+                  }, "send", nativeSend.length);
+                  try { Object.defineProperty(proto, "send", { value: quietSend, writable: true, configurable: true, enumerable: true }); } catch (e) {}
+                }
               }
             } catch (e) {}
             try {
               if (typeof root.Worker === "function") {
-        var NativeWorker = root.Worker;
-        var QW = function (url, options) {
-          var worker = arguments.length > 1 ? new NativeWorker(url, options) : new NativeWorker(url);
-          workers.push(worker);
-          return worker;
-        };
-        QW.prototype = NativeWorker.prototype;
-        try { Object.defineProperty(NativeWorker.prototype, "constructor", { value: QW, writable: true, configurable: true }); } catch (e) {}
-        root.Worker = mask(QW, "Worker", 1);
+                var NativeWorker = root.Worker;
+                var QW = function (url, options) {
+                  var worker = arguments.length > 1 ? new NativeWorker(url, options) : new NativeWorker(url);
+                  workers.push(worker);
+                  return worker;
+                };
+                maskConstructor(QW, "Worker", 1, NativeWorker.prototype);
+                try { Object.defineProperty(NativeWorker.prototype, "constructor", { value: QW, writable: true, configurable: true }); } catch (e) {}
+                root.Worker = QW;
               }
             } catch (e) {}
             try {
               if (typeof root.SharedWorker === "function") {
-        var NativeShared = root.SharedWorker;
-        var QS = function (url, options) {
-          var shared = arguments.length > 1 ? new NativeShared(url, options) : new NativeShared(url);
-          workers.push(shared);
-          return shared;
-        };
-        QS.prototype = NativeShared.prototype;
-        root.SharedWorker = mask(QS, "SharedWorker", 1);
+                var NativeShared = root.SharedWorker;
+                var QS = function (url, options) {
+                  var shared = arguments.length > 1 ? new NativeShared(url, options) : new NativeShared(url);
+                  workers.push(shared);
+                  return shared;
+                };
+                maskConstructor(QS, "SharedWorker", 1, NativeShared.prototype);
+                try { Object.defineProperty(NativeShared.prototype, "constructor", { value: QS, writable: true, configurable: true }); } catch (e) {}
+                root.SharedWorker = QS;
               }
             } catch (e) {}
             try { root.addEventListener(token, handle, false); } catch (e) {}
             try {
               root.addEventListener("message", function (event) {
-        try {
-          if (event && event.data === token) { handle(); }
-        } catch (e) {}
+                try {
+                  if (event && event.data === token) { handle(); }
+                } catch (e) {}
               }, false);
             } catch (e) {}
           } catch (e) {}
         })();
-
         """
     }
 
