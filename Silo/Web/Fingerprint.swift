@@ -208,6 +208,7 @@ enum Fingerprint {
         (function () {
           try {
             var W = window;
+            var navProto = (typeof Navigator === "function" && navProto) ? navProto : Object.getPrototypeOf(navigator);
             var agent = \(agentJS);
             var platform = \(platformJS);
             var tag = \(tagJS);
@@ -440,28 +441,28 @@ enum Fingerprint {
             };
             var repair = function () {
               if (agent !== null) {
-                if (navigator.userAgent !== agent) { fixed(Navigator.prototype, "userAgent", agent); }
-                if (navigator.appVersion !== agent.replace("Mozilla/", "")) { fixed(Navigator.prototype, "appVersion", agent.replace("Mozilla/", "")); }
-                if (navigator.vendor !== "Apple Computer, Inc.") { fixed(Navigator.prototype, "vendor", "Apple Computer, Inc."); }
-                if (navigator.platform !== platform) { fixed(Navigator.prototype, "platform", platform); }
-                if (navigator.maxTouchPoints !== 5) { fixed(Navigator.prototype, "maxTouchPoints", 5); }
+                if (navigator.userAgent !== agent) { fixed(navProto, "userAgent", agent); }
+                if (navigator.appVersion !== agent.replace("Mozilla/", "")) { fixed(navProto, "appVersion", agent.replace("Mozilla/", "")); }
+                if (navigator.vendor !== "Apple Computer, Inc.") { fixed(navProto, "vendor", "Apple Computer, Inc."); }
+                if (navigator.platform !== platform) { fixed(navProto, "platform", platform); }
+                if (navigator.maxTouchPoints !== 5) { fixed(navProto, "maxTouchPoints", 5); }
               }
               if (tag !== null) {
-                if (navigator.language !== tag) { fixed(Navigator.prototype, "language", tag); }
+                if (navigator.language !== tag) { fixed(navProto, "language", tag); }
                 try {
                   var langs = navigator.languages;
                   var first = langs && langs[0];
                   var second = langs && langs[1];
                   var wantedSecond = tag === language ? undefined : language;
                   if (!langs || first !== tag || second !== wantedSecond) {
-                    Object.defineProperty(Navigator.prototype, "languages", {
+                    Object.defineProperty(navProto, "languages", {
                       get: mask(function () { return [tag].concat(tag === language ? [] : [language]); }, "get languages"),
                       configurable: true, enumerable: true
                     });
                   }
                 } catch (e) {
                   try {
-                    Object.defineProperty(Navigator.prototype, "languages", {
+                    Object.defineProperty(navProto, "languages", {
                       get: mask(function () { return [tag].concat(tag === language ? [] : [language]); }, "get languages"),
                       configurable: true, enumerable: true
                     });
@@ -469,7 +470,7 @@ enum Fingerprint {
                 }
               }
               if (cores !== null && navigator.hardwareConcurrency !== cores) {
-                fixed(Navigator.prototype, "hardwareConcurrency", cores);
+                fixed(navProto, "hardwareConcurrency", cores);
               }
               if (textShift !== null) {
                 // Text and font are one layer. Repair both only when the font
@@ -1160,6 +1161,15 @@ enum Fingerprint {
           var windowProto = function () {
             try { return Object.getPrototypeOf(window) || window; } catch (e) { return window; }
           };
+          // A page has Navigator; a worker has WorkerNavigator. Both expose
+          // navigator, so patch its own prototype instead of naming one that
+          // may not exist in the worker (build #117).
+          var navProto = function () {
+            try {
+              if (typeof Navigator === "function" && Navigator.prototype) { return Navigator.prototype; }
+            } catch (e) {}
+            try { return Object.getPrototypeOf(navigator); } catch (e) { return null; }
+          };
           // A constructor has to stay one: a page runs new on it. It keeps the
           // native prototype, fixed and not writable, the way a built-in
           // constructor does.
@@ -1170,7 +1180,7 @@ enum Fingerprint {
             } catch (e) {}
             return fn;
           };
-          var tool = { mask: mask, define: define, replace: replace, assign: assign, windowProto: windowProto, keepConstructor: keepConstructor };
+          var tool = { mask: mask, define: define, replace: replace, assign: assign, windowProto: windowProto, navProto: navProto, keepConstructor: keepConstructor };
         """
     }
 
@@ -1264,7 +1274,7 @@ enum Fingerprint {
           try {
             var plugins = navigator.plugins;
             if (plugins && plugins.length === 0 && navigator.pdfViewerEnabled === true) {
-              tool.define(Navigator.prototype, "pdfViewerEnabled", false);
+              tool.define(tool.navProto(), "pdfViewerEnabled", false);
             }
           } catch (e) {}
         })();
@@ -1283,10 +1293,10 @@ enum Fingerprint {
             var languages = tag === "\(language)" ? [tag] : [tag, "\(language)"];
             // language is languages[0], as Safari reports it, and it matches
             // the Accept-Language header the silo sends.
-            tool.define(Navigator.prototype, "language", tag);
+            tool.define(tool.navProto(), "language", tag);
             // A fresh array per read, like the platform gives, so a page cannot
             // change this book's answer by pushing into the last one.
-            Object.defineProperty(Navigator.prototype, "languages", {
+            Object.defineProperty(tool.navProto(), "languages", {
               get: tool.mask(function () { return languages.slice(); }, "get languages"),
               configurable: true, enumerable: true
             });
@@ -1626,11 +1636,11 @@ enum Fingerprint {
         (function () {
           try {
             var agent = "\(agent)";
-            tool.define(Navigator.prototype, "userAgent", agent);
-            tool.define(Navigator.prototype, "appVersion", agent.replace("Mozilla/", ""));
-            tool.define(Navigator.prototype, "vendor", "Apple Computer, Inc.");
-            tool.define(Navigator.prototype, "platform", "iPhone");
-            tool.define(Navigator.prototype, "maxTouchPoints", 5);
+            tool.define(tool.navProto(), "userAgent", agent);
+            tool.define(tool.navProto(), "appVersion", agent.replace("Mozilla/", ""));
+            tool.define(tool.navProto(), "vendor", "Apple Computer, Inc.");
+            tool.define(tool.navProto(), "platform", "iPhone");
+            tool.define(tool.navProto(), "maxTouchPoints", 5);
           } catch (e) {}
         })();
         """
@@ -2320,7 +2330,7 @@ enum Fingerprint {
         """
         (function () {
           try {
-            tool.define(Navigator.prototype, "hardwareConcurrency", \(phone.cores));
+            tool.define(tool.navProto(), "hardwareConcurrency", \(phone.cores));
             // doNotTrack is left alone: Safari reports null unless the user
             // turned tracking protection on, and a "1" that no DNT header
             // backs up is a mismatch a browser check can see.
@@ -2481,7 +2491,7 @@ enum Fingerprint {
         return """
         (function () {
           try {
-            try { delete Navigator.prototype.gpu; } catch (e) {}
+            try { var nav = tool.navProto(); if (nav) { delete nav.gpu; } } catch (e) {}
             try {
               if ("gpu" in navigator) {
                 Object.defineProperty(navigator, "gpu", { value: undefined, configurable: true });

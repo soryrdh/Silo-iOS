@@ -31,6 +31,10 @@ forbid(browser, /Fingerprint\.script\(for:|Fingerprint\.plainScript|Fingerprint\
 need(fingerprint, /static func plainLayers\(for silo: Silo\) -> \[String\]/, 'Fingerprint.swift has no plainLayers');
 need(fingerprint, /static func sealScript\(for silo: Silo, plain: Bool = false, watch: Bool = true\) -> String\?/, 'Fingerprint.swift has no sealScript');
 need(fingerprint, /private static func workerSeal\(for silo: Silo\) -> String/, 'Fingerprint.swift has no workerSeal');
+need(fingerprint, /var navProto = function \(\)[\s\S]*?Object\.getPrototypeOf\(navigator\)/, 'the layer helper has no worker-safe navigator prototype');
+need(fingerprint, /tool\.define\(tool\.navProto\(\), "userAgent"/, 'the worker user-agent patch names Navigator instead of navigator');
+need(fingerprint, /private static func hardwarePatch[\s\S]*?tool\.navProto\(\)/, 'the worker hardware patch names Navigator instead of navigator');
+need(trustpilot, /let isChallenge = html\.contains\("Verifying Connection"\)[\s\S]*?__NEXT_DATA__[\s\S]*?businessUnit/, 'the Trustpilot check page test can mistake a real page for the WAF page');
 need(fingerprint, /var repairText = function \(\)/, 'seal has no text-layer repair');
 need(fingerprint, /var installFont = function \(win\)/, 'seal has no font-layer repair');
 need(fingerprint, /var repairGpu = function \(\)/, 'seal has no GPU-layer repair');

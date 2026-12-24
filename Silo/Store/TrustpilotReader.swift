@@ -229,8 +229,15 @@ enum TrustpilotReader {
                 guard let self, !self.finished else { return }
                 let html = result as? String ?? ""
                 // The check page is not the page: its script reloads the
-                // address with the check's cookie. Wait for that load.
-                if html.contains("Verifying Connection") || html.contains("aws-waf") {
+                // address with the check's cookie. Wait for that load. A real
+                // Trustpilot page can name the WAF script too, so its own
+                // page data keeps it from being mistaken for the check page
+                // (build #117).
+                let isChallenge = html.contains("Verifying Connection")
+                    || (html.contains("aws-waf")
+                        && !html.contains("__NEXT_DATA__")
+                        && !html.contains("businessUnit"))
+                if isChallenge {
                     self.challengePage = html
                     return
                 }
