@@ -172,6 +172,10 @@ enum CelluLedger {
                 && row.audioGainMillionths == profile.audioGainMillionths {
                 shared.append("audio with \(row.name)")
             }
+            if row.storageOffsetGB == profile.storageOffsetGB
+                && row.storageFillMegabytesPerDay == profile.storageFillMegabytesPerDay {
+                shared.append("storage with \(row.name)")
+            }
         }
         return shared
     }

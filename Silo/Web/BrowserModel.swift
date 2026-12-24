@@ -381,6 +381,10 @@ final class BrowserModel: NSObject, ObservableObject {
     func thaw() {
         guard isFrozen else { return }
         isFrozen = false
+        // Tell SwiftUI the view may take the web view back. A view that stayed
+        // in its host while frozen is attached again on the next update, and
+        // one whose screen closed gets its host on the same turn.
+        objectWillChange.send()
         webView.setAllMediaPlaybackSuspended(false, completionHandler: nil)
     }
 

@@ -600,17 +600,16 @@ final class SiloStore: ObservableObject {
             if worn.audioSeed == profile.audioSeed && worn.audioGainMillionths == profile.audioGainMillionths {
                 shared.append("audio with \(other.name)")
             }
+            if worn.storageOffsetGB == profile.storageOffsetGB
+                && worn.storageFillMegabytesPerDay == profile.storageFillMegabytesPerDay {
+                shared.append("storage with \(other.name)")
+            }
         }
         shared.append(contentsOf: CelluLedger.sharedDetails(of: silo))
         for row in VisitorLedger.load() where row.siloID != silo.id.uuidString {
             if row.variantID == silo.variantID { shared.append("variant ID with \(row.name)") }
             if let recorded = row.deviceID, recorded == device {
                 shared.append("device ID with \(row.name)")
-            }
-            let recorded = row.visitorID
-            if !recorded.isEmpty, recorded != "unavailable",
-               CelluLedger.holds(visitorID: recorded, excluding: silo.id) {
-                shared.append("visitor ID with \(row.name)")
             }
         }
         return shared

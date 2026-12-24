@@ -18,6 +18,9 @@ struct WebContainer: UIViewRepresentable {
         // reopens must take the same web view back. Attaching also pulls it
         // out of any other host that briefly held it.
         host.onLayout = { [model] size in model.applyViewportSize(size) }
+        // A frozen Cellu stays out of the window: that is what lets WebKit
+        // suspend it fully. Thawing tells this view to attach it again.
+        if model.isFrozen { return }
         if host.webView !== model.webView || model.webView.superview !== host {
             host.attach(model.webView)
         }

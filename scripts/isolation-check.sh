@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 56.0" \
-  "grep -q 'MARKETING_VERSION: \"56.0\"' project.yml"
+check "9x the app version is 56.5" \
+  "grep -q 'MARKETING_VERSION: \"56.5\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -368,6 +368,10 @@ check "9bt every Cellu identity is saved permanently and never handed out again"
   "test -f Silo/Models/CelluLedger.swift && grep -q 'cellu-identities.json' Silo/Models/CelluLedger.swift && grep -q 'CelluLedger.record(silo)' Silo/Store/SiloStore.swift && grep -q 'CelluLedger.holds(variantID: silo.variantID' Silo/Store/SiloStore.swift && grep -q 'CelluLedger.sharedDetails(of: silo)' Silo/Store/SiloStore.swift && grep -q 'CelluLedger.attachReading' Silo/Web/SelfCheck.swift && grep -q 'visitorID: String? = nil' Silo/Models/CelluLedger.swift && grep -q 'canvasHash: String? = nil' Silo/Models/CelluLedger.swift && grep -q 'audioHash: String? = nil' Silo/Models/CelluLedger.swift"
 check "9bu the audio noise uses its own seed variable" \
   "grep -q 'var beginRendering = proto.startRendering' Silo/Web/Fingerprint.swift && ! grep -q 'var start = proto.startRendering' Silo/Web/Fingerprint.swift && grep -q 'beginRendering.apply' Silo/Web/Fingerprint.swift"
+check "9bv a new Cellu does not treat every old visitor ID as its own collision" \
+  "! sed -n '/func sharedDetails(of silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'CelluLedger.holds(visitorID'"
+check "9bw a thawed Cellu puts its page back and frozen pages survive normal trimming" \
+  "grep -q 'objectWillChange.send()' Silo/Web/BrowserModel.swift && grep -q 'if model.isFrozen { return }' Silo/Web/WebContainer.swift && grep -q 'func trim(keeping count: Int = BrowserSessions.capacity, force: Bool = false)' Silo/Web/BrowserSessions.swift && grep -q 'trim(keeping: 1, force: true)' Silo/Web/BrowserSessions.swift && grep -q 'phase == .background || phase == .inactive' Silo/Views/BrowserScreen.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

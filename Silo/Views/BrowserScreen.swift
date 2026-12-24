@@ -104,7 +104,9 @@ struct BrowserScreen: View {
         .onChange(of: scenePhase) { _, phase in
             // Leaving the app with a Cellu on screen (the phone's home button)
             // freezes it the same way; coming back into the app lets it run.
-            if phase == .background {
+            // Inactive is included: the app is already leaving the screen when
+            // the home button is pressed or the phone is locked (build #124).
+            if phase == .background || phase == .inactive {
                 store.sessions.freeze(silo.id)
             } else if phase == .active {
                 store.sessions.thaw(silo.id)

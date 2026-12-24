@@ -36,7 +36,7 @@ final class BrowserSessions {
         memoryWarning = NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification,
             object: nil, queue: .main) { [weak self] _ in
-                self?.trim(keeping: 1)
+                self?.trim(keeping: 1, force: true)
             }
     }
 
@@ -194,16 +194,19 @@ final class BrowserSessions {
     }
 
     /// Releases sessions beyond `count`, oldest first.
-    func trim(keeping count: Int = BrowserSessions.capacity) {
+    ///
+    /// A frozen Cellu keeps its pages until a memory warning forces them out
+    /// (build #124): trimming used to let go of the oldest frozen page once 16
+    /// tabs existed, so opening that Cellu loaded its site again instead of
+    /// continuing where it stopped.
+    func trim(keeping count: Int = BrowserSessions.capacity, force: Bool = false) {
         while order.count > count {
-            // A frozen (minimized) Cellu is let go only when no running page
-            // can be released first: its page is kept in memory so opening it
-            // again continues where it stopped (build #123).
             let victim = order.first { key in
                 guard let model = models[key] else { return true }
-                return !model.isFrozen
-            } ?? order[0]
-            let key = victim
+                return force || !model.isFrozen
+            }
+            // Every remaining page belongs to a minimized Cellu: keep them.
+            guard let key = victim else { break }
             guard let model = models[key] else {
                 order.removeAll { $0 == key }
                 continue
