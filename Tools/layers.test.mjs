@@ -1,0 +1,89 @@
+// Static checks for build #114: independent persona layers, the seal script,
+// and fail-closed paths that never fall back to the real phone.
+//
+//   node Tools/layers.test.mjs
+
+import fs from 'fs';
+
+const read = (path) => fs.readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+const fingerprint = read('Silo/Web/Fingerprint.swift');
+const installer = read('Silo/Web/ScriptInstaller.swift');
+const browser = read('Silo/Web/BrowserModel.swift');
+const surface = read('Silo/Web/Surface.swift');
+const storageRunner = read('Silo/Store/CelluSiteStorageRunner.swift');
+const trustpilot = read('Silo/Store/TrustpilotReader.swift');
+const selfCheck = read('Silo/Web/SelfCheck.swift');
+const workflow = read('.github/workflows/ios.yml');
+
+const failures = [];
+const fail = (message) => { failures.push(message); console.error('FAIL ' + message); };
+const ok = (message) => console.log('ok   ' + message);
+const need = (text, pattern, message) => { if (!pattern.test(text)) { fail(message); } };
+const forbid = (text, pattern, message) => { if (pattern.test(text)) { fail(message); } };
+
+// --- layers and seal --------------------------------------------------------
+need(fingerprint, /static func scriptLayers\(for silo: Silo\) -> \[String\]/, 'Fingerprint.swift has no scriptLayers');
+need(fingerprint, /static func plainLayers\(for silo: Silo\) -> \[String\]/, 'Fingerprint.swift has no plainLayers');
+need(fingerprint, /static func sealScript\(for silo: Silo, plain: Bool = false, watch: Bool = true\) -> String\?/, 'Fingerprint.swift has no sealScript');
+need(fingerprint, /private static func workerSeal\(for silo: Silo\) -> String/, 'Fingerprint.swift has no workerSeal');
+need(fingerprint, /static func expectedCore\(for silo: Silo\) -> \[String: Any\]/, 'Fingerprint.swift has no expectedCore');
+need(fingerprint, /static func coreProbeScript\(\) -> String/, 'Fingerprint.swift has no coreProbeScript');
+need(fingerprint, /static func repairScript\(for silo: Silo\) -> String\?/, 'Fingerprint.swift has no repairScript');
+need(fingerprint, /workerParts\.append\(workerSeal\(for: silo\)\)/, 'workerSeal is not in the worker persona');
+need(fingerprint, /static func scriptLayers[\s\S]*?groups\.append\(\[canvasPatch\(phone\), textPatch\(phone\), fontPreferencesPatch\(phone\)\]\)/, 'canvas layer is not separated');
+need(fingerprint, /static func scriptLayers[\s\S]*?groups\.append\(\[gpuPatch\(phone\), audioPatch\(phone\), audioBaseLatencyPatch\(phone\), hardwarePatch\(phone\)\]\)/, 'GPU/audio layer is not separated');
+need(fingerprint, /static func sealScript[\s\S]*?location\.replace\(\"about:blank\"\)/, 'sealScript does not close a page that cannot agree');
+need(fingerprint, /static func sealScript[\s\S]*?setInterval\(function \(\)/, 'sealScript has no watchdog');
+need(fingerprint, /static func sealScript[\s\S]*?clearInterval\(timer\); closePage\(\)/, 'sealScript watchdog does not close on failure');
+need(fingerprint, /private static func workerSeal[\s\S]*?typeof close === \"function\"[\s\S]*?close\(\)/, 'workerSeal does not stop a failed worker');
+if (failures.length === 0) { ok('the persona is cut into layers and has an independent seal and worker seal'); }
+
+// --- installation in every Cellu web view ----------------------------------
+need(installer, /Fingerprint\.scriptLayers\(for: silo\)/, 'ScriptInstaller does not use the layers');
+need(installer, /Fingerprint\.plainLayers\(for: silo\)/, 'ScriptInstaller does not use the plain layers');
+need(installer, /watch: true/, 'ScriptInstaller does not install the early seal');
+need(installer, /watch: false[\s\S]*?\.atDocumentEnd/, 'ScriptInstaller does not install the late seal at document end');
+need(installer, /Fingerprint\.quietScript\(for: silo\)/, 'ScriptInstaller does not install the quiet hook');
+need(browser, /ScriptInstaller\.install\(on: controller, for: silo, plain: presentation == \.plain\)/, 'BrowserModel init does not use ScriptInstaller');
+need(browser, /private func present\(_ next: Presentation\)[\s\S]*?ScriptInstaller\.install\(on: controller, for: silo, plain: next == \.plain\)/, 'BrowserModel present does not use ScriptInstaller');
+need(storageRunner, /ScriptInstaller\.install\(on: controller, for: silo, plain: silo\.compatibilityMode\)/, 'CelluSiteStorageRunner does not use ScriptInstaller');
+need(trustpilot, /ScriptInstaller\.install\(on: controller, for: silo, plain: silo\.compatibilityMode\)/, 'TrustpilotReader does not use ScriptInstaller');
+need(selfCheck, /ScriptInstaller\.install\(on: controller, for: silo, plain: false\)/, 'SelfCheck does not use ScriptInstaller');
+if (failures.length === 0) { ok('all four Cellu web views install the layered scripts and seal'); }
+
+// --- no fallback to the real phone -----------------------------------------
+forbid(fingerprint, /return new Native\(url, options\)/, 'workerPatch still falls back to a native worker');
+need(fingerprint, /Worker is not available\./, 'workerPatch does not fail closed');
+need(fingerprint, /Canvas is not available\./, 'canvasPatch does not fail closed');
+need(fingerprint, /Audio is not available\./, 'audioPatch does not fail closed');
+need(fingerprint, /WebRTC is not available\./, 'webRTCPatch does not fail closed');
+need(fingerprint, /StorageManager\.prototype, "estimate"[\s\S]*?1073741824/, 'storagePatch does not fail closed');
+need(surface, /window\.webkit !== undefined[\s\S]*?window\.stop\(\)/, 'Surface.bridge does not fail closed');
+need(surface, /window\.stop\(\)/, 'Surface.bridge does not stop a page with a readable bridge');
+
+const stepDown = browser.slice(browser.indexOf('private func stepDown'), browser.indexOf('/// Starts the clock'));
+if (!/return false/.test(stepDown)) { fail('stepDown does not refuse to step down'); }
+if (/present\(/.test(stepDown) || /webView\.load|compileRules/.test(stepDown)) { fail('stepDown still reloads into another presentation'); }
+forbid(browser, /agentHosts|plainHosts/, 'BrowserModel still remembers host fallbacks to agent or plain');
+forbid(browser, /present\(\.agent\)/, 'BrowserModel still switches to agent presentation');
+forbid(browser, /plainHosts|agentHosts/, 'BrowserModel still has automatic fallback hosts');
+const plainCalls = (browser.match(/present\(\.plain\)/g) || []).length;
+if (plainCalls > 1) { fail('plain presentation is used outside the manual compatibility action'); }
+if (failures.length === 0) { ok('no failure path falls back to the real phone'); }
+
+// --- Swift verification and recovery --------------------------------------
+need(browser, /private func verifyPersonaAfterLoad\(\)/, 'BrowserModel has no persona verification');
+need(browser, /didFinish navigation: WKNavigation![\s\S]*?verifyPersonaAfterLoad\(\)/, 'didFinish does not verify the persona');
+need(browser, /didSameDocumentNavigation navigation: WKNavigation![\s\S]*?verifyPersonaAfterLoad\(\)/, 'didSameDocumentNavigation does not verify the persona');
+need(browser, /personaFailures > 2[\s\S]*?failClosedPersona\(\)/, 'verification does not close the page after repeated failure');
+need(browser, /private func failClosedPersona\(\)[\s\S]*?stopLoading\(\)[\s\S]*?loadHTMLString\(/, 'failClosedPersona does not replace the page');
+need(browser, /Fingerprint\.repairScript\(for: self\.silo\)[\s\S]*?evaluateJavaScript\(repair\)/, 'verification does not run the repair script');
+if (failures.length === 0) { ok('the app verifies the persona after load, repairs it and closes on failure'); }
+
+need(workflow, /node Tools\/layers\.test\.mjs/, 'layers self-test is not in the CI workflow');
+
+if (failures.length > 0) {
+  console.error('\n' + failures.length + ' layer check(s) failed');
+  process.exit(1);
+}
+console.log('\nALL LAYER CHECKS PASS');

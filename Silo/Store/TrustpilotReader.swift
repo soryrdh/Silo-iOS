@@ -175,11 +175,7 @@ enum TrustpilotReader {
             // window.webkit, so the answer comes back through a prompt the app
             // answers itself, not through a script message handler (build 108).
             let controller = WKUserContentController()
-            if let script = Fingerprint.script(for: silo) {
-                controller.addUserScript(WKUserScript(source: script,
-                                                     injectionTime: .atDocumentStart,
-                                                     forMainFrameOnly: false))
-            }
+            ScriptInstaller.install(on: controller, for: silo, plain: silo.compatibilityMode)
             configuration.userContentController = controller
             // The real screen, as the Cellu's own web view fills it (build 108).
             let screen = UIScreen.main.bounds

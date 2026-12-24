@@ -273,14 +273,359 @@ enum Fingerprint {
         return assemble(parts)
     }
 
+    /// The same persona as `script(for:)`, cut into independent layers (build
+    /// #114). Each layer is its own script with its own helper closure, so a
+    /// failure in one layer cannot stop the others, and a page never receives
+    /// an unpatched surface just because one patch could not run.
+    static func scriptLayers(for silo: Silo) -> [String] {
+        let claims = silo.antiFingerprinting || silo.deviceMode
+        let reportsPhone = silo.reportsSpoofedUserAgent
+        var groups: [[String]] = []
+        var core: [String] = [clipboardLock(), pluginPatch()]
+        if !reportsPhoneItself(silo) {
+            core.append(localePatch(silo.localeIdentifier))
+            core.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
+        }
+        if reportsPhone { core.append(userAgentPatch(silo.userAgent)) }
+        core.append(webRTCPatch())
+        groups.append(core)
+
+        if !silo.compatibilityMode {
+            if reportsPhone && claims {
+                let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+                groups.append([canvasPatch(phone), textPatch(phone), fontPreferencesPatch(phone)])
+                groups.append([gpuPatch(phone), audioPatch(phone), audioBaseLatencyPatch(phone), hardwarePatch(phone)])
+                groups.append([storagePatch(phone, created: silo.createdAt)])
+            } else if silo.deviceMode && claims {
+                let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+                groups.append([canvasPatch(phone), textPatch(phone), fontPreferencesPatch(phone)])
+                groups.append([audioPatch(phone), audioBaseLatencyPatch(phone)])
+            } else if silo.isEphemeral && !reportsPhone && claims {
+                let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+                groups.append([storagePatch(phone, created: silo.createdAt)])
+            }
+            var hardening: [String] = []
+            let claimed = claimedRelease(for: silo)
+            if silo.disableWebGPU { hardening.append(webGPUPatch(claimedIOS: claimed.major)) }
+            if silo.disableWebTransport { hardening.append(webTransportPatch(claimedIOS: claimed)) }
+            if silo.disableApplePay { hardening.append(applePayPatch()) }
+            if !hardening.isEmpty { groups.append(hardening) }
+        }
+
+        groups.append([Surface.bridge(), Surface.tells(darkScheme: silo.variant % 2 == 0,
+                                                       applePay: !silo.disableApplePay)])
+
+        var workerParts: [String] = []
+        if reportsPhone { workerParts.append(userAgentPatch(silo.userAgent)) }
+        if !reportsPhoneItself(silo) {
+            workerParts.append(localePatch(silo.localeIdentifier))
+            workerParts.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
+        }
+        if !silo.compatibilityMode && reportsPhone && claims {
+            let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+            workerParts.append(canvasPatch(phone))
+            workerParts.append(textPatch(phone))
+            workerParts.append(gpuPatch(phone))
+            workerParts.append(audioPatch(phone))
+            workerParts.append(hardwarePatch(phone))
+        } else if silo.deviceMode && claims {
+            let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+            workerParts.append(canvasPatch(phone))
+            workerParts.append(textPatch(phone))
+            workerParts.append(audioPatch(phone))
+        }
+        workerParts.append(workerSeal(for: silo))
+        workerParts.append(quietScript(for: silo))
+        if let workerScript = assemble(workerParts) {
+            groups.append([workerPatch(source: workerScript)])
+        }
+        return groups.compactMap { assemble($0) }
+    }
+
+    /// The plain presentation cut into independent layers, so the check browser
+    /// gets the same per-layer failure safety as the full persona (build #114).
+    static func plainLayers(for silo: Silo) -> [String] {
+        let claims = silo.antiFingerprinting || silo.deviceMode
+        let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+        var groups: [[String]] = []
+        groups.append([clipboardLock(), pluginPatch()])
+        var leakCore: [String] = []
+        if !reportsPhoneItself(silo) {
+            leakCore.append(localePatch(silo.localeIdentifier))
+            leakCore.append(timezonePatch(silo.timeZoneIdentifier, silo.localeIdentifier))
+        }
+        leakCore.append(webRTCPatch())
+        groups.append(leakCore)
+        if claims {
+            var noise: [String] = [canvasPatch(phone), textPatch(phone), fontPreferencesPatch(phone),
+                                   audioPatch(phone), audioBaseLatencyPatch(phone)]
+            if silo.isEphemeral { noise.append(storagePatch(phone, created: silo.createdAt)) }
+            groups.append(noise)
+        }
+        groups.append([Surface.bridge(), Surface.tells(darkScheme: silo.variant % 2 == 0,
+                                                       applePay: !silo.disableApplePay)])
+        return groups.compactMap { assemble($0) }
+    }
+
+    /// The values the page must answer after the persona has run, as Swift
+    /// compares them (build #114). Empty in compatibility mode, where the
+    /// browser is deliberately the phone's own.
+    static func expectedCore(for silo: Silo) -> [String: Any] {
+        guard !silo.compatibilityMode else { return [:] }
+        var expected: [String: Any] = [:]
+        if silo.reportsSpoofedUserAgent {
+            expected["userAgent"] = silo.userAgent
+            expected["platform"] = "iPhone"
+            expected["maxTouchPoints"] = 5
+        }
+        if !reportsPhoneItself(silo) {
+            expected["language"] = silo.localeIdentifier.replacingOccurrences(of: "_", with: "-")
+            expected["timeZone"] = silo.timeZoneIdentifier
+        }
+        if silo.reportsSpoofedUserAgent && (silo.antiFingerprinting || silo.deviceMode) {
+            let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+            expected["hardwareConcurrency"] = phone.cores
+        }
+        return expected
+    }
+
+    /// Reads the values in `expectedCore` back out of the page, as JSON, so the
+    /// app can tell when a script did not take effect (build #114).
+    static func coreProbeScript() -> String {
+        """
+        (function () {
+          try {
+            var zone = null;
+            try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
+            return JSON.stringify({
+              userAgent: String(navigator.userAgent),
+              platform: String(navigator.platform),
+              maxTouchPoints: Number(navigator.maxTouchPoints),
+              language: String(navigator.language),
+              timeZone: zone === undefined ? null : zone,
+              hardwareConcurrency: Number(navigator.hardwareConcurrency),
+              hasWebkit: typeof window.webkit !== "undefined"
+            });
+          } catch (e) { return ""; }
+        })();
+        """
+    }
+
+    /// The whole persona again, for a page where the app's probe found a
+    /// missing value (build #114). Runs through `evaluateJavaScript`, after the
+    /// page loaded, so it must be valid on its own.
+    static func repairScript(for silo: Silo) -> String? {
+        let layers = silo.compatibilityMode ? plainLayers(for: silo) : scriptLayers(for: silo)
+        var body = layers.joined(separator: "\n")
+        if let seal = sealScript(for: silo, plain: silo.compatibilityMode, watch: false) {
+            body += (body.isEmpty ? "" : "\n") + seal
+        }
+        return body.isEmpty ? nil : body
+    }
+
+    /// The last JS layer (build #114). It checks the scalar identity directly
+    /// and repairs it without any of the other patches. If it still cannot make
+    /// the page agree, it closes the page to `about:blank` instead of letting
+    /// the page keep the real phone's values. `watch` adds a light timer that
+    /// heals a value a page script put back; `late` runs it once at document
+    /// end without a second timer.
+    static func sealScript(for silo: Silo, plain: Bool = false, watch: Bool = true) -> String? {
+        let hasAgent = !plain && silo.reportsSpoofedUserAgent
+        let agentJS = hasAgent ? jsString(silo.userAgent) : "null"
+        let platformJS = hasAgent ? "\"iPhone\"" : "null"
+        let hasLocale = !reportsPhoneItself(silo)
+        let tag = silo.localeIdentifier.replacingOccurrences(of: "_", with: "-")
+        let language = tag.split(separator: "-").first.map(String.init) ?? "en"
+        let tagJS = hasLocale ? jsString(tag) : "null"
+        let languageJS = hasLocale ? jsString(language) : "null"
+        let zoneJS = hasLocale ? jsString(silo.timeZoneIdentifier) : "null"
+        let claims = silo.antiFingerprinting || silo.deviceMode
+        let hasCores = !plain && silo.reportsSpoofedUserAgent && claims
+        let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+        let coresJS = hasCores ? String(phone.cores) : "null"
+        let watchJS = watch ? "true" : "false"
+        return """
+        (function () {
+          try {
+            var W = window;
+            var agent = \(agentJS);
+            var platform = \(platformJS);
+            var tag = \(tagJS);
+            var language = \(languageJS);
+            var zone = \(zoneJS);
+            var cores = \(coresJS);
+            var watch = \(watchJS);
+            var fakes = new WeakMap();
+            var shape = function (body) { return { call() { return body.apply(this, arguments); } }.call; };
+            var mask = function (fn, name) {
+              try {
+                var shaped = shape(fn);
+                fakes.set(shaped, "function " + name + "() { [native code] }");
+                try { Object.defineProperty(shaped, "name", { value: name, configurable: true }); } catch (e) {}
+                try { Object.defineProperty(shaped, "length", { value: fn.length, configurable: true }); } catch (e) {}
+                return shaped;
+              } catch (e) { return fn; }
+            };
+            var fixed = function (target, name, value) {
+              try {
+                var getter = mask(function () { return value; }, "get " + name);
+                Object.defineProperty(target, name, { get: getter, configurable: true, enumerable: true });
+                return true;
+              } catch (e) { return false; }
+            };
+            var closePage = function () {
+              try { W.stop(); } catch (e) {}
+              try { document.documentElement.style.display = "none"; } catch (e) {}
+              try { location.replace("about:blank"); } catch (e) {}
+            };
+            var repair = function () {
+              if (agent !== null) {
+                if (navigator.userAgent !== agent) { fixed(Navigator.prototype, "userAgent", agent); }
+                if (navigator.appVersion !== agent.replace("Mozilla/", "")) { fixed(Navigator.prototype, "appVersion", agent.replace("Mozilla/", "")); }
+                if (navigator.vendor !== "Apple Computer, Inc.") { fixed(Navigator.prototype, "vendor", "Apple Computer, Inc."); }
+                if (navigator.platform !== platform) { fixed(Navigator.prototype, "platform", platform); }
+                if (navigator.maxTouchPoints !== 5) { fixed(Navigator.prototype, "maxTouchPoints", 5); }
+              }
+              if (tag !== null) {
+                if (navigator.language !== tag) { fixed(Navigator.prototype, "language", tag); }
+                try {
+                  var langs = navigator.languages;
+                  var first = langs && langs[0];
+                  var second = langs && langs[1];
+                  var wantedSecond = tag === language ? undefined : language;
+                  if (!langs || first !== tag || second !== wantedSecond) {
+                    Object.defineProperty(Navigator.prototype, "languages", {
+                      get: mask(function () { return [tag].concat(tag === language ? [] : [language]); }, "get languages"),
+                      configurable: true, enumerable: true
+                    });
+                  }
+                } catch (e) {
+                  try {
+                    Object.defineProperty(Navigator.prototype, "languages", {
+                      get: mask(function () { return [tag].concat(tag === language ? [] : [language]); }, "get languages"),
+                      configurable: true, enumerable: true
+                    });
+                  } catch (e2) {}
+                }
+              }
+              if (cores !== null && navigator.hardwareConcurrency !== cores) {
+                fixed(Navigator.prototype, "hardwareConcurrency", cores);
+              }
+              try {
+                if (location.protocol !== "file:" && W.webkit !== undefined) {
+                  try { delete W.webkit; } catch (e) {}
+                  if (W.webkit !== undefined) { fixed(W, "webkit", undefined); }
+                }
+              } catch (e) {}
+            };
+            var check = function () {
+              if (agent !== null) {
+                if (navigator.userAgent !== agent) { return false; }
+                if (navigator.appVersion !== agent.replace("Mozilla/", "")) { return false; }
+                if (navigator.vendor !== "Apple Computer, Inc.") { return false; }
+                if (navigator.platform !== platform) { return false; }
+                if (navigator.maxTouchPoints !== 5) { return false; }
+              }
+              if (tag !== null) {
+                if (navigator.language !== tag) { return false; }
+                var langs = navigator.languages;
+                if (!langs || langs[0] !== tag) { return false; }
+                if (tag !== language && langs[1] !== language) { return false; }
+                try {
+                  var resolved = new Intl.DateTimeFormat().resolvedOptions();
+                  var loc = String(resolved.locale || "").toLowerCase().replace(/_/g, "-");
+                  if (loc && loc.indexOf(language.toLowerCase()) !== 0 && loc.indexOf(tag.toLowerCase()) !== 0) { return false; }
+                  if (zone !== null && resolved.timeZone !== zone) { return false; }
+                } catch (e) { return false; }
+              }
+              if (cores !== null && navigator.hardwareConcurrency !== cores) { return false; }
+              try {
+                if (location.protocol !== "file:" && W.webkit !== undefined) { return false; }
+              } catch (e) {}
+              return true;
+            };
+            repair();
+            if (!check()) {
+              repair();
+              if (!check()) { closePage(); return; }
+            }
+            if (watch) {
+              var timer = setInterval(function () {
+                try {
+                  if (check()) { return; }
+                  repair();
+                  if (!check()) { clearInterval(timer); closePage(); }
+                } catch (e) { clearInterval(timer); closePage(); }
+              }, 750);
+            }
+          } catch (e) {
+            try { window.stop(); } catch (e2) {}
+            try { location.replace("about:blank"); } catch (e3) {}
+          }
+        })();
+        """
+    }
+
+    /// A worker's own last check (build #114). A worker has no window to hide,
+    /// so if its persona did not take effect it stops itself instead of running
+    /// a page's work on the real phone's values.
+    private static func workerSeal(for silo: Silo) -> String {
+        let hasAgent = silo.reportsSpoofedUserAgent
+        let agentJS = hasAgent ? jsString(silo.userAgent) : "null"
+        let hasLocale = !reportsPhoneItself(silo)
+        let tag = silo.localeIdentifier.replacingOccurrences(of: "_", with: "-")
+        let language = tag.split(separator: "-").first.map(String.init) ?? "en"
+        let tagJS = hasLocale ? jsString(tag) : "null"
+        let languageJS = hasLocale ? jsString(language) : "null"
+        let zoneJS = hasLocale ? jsString(silo.timeZoneIdentifier) : "null"
+        let claims = silo.antiFingerprinting || silo.deviceMode
+        let hasCores = hasAgent && claims && !silo.compatibilityMode
+        let phone = UserAgentPool.profile(at: silo.userAgentIndex, variant: silo.variant)
+        let coresJS = hasCores ? String(phone.cores) : "null"
+        return """
+        (function () {
+          try {
+            var agent = \(agentJS);
+            var tag = \(tagJS);
+            var language = \(languageJS);
+            var zone = \(zoneJS);
+            var cores = \(coresJS);
+            var ok = true;
+            if (agent !== null) {
+              if (navigator.userAgent !== agent) { ok = false; }
+              if (navigator.platform !== "iPhone") { ok = false; }
+              if (navigator.maxTouchPoints !== 5) { ok = false; }
+            }
+            if (tag !== null) {
+              if (navigator.language !== tag) { ok = false; }
+              var langs = navigator.languages;
+              if (!langs || langs[0] !== tag) { ok = false; }
+              if (tag !== language && langs && langs[1] !== language) { ok = false; }
+              try {
+                var resolved = new Intl.DateTimeFormat().resolvedOptions();
+                if (zone !== null && resolved.timeZone !== zone) { ok = false; }
+              } catch (e) { ok = false; }
+            }
+            if (cores !== null && navigator.hardwareConcurrency !== cores) { ok = false; }
+            if (!ok) {
+              try { if (typeof close === "function") { close(); } } catch (e) {}
+            }
+          } catch (e) {
+            try { if (typeof close === "function") { close(); } } catch (e2) {}
+          }
+        })();
+        """
+    }
+
     /// Makes every same-origin worker run the persona script first (build #62).
     ///
     /// A worker is a second global with its own `navigator`, so leaving it alone
     /// let a page read this app's agent, cores, language and clock out of a
     /// worker while the top frame showed the phone. The wrapper fetches the
     /// worker's script, puts `source` in front of it, and builds the worker from
-    /// that blob. A cross-origin or unreachable script falls back to the native
-    /// constructor, so nothing that worked before stops working.
+    /// that blob. If the script cannot be read or the wrapped worker cannot be
+    /// built, the constructor fails closed (build #114): a native fallback
+    /// would run the page's worker on the real phone's values.
     ///
     /// The fetched script is read synchronously: a Worker must exist when the
     /// call returns, so an asynchronous fetch would change what the page sees.
@@ -349,17 +694,20 @@ enum Fingerprint {
             var wrap = function (Native, name) {
               if (typeof Native !== "function") { return; }
               var Patched = function (url, options) {
+                var blob = null;
                 try {
                   var isModule = !!(options && options.type === "module");
                   var target = fetchable(url);
-                  if (target) {
-                    var blob = patched(target, isModule);
-                    if (blob) {
-                      try { return new Native(blob, options); } catch (e) {}
-                    }
-                  }
-                } catch (e) {}
-                return new Native(url, options);
+                  if (target) { blob = patched(target, isModule); }
+                } catch (e) { blob = null; }
+                if (blob) {
+                  try { return new Native(blob, options); } catch (e) { blob = null; }
+                }
+                try {
+                  throw new DOMException("Worker is not available.", "SecurityError");
+                } catch (e) {
+                  throw new Error("Worker is not available.");
+                }
               };
               try { Object.defineProperty(Patched, "name", { value: name, configurable: true }); } catch (e) {}
               try { Object.defineProperty(Patched, "length", { value: Native.length, configurable: true }); } catch (e) {}
@@ -1518,7 +1866,22 @@ enum Fingerprint {
                 return nativeBitmap.apply(window, arguments);
               });
             }
-          } catch (e) {}
+          } catch (e) {
+            // Fail closed (build #114): a broken canvas patch must not leave the
+            // real phone's pixels readable.
+            try {
+              var blocked = tool.mask(function () {
+                throw new DOMException("Canvas is not available.", "SecurityError");
+              }, "toDataURL");
+              if (window.HTMLCanvasElement) {
+                HTMLCanvasElement.prototype.toDataURL = blocked;
+                HTMLCanvasElement.prototype.toBlob = blocked;
+              }
+              if (window.CanvasRenderingContext2D) {
+                CanvasRenderingContext2D.prototype.getImageData = blocked;
+              }
+            } catch (e2) {}
+          }
         })();
         """
     }
@@ -1893,7 +2256,17 @@ enum Fingerprint {
                 return unlisten.call(this, type, handler, options);
               });
             }
-          } catch (e) {}
+          } catch (e) {
+            // Fail closed (build #114): no unshaped real render if the patch broke.
+            try {
+              var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+              if (Ctx && Ctx.prototype) {
+                tool.replace(Ctx.prototype, "startRendering", function () {
+                  return Promise.reject(new DOMException("Audio is not available.", "SecurityError"));
+                });
+              }
+            } catch (e2) {}
+          }
         })();
         """
     }
@@ -1943,7 +2316,15 @@ enum Fingerprint {
                 });
               } catch (e) { return result; }
             });
-          } catch (e) {}
+          } catch (e) {
+            // Fail closed (build #114): hide the app's own quota if patching broke.
+            try {
+              Object.defineProperty(StorageManager.prototype, "estimate", {
+                value: function () { return Promise.resolve({ quota: 1073741824, usage: 0 }); },
+                configurable: true, writable: true
+              });
+            } catch (e2) {}
+          }
         })();
         """
     }
@@ -2083,7 +2464,19 @@ enum Fingerprint {
                 enumerable: descriptor.enumerable
               });
             }
-          } catch (e) {}
+          } catch (e) {
+            // Fail closed (build #114): an unfiltered ICE candidate carries IP.
+            try {
+              var denyRTC = tool.mask(function () {
+                throw new DOMException("WebRTC is not available.", "NotSupportedError");
+              }, "RTCPeerConnection");
+              try {
+                Object.defineProperty(denyRTC, "prototype", { value: {}, writable: false, configurable: false });
+              } catch (e2) {}
+              if (window.RTCPeerConnection) { window.RTCPeerConnection = denyRTC; }
+              if (window.webkitRTCPeerConnection) { window.webkitRTCPeerConnection = denyRTC; }
+            } catch (e3) {}
+          }
         })();
         """
     }

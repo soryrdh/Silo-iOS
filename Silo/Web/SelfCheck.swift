@@ -478,11 +478,7 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
         // The same layer a book's pages get, so a patched canvas stays patched
         // in the reading. Without it the check would measure the engine and call
         // two different Cellus identical.
-        if let script = Fingerprint.script(for: silo) {
-            controller.addUserScript(WKUserScript(source: script,
-                                                  injectionTime: .atDocumentStart,
-                                                  forMainFrameOnly: false))
-        }
+        ScriptInstaller.install(on: controller, for: silo, plain: false)
         configuration.userContentController = controller
 
         let view = WKWebView(frame: .zero, configuration: configuration)

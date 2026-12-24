@@ -80,13 +80,9 @@ final class BrowserModel: NSObject, ObservableObject {
     /// request and another in its JavaScript is exactly what a check catches.
     private(set) var presentation: Presentation
 
-    /// Hosts whose browser check was given this book's chosen agent. They keep
-    /// it for the life of this web view, so the token they earned keeps
-    /// matching the browser that earned it.
-    private var agentHosts: Set<String> = []
-
-    /// Hosts that refused even that and are answered by plain WebKit.
-    private var plainHosts: Set<String> = []
+    /// How many times the app had to repair the persona on this page (build
+    /// #114). After two repairs the page is closed, never left on the real phone.
+    private var personaFailures = 0
 
     /// Bumped whenever the rule lists are rebuilt, so a compile that finishes
     /// late cannot replace the lists a newer choice installed.
@@ -128,16 +124,10 @@ final class BrowserModel: NSObject, ObservableObject {
         configuration.preferences.inactiveSchedulingPolicy = .suspend
 
         let controller = WKUserContentController()
-        if let script = Fingerprint.script(for: silo) {
-            controller.addUserScript(WKUserScript(source: script,
-                                                 injectionTime: .atDocumentStart,
-                                                 forMainFrameOnly: false))
-        }
-        // The hook that closes the page's open connections when the Cellu is
-        // minimized (build #111). It runs in every presentation and every frame.
-        controller.addUserScript(WKUserScript(source: Fingerprint.quietScript(for: silo),
-                                             injectionTime: .atDocumentStart,
-                                             forMainFrameOnly: false))
+        // Build #114: independent persona layers, the seal script and the quiet
+        // hook. One failed layer cannot stop the others, and a page that still
+        // disagrees with the Cellu is closed instead of showing the real phone.
+        ScriptInstaller.install(on: controller, for: silo, plain: presentation == .plain)
         configuration.userContentController = controller
 
         webView = WKWebView(frame: .zero, configuration: configuration)
@@ -297,15 +287,7 @@ final class BrowserModel: NSObject, ObservableObject {
     private func present(_ next: Presentation) {
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
-        if let script = script(for: next) {
-            controller.addUserScript(WKUserScript(source: script,
-                                                  injectionTime: .atDocumentStart,
-                                                  forMainFrameOnly: false))
-        }
-        // The quiet hook travels with every presentation (build #111).
-        controller.addUserScript(WKUserScript(source: Fingerprint.quietScript(for: silo),
-                                             injectionTime: .atDocumentStart,
-                                             forMainFrameOnly: false))
+        ScriptInstaller.install(on: controller, for: silo, plain: next == .plain)
 
         // The agent travels in the request and in the page together, so
         // whichever one a site reads first it reads the same phone.
@@ -326,12 +308,10 @@ final class BrowserModel: NSObject, ObservableObject {
         viewportSize = size
     }
 
-    /// The presentation a host asks for. A host that was handed the book's
-    /// agent keeps it; one that refused even that is answered plainly.
+    /// The presentation a host gets. Only compatibility mode is plain; no
+    /// failed check ever steps a Cellu down to the real phone (build #114).
     private func desiredPresentation(host: String) -> Presentation {
         if silo.compatibilityMode { return .plain }
-        if plainHosts.contains(host) { return .plain }
-        if agentHosts.contains(host) { return .agent }
         return .spoof
     }
 
@@ -592,34 +572,12 @@ final class BrowserModel: NSObject, ObservableObject {
         }
     }
 
-    /// Answers a host's browser check with the next presentation this book has:
-    /// the phone it chose, on WebKit's own surfaces, then plain WebKit. Returns
-    /// false when every rung has been tried and the next move is the reader's.
-    ///
-    /// `skipAgent` starts the ladder at plain WebKit, for a wall that gives no
-    /// second signal to move on from the agent presentation.
-    ///
-    /// The host keeps the presentation that got it through, because the token it
-    /// earns is tied to the browser that earned it.
+    /// Build #114: a failed check no longer steps down to the chosen agent on
+    /// WebKit's own surfaces, and never to plain WebKit. Both fallbacks showed
+    /// the real phone's hardware, canvas, audio or agent. The Cellu keeps its
+    /// full persona; the wall is reported as failed instead.
     @discardableResult
     private func stepDown(host: String, url: URL, skipAgent: Bool = false) -> Bool {
-        let target = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-        if !skipAgent, presentation == .spoof, silo.reportsSpoofedUserAgent, !agentHosts.contains(host) {
-            agentHosts.insert(host)
-            present(.agent)
-            compileRules(blocking: false) { [weak self] in
-                self?.webView.load(target)
-            }
-            return true
-        }
-        if !plainHosts.contains(host) {
-            plainHosts.insert(host)
-            present(.plain)
-            compileRules(blocking: false) { [weak self] in
-                self?.webView.load(target)
-            }
-            return true
-        }
         return false
     }
 
@@ -748,6 +706,7 @@ extension BrowserModel: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didSameDocumentNavigation navigation: WKNavigation!) {
         guard !isFrozen, prepared, !webView.isLoading else { return }
         updateChallengeState()
+        verifyPersonaAfterLoad()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -755,8 +714,62 @@ extension BrowserModel: WKNavigationDelegate {
         isLoading = false
         recoveryReloads = 0
         updateChallengeState()
+        verifyPersonaAfterLoad()
         if !challengeSuspected { probeForCheck() }
         onPageSettled?(webView.url?.absoluteString)
+    }
+
+    /// Checks the values the app promised to the page and repairs them if a
+    /// script did not take effect (build #114). If two repairs still fail, the
+    /// page is closed instead of being left with the real phone's values.
+    private func verifyPersonaAfterLoad() {
+        guard prepared, !isFrozen, presentation != .plain, !silo.compatibilityMode else { return }
+        guard let scheme = webView.url?.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return }
+        let expected = Fingerprint.expectedCore(for: silo)
+        guard !expected.isEmpty else { return }
+        webView.evaluateJavaScript(Fingerprint.coreProbeScript()) { [weak self] value, _ in
+            guard let self, !self.isFrozen, self.presentation != .plain else { return }
+            guard let text = value as? String else { self.failClosedPersona(); return }
+            guard let data = text.data(using: .utf8),
+                  let got = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+                self.failClosedPersona()
+                return
+            }
+            var bad = false
+            for (key, wanted) in expected {
+                if let wantedText = wanted as? String {
+                    if (got[key] as? String) != wantedText { bad = true }
+                } else if let wantedNumber = wanted as? Int {
+                    if (got[key] as? NSNumber)?.intValue != wantedNumber { bad = true }
+                }
+            }
+            if !bad {
+                self.personaFailures = 0
+                return
+            }
+            self.personaFailures += 1
+            if self.personaFailures > 2 {
+                self.failClosedPersona()
+                return
+            }
+            if let repair = Fingerprint.repairScript(for: self.silo) {
+                self.webView.evaluateJavaScript(repair) { [weak self] _, _ in
+                    self?.verifyPersonaAfterLoad()
+                }
+            } else {
+                self.failClosedPersona()
+            }
+        }
+    }
+
+    /// Closes a page whose persona could not be applied. An empty local page has
+    /// no real phone values to read, and the address bar shows the reason.
+    private func failClosedPersona() {
+        guard !isFrozen else { return }
+        personaFailures = 0
+        webView.stopLoading()
+        errorMessage = "This page was closed because the Cellu identity did not apply."
+        webView.loadHTMLString("<!doctype html><meta name='viewport' content='width=device-width,initial-scale=1'><body></body>", baseURL: nil)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

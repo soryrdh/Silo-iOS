@@ -87,6 +87,11 @@ jobs:
       - name: Check every variant of the pool is unique
         run: node Tools/variants.test.mjs
 
+      # Build #114: the persona is cut into independent layer scripts plus a
+      # seal script, and no failure path falls back to the real phone.
+      - name: Check every layer and fail-closed path
+        run: node Tools/layers.test.mjs
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

@@ -38,6 +38,10 @@ enum Surface {
                   });
                 } catch (e) {}
               }
+              // Fail closed (build #114): never leave the app bridge readable.
+              if (window.webkit !== undefined) {
+                try { window.stop(); } catch (e2) {}
+              }
             }
           } catch (e) {}
         """#
