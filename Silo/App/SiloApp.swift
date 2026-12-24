@@ -23,7 +23,6 @@ struct SiloApp: App {
                     if phase != .active {
                         store.flushNotes()
                         store.flushBooks()
-                        store.flushTrustpilot()
                         // The clipboard is one box for the phone, so text copied
                         // in one Cellu and pasted in another would link the two
                         // at the site. Cellu has the screen until it goes away,
@@ -32,13 +31,16 @@ struct SiloApp: App {
                         clipboardCount = ClipboardGuard.clearIfChanged(since: clipboardCount)
                     }
                     // Coming back to the app is the moment to catch up with the
-                    // account: another device may have changed the shelf.
+                    // account: another device may have changed the shelf. It is
+                    // also when the phone's VPN may have been moved to another
+                    // country, so where this connection exits is looked at again.
                     if phase == .active {
                         clipboardCount = UIPasteboard.general.changeCount
                         store.sync.start()
-                        // The exit region is searched once in a launch, and never
-                        // while a Cellu is on screen (build 95).
-                        store.detectDirectRegion()
+                        // Coming back is the moment the VPN may have moved to
+                        // another country, so the direct exit is asked again
+                        // without waiting for the trust window (build #77).
+                        store.detectDirectRegion(foreground: true)
                     }
                 }
         }

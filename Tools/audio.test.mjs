@@ -9,9 +9,8 @@
 // `tool` helper the header installs.
 //
 // What it proves, in the order it prints:
-//   1. every variant has its own seed, and every gain stays inside the tiny
-//      spread a real phone shows (build 92: ±100 millionths; the ±30% of build
-//      #58 was a spread no real device produces);
+//   1. every variant has its own seed and its own gain, with a real gap between
+//      neighbours, not just a different last digit;
 //   2. the same variant renders the same sum twice (a page must not see the
 //      value move between two reads);
 //   3. `oncomplete`, `addEventListener("complete")` and the promise all hand out
@@ -35,9 +34,9 @@ const lines = source.split('\n');
 const slots = 26;
 const entries = 38;
 const total = slots * entries;
-const seedOf = (id) => 4_000_000 + ((id * 18_913) % 4_000_000);
-const gainOf = (id) => -100_000 + ((id * 9_301) % 200_003);
-const driftOf = (id) => 5_000 + ((id * 13_007) % 39_019);
+const seedOf = (id) => 4_000_000 + ((id * 14_287) % 4_000_000);
+const gainOf = (id) => -300_000 + (Math.floor(((id % total) * 600_000) / total));
+const driftOf = (id) => 4 + ((id * 7) % 40);
 
 const failures = [];
 const fail = (message) => { failures.push(message); console.error('FAIL ' + message); };
@@ -46,11 +45,10 @@ const ok = (message) => console.log('ok   ' + message);
 // --- the Swift still carries the formulas this test mirrors ------------------
 const pool = fs.readFileSync('Silo/Models/UserAgentPool.swift', 'utf8');
 const expects = [
-  ['seed walk', /\(id \* 18_913\) % 4_000_000/],
-  ['gain range', /-100_000 \+ \(id \* 9_301\) % 200_003/],
-  ['gain tiny', /private static func audioGain\(forVariantID id: Int\) -> Int \{\s*-100_000 \+ \(id \* 9_301\) % 200_003/],
-  ['drift steps', /\(id \* 13_007\) % 39_019/],
-  ['base latency', /5_000 \+ \(id \* 4_001\) % 15_013/],
+  ['seed walk', /\(id \* 14_287\) % 4_000_000/],
+  ['gain spread', /\(\(id % slots\) \* 600_000\) \/ slots/],
+  ['gain range', /-300_000 \+/],
+  ['drift steps', /\(id \* 7\) % 40/],
   ['variants per entry', /variantsPerEntry = 26/]
 ];
 for (const [name, pattern] of expects) {
@@ -177,8 +175,8 @@ function makeWorld() {
 function script(id) {
   return literal
     .replace('\\(phone.audioSeed)', String(seedOf(id)))
-    .replace('\\(phone.audioDriftBillionths)', String(driftOf(id)))
-    .replace('\\(phone.audioGainBillionths)', String(gainOf(id)));
+    .replace('\\(phone.audioDriftMillionths)', String(driftOf(id)))
+    .replace('\\(phone.audioGainMillionths)', String(gainOf(id)));
 }
 
 function install(id) {
@@ -224,11 +222,12 @@ if (seeds.size !== total) { fail('two variants share an audio seed (' + seeds.si
 else { ok(total + ' variants, ' + total + ' distinct audio seeds'); }
 
 const sorted = [...gains].sort((a, b) => a - b);
-const loudest = Math.max(...gains.map(Math.abs));
-if (loudest > 100_000) { fail('an audio gain is ' + loudest + ' billionths, past the hundredth of a percent a phone shows'); }
-else { ok('all ' + total + ' audio gains stay within ±' + (loudest / 1000).toFixed(3) + ' millionths (a hundredth of a percent)'); }
-if (new Set(gains).size !== total) { fail(total + ' variants share only ' + new Set(gains).size + ' audio gains'); }
+if (new Set(gains).size !== total) { fail('two variants share an audio gain'); }
 else { ok(total + ' variants, ' + total + ' distinct audio gains'); }
+let smallest = Infinity;
+for (let i = 1; i < sorted.length; i += 1) { smallest = Math.min(smallest, sorted[i] - sorted[i - 1]); }
+if (smallest < 300) { fail('neighbouring gains are only ' + smallest + ' millionths apart'); }
+else { ok('the closest two gains are ' + smallest + ' millionths apart'); }
 
 // --- 2 and 3. one variant, three ways of waiting ----------------------------
 const first = await viaPromise(install(0));
@@ -263,8 +262,8 @@ const sortedSums = [...values].sort((a, b) => a - b);
 for (let i = 1; i < sortedSums.length; i += 1) {
   nearest = Math.min(nearest, sortedSums[i] - sortedSums[i - 1]);
 }
-if (!(nearest > 0)) { fail('the closest two audio sums are identical'); }
-else { ok('the closest two sums are ' + nearest.toExponential(3) + ' apart, on a sum of ' + first.toFixed(3)); }
+if (nearest < 0.001) { fail('the closest two audio sums are only ' + nearest.toFixed(6) + ' apart'); }
+else { ok('the closest two sums are ' + nearest.toFixed(6) + ' apart, on a sum of ' + first.toFixed(3)); }
 
 const shapes = new Set(samples.values().map((each) => each.join(',')));
 if (shapes.size !== total) { fail('two variants render byte-identical samples'); }

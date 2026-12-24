@@ -199,17 +199,6 @@ enum VisitorLedger {
         }
     }
 
-    /// True when the visitor ID is retired, or is another Cellu's live ID.
-    static func holds(visitorID: String, excluding siloID: UUID?) -> Bool {
-        let id = visitorID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !id.isEmpty else { return false }
-        return load().contains { row in
-            guard row.visitorID == id else { return false }
-            if row.isRetired { return true }
-            return row.siloID != siloID?.uuidString
-        }
-    }
-
     /// Marks every ID this Cellu wore as retired, for the day it is given a new
     /// identity. Nothing is deleted: the point of the record is that an ID
     /// handed out once can never pass as new again.
@@ -478,7 +467,11 @@ final class CelluCheck: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
         // The same layer a book's pages get, so a patched canvas stays patched
         // in the reading. Without it the check would measure the engine and call
         // two different Cellus identical.
-        ScriptInstaller.install(on: controller, for: silo, plain: false)
+        if let script = Fingerprint.script(for: silo) {
+            controller.addUserScript(WKUserScript(source: script,
+                                                  injectionTime: .atDocumentStart,
+                                                  forMainFrameOnly: false))
+        }
         configuration.userContentController = controller
 
         let view = WKWebView(frame: .zero, configuration: configuration)

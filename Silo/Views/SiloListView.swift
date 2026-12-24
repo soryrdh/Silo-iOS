@@ -131,15 +131,11 @@ struct SiloListView: View {
             .sheet(item: $newSilo) { draft in
                 SiloEditorView(title: "New Cellu", silo: draft, store: store) { saved in
                     store.add(saved)
-                    // The Trustpilot block belongs to the Cellu that was just
-                    // saved: its page is read now, after the Save button.
-                    store.readTrustpilot(for: saved)
                 }
             }
             .sheet(item: $editingSilo) { draft in
                 SiloEditorView(title: "Edit Cellu", silo: draft, store: store) { saved in
                     store.update(saved)
-                    store.readTrustpilot(for: saved)
                 }
             }
             .alert("20 Cellu is the limit", isPresented: $showLimitReached) {
@@ -195,7 +191,7 @@ struct SiloListView: View {
                     }
                     newSilo = store.makeDraft(name: "Cellu \(store.silos.count + 1)",
                                               colorHex: SiloPalette.colors[store.silos.count % SiloPalette.colors.count],
-                                              homeURL: store.defaultHomeURL)
+                                              homeURL: "https://fingerprint.com/")
                 }
                 CircleButton(systemName: "gearshape") {
                     showSettings = true

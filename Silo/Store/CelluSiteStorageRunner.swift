@@ -36,7 +36,11 @@ final class CelluSiteStorageRunner: NSObject, WKNavigationDelegate {
         // script and the agent, a site saw WebKit's in-app browser and this
         // phone's real language and time zone during every export and import.
         let controller = WKUserContentController()
-        ScriptInstaller.install(on: controller, for: silo, plain: silo.compatibilityMode)
+        if let script = Fingerprint.script(for: silo) {
+            controller.addUserScript(WKUserScript(source: script,
+                                                  injectionTime: .atDocumentStart,
+                                                  forMainFrameOnly: false))
+        }
         configuration.userContentController = controller
         // Laid out like the phone's screen and answering the Cellu's own
         // colour scheme (build 81): a 390x844 frame was one shared value on

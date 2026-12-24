@@ -11,7 +11,6 @@ struct BrowserScreen: View {
     let silo: Silo
     @EnvironmentObject private var store: SiloStore
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
 
     @State private var tabs: [BrowserTabs.Tab] = []
     @State private var active: UUID?
@@ -73,12 +72,10 @@ struct BrowserScreen: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             store.markOpened(silo)
-            // No automatic exit-region search runs while this Cellu is on
-            // screen (build 95).
-            store.enterCellu()
-            // Opening the Cellu again lets its frozen pages continue and puts
-            // the real proxy back on their stores (build #86).
-            store.sessions.thaw(silo.id)
+            // The phone's VPN may have moved since the app was last looked at,
+            // so where this connection exits is asked again here. A fresh
+            // answer costs nothing; a stale one names another country.
+            store.detectDirectRegion()
             restore()
         }
         .onChange(of: persona) { _, _ in rebuild() }
@@ -87,30 +84,15 @@ struct BrowserScreen: View {
             if !waiting { rebuild() }
         }
         .onDisappear {
-            // Leaving the screen keeps the sessions alive but frozen: the page
-            // is written down for the tab that was on screen, so the Cellu also
-            // comes back on that page after a restart.
+            // Leaving the screen keeps the sessions alive; the page is written
+            // down for the tab that was on screen, so the Cellu also comes back
+            // on that page after a restart.
             if let key = active {
                 store.rememberPage(models[key]?.currentURL, for: silo)
             }
             // A link book that was not meant to be saved ends with the visit:
             // book, memory-only store and remembered page all go.
             store.endTemporaryBook(silo)
-            // Minimizing freezes every page of this Cellu and cuts its internet
-            // until it is opened again (build #86).
-            store.sessions.freeze(silo.id)
-            // Leaving the Cellu is when an exit answer saved while it was open
-            // is applied (build 95).
-            store.leaveCellu()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            // Leaving the app with a Cellu on screen (the phone's home button)
-            // freezes it the same way; coming back into the app lets it run.
-            if phase == .background {
-                store.sessions.freeze(silo.id)
-            } else if phase == .active {
-                store.sessions.thaw(silo.id)
-            }
         }
     }
 
@@ -224,7 +206,7 @@ struct BrowserScreen: View {
     private func requestExit(force: Bool) {
         exitProbeFailed = false
         if let proxy = store.proxy(for: silo), proxy.isUsable {
-            store.detectRegion(for: proxy.id, force: force, required: true) { [self] in
+            store.detectRegion(for: proxy.id, force: force) { [self] in
                 DispatchQueue.main.async { [self] in
                     if self.store.proxy(for: self.silo)?.region == nil {
                         self.exitProbeFailed = true
@@ -234,7 +216,7 @@ struct BrowserScreen: View {
                 }
             }
         } else {
-            store.detectDirectRegion(force: force, required: true) { [self] _ in
+            store.detectDirectRegion(force: force) { [self] _ in
                 DispatchQueue.main.async { [self] in
                     if self.store.directRegion == nil {
                         self.exitProbeFailed = true
@@ -246,10 +228,13 @@ struct BrowserScreen: View {
         }
     }
 
-    /// Builds one tab's view with the persona this Cellu has now. A proxy's exit
-    /// is asked for only when it is not known yet, from `requestExit`; no exit
-    /// search runs while this Cellu is on screen (build 95).
+    /// Builds one tab's view with the persona this Cellu has now. A proxy whose
+    /// saved exit is old is asked again in the background; the page opens on
+    /// the saved answer and is rebuilt if the exit moved (build #76).
     private func open(_ tab: BrowserTabs.Tab) {
+        if let proxy = store.proxy(for: silo) {
+            store.detectRegion(for: proxy.id)
+        }
         models[tab.id] = store.sessions.model(for: resolved, tab: tab.id, startURL: tab.url)
     }
 
@@ -601,10 +586,9 @@ struct BrowserPane: View {
             .background(Capsule().fill(Color(.secondarySystemBackground)))
             .overlay(Capsule().strokeBorder(Color.primary.opacity(0.06)))
 
-            // Minimize puts the book back on the shelf and freezes it: its
-            // pages stop, its internet is cut, and nothing goes to the Cellu
-            // until it is opened again, where it resumes exactly where it was
-            // (build #86).
+            // Minimize puts the book back on the shelf and nothing more: its
+            // session keeps running, keeps loading and keeps its place, so the
+            // book is exactly where it was when it is opened again.
             Button {
                 onDismiss()
             } label: {

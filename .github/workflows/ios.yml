@@ -73,25 +73,6 @@ jobs:
       - name: Check no two variants share a canvas reading
         run: node Tools/canvas.test.mjs
 
-      # Every Cellu must answer measureText with its own numbers (build #100):
-      # the font list is the platform's, but the width and ink box move by a
-      # tiny per-variant shift. This runs the injected text patch against a fake
-      # TextMetrics and refuses a pool where two variants share one shift.
-      - name: Check no two variants share text metrics
-        run: node Tools/text.test.mjs
-
-      # Build #113: every scalar of the pool is its own. Storage used to repeat
-      # every 38 ids, canvas density every 13, audio drift every 40; this proves
-      # all 988 variants carry distinct values and distinct pairs, and that the
-      # font-preferences and audio-latency patches are in every script.
-      - name: Check every variant of the pool is unique
-        run: node Tools/variants.test.mjs
-
-      # Build #114: the persona is cut into independent layer scripts plus a
-      # seal script, and no failure path falls back to the real phone.
-      - name: Check every layer and fail-closed path
-        run: node Tools/layers.test.mjs
-
       - name: Install XcodeGen
         run: brew install xcodegen
 

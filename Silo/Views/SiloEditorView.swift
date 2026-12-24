@@ -162,7 +162,6 @@ struct SiloEditorView: View {
 
                 personaSection
                 languageSection
-                trustpilotSection
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -231,14 +230,6 @@ struct SiloEditorView: View {
             }
         } header: {
             Text("Connection")
-        } footer: {
-            // A proxy ticked on two Cellus is one network to a site such as
-            // AWS WAF (build 93).
-            let warnings = store.sharedProxyWarnings(for: silo)
-            if !warnings.isEmpty {
-                Label(warnings.joined(separator: " "), systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-            }
         }
     }
 
@@ -421,82 +412,6 @@ struct SiloEditorView: View {
         }
     }
 
-    // MARK: - Trustpilot
-
-    /// The Trustpilot block: what the public Trustpilot page for this Cellu's
-    /// home domain says. It sits in its own section, apart from the Cellu's own
-    /// details above, and it is read after Save.
-    @ViewBuilder
-    private var trustpilotSection: some View {
-        let key = silo.id.uuidString
-        let details = store.trustpilot[key]
-        let reading = store.trustpilotReading.contains(key)
-        Section {
-            if reading {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Reading Trustpilot for \(trustpilotDomain)…")
-                        .foregroundStyle(.secondary)
-                }
-            } else if let details {
-                trustpilotRows(details)
-            } else {
-                Text("Not read yet. Save this Cellu to read the Trustpilot page of \(trustpilotDomain).")
-                    .foregroundStyle(.secondary)
-            }
-            Button("Read Trustpilot again") {
-                store.readTrustpilot(for: silo)
-            }
-            .disabled(reading || trustpilotDomain.isEmpty)
-        } header: {
-            Text("Trustpilot")
-        } footer: {
-            if let details, !reading {
-                Text("Read \(details.readAt.formatted(date: .abbreviated, time: .shortened)). Kept apart from this Cellu's own details; only the Trustpilot fingerprint data is kept.")
-            } else {
-                Text("Read from this phone after Save, from the public page trustpilot.com/review/\(trustpilotDomain).")
-            }
-        }
-    }
-
-    private var trustpilotDomain: String {
-        TrustpilotParser.domain(from: silo.homeURL)
-    }
-
-    @ViewBuilder
-    private func trustpilotRows(_ details: TrustpilotDetails) -> some View {
-        switch details.state {
-        case .failed:
-            Label(details.message ?? "The Trustpilot read failed.", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-        case .notFound:
-            Text(details.message ?? "Trustpilot has no profile for this domain.")
-                .foregroundStyle(.secondary)
-        case .found:
-            if let visitorId = details.visitorId, !visitorId.isEmpty {
-                LabeledContent("Visitor ID", value: visitorId)
-            }
-            if let confidence = details.confidence {
-                LabeledContent("Confidence", value: confidence.formatted(.percent.precision(.fractionLength(0...1))))
-            }
-            if let found = details.visitorFound {
-                LabeledContent("Visitor found", value: found ? "Yes" : "No")
-            }
-            if let requestId = details.requestId, !requestId.isEmpty {
-                LabeledContent("Request ID", value: requestId)
-            }
-            if let revision = details.confidenceRevision, !revision.isEmpty {
-                LabeledContent("Confidence revision", value: revision)
-            }
-            if let agentVersion = details.agentVersion, !agentVersion.isEmpty {
-                LabeledContent("Agent version", value: agentVersion)
-            }
-            if let source = details.source, !source.isEmpty {
-                LabeledContent("Source", value: source == "TP.fp" ? "Trustpilot page (TP.fp)" : "Bundled agent")
-            }
-        }
-    }
-
     // MARK: - Derived
 
 
@@ -535,4 +450,3 @@ struct SiloEditorView: View {
         }
     }
 }
-

@@ -22,9 +22,6 @@ final class BrowserModel: NSObject, ObservableObject {
     private var challengeHost: String?
     private var challengeWasSeen = false
     private var challengeWatch = 0
-    /// Watches the page title for a wall that paints after the load finished,
-    /// or that changes in place without a new navigation (build #112).
-    private var titleObservation: NSKeyValueObservation?
 
     /// How long a check may sit on screen before it counts as a failure. The
     /// ladder itself re-presents and reloads up to twice, so this is longer
@@ -45,26 +42,16 @@ final class BrowserModel: NSObject, ObservableObject {
     /// stores: a `WKWebsiteDataStore` belongs to one web view's configuration.
     private(set) var storageID: UUID?
     private var started = false
-    /// True while this page is frozen: the Cellu was minimized and its page is
-    /// suspended and offline until the Cellu is opened again (build #86).
-    private(set) var isFrozen = false
-    /// The page this Cellu was on when it was minimized. The page itself stays
-    /// in memory when the Cellu is minimized (build #110); this address is
-    /// loaded again only if the web view lost its page while it was frozen.
-    private var frozenURL: URL?
-    /// True when the content process died while this Cellu was minimized, so
-    /// the Cellu loads its page again when it is opened instead of opening
-    /// blank (build #111).
-    private var lostWhileFrozen = false
-    /// True once the page had its chance to close its open connections and the
-    /// view left the window (build #111).
-    private var freezeFinished = false
 
     /// What the page is told about the browser, and everything that has to
     /// agree with it: the script, the rules and the user agent in the request.
     enum Presentation {
         /// The book's whole phone: agent, screen, canvas, GPU, audio and cores.
         case spoof
+        /// The phone the book chose, on WebKit's own unmodified surfaces — the
+        /// answer a site's browser check is given, so the check is told what
+        /// this browser is instead of being shut out.
+        case agent
         /// Plain WebKit surfaces, claiming no other phone: locale and time zone
         /// only, and the agent is this device's own Safari agent rather than
         /// WebKit's in-app one, which would name the app.
@@ -76,18 +63,17 @@ final class BrowserModel: NSObject, ObservableObject {
     /// request and another in its JavaScript is exactly what a check catches.
     private(set) var presentation: Presentation
 
-    /// How many times the app had to repair the persona on this page (build
-    /// #114). After two repairs the page is closed, never left on the real phone.
-    private var personaFailures = 0
+    /// Hosts whose browser check was given this book's chosen agent. They keep
+    /// it for the life of this web view, so the token they earned keeps
+    /// matching the browser that earned it.
+    private var agentHosts: Set<String> = []
 
-    /// Bumped whenever the rule lists are rebuilt, so a compile that finishes
-    /// late cannot replace the lists a newer choice installed.
-    private var rulesGeneration = 0
+    /// Hosts that refused even that and are answered by plain WebKit.
+    private var plainHosts: Set<String> = []
 
-    /// True while only the language header is installed, because a browser
-    /// check is on screen. Ordinary pages, including pages a host serves after
-    /// its check passed, run with the full ad and tracker lists again.
-    private var blockingPaused = false
+    /// Bumped on every presentation swap, so a rule list that finishes
+    /// compiling for the old one cannot land on the new one.
+    private var presentationGeneration = 0
 
     /// Called when a page finishes loading, so the book can be reopened there.
     var onPageSettled: ((String?) -> Void)?
@@ -114,26 +100,17 @@ final class BrowserModel: NSObject, ObservableObject {
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
-        // A web view that is not in a window (a minimized Cellu, an unused tab)
-        // fully suspends its JavaScript and layout. Set here, so the freeze
-        // below does not depend on the default policy (build #86).
-        configuration.preferences.inactiveSchedulingPolicy = .suspend
 
         let controller = WKUserContentController()
-        // Build #114: independent persona layers, the seal script and the quiet
-        // hook. One failed layer cannot stop the others, and a page that still
-        // disagrees with the Cellu is closed instead of showing the real phone.
-        ScriptInstaller.install(on: controller, for: silo, plain: presentation == .plain)
+        if let script = Fingerprint.script(for: silo) {
+            controller.addUserScript(WKUserScript(source: script,
+                                                 injectionTime: .atDocumentStart,
+                                                 forMainFrameOnly: false))
+        }
         configuration.userContentController = controller
 
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
-        // A wall that paints after the load, or a check page that changes its
-        // title in place, used to be missed because the title was read only
-        // when a navigation finished (build #112).
-        titleObservation = webView.observe(\.title, options: [.new]) { [weak self] _, _ in
-            self?.titleChanged()
-        }
         // CSS answers the same colour scheme the media query patch does (build
         // 81): the app itself is always dark, so a Cellu that claimed light
         // still answered CSS with dark, and every Cellu shared that value.
@@ -158,16 +135,21 @@ final class BrowserModel: NSObject, ObservableObject {
         }
     }
 
-    deinit {
-        titleObservation?.invalidate()
-    }
-
     /// What a Cellu that claims no other phone sends. It is not a spoof — this is
     /// the agent Safari on this phone sends — only a refusal to answer with the
     /// app's own web view agent.
-    static var deviceAgent: String {
+    private static var deviceAgent: String {
         UserAgentPool.deviceAgent(version: ProcessInfo.processInfo.operatingSystemVersion,
                                   iPad: UIDevice.current.userInterfaceIdiom == .pad)
+    }
+
+    /// The script that matches a presentation, so the two can never disagree.
+    private func script(for presentation: Presentation) -> String? {
+        switch presentation {
+        case .spoof: return Fingerprint.script(for: silo)
+        case .agent: return Fingerprint.agentScript(for: silo)
+        case .plain: return Fingerprint.plainScript(for: silo)
+        }
     }
 
     // MARK: - Loading
@@ -175,7 +157,7 @@ final class BrowserModel: NSObject, ObservableObject {
     func prepare() {
         guard !prepared else { return }
         prepared = true
-        compileRules(blocking: true) { [weak self] in
+        compileRules(spoofing: presentation == .spoof) { [weak self] in
             guard let self else { return }
             // The page waits for the store: a store recycled from a deleted book
             // is still being emptied, and a request sent before that ends would
@@ -195,31 +177,11 @@ final class BrowserModel: NSObject, ObservableObject {
     /// Opens a link in this session. A session that has not loaded yet starts
     /// on the link instead of its remembered page.
     func open(_ input: String) {
-        // Reopening a Cellu on the page it already shows keeps that page and
-        // its data: the same address is not loaded again (build #110).
-        if isShowing(input) { return }
         if prepared {
             load(input)
         } else {
             startURL = input
         }
-    }
-
-    /// True when the view already shows this page, so opening the Cellu again
-    /// does not reload it (build #110).
-    func isShowing(_ input: String) -> Bool {
-        guard let shown = webView.url?.absoluteString, shown != "about:blank" else { return false }
-        guard let target = Self.url(from: input, engine: silo.searchEngine)?.absoluteString else { return false }
-        return Self.sameAddress(shown, target)
-    }
-
-    private static func sameAddress(_ first: String, _ second: String) -> Bool {
-        func trimmed(_ text: String) -> String {
-            var value = text
-            while value.hasSuffix("/") { value.removeLast() }
-            return value
-        }
-        return trimmed(first) == trimmed(second)
     }
 
     /// Opens a link in this session only when the session is in the store the
@@ -255,7 +217,7 @@ final class BrowserModel: NSObject, ObservableObject {
         challengeSuspected = false
         errorMessage = nil
         present(.plain)
-        compileRules(blocking: false) { [weak self] in
+        compileRules(spoofing: false) { [weak self] in
             guard let self else { return }
             if let target = self.webView.url {
                 self.webView.load(URLRequest(url: target))
@@ -272,9 +234,15 @@ final class BrowserModel: NSObject, ObservableObject {
     /// browser that reports one phone in its request and another in its
     /// JavaScript is exactly what a bot check looks for.
     private func present(_ next: Presentation) {
+        presentationGeneration &+= 1
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
-        ScriptInstaller.install(on: controller, for: silo, plain: next == .plain)
+        controller.removeAllContentRuleLists()
+        if let script = script(for: next) {
+            controller.addUserScript(WKUserScript(source: script,
+                                                  injectionTime: .atDocumentStart,
+                                                  forMainFrameOnly: false))
+        }
 
         // The agent travels in the request and in the page together, so
         // whichever one a site reads first it reads the same phone.
@@ -295,10 +263,12 @@ final class BrowserModel: NSObject, ObservableObject {
         viewportSize = size
     }
 
-    /// The presentation a host gets. Only compatibility mode is plain; no
-    /// failed check ever steps a Cellu down to the real phone (build #114).
+    /// The presentation a host asks for. A host that was handed the book's
+    /// agent keeps it; one that refused even that is answered plainly.
     private func desiredPresentation(host: String) -> Presentation {
         if silo.compatibilityMode { return .plain }
+        if plainHosts.contains(host) { return .plain }
+        if agentHosts.contains(host) { return .agent }
         return .spoof
     }
 
@@ -307,78 +277,51 @@ final class BrowserModel: NSObject, ObservableObject {
         let wanted = desiredPresentation(host: host)
         guard wanted != presentation else { return }
         present(wanted)
+        compileRules(spoofing: wanted == .spoof) {}
     }
 
     /// Building the EasyList rule sets parses the bundled file the first time, so it
     /// runs off the main thread; WebKit then compiles each list in parallel.
-    /// `blocking` asks for the ad and tracker lists with the language header;
-    /// only a browser check on screen, and compatibility mode, run on the
-    /// header alone. The choice is separate from the presentation, so a check
-    /// no longer turns blocking
-    /// off on the pages the reader opens after it.
-    private func compileRules(blocking: Bool, completion: @escaping () -> Void) {
+    private func compileRules(spoofing: Bool, completion: @escaping () -> Void) {
         let silo = self.silo
-        let effective = blocking && !silo.compatibilityMode
-        rulesGeneration &+= 1
-        let generation = rulesGeneration
+        let generation = presentationGeneration
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let sets = effective ? RuleBuilder.ruleSets(for: silo) : RuleBuilder.plainRuleSets(for: silo)
+            let sets = spoofing ? RuleBuilder.ruleSets(for: silo) : RuleBuilder.plainRuleSets(for: silo)
             DispatchQueue.main.async {
-                // A choice overtaken by a newer one is dropped, and so is its
-                // completion: loading the old target again would reload the
-                // page in the middle of a check (build #112).
-                guard let self, generation == self.rulesGeneration else { return }
-                self.install(sets, blocking: effective, generation: generation, completion: completion)
+                guard let self, generation == self.presentationGeneration else {
+                    completion()
+                    return
+                }
+                self.install(sets, generation: generation, completion: completion)
             }
         }
     }
 
-    /// Compiles every list first and swaps the whole set in one step on the
-    /// main queue, so the page is never left without its blocker while a new
-    /// set builds.
-    private func install(_ sets: [RuleBuilder.RuleSet], blocking: Bool, generation: Int,
-                         completion: @escaping () -> Void) {
+    private func install(_ sets: [RuleBuilder.RuleSet], generation: Int, completion: @escaping () -> Void) {
         guard !sets.isEmpty else {
-            blockingPaused = !blocking
             completion()
             return
         }
-        var lists: [WKContentRuleList] = []
+        let controller = webView.configuration.userContentController
         let group = DispatchGroup()
         for set in sets {
             group.enter()
             WKContentRuleListStore.default().compileContentRuleList(forIdentifier: set.identifier,
-                                                                    encodedContentRuleList: set.encoded) { list, _ in
+                                                                    encodedContentRuleList: set.encoded) { [weak self] list, _ in
                 DispatchQueue.main.async {
                     // A list WebKit refuses is dropped; the others still apply.
-                    if let list { lists.append(list) }
+                    // A list that finishes after the presentation changed is
+                    // dropped too, so a plain page never inherits blocking.
+                    if let list, let self, generation == self.presentationGeneration {
+                        controller.add(list)
+                    }
                     group.leave()
                 }
             }
         }
-        group.notify(queue: .main) { [weak self] in
-            // A set that finishes after a newer choice was made is dropped,
-            // so a page that wants full lists never inherits the header alone,
-            // and its completion does not load a page the newer choice replaced
-            // (build #112).
-            guard let self, generation == self.rulesGeneration else { return }
-            let controller = self.webView.configuration.userContentController
-            controller.removeAllContentRuleLists()
-            for list in lists { controller.add(list) }
-            self.blockingPaused = !blocking
+        group.notify(queue: .main) {
             completion()
         }
-    }
-
-    /// Turns the ad and tracker lists back on after a browser check ended or
-    /// the reader left the page that showed it. Does nothing while they are
-    /// already installed, and nothing in compatibility mode, which never blocks.
-    private func resumeBlocking(completion: @escaping () -> Void = {}) {
-        guard blockingPaused, !silo.compatibilityMode else {
-            completion()
-            return
-        }
-        compileRules(blocking: true, completion: completion)
     }
 
     func load(_ input: String) {
@@ -407,76 +350,6 @@ final class BrowserModel: NSObject, ObservableObject {
     func retire() {
         webView.stopLoading()
         webView.load(URLRequest(url: URL(string: "about:blank")!))
-    }
-
-    /// The Cellu was minimized: freeze this page where it is (build #86).
-    ///
-    /// The web view leaves the window, so WebKit's inactive policy fully
-    /// suspends its JavaScript and layout, and media playback is suspended so
-    /// a playing page cannot keep it awake or keep the exception that lets a
-    /// detached view run. Loading is stopped too. The page itself stays in
-    /// memory with its DOM, history and scroll, so thawing shows it as it was.
-    /// The store's proxy is swapped for one that goes nowhere by
-    /// `BrowserSessions.freeze(_:)`, which owns the Cellu's proxy settings.
-    ///
-    /// The page is not blanked (build #110): it stays in memory with its DOM,
-    /// its typed data, its history and its scroll, and opening the Cellu again
-    /// does not reload it. The internet is still cut (build #111): the store's
-    /// dead proxy stops every new connection, and before the view leaves the
-    /// window the page is asked, through the quiet hook, to close what it has
-    /// open — every WebSocket, event stream, fetch and XHR, in its frames and in
-    /// its workers. A socket that stays open sends and receives after the
-    /// minimize; a closed one does not, and it is closed before JavaScript is
-    /// suspended. JavaScript is then suspended by the view leaving the window.
-    func freeze() {
-        guard !isFrozen else { return }
-        isFrozen = true
-        frozenURL = webView.url
-        lostWhileFrozen = false
-        freezeFinished = false
-        webView.stopLoading()
-        webView.setAllMediaPlaybackSuspended(true, completionHandler: nil)
-        // Close the page's connections while its script can still run, then let
-        // the view go. The page gets half a second at most; a page whose process
-        // is gone answers at once, and the wait covers a script that hangs.
-        webView.evaluateJavaScript(Fingerprint.quietFreezeCall(for: silo)) { [weak self] _, _ in
-            self?.finishFreeze()
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            self?.finishFreeze()
-        }
-    }
-
-    /// Takes a frozen web view out of the window once its page has had its
-    /// moment to close its connections (build #111). A late answer after the
-    /// Cellu is open again does nothing.
-    private func finishFreeze() {
-        guard isFrozen, !freezeFinished else { return }
-        freezeFinished = true
-        webView.stopLoading()
-        webView.removeFromSuperview()
-    }
-
-    /// The Cellu was opened again: `BrowserSessions.thaw(_:)` puts the real proxy
-    /// back before this runs. The page is left as it was and is not reloaded
-    /// (build #110). When the page died while the Cellu was minimized, or the
-    /// view holds no page, the address it was on is loaded again, so the Cellu
-    /// never opens blank (build #111).
-    func thaw() {
-        guard isFrozen else { return }
-        isFrozen = false
-        freezeFinished = false
-        webView.setAllMediaPlaybackSuspended(false, completionHandler: nil)
-        let page = frozenURL
-        frozenURL = nil
-        let shown = webView.url?.absoluteString ?? ""
-        let lost = lostWhileFrozen
-        lostWhileFrozen = false
-        if lost || shown.isEmpty || shown == "about:blank" {
-            if let page, page.absoluteString != "about:blank" {
-                webView.load(URLRequest(url: page))
-            }
-        }
     }
 
     func goHome() { load(silo.homeURL) }
@@ -511,6 +384,17 @@ final class BrowserModel: NSObject, ObservableObject {
                                           "enable javascript and cookies to continue",
                                           "pardon our interruption", "ddos-guard"]
 
+    /// Titles only a wall uses. The banner is shown for the wider list above,
+    /// but the ladder only moves on a title that cannot be an ordinary page: a
+    /// page called "Email verification" is a page, not a wall, and reloading it
+    /// twice as a plain browser would be a fault, not a fix.
+    private static let wallTitles = ["just a moment", "verifying connection",
+                                     "verifying you are human", "checking your browser",
+                                     "checking if the site connection is secure",
+                                     "attention required", "one more step",
+                                     "pardon our interruption", "ddos-guard",
+                                     "enable javascript and cookies to continue"]
+
     private func updateChallengeState() {
         // Compatibility mode is watched too: it has no spoof to trade away, but
         // a reader who turned it on still wants to know how the check ended.
@@ -526,22 +410,56 @@ final class BrowserModel: NSObject, ObservableObject {
         let suspected = titleHit || urlHit
         challengeSuspected = suspected
         if suspected {
-            // The Cellu keeps its full persona (build #114). A wall that names
-            // itself in the page or its address only starts the watch (build
-            // #119): the check counts as passed when the real page settles, and
-            // as failed only if the watch runs out with the wall still there.
             if !challengeWasSeen { beginChallengeWatch(host: webView.url?.host?.lowercased()) }
+            // A check that names itself only in the page is then given plain
+            // WebKit. AWS WAF, which guards Trustpilot, sends no header at all —
+            // the 403 interstitial carries the check in its title and nothing
+            // else — so without this the check ran against the spoofed phone
+            // and never let the reader through.
+            //
+            // It goes straight to plain rather than through the chosen agent
+            // first: a wall that names itself in the page gives no second
+            // signal, so a refusal in the agent presentation would sit on
+            // screen with the ladder never knowing to move again. Plain WebKit
+            // is where the banner's "Retry plainly" already led.
+            let wallTitle = Self.wallTitles.contains { title.contains($0) }
+            if wallTitle || urlHit, presentation != .plain, !silo.compatibilityMode,
+               let url = webView.url, let host = url.host?.lowercased(), !host.isEmpty {
+                stepDown(host: host, url: url, skipAgent: true)
+            }
         } else {
             resolveChallengeIfCleared()
         }
     }
 
-    /// Build #114: a failed check no longer steps down to the chosen agent on
-    /// WebKit's own surfaces, and never to plain WebKit. Both fallbacks showed
-    /// the real phone's hardware, canvas, audio or agent. The Cellu keeps its
-    /// full persona; the wall is reported as failed instead.
+    /// Answers a host's browser check with the next presentation this book has:
+    /// the phone it chose, on WebKit's own surfaces, then plain WebKit. Returns
+    /// false when every rung has been tried and the next move is the reader's.
+    ///
+    /// `skipAgent` starts the ladder at plain WebKit, for a wall that gives no
+    /// second signal to move on from the agent presentation.
+    ///
+    /// The host keeps the presentation that got it through, because the token it
+    /// earns is tied to the browser that earned it.
     @discardableResult
     private func stepDown(host: String, url: URL, skipAgent: Bool = false) -> Bool {
+        let target = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        if !skipAgent, presentation == .spoof, silo.reportsSpoofedUserAgent, !agentHosts.contains(host) {
+            agentHosts.insert(host)
+            present(.agent)
+            compileRules(spoofing: false) { [weak self] in
+                self?.webView.load(target)
+            }
+            return true
+        }
+        if !plainHosts.contains(host) {
+            plainHosts.insert(host)
+            present(.plain)
+            compileRules(spoofing: false) { [weak self] in
+                self?.webView.load(target)
+            }
+            return true
+        }
         return false
     }
 
@@ -557,19 +475,9 @@ final class BrowserModel: NSObject, ObservableObject {
         let ticket = challengeWatch
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.challengeTimeout) { [weak self] in
             guard let self, self.challengeWatch == ticket, self.challengeWasSeen else { return }
-            // The verdict says slow, not final: the check may still clear, and
-            // the pass is reported when the real page settles (build #112).
+            self.challengeWasSeen = false
             self.challengeVerdict = .failed
         }
-    }
-
-    /// The title of the page changed without a new navigation: a wall that
-    /// paints after the load, or a check page that swaps itself in place
-    /// (build #112). A change while a page is still loading is left to
-    /// `didFinish`, so an empty title mid-load cannot end a check as passed.
-    private func titleChanged() {
-        guard !isFrozen, prepared, !webView.isLoading else { return }
-        updateChallengeState()
     }
 
     /// The check let the browser through: the page that settled is no longer a
@@ -580,14 +488,20 @@ final class BrowserModel: NSObject, ObservableObject {
         challengeWasSeen = false
         challengeWatch += 1
         challengeVerdict = .passed
-        // The check is behind the reader: the ad and tracker lists come back
-        // on for this page and every page after it.
-        resumeBlocking()
         let ticket = challengeWatch
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
             guard let self, self.challengeWatch == ticket, self.challengeVerdict == .passed else { return }
             self.challengeVerdict = nil
         }
+    }
+
+    /// The ladder ran out — the book's spoofed phone, then this phone's own
+    /// agent, then plain WebKit — and the host still answered with a wall.
+    private func failChallenge() {
+        challengeWasSeen = false
+        challengeSuspected = false
+        challengeWatch += 1
+        challengeVerdict = .failed
     }
 
     /// The reader answered the banner, so it should not stay on screen.
@@ -618,75 +532,12 @@ extension BrowserModel: WKNavigationDelegate {
         syncState()
     }
 
-    /// A single-page app changed its address without loading a new document; a
-    /// check that appears that way is checked here as well as by the title
-    /// watch (build #112).
-    func webView(_ webView: WKWebView, didSameDocumentNavigation navigation: WKNavigation!) {
-        guard !isFrozen, prepared, !webView.isLoading else { return }
-        updateChallengeState()
-        verifyPersonaAfterLoad()
-    }
-
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         syncState()
         isLoading = false
         recoveryReloads = 0
         updateChallengeState()
-        verifyPersonaAfterLoad()
         onPageSettled?(webView.url?.absoluteString)
-    }
-
-    /// Checks the values the app promised to the page and repairs them if a
-    /// script did not take effect (build #114). If two repairs still fail, the
-    /// page is closed instead of being left with the real phone's values.
-    private func verifyPersonaAfterLoad() {
-        guard prepared, !isFrozen, presentation != .plain, !silo.compatibilityMode else { return }
-        guard let scheme = webView.url?.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return }
-        let expected = Fingerprint.expectedCore(for: silo)
-        guard !expected.isEmpty else { return }
-        webView.evaluateJavaScript(Fingerprint.coreProbeScript()) { [weak self] value, _ in
-            guard let self, !self.isFrozen, self.presentation != .plain else { return }
-            guard let text = value as? String else { self.failClosedPersona(); return }
-            guard let data = text.data(using: .utf8),
-                  let got = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-                self.failClosedPersona()
-                return
-            }
-            var bad = false
-            for (key, wanted) in expected {
-                if let wantedText = wanted as? String {
-                    if (got[key] as? String) != wantedText { bad = true }
-                } else if let wantedNumber = wanted as? Int {
-                    if (got[key] as? NSNumber)?.intValue != wantedNumber { bad = true }
-                }
-            }
-            if !bad {
-                self.personaFailures = 0
-                return
-            }
-            self.personaFailures += 1
-            if self.personaFailures > 2 {
-                self.failClosedPersona()
-                return
-            }
-            if let repair = Fingerprint.repairScript(for: self.silo) {
-                self.webView.evaluateJavaScript(repair) { [weak self] _, _ in
-                    self?.verifyPersonaAfterLoad()
-                }
-            } else {
-                self.failClosedPersona()
-            }
-        }
-    }
-
-    /// Closes a page whose persona could not be applied. An empty local page has
-    /// no real phone values to read, and the address bar shows the reason.
-    private func failClosedPersona() {
-        guard !isFrozen else { return }
-        personaFailures = 0
-        webView.stopLoading()
-        errorMessage = "This page was closed because the Cellu identity did not apply."
-        webView.loadHTMLString("<!doctype html><meta name='viewport' content='width=device-width,initial-scale=1'><body></body>", baseURL: nil)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -705,14 +556,6 @@ extension BrowserModel: WKNavigationDelegate {
     /// reset or told anything about it.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         isLoading = false
-        // A frozen Cellu stays dead: a process that died while it was minimized
-        // is not asked for the page again until the Cellu is opened (build #91).
-        // The death is remembered, so opening the Cellu loads its page again
-        // instead of showing a blank view (build #111).
-        if isFrozen {
-            lostWhileFrozen = true
-            return
-        }
         guard prepared else { return }
         guard recoveryReloads < 2 else {
             // The same page has now taken the process down twice; asking for it
@@ -740,10 +583,13 @@ extension BrowserModel: WKNavigationDelegate {
     }
 
     /// A bot wall answered this book with a challenge page. The check is never
-    /// blocked: it loads in the Cellu's own persona (build #114) and is watched.
-    /// The header only starts the watch (build #119). It counts as passed when
-    /// the real page settles, and as failed only if the watch runs out before
-    /// the wall clears. A header alone never marks the check failed.
+    /// blocked and never left without an answer: the book's chosen agent is
+    /// handed to it, on WebKit's own surfaces, so the check is told exactly
+    /// what browser it is talking to instead of a real one wearing a made-up
+    /// phone's numbers. A host that still refuses is answered by plain WebKit.
+    ///
+    /// Either way the host keeps the presentation that got it through, because
+    /// the token it earns is tied to the browser that earned it.
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         guard navigationResponse.isForMainFrame,
@@ -754,8 +600,8 @@ extension BrowserModel: WKNavigationDelegate {
             decisionHandler(.allow)
             return
         }
-        // Cloudflare and AWS WAF both mark their challenge pages in a header.
-        // The header is the signal that starts the watch, not a verdict.
+        // Cloudflare and AWS WAF both mark their challenge pages in a header,
+        // and that header is the signal the ladder acts on.
         let header = { (name: String) in
             response.value(forHTTPHeaderField: name)?.lowercased() ?? ""
         }
@@ -766,26 +612,31 @@ extension BrowserModel: WKNavigationDelegate {
         let wafWall = header("x-amzn-waf-action").contains("challenge") || header("x-amzn-waf-action").contains("captcha")
         let cloudflareWall = header("cf-mitigated").contains("challenge")
         guard wafWall || cloudflareWall else {
-            // A successful page on the host whose check was on screen means
-            // the check is behind the reader: the full rule lists come back
-            // before this page loads, so the page after a check is blocked
-            // like any other page.
-            if blockingPaused, challengeWasSeen, response.statusCode < 400, !silo.compatibilityMode {
-                decisionHandler(.cancel)
-                compileRules(blocking: true) { [weak self] in
-                    self?.webView.load(URLRequest(url: url))
-                }
-                return
-            }
             decisionHandler(.allow)
             return
         }
         // A wall that names itself in a header may leave no trace in the page
-        // title at all, so the watch starts here as well (build #119). The
-        // challenge is shown as the site sent it, in the Cellu's own persona:
-        // nothing steps down to the real phone (build #114). The verdict comes
-        // from whether the check clears or only times out.
+        // title at all, so the watch starts here as well.
         if !challengeWasSeen { beginChallengeWatch(host: host) }
+
+        // Compatibility mode has no presentation left to try. The check is
+        // watched, not answered: the page is shown as the site sent it, and the
+        // verdict comes from whether the check clears or only times out.
+        if silo.compatibilityMode {
+            decisionHandler(.allow)
+            return
+        }
+
+        // Step one is the phone this book chose; step two, when the check still
+        // refuses, is plain WebKit.
+        if stepDown(host: host, url: url) {
+            decisionHandler(.cancel)
+            return
+        }
+
+        // Every presentation this book has has now been tried and the host is
+        // still refusing it. That is a failed check, not a pending one.
+        if wafWall || cloudflareWall || challengeSuspected { failChallenge() }
         decisionHandler(.allow)
     }
 
@@ -806,17 +657,6 @@ extension BrowserModel: WKNavigationDelegate {
                 if challengeWasSeen, let host, let watched = challengeHost, host != watched {
                     challengeWasSeen = false
                     challengeWatch += 1
-                }
-                // Blocking is off only for the check that is on screen. A tap
-                // that takes the reader to another page turns it back on
-                // before that page loads, so a clicked link is blocked as
-                // well as a typed address.
-                if blockingPaused, !silo.compatibilityMode {
-                    decisionHandler(.cancel)
-                    compileRules(blocking: true) { [weak self] in
-                        self?.webView.load(navigationAction.request)
-                    }
-                    return
                 }
             }
             decisionHandler(.allow)

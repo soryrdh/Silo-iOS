@@ -40,6 +40,19 @@ struct NotesView: View {
             .navigationTitle("Notes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        section = .books
+                    } label: {
+                        // Drawn fully transparent, as the owner asked: the button
+                        // still sits in the same place, still opens the shelf,
+                        // and still names itself to VoiceOver, but nothing shows
+                        // on the Notes screen.
+                        Image(systemName: "books.vertical")
+                            .opacity(0)
+                    }
+                    .accessibilityLabel("Cellu")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button { create(.note) } label: {
@@ -61,23 +74,6 @@ struct NotesView: View {
                     TextNoteView(noteID: id)
                 }
             }
-        }
-        // The Cellu button is invisible, as the owner asked, but it is still
-        // there and still opens the shelf. It is an overlay and not a toolbar
-        // item: on iOS 26 a toolbar item draws its glass capsule even when the
-        // label is clear, and a toolbar button with .opacity(0) stopped taking
-        // taps (build 97). A clear 64×44 overlay in the top-left corner draws
-        // nothing at all and takes every tap in that corner (build 98).
-        .overlay(alignment: .topLeading) {
-            Button {
-                section = .books
-            } label: {
-                Color.clear
-                    .frame(width: 64, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Cellu")
         }
         // The book covers the notes while it is open and comes back to the
         // note it was opened from, which stays where it was.

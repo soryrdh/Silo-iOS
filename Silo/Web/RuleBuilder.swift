@@ -78,33 +78,6 @@ enum RuleBuilder {
         "adjust.com"
     ]
 
-    /// Domains that browser checks and human-verification widgets load from
-    /// (build #112). The bundled list blocks some of them as trackers
-    /// (datadome.co, perimeterx.net, hcaptcha.com, fingerprint.com), which left
-    /// a page's own check without its script and failed it. A check is never
-    /// blocked: these domains and their subdomains are left out of the rules.
-    static let checkVendorDomains: [String] = [
-        "datadome.co",
-        "captcha-delivery.com",
-        "perimeterx.net",
-        "px-cdn.net",
-        "px-cloud.net",
-        "hcaptcha.com",
-        "recaptcha.net",
-        "arkoselabs.com",
-        "funcaptcha.com",
-        "geetest.com",
-        "fingerprint.com",
-        "fingerprintjs.com",
-        "challenges.cloudflare.com"
-    ]
-
-    /// True when a rule target is a check vendor or a subdomain of one.
-    static func isCheckVendor(_ domain: String) -> Bool {
-        let lower = domain.lowercased()
-        return checkVendorDomains.contains { lower == $0 || lower.hasSuffix("." + $0) }
-    }
-
     // MARK: - Rule sets
 
     static func ruleSets(for silo: Silo) -> [RuleSet] {
@@ -116,7 +89,7 @@ enum RuleBuilder {
         // so compatibility mode keeps only the header rewrite.
         if !silo.compatibilityMode {
             if silo.blockTrackers {
-                for domain in trackerDomains where !isCheckVendor(domain) {
+                for domain in trackerDomains {
                     core.append(blockRule(domain: domain, types: allTypes))
                 }
             }
@@ -201,8 +174,6 @@ enum RuleBuilder {
             let key = String(line[line.startIndex..<bar])
             let types = resourceTypes(forKey: key)
             for domain in line[line.index(after: bar)...].split(separator: " ") {
-                // A check vendor is never blocked, even when the list carries it.
-                if isCheckVendor(String(domain)) { continue }
                 rules.append(blockRule(domain: String(domain), types: types))
             }
         }

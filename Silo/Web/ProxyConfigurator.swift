@@ -51,33 +51,6 @@ enum ProxyConfigurator {
             }
         }
     }
-
-    /// A proxy that leads nowhere, for a minimized Cellu (build #86). The
-    /// Cellu's store gets this instead of its real proxy while the Cellu is
-    /// frozen, so any request that still tries to leave dies at once on the
-    /// closed local port instead of reaching the site. Failover is off, so
-    /// WebKit never falls back to the device's own connection.
-    static var blocked: [ProxyConfiguration] {
-        let port = NWEndpoint.Port(rawValue: 9)!
-        let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host("127.0.0.1"), port: port)
-        var configuration = ProxyConfiguration(httpCONNECTProxy: endpoint, tlsOptions: nil)
-        configuration.allowFailover = false
-        return [configuration]
-    }
-
-    /// Puts the dead proxy on a store while its Cellu is minimized.
-    static func block(_ store: WKWebsiteDataStore) {
-        let apply = {
-            MainActor.assumeIsolated {
-                store.proxyConfigurations = blocked
-            }
-        }
-        if Thread.isMainThread {
-            apply()
-            return
-        }
-        DispatchQueue.main.async(execute: apply)
-    }
 }
 
 /// Loads a small IP-echo page through a candidate proxy to learn where it
