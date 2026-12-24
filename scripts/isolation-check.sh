@@ -93,7 +93,7 @@ check "21c a tab is not an installed app" \
 check "21d the APIs a web view adds are taken away" \
   "grep -q \"'mediaCapabilities'\" Silo/Web/Surface.swift && grep -q \"'userAgentData'\" Silo/Web/Surface.swift && grep -q \"'PushManager'\" Silo/Web/Surface.swift"
 check "21e the window has no border the page can read" \
-  "grep -q \"live(W, 'outerWidth'\" Silo/Web/Surface.swift && grep -q \"'availWidth'\" Silo/Web/Surface.swift"
+  "grep -q \"live(holder(W, 'outerWidth')\" Silo/Web/Surface.swift && grep -q \"'availWidth'\" Silo/Web/Surface.swift"
 check "21f a phone answers the pointer and hover queries" \
   "grep -q \"'(pointer: coarse)': true\" Silo/Web/Surface.swift && grep -q \"'(hover: none)': true\" Silo/Web/Surface.swift"
 check "21g the touch screen reports five points" \
@@ -529,6 +529,11 @@ check "9ed a check script or a wall header never marks the check failed before t
   "! grep -q 'probeForCheck' Silo/Web/BrowserModel.swift && ! grep -q 'checkHints' Silo/Web/BrowserModel.swift && ! grep -q 'private func failChallenge' Silo/Web/BrowserModel.swift && ! grep -q 'wallTitles' Silo/Web/BrowserModel.swift && sed -n '/decidePolicyFor navigationResponse/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'if !challengeWasSeen { beginChallengeWatch(host: host) }' && ! sed -n '/decidePolicyFor navigationResponse/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'failChallenge' && ! sed -n '/decidePolicyFor navigationResponse/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'stepDown' && sed -n '/decidePolicyFor navigationResponse/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'decisionHandler(.allow)' && grep -q 'cf-mitigated' Silo/Web/BrowserModel.swift && sed -n '/private func beginChallengeWatch/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'self.challengeVerdict = .failed'"
 check "9ee the persona still keeps its own phone and never steps down to plain for a wall" \
   "! sed -n '/private func updateChallengeState/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'stepDown' && sed -n '/private func stepDown/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'return false' && ! sed -n '/private func stepDown/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'present(' && ! grep -q 'agentHosts\|plainHosts' Silo/Web/BrowserModel.swift && grep -q 'The Cellu keeps its full persona' Silo/Web/BrowserModel.swift"
+# ---- Build #120: the Surface layer stops giving itself away as edited code.
+check "9ef the Surface layer never puts an own toString on a function and masks every getter and method" \
+  "! grep -q \"defineProperty(fn, 'toString'\" Silo/Web/Surface.swift && grep -q 'var shape = function (body)' Silo/Web/Surface.swift && grep -q \"get: mask(function () { return value; }, 'get ' + name)\" Silo/Web/Surface.swift && grep -q \"get: mask(function () { return read(); }, 'get ' + name)\" Silo/Web/Surface.swift && grep -q \"replaceOn(holder(W, 'matchMedia'), 'matchMedia'\" Silo/Web/Surface.swift && grep -q \"get: mask(function () { return value; }, 'get matches')\" Silo/Web/Surface.swift && grep -q 'function holder(target, name)' Silo/Web/Surface.swift"
+check "9eg a cross-frame toString call still reads a replacement as native code" \
+  "grep -q 'source.indexOf(\"return body.apply(this, arguments)\"' Silo/Web/Fingerprint.swift && grep -q \"source.indexOf('return body.apply(this, arguments)')\" Silo/Web/Surface.swift && grep -q 'hasOwnProperty.call(this, \"prototype\")' Silo/Web/Fingerprint.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

@@ -101,6 +101,19 @@ need(fingerprint, /static func repairScript\(for silo: Silo\) -> String\? \{\s*s
 need(browser, /Fingerprint\.repairScript\(for: self\.silo\)[\s\S]*?evaluateJavaScript\(repair\)/, 'verification does not run the repair script');
 if (failures.length === 0) { ok('the app verifies the persona after load, repairs it and closes on failure'); }
 
+// --- build #120: no tamper tell in the Surface layer or the toString wrappers ---
+forbid(surface, /defineProperty\(fn, 'toString'/, 'Surface puts an own toString on a replaced function');
+forbid(surface, /get: function \(\) \{ return value; \}/, 'Surface defines a plain function as a getter');
+forbid(surface, /get: function \(\) \{ return read\(\); \}/, 'Surface defines a plain function as a live getter');
+need(surface, /var shape = function \(body\)/, 'Surface replacements have no native method shape');
+need(surface, /get: mask\(function \(\) \{ return value; \}, 'get ' \+ name\)/, 'Surface fixed getter is not masked as a native getter');
+need(surface, /get: mask\(function \(\) \{ return read\(\); \}, 'get ' \+ name\)/, 'Surface live getter is not masked as a native getter');
+need(surface, /function holder\(target, name\)/, 'Surface can still shadow a prototype member on an instance');
+need(surface, /source\.indexOf\('return body\.apply\(this, arguments\)'\) !== -1/, 'Surface toString leaks a replacement source across frames');
+const crossFrame = (fingerprint.match(/source\.indexOf\("return body\.apply\(this, arguments\)"\) !== -1/g) || []).length;
+if (crossFrame < 3) { fail('a toString wrapper (layer, seal or quiet) leaks a replacement source across frames'); } else { ok('all toString wrappers answer a cross-frame call as native code'); }
+if (failures.length === 0) { ok('the Surface layer and the toString wrappers leave no tamper tell'); }
+
 need(workflow, /node Tools\/layers\.test\.mjs/, 'layers self-test is not in the CI workflow');
 
 if (failures.length > 0) {

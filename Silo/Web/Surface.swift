@@ -62,32 +62,91 @@ enum Surface {
           (function () {
             var W = window;
 
-            // A patched function still reads as native code, because a page
-            // compares the text of every function it can reach.
+            // Every replacement here must look like the native code it stands
+            // for. It is built the same way as the main layer: a method of a
+            // throwaway object has no own prototype, its name and length are
+            // the native ones, and a local Function.prototype.toString answers
+            // the native text for it. An own toString property on a function,
+            // or a plain function as a getter, is a tamper tell (build #120).
+            var shape = function (body) {
+              return { call() { return body.apply(this, arguments); } }.call;
+            };
+            var fakes = new WeakMap();
+            var nativeToString = Function.prototype.toString;
             function mask(fn, name) {
-              try { Object.defineProperty(fn, 'name', { value: name, configurable: true }); } catch (e) {}
               try {
-                Object.defineProperty(fn, 'toString', {
-                  value: function () { return 'function ' + name + '() { [native code] }'; },
-                  configurable: true
-                });
+                if (typeof fn !== 'function') { return fn; }
+                var shaped = shape(fn);
+                fakes.set(shaped, 'function ' + name + '() { [native code] }');
+                try { Object.defineProperty(shaped, 'name', { value: name, configurable: true }); } catch (e) {}
+                try { Object.defineProperty(shaped, 'length', { value: fn.length, configurable: true }); } catch (e) {}
+                return shaped;
+              } catch (e) { return fn; }
+            }
+            var toString = mask(function () {
+              try {
+                var fake = fakes.get(this);
+                if (fake) { return fake; }
+              } catch (e) {}
+              var source = nativeToString.apply(this, arguments);
+              try {
+                if (typeof this === 'function'
+                    && !Object.prototype.hasOwnProperty.call(this, 'prototype')
+                    && source.indexOf('return body.apply(this, arguments)') !== -1) {
+                  return 'function ' + (this.name || 'anonymous') + '() { [native code] }';
+                }
+              } catch (e) {}
+              return source;
+            }, 'toString');
+            try { fakes.set(nativeToString, 'function toString() { [native code] }'); } catch (e) {}
+            try { Function.prototype.toString = toString; } catch (e) {}
+            // Only the Apple Pay globals are constructors; they stay functions
+            // so a page can still run new on them, and only their printed text
+            // and name are set.
+            function maskCtor(fn, name) {
+              try {
+                fakes.set(fn, 'function ' + name + '() { [native code] }');
+                try { Object.defineProperty(fn, 'name', { value: name, configurable: true }); } catch (e) {}
               } catch (e) {}
               return fn;
             }
-
+            // The object that owns the native property, so a replacement never
+            // shadows a prototype member on the one instance a page reads.
+            function holder(target, name) {
+              try {
+                var node = target;
+                while (node) {
+                  if (Object.getOwnPropertyDescriptor(node, name)) { return node; }
+                  node = Object.getPrototypeOf(node);
+                }
+              } catch (e) {}
+              return target;
+            }
+            function replaceOn(target, name, fn) {
+              try {
+                if (!target) { return; }
+                var descriptor = Object.getOwnPropertyDescriptor(target, name);
+                Object.defineProperty(target, name, {
+                  value: mask(fn, name), writable: true, configurable: true,
+                  enumerable: descriptor ? descriptor.enumerable : true
+                });
+              } catch (e) {}
+            }
             // A value that is the same on every read, and a value that is read
             // fresh each time, for the two kinds of number a page asks for.
             function fixed(target, name, value) {
               try {
                 Object.defineProperty(target, name, {
-                  get: function () { return value; }, configurable: true, enumerable: true
+                  get: mask(function () { return value; }, 'get ' + name),
+                  configurable: true, enumerable: true
                 });
               } catch (e) {}
             }
             function live(target, name, read) {
               try {
                 Object.defineProperty(target, name, {
-                  get: function () { return read(); }, configurable: true, enumerable: true
+                  get: mask(function () { return read(); }, 'get ' + name),
+                  configurable: true, enumerable: true
                 });
               } catch (e) {}
             }
@@ -138,7 +197,7 @@ enum Surface {
               ];
               for (var i = 0; i < globals.length; i += 1) {
                 if (!(globals[i][0] in W)) {
-                  try { W[globals[i][0]] = mask(globals[i][1], globals[i][0]); } catch (e) {}
+                  try { W[globals[i][0]] = maskCtor(globals[i][1], globals[i][0]); } catch (e) {}
                 }
               }
               // The questions a page asks before it builds a session: the
@@ -147,15 +206,15 @@ enum Surface {
                 var wallet = W.ApplePaySession;
                 if (wallet) {
                   if (typeof wallet.canMakePayments !== 'function') {
-                    wallet.canMakePayments = mask(function () { return true; }, 'canMakePayments');
+                    replaceOn(wallet, 'canMakePayments', function () { return true; });
                   }
                   if (typeof wallet.canMakePaymentsWithActiveCard !== 'function') {
-                    wallet.canMakePaymentsWithActiveCard = mask(function () {
+                    replaceOn(wallet, 'canMakePaymentsWithActiveCard', function () {
                       return Promise.resolve(false);
-                    }, 'canMakePaymentsWithActiveCard');
+                    });
                   }
                   if (typeof wallet.supportsVersion !== 'function') {
-                    wallet.supportsVersion = mask(function () { return true; }, 'supportsVersion');
+                    replaceOn(wallet, 'supportsVersion', function () { return true; });
                   }
                 }
               } catch (e) {}
@@ -167,9 +226,9 @@ enum Surface {
             // A Safari tab answers the notification question with a refusal.
             try { fixed(Notification, 'permission', 'denied'); } catch (e) {}
             try {
-              Notification.requestPermission = mask(function () {
+              replaceOn(Notification, 'requestPermission', function () {
                 return Promise.resolve('denied');
-              }, 'requestPermission');
+              });
             } catch (e) {}
 
             // A tab has no push registration.
@@ -190,12 +249,12 @@ enum Surface {
             // Geometry: an iPhone Safari tab fills the screen it is drawn in, so
             // the window has no border to report and the screen has no toolbar
             // to take away. Both are read live, because a rotation moves them.
-            live(W, 'outerWidth', function () { return W.innerWidth; });
-            live(W, 'outerHeight', function () { return W.innerHeight; });
-            try { fixed(Screen.prototype, 'availWidth', W.screen.width); } catch (e) {}
-            try { fixed(Screen.prototype, 'availHeight', W.screen.height); } catch (e) {}
-            try { fixed(Screen.prototype, 'availTop', 0); } catch (e) {}
-            try { fixed(Screen.prototype, 'availLeft', 0); } catch (e) {}
+            live(holder(W, 'outerWidth'), 'outerWidth', function () { return W.innerWidth; });
+            live(holder(W, 'outerHeight'), 'outerHeight', function () { return W.innerHeight; });
+            try { fixed(holder(Screen.prototype, 'availWidth'), 'availWidth', W.screen.width); } catch (e) {}
+            try { fixed(holder(Screen.prototype, 'availHeight'), 'availHeight', W.screen.height); } catch (e) {}
+            try { fixed(holder(Screen.prototype, 'availTop'), 'availTop', 0); } catch (e) {}
+            try { fixed(holder(Screen.prototype, 'availLeft'), 'availLeft', 0); } catch (e) {}
 
             // Five points: the touch screen of a phone.
             if (navigator.maxTouchPoints !== 5) {
@@ -227,7 +286,7 @@ enum Surface {
                   '(prefers-color-scheme: dark)': __DARK__,
                   '(prefers-color-scheme: light)': !__DARK__
                 };
-                W.matchMedia = mask(function (query) {
+                replaceOn(holder(W, 'matchMedia'), 'matchMedia', function (query) {
                   var list = native.call(W, query);
                   try {
                     var key = String(query).toLowerCase().replace(/\s+/g, ' ').trim();
@@ -236,12 +295,12 @@ enum Surface {
                     if (Object.prototype.hasOwnProperty.call(answers, key)) {
                       var value = invert ? !answers[key] : answers[key];
                       Object.defineProperty(list, 'matches', {
-                        get: function () { return value; }, configurable: true
+                        get: mask(function () { return value; }, 'get matches'), configurable: true
                       });
                     }
                   } catch (e) {}
                   return list;
-                }, 'matchMedia');
+                });
               }
             } catch (e) {}
 
@@ -252,7 +311,7 @@ enum Surface {
               var devices = navigator.mediaDevices;
               if (devices && typeof devices.enumerateDevices === 'function') {
                 var nativeList = devices.enumerateDevices;
-                devices.enumerateDevices = mask(function () {
+                replaceOn(holder(devices, 'enumerateDevices'), 'enumerateDevices', function () {
                   return nativeList.call(devices).then(function (list) {
                     if (list && list.length) { return list; }
                     return [
@@ -261,7 +320,7 @@ enum Surface {
                       { deviceId: '', groupId: '', kind: 'videoinput', label: '' }
                     ];
                   });
-                }, 'enumerateDevices');
+                });
               }
             } catch (e) {}
 
@@ -271,7 +330,7 @@ enum Surface {
               var gpu = navigator.gpu;
               if (gpu && typeof gpu.requestAdapter === 'function') {
                 var nativeAdapter = gpu.requestAdapter;
-                gpu.requestAdapter = mask(function () {
+                replaceOn(holder(gpu, 'requestAdapter'), 'requestAdapter', function () {
                   return nativeAdapter.apply(gpu, arguments).then(function (adapter) {
                     try {
                       if (adapter && adapter.info) {
@@ -285,7 +344,7 @@ enum Surface {
                     } catch (e) {}
                     return adapter;
                   });
-                }, 'requestAdapter');
+                });
               }
             } catch (e) {}
           })();

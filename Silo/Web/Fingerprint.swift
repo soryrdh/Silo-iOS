@@ -244,7 +244,15 @@ enum Fingerprint {
                 var fake = fakes.get(this);
                 if (fake) { return fake; }
               } catch (e) {}
-              return nativeToString.apply(this, arguments);
+              var source = nativeToString.apply(this, arguments);
+              try {
+                if (typeof this === "function"
+                    && !Object.prototype.hasOwnProperty.call(this, "prototype")
+                    && source.indexOf("return body.apply(this, arguments)") !== -1) {
+                  return "function " + (this.name || "anonymous") + "() { [native code] }";
+                }
+              } catch (e) {}
+              return source;
             };
             toString = mask(toString, "toString");
             fakes.set(nativeToString, "function toString() { [native code] }");
@@ -811,7 +819,15 @@ enum Fingerprint {
                 var fake = fakes.get(this);
                 if (fake) { return fake; }
               } catch (e) {}
-              return nativeToString.apply(this, arguments);
+              var source = nativeToString.apply(this, arguments);
+              try {
+                if (typeof this === "function"
+                    && !Object.prototype.hasOwnProperty.call(this, "prototype")
+                    && source.indexOf("return body.apply(this, arguments)") !== -1) {
+                  return "function " + (this.name || "anonymous") + "() { [native code] }";
+                }
+              } catch (e) {}
+              return source;
             }, "toString", 0);
             try { fakes.set(nativeToString, "function toString() { [native code] }"); } catch (e) {}
             try { Function.prototype.toString = toString; } catch (e) {}
@@ -1123,7 +1139,20 @@ enum Fingerprint {
               var fake = fakes.get(this);
               if (fake) { return fake; }
             } catch (e) {}
-            return nativeToString.apply(this, arguments);
+            var source = nativeToString.apply(this, arguments);
+            // A clean iframe has its own copy of this wrapper and its own
+            // fakes table, so a replacement made in this realm is not in that
+            // table. The call still lands here with the real source of the
+            // shaped method; the shape itself is enough to answer as native
+            // code, and the function's name gives the native text (build #120).
+            try {
+              if (typeof this === "function"
+                  && !Object.prototype.hasOwnProperty.call(this, "prototype")
+                  && source.indexOf("return body.apply(this, arguments)") !== -1) {
+                return "function " + (this.name || "anonymous") + "() { [native code] }";
+              }
+            } catch (e) {}
+            return source;
           };
           toString = mask(toString, "toString");
           fakes.set(nativeToString, "function toString() { [native code] }");
