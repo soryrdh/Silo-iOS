@@ -45,9 +45,9 @@ final class BrowserModel: NSObject, ObservableObject {
     /// True while this page is frozen: the Cellu was minimized and its page is
     /// suspended and offline until the Cellu is opened again (build #86).
     private(set) var isFrozen = false
-    /// The page this Cellu was on when it was minimized, put back when the Cellu
-    /// is opened again (build #91). Freezing blanks the web view, which drops the
-    /// document and every socket it held.
+    /// The page this Cellu was on when it was minimized. The page itself stays
+    /// in memory when the Cellu is minimized (build #110); this address is
+    /// loaded again only if the web view lost its page while it was frozen.
     private var frozenURL: URL?
 
     /// What the page is told about the browser, and everything that has to
@@ -193,11 +193,31 @@ final class BrowserModel: NSObject, ObservableObject {
     /// Opens a link in this session. A session that has not loaded yet starts
     /// on the link instead of its remembered page.
     func open(_ input: String) {
+        // Reopening a Cellu on the page it already shows keeps that page and
+        // its data: the same address is not loaded again (build #110).
+        if isShowing(input) { return }
         if prepared {
             load(input)
         } else {
             startURL = input
         }
+    }
+
+    /// True when the view already shows this page, so opening the Cellu again
+    /// does not reload it (build #110).
+    func isShowing(_ input: String) -> Bool {
+        guard let shown = webView.url?.absoluteString, shown != "about:blank" else { return false }
+        guard let target = Self.url(from: input, engine: silo.searchEngine)?.absoluteString else { return false }
+        return Self.sameAddress(shown, target)
+    }
+
+    private static func sameAddress(_ first: String, _ second: String) -> Bool {
+        func trimmed(_ text: String) -> String {
+            var value = text
+            while value.hasSuffix("/") { value.removeLast() }
+            return value
+        }
+        return trimmed(first) == trimmed(second)
     }
 
     /// Opens a link in this session only when the session is in the store the
@@ -405,6 +425,11 @@ final class BrowserModel: NSObject, ObservableObject {
     /// memory with its DOM, history and scroll, so thawing shows it as it was.
     /// The store's proxy is swapped for one that goes nowhere by
     /// `BrowserSessions.freeze(_:)`, which owns the Cellu's proxy settings.
+    ///
+    /// The page is not blanked (build #110): it stays in memory with its DOM,
+    /// its typed data, its history and its scroll, and opening the Cellu again
+    /// does not reload it. Only the internet is cut, by the store's dead proxy,
+    /// and JavaScript is suspended by the view leaving the window.
     func freeze() {
         guard !isFrozen else { return }
         isFrozen = true
@@ -412,25 +437,23 @@ final class BrowserModel: NSObject, ObservableObject {
         webView.stopLoading()
         webView.setAllMediaPlaybackSuspended(true, completionHandler: nil)
         webView.removeFromSuperview()
-        // The page is replaced with a blank one (build #91): removing the view
-        // from the window stops its timers, but a WebSocket, an event stream or
-        // a fetch already open stays connected. A blank document ends the page
-        // and with it every connection and script it had, so nothing goes into
-        // or out of this Cellu while it is minimized. The page is loaded again
-        // when the Cellu is opened.
-        webView.load(URLRequest(url: URL(string: "about:blank")!))
     }
 
     /// The Cellu was opened again: `BrowserSessions.thaw(_:)` puts the real proxy
-    /// back before this runs, then the page the Cellu was on loads again.
+    /// back before this runs. The page is left as it was and is not reloaded
+    /// (build #110). It is loaded again only when the web view lost its page
+    /// while it was frozen (build #91).
     func thaw() {
         guard isFrozen else { return }
         isFrozen = false
         webView.setAllMediaPlaybackSuspended(false, completionHandler: nil)
         let page = frozenURL
         frozenURL = nil
-        if let page, page.absoluteString != "about:blank" {
-            webView.load(URLRequest(url: page))
+        let shown = webView.url?.absoluteString ?? ""
+        if shown.isEmpty || shown == "about:blank" {
+            if let page, page.absoluteString != "about:blank" {
+                webView.load(URLRequest(url: page))
+            }
         }
     }
 

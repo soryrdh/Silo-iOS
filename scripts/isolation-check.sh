@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 67.0" \
-  "grep -q 'MARKETING_VERSION: \"67.0\"' project.yml"
+check "9x the app version is 67.5" \
+  "grep -q 'MARKETING_VERSION: \"67.5\"' project.yml"
 # ---- Build #109: no retired visitor ID is repeated, Cellu or Trustpilot.
 check "9d8 no retired visitor ID is repeated, Cellu or Trustpilot" \
   "grep -q 'var retiredTrustpilotIDs: \[String\]? = nil' Silo/Models/CelluLedger.swift && grep -q 'static func retireTrustpilot' Silo/Models/CelluLedger.swift && grep -q 'static func clearTrustpilot' Silo/Models/CelluLedger.swift && grep -q 'static func holds(trustpilotVisitorID' Silo/Models/CelluLedger.swift && sed -n '/static func record(_ silo: Silo)/,/^    }/p' Silo/Models/CelluLedger.swift | grep -q 'row.retiredTrustpilotIDs = rows\[index\].retiredTrustpilotIDs' && grep -q 'static func holds(visitorID' Silo/Web/SelfCheck.swift && grep -q 'private func retireIdentity(of' Silo/Store/SiloStore.swift && grep -q 'private func visitorIDIsHeld' Silo/Store/SiloStore.swift && sed -n '/func readTrustpilot(for silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'visitorIDIsHeld' && sed -n '/func readTrustpilot(for silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'giveNewIdentity(to: silo)' && sed -n '/func update(_ silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'retireIdentity(of: silo.id)' && sed -n '/func rotateUserAgent(for silo: Silo)/,/func rememberPage/p' Silo/Store/SiloStore.swift | grep -q 'retireIdentity(of: silo.id)' && sed -n '/func giveNewIdentity(to silo: Silo)/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'VisitorLedger.retire(silo.id)'"
@@ -382,8 +382,9 @@ check "9c2 the Cellu button on the Notes screen is an invisible overlay that sti
   "sed -n '/overlay(alignment: .topLeading)/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q 'section = .books' && sed -n '/overlay(alignment: .topLeading)/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q 'Color.clear' && sed -n '/overlay(alignment: .topLeading)/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q '.contentShape(Rectangle())' && sed -n '/overlay(alignment: .topLeading)/,/accessibilityLabel(\"Cellu\")/p' Silo/Views/NotesView.swift | grep -q '.buttonStyle(.plain)' && ! grep -qE '^[[:space:]]*\.opacity\(0\)' Silo/Views/NotesView.swift && ! grep -q 'ToolbarItem(placement: .cancellationAction)' Silo/Views/NotesView.swift"
 
 # ---- Build #91: a minimized Cellu is completely dead, sockets included.
-check "9c3 freezing a Cellu blanks its page and thawing loads the saved page again" \
-  "sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'frozenURL = webView.url' && sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'about:blank' && sed -n '/func thaw()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'webView.load(URLRequest(url: page))'"
+# ---- Build #110: closing and opening a Cellu does not refresh its page.
+check "9d9 a minimized Cellu keeps its page and reopening it does not reload it" \
+  "sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'frozenURL = webView.url' && ! sed -n '/func freeze()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'about:blank' && sed -n '/func thaw()/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'shown == \"about:blank\"' && grep -q 'func isShowing' Silo/Web/BrowserModel.swift && sed -n '/func open(_ input: String)/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'if isShowing(input) { return }' && grep -q 'webView.removeFromSuperview()' Silo/Web/BrowserModel.swift && grep -q 'ProxyConfigurator.block(dataStore)' Silo/Web/BrowserSessions.swift"
 check "9c4 a frozen Cellu whose process dies is not reloaded" \
   "sed -n '/func webViewWebContentProcessDidTerminate/,/^    }/p' Silo/Web/BrowserModel.swift | grep -q 'guard !isFrozen else { return }'"
 
