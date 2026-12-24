@@ -106,12 +106,18 @@ forbid(surface, /defineProperty\(fn, 'toString'/, 'Surface puts an own toString 
 forbid(surface, /get: function \(\) \{ return value; \}/, 'Surface defines a plain function as a getter');
 forbid(surface, /get: function \(\) \{ return read\(\); \}/, 'Surface defines a plain function as a live getter');
 need(surface, /var shape = function \(body\)/, 'Surface replacements have no native method shape');
-need(surface, /get: mask\(function \(\) \{ return value; \}, 'get ' \+ name\)/, 'Surface fixed getter is not masked as a native getter');
-need(surface, /get: mask\(function \(\) \{ return read\(\); \}, 'get ' \+ name\)/, 'Surface live getter is not masked as a native getter');
+need(surface, /get: mask\(function \(\) \{[\s\S]*?return value;[\s\S]*?\}, 'get ' \+ name\)/, 'Surface fixed getter is not masked as a native getter');
+need(surface, /get: mask\(function \(\) \{[\s\S]*?return read\(\);[\s\S]*?\}, 'get ' \+ name\)/, 'Surface live getter is not masked as a native getter');
 need(surface, /function holder\(target, name\)/, 'Surface can still shadow a prototype member on an instance');
 need(surface, /source\.indexOf\('return body\.apply\(this, arguments\)'\) !== -1/, 'Surface toString leaks a replacement source across frames');
 const crossFrame = (fingerprint.match(/source\.indexOf\("return body\.apply\(this, arguments\)"\) !== -1/g) || []).length;
 if (crossFrame < 3) { fail('a toString wrapper (layer, seal or quiet) leaks a replacement source across frames'); } else { ok('all toString wrappers answer a cross-frame call as native code'); }
+need(surface, /if \(!brand\(target, this\)\) \{ throw new TypeError\('Type error'\); \}/, 'Surface getters answer on any receiver');
+need(fingerprint, /var brand = function \(target, self\)/, 'the layer helper has no getter receiver check');
+const brandCount = (fingerprint.match(/if \(!brand\(target, this\)\) \{ throw new TypeError\("Type error"\); \}/g) || []).length;
+if (brandCount < 2) { fail('a Fingerprint getter answers on any receiver'); }
+forbid(fingerprint, /tool\.replace\(clipboard, "read"/, 'clipboard methods shadow the instance');
+forbid(fingerprint, /Object\.defineProperty\(navigator, "gpu"/, 'navigator.gpu shadows the instance');
 if (failures.length === 0) { ok('the Surface layer and the toString wrappers leave no tamper tell'); }
 
 need(workflow, /node Tools\/layers\.test\.mjs/, 'layers self-test is not in the CI workflow');

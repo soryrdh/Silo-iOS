@@ -134,10 +134,21 @@ enum Surface {
             }
             // A value that is the same on every read, and a value that is read
             // fresh each time, for the two kinds of number a page asks for.
+            function brand(target, self) {
+              try {
+                if (self === target) { return true; }
+                if (target && typeof target.isPrototypeOf === 'function' && target.isPrototypeOf(self)) { return true; }
+                if (typeof target === 'function' && self instanceof target) { return true; }
+              } catch (e) {}
+              return false;
+            }
             function fixed(target, name, value) {
               try {
                 Object.defineProperty(target, name, {
-                  get: mask(function () { return value; }, 'get ' + name),
+                  get: mask(function () {
+                    if (!brand(target, this)) { throw new TypeError('Type error'); }
+                    return value;
+                  }, 'get ' + name),
                   configurable: true, enumerable: true
                 });
               } catch (e) {}
@@ -145,7 +156,10 @@ enum Surface {
             function live(target, name, read) {
               try {
                 Object.defineProperty(target, name, {
-                  get: mask(function () { return read(); }, 'get ' + name),
+                  get: mask(function () {
+                    if (!brand(target, this)) { throw new TypeError('Type error'); }
+                    return read();
+                  }, 'get ' + name),
                   configurable: true, enumerable: true
                 });
               } catch (e) {}

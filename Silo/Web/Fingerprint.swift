@@ -257,9 +257,20 @@ enum Fingerprint {
             toString = mask(toString, "toString");
             fakes.set(nativeToString, "function toString() { [native code] }");
             try { Function.prototype.toString = toString; } catch (e) {}
+            var brand = function (target, self) {
+              try {
+                if (self === target) { return true; }
+                if (target && typeof target.isPrototypeOf === "function" && target.isPrototypeOf(self)) { return true; }
+                if (typeof target === "function" && self instanceof target) { return true; }
+              } catch (e) {}
+              return false;
+            };
             var fixed = function (target, name, value) {
               try {
-                var getter = mask(function () { return value; }, "get " + name);
+                var getter = mask(function () {
+                  if (!brand(target, this)) { throw new TypeError("Type error"); }
+                  return value;
+                }, "get " + name);
                 Object.defineProperty(target, name, { get: getter, configurable: true, enumerable: true });
                 return true;
               } catch (e) { return false; }
@@ -464,7 +475,10 @@ enum Fingerprint {
                   var wantedSecond = tag === language ? undefined : language;
                   if (!langs || first !== tag || second !== wantedSecond) {
                     Object.defineProperty(navProto, "languages", {
-                      get: mask(function () { return [tag].concat(tag === language ? [] : [language]); }, "get languages"),
+                      get: mask(function () {
+                        if (!brand(navProto, this)) { throw new TypeError("Type error"); }
+                        return [tag].concat(tag === language ? [] : [language]);
+                      }, "get languages"),
                       configurable: true, enumerable: true
                     });
                   }
@@ -1157,9 +1171,22 @@ enum Fingerprint {
           toString = mask(toString, "toString");
           fakes.set(nativeToString, "function toString() { [native code] }");
           Function.prototype.toString = toString;
+          // A real WebIDL getter refuses any receiver that is not that
+          // interface; a getter that answers on {} is an edited browser.
+          var brand = function (target, self) {
+            try {
+              if (self === target) { return true; }
+              if (target && typeof target.isPrototypeOf === "function" && target.isPrototypeOf(self)) { return true; }
+              if (typeof target === "function" && self instanceof target) { return true; }
+            } catch (e) {}
+            return false;
+          };
           var define = function (target, name, value) {
             try {
-              var getter = mask(function () { return value; }, "get " + name);
+              var getter = mask(function () {
+                if (!brand(target, this)) { throw new TypeError("Type error"); }
+                return value;
+              }, "get " + name);
               Object.defineProperty(target, name, { get: getter, configurable: true, enumerable: true });
             } catch (e) {}
           };
@@ -1232,17 +1259,13 @@ enum Fingerprint {
               tool.replace(Clipboard.prototype, "read", read);
               tool.replace(Clipboard.prototype, "readText", readText);
             }
-            var clipboard = navigator.clipboard;
-            if (clipboard) {
-              tool.replace(clipboard, "read", read);
-              tool.replace(clipboard, "readText", readText);
-            }
             // Asking for the read permission reports what a read reports, so a
             // feature test and a real read agree with each other.
             var permissions = navigator.permissions;
             if (permissions && permissions.query) {
               var query = permissions.query;
-              tool.replace(permissions, "query", function (descriptor) {
+              var permissionsProto = (window.Permissions && Permissions.prototype && Permissions.prototype.query) ? Permissions.prototype : permissions;
+              tool.replace(permissionsProto, "query", function (descriptor) {
                 try {
                   if (descriptor && descriptor.name === "clipboard-read") {
                     // A real answer is a PermissionStatus: a plain object reads
@@ -2523,7 +2546,7 @@ enum Fingerprint {
             try { var nav = tool.navProto(); if (nav) { delete nav.gpu; } } catch (e) {}
             try {
               if ("gpu" in navigator) {
-                Object.defineProperty(navigator, "gpu", { value: undefined, configurable: true });
+                tool.define(tool.navProto(), "gpu", undefined);
               }
             } catch (e) {}
             // A build with the feature off does not expose its interfaces
