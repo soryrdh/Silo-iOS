@@ -115,7 +115,7 @@ enum VisitorLedger {
         return rows
     }
 
-    private static func save(_ rows: [Entry]) {
+    static func save(_ rows: [Entry]) {
         guard let data = try? JSONEncoder().encode(rows) else { return }
         UserDefaults.standard.set(data, forKey: key)
     }
@@ -184,6 +184,11 @@ enum VisitorLedger {
                            deviceID: device,
                            phone: agent ?? silo.userAgent))
         save(saved)
+        // The same readings go into the permanent identity record (build #123):
+        // the visitor ID, canvas hash and audio hash stay with the values that
+        // made that Cellu, so no newer Cellu can repeat them.
+        CelluLedger.attachReading(siloID: silo.id, visitorID: report.visitorId,
+                                  canvas: canvas, audio: audio)
         return matches
     }
 
@@ -202,6 +207,31 @@ enum VisitorLedger {
     /// Marks every ID this Cellu wore as retired, for the day it is given a new
     /// identity. Nothing is deleted: the point of the record is that an ID
     /// handed out once can never pass as new again.
+    /// Maps rows written by the old 26-slot variant scheme onto the trimmed
+    /// one, once, so an identity a check saw in build 122 still blocks the same
+    /// variant (build #123).
+    static func migrateLegacyVariantIDs(_ transform: (Int) -> Int) {
+        var rows = load()
+        var changed = false
+        for index in rows.indices {
+            guard let old = rows[index].variantID else { continue }
+            let next = transform(old)
+            if next != old {
+                rows[index].variantID = next
+                changed = true
+            }
+        }
+        if changed { save(rows) }
+    }
+
+    /// True when any row other than `excluding` already holds this visitor ID.
+    static func holds(visitorID: String, excluding siloID: UUID?) -> Bool {
+        let key = siloID?.uuidString
+        return load().contains { row in
+            row.visitorID == visitorID && row.siloID != key
+        }
+    }
+
     static func retire(_ siloID: UUID) {
         var rows = load()
         var changed = false
@@ -246,6 +276,11 @@ struct ClockExitComparison: Equatable {
         }
         if let city = exit.city,
            let zone = RegionMap.timeZone(forCity: city, countryCode: exit.countryCode),
+           !zones.contains(zone) {
+            zones.append(zone)
+        }
+        if let region = exit.regionName,
+           let zone = RegionMap.timeZone(forCity: region, countryCode: exit.countryCode),
            !zones.contains(zone) {
             zones.append(zone)
         }

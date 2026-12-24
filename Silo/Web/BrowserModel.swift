@@ -42,6 +42,9 @@ final class BrowserModel: NSObject, ObservableObject {
     /// stores: a `WKWebsiteDataStore` belongs to one web view's configuration.
     private(set) var storageID: UUID?
     private var started = false
+    /// True while this page is frozen: the Cellu was minimized and its page is
+    /// suspended and offline until the Cellu is opened again (build #86).
+    private(set) var isFrozen = false
 
     /// What the page is told about the browser, and everything that has to
     /// agree with it: the script, the rules and the user agent in the request.
@@ -100,6 +103,10 @@ final class BrowserModel: NSObject, ObservableObject {
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
+        // A web view that is not in a window (a minimized Cellu, an unused tab)
+        // fully suspends its JavaScript and layout. Set here, so the freeze
+        // below does not depend on the default policy (build #86).
+        configuration.preferences.inactiveSchedulingPolicy = .suspend
 
         let controller = WKUserContentController()
         if let script = Fingerprint.script(for: silo) {
@@ -350,6 +357,31 @@ final class BrowserModel: NSObject, ObservableObject {
     func retire() {
         webView.stopLoading()
         webView.load(URLRequest(url: URL(string: "about:blank")!))
+    }
+
+    /// The Cellu was minimized: freeze this page where it is (build #86).
+    ///
+    /// The web view leaves the window, so WebKit's inactive policy fully
+    /// suspends its JavaScript and layout, and media playback is suspended so
+    /// a playing page cannot keep it awake or keep the exception that lets a
+    /// detached view run. Loading is stopped too. The page itself stays in
+    /// memory with its DOM, history and scroll, so thawing shows it as it was.
+    /// The store's proxy is swapped for one that goes nowhere by
+    /// `BrowserSessions.freeze(_:)`, which owns the Cellu's proxy settings.
+    func freeze() {
+        guard !isFrozen else { return }
+        isFrozen = true
+        webView.stopLoading()
+        webView.setAllMediaPlaybackSuspended(true, completionHandler: nil)
+        webView.removeFromSuperview()
+    }
+
+    /// The Cellu was opened again: let the page continue where it stopped.
+    /// `BrowserSessions.thaw(_:)` puts the real proxy back before this runs.
+    func thaw() {
+        guard isFrozen else { return }
+        isFrozen = false
+        webView.setAllMediaPlaybackSuspended(false, completionHandler: nil)
     }
 
     func goHome() { load(silo.homeURL) }

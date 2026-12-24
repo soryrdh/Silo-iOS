@@ -362,14 +362,34 @@ struct Silo: Identifiable, Codable, Hashable {
         let fromCity = region.city.flatMap {
             RegionMap.timeZone(forCity: $0, countryCode: region.countryCode)
         }
-        guard let zone = region.timeZoneIdentifier, !zone.isEmpty else {
-            return fromCity ?? persona.timeZone
+        let fromRegion = region.regionName.flatMap {
+            RegionMap.timeZone(forCity: $0, countryCode: region.countryCode)
         }
+        // The probe's own IANA zone is the clock of the IP location it measured
+        // (the worker answers Cloudflare's `cf.timezone` for that exit). It is
+        // used only when the system knows it and it is not UTC/GMT, the value
+        // being removed. When it is missing, the city and then the state name
+        // from the same probe answer are tried before the country's main zone.
+        if let zone = region.timeZoneIdentifier, isUsableZone(zone) {
+            return zone
+        }
+        return fromCity ?? fromRegion ?? persona.timeZone
+    }
+
+    /// True when the string is an IANA zone this system knows and is not
+    /// UTC/GMT, which no iPhone reports unless it is set to it.
+    static func isUsableZone(_ zone: String?) -> Bool {
+        guard let zone, !zone.isEmpty else { return false }
         let lowered = zone.lowercased()
         if lowered == "utc" || lowered == "gmt" || lowered == "etc/utc" || lowered == "etc/gmt" {
-            return fromCity ?? persona.timeZone
+            return false
         }
-        return zone
+        return TimeZone(identifier: zone) != nil
+    }
+
+    /// True when an exit region carries an accurate, usable clock.
+    static func hasUsableZone(_ region: ProxyRegion?) -> Bool {
+        isUsableZone(region?.timeZoneIdentifier)
     }
 
     /// Position in `UserAgentPool` this silo reports. Assigned by the store so

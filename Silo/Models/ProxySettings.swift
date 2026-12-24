@@ -33,6 +33,10 @@ struct ProxyRegion: Codable, Hashable {
     /// busiest one. A saved probe answer from an earlier build decodes without
     /// one, and the country's zone is used as before.
     var city: String? = nil
+    /// The state or region the probe named for that city (build #123): the
+    /// worker answers Cloudflare's `region`, a second honest name for the same
+    /// IP location when the city lookup misses.
+    var regionName: String? = nil
     /// The address the probe answered from: the proxy's own exit, or this
     /// phone's own when a book browses direct. Added in build #43 for the
     /// self-check, which has to say which address a Cellu leaves from.

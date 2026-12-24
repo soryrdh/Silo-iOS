@@ -107,6 +107,10 @@ final class SiloStore: ObservableObject {
     /// An app-level key, so deleting a Cellu or clearing its data does not give
     /// its pair back. Deleting the app does, which is the reset asked for.
     private static let usedVariantsKey = "silo.usedVariants"
+    /// The variant scheme this install last migrated to (build #123: trimmed
+    /// from 26 slots per row to two on 28 unique Safari strings).
+    private static let variantSchemeKey = "silo.variantScheme"
+    private static let variantScheme = 2
 
     /// The most Cellus one install may hold at a time (build #50). The pool of
     /// identities is small on purpose, so the shelf is capped where the pool
@@ -283,6 +287,8 @@ final class SiloStore: ObservableObject {
         // Before anything reads or writes a position: saved ones were written
         // in the old hand-out order.
         migrateUserAgentOrderIfNeeded()
+        normalizeUserAgents()
+        migrateVariantSchemeIfNeeded()
         let assigned = Set(silos.map(\.userAgentIndex))
         if !assigned.isSubset(of: usedUserAgentIndices) {
             usedUserAgentIndices.formUnion(assigned)
@@ -291,7 +297,6 @@ final class SiloStore: ObservableObject {
         if let data = UserDefaults.standard.data(forKey: SiloStore.directRegionKey) {
             directRegion = try? JSONDecoder().decode(ProxyRegion.self, from: data)
         }
-        normalizeUserAgents()
         seedVariantsForExistingSilos()
         // A shelf restored from a backup, synced from another phone or saved by a
         // build before #48 can hold two Cellus on one identity, or one on an
@@ -308,6 +313,11 @@ final class SiloStore: ObservableObject {
         }
         if webrtcChanged { persist() }
         seedDeviceNumbersForExistingSilos()
+        // Every Cellu on the shelf has a permanent identity row from this build
+        // on, so its values can never be handed to a newer Cellu (build #123).
+        for silo in silos where !silo.isEphemeral && !silo.isTemporary {
+            CelluLedger.record(silo)
+        }
         // A book that arrived on a recycled store — restored from a backup,
         // synced from another phone, or saved by a build before handouts were
         // recorded — still has to be wiped before its first page, or it opens
@@ -411,32 +421,79 @@ final class SiloStore: ObservableObject {
     /// position must also carry a string no other book wears, which is what
     /// makes the second Cellu a second device.
     private func normalizeUserAgents() {
-        guard silos.count > 1 else { return }
-        var taken = Set<Int>()
+        // Build #123: only the 28 rows with a distinct Safari string are handed
+        // out. A Cellu on a duplicate row moves to the first row with the same
+        // string (same browser it already reports); a second Cellu with that
+        // string moves to a free string instead.
+        let usable = UserAgentPool.assignablePositions
         var takenAgents = Set<String>()
         var changed = false
         for index in silos.indices {
-            let position = silos[index].userAgentIndex
-            let agent = UserAgentPool.agent(at: position)
-            guard takenAgents.contains(agent) else {
-                taken.insert(position)
+            let canonical = UserAgentPool.canonicalPosition(of: silos[index].userAgentIndex)
+            let agent = UserAgentPool.agent(at: canonical)
+            if !takenAgents.contains(agent) && usable.contains(canonical) {
+                if silos[index].userAgentIndex != canonical {
+                    silos[index].userAgentIndex = canonical
+                    changed = true
+                }
                 takenAgents.insert(agent)
                 continue
             }
-            // A phone picked by hand never lets two Cellus share one browser
-            // (build #84): a duplicate moves to a free phone like any other.
-            // The book no longer counts as hand-picked after the move.
             if silos[index].userAgentChosen { silos[index].userAgentChosen = false }
-            let free = UserAgentPool.allPositions.filter {
-                !taken.contains($0) && !takenAgents.contains(UserAgentPool.agent(at: $0))
+            let free = usable.filter { !takenAgents.contains(UserAgentPool.agent(at: $0)) }
+            guard let pick = free.randomElement() else {
+                silos[index].userAgentIndex = canonical
+                continue
             }
-            guard let pick = free.randomElement() else { continue }
             silos[index].userAgentIndex = pick
-            taken.insert(pick)
             takenAgents.insert(UserAgentPool.agent(at: pick))
             changed = true
         }
+        let mapped = Set(usedUserAgentIndices.map { UserAgentPool.canonicalPosition(of: $0) })
+        if mapped != usedUserAgentIndices {
+            usedUserAgentIndices = mapped
+            persistUsedUserAgents()
+        }
         if changed { persist() }
+    }
+
+    /// Moves the used-variant record, the check record and every saved Cellu from
+    /// the old 26-slot scheme onto the trimmed 2-slot scheme once (build #123).
+    /// The identity a Cellu already wears still counts as used, so a newer Cellu
+    /// cannot take it.
+    private func migrateVariantSchemeIfNeeded() {
+        let saved = UserDefaults.standard.integer(forKey: SiloStore.variantSchemeKey)
+        if saved >= SiloStore.variantScheme {
+            var changed = false
+            for index in silos.indices {
+                let slot = silos[index].variant % UserAgentPool.variantsPerEntry
+                if silos[index].variant != slot {
+                    silos[index].variant = slot
+                    changed = true
+                }
+            }
+            if changed { persist() }
+            return
+        }
+        usedVariantIDs = Set(usedVariantIDs.map { UserAgentPool.migratedVariantID($0) })
+        VisitorLedger.migrateLegacyVariantIDs { UserAgentPool.migratedVariantID($0) }
+        for index in silos.indices {
+            let slot = silos[index].variant % UserAgentPool.variantsPerEntry
+            silos[index].variant = slot
+            silos[index].userAgentIndex = UserAgentPool.canonicalPosition(of: silos[index].userAgentIndex)
+            usedVariantIDs.insert(silos[index].variantID)
+        }
+        persistUsedVariants()
+        persist()
+        UserDefaults.standard.set(SiloStore.variantScheme, forKey: SiloStore.variantSchemeKey)
+    }
+
+    /// The home page a new Cellu starts on: the link saved in Settings > Links
+    /// (build #123). It is the Default Book's home URL, the same link a tapped
+    /// note opens with; fingerprint.com is used only when the field is empty.
+    var defaultHomeURL: String {
+        let saved = defaultBookTemplate.homeURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        return saved.isEmpty ? "https://fingerprint.com/" : saved
     }
 
     // MARK: - Silos
@@ -474,7 +531,7 @@ final class SiloStore: ObservableObject {
         // once every pool entry is worn; that is a phone, not an identity.
         var attempts = 0
         while !sharedDetails(of: draft).isEmpty && attempts < 80 {
-            assignVariant(to: &draft)
+            guard assignVariant(to: &draft) else { break }
             claimDeviceNumber(for: &draft)
             attempts += 1
         }
@@ -498,6 +555,7 @@ final class SiloStore: ObservableObject {
         if silos.contains(where: { $0.id != silo.id && $0.variantID == silo.variantID }) {
             return false
         }
+        if CelluLedger.holds(variantID: silo.variantID, excluding: silo.id) { return false }
         return !VisitorLedger.holds(variantID: silo.variantID, excluding: silo.id)
     }
 
@@ -543,10 +601,16 @@ final class SiloStore: ObservableObject {
                 shared.append("audio with \(other.name)")
             }
         }
+        shared.append(contentsOf: CelluLedger.sharedDetails(of: silo))
         for row in VisitorLedger.load() where row.siloID != silo.id.uuidString {
             if row.variantID == silo.variantID { shared.append("variant ID with \(row.name)") }
             if let recorded = row.deviceID, recorded == device {
                 shared.append("device ID with \(row.name)")
+            }
+            let recorded = row.visitorID
+            if !recorded.isEmpty, recorded != "unavailable",
+               CelluLedger.holds(visitorID: recorded, excluding: silo.id) {
+                shared.append("visitor ID with \(row.name)")
             }
         }
         return shared
@@ -584,7 +648,7 @@ final class SiloStore: ObservableObject {
         guard let model = fingerprintDefaults.pinnedModel else { return nil }
         let engine = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
         let rows = UserAgentPool.screenMatchedPositions(ofModel: model)
-            .filter { UserAgentPool.iosMajor(at: $0) <= engine }
+            .filter { UserAgentPool.assignablePositions.contains($0) && UserAgentPool.iosMajor(at: $0) <= engine }
         guard !rows.isEmpty else { return nil }
         // A release no other book wears is preferred, so two books of one model
         // look like two units of it; their slots differ in any case.
@@ -679,6 +743,7 @@ final class SiloStore: ObservableObject {
         silo.pendingHistory = nil
         silos.append(silo)
         persist()
+        CelluLedger.record(silo)
         // The history goes in under the new Cellu's identifier, newest first
         // and cut to the same limit a visit keeps. A memory-only Cellu keeps
         // its list in memory only, which `persistHistory` already respects.
@@ -1069,8 +1134,9 @@ final class SiloStore: ObservableObject {
         // no WebGPU at all — so a new book is never handed one. Saved books
         // keep the phone they already wear.
         let engine = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
-        let supported = UserAgentPool.allPositions.filter { UserAgentPool.iosMajor(at: $0) <= engine }
-        let all = supported.isEmpty ? UserAgentPool.allPositions : supported
+        let pool = UserAgentPool.assignablePositions.isEmpty ? UserAgentPool.allPositions : UserAgentPool.assignablePositions
+        let supported = pool.filter { UserAgentPool.iosMajor(at: $0) <= engine }
+        let all = supported.isEmpty ? pool : supported
         let held = Set(silos.map(\.userAgentIndex))
         var candidates = all.filter { !held.contains($0) && $0 != current }
         if candidates.isEmpty {
@@ -1090,7 +1156,7 @@ final class SiloStore: ObservableObject {
         // the choice is random: a known order is a device anyone holding the
         // shelf can name before the Cellu exists.
         let unseen = candidates.filter { !usedUserAgentIndices.contains($0) }
-        let pick = (unseen.isEmpty ? candidates : unseen).randomElement() ?? poolStart
+        let pick = (unseen.isEmpty ? candidates : unseen).randomElement() ?? all.first ?? poolStart
         usedUserAgentIndices.insert(pick)
         persistUsedUserAgents()
         return pick
@@ -1177,8 +1243,10 @@ final class SiloStore: ObservableObject {
 
     /// The lowest slot of this entry that no Cellu has worn, marked used.
     private func claimVariant(forAgent index: Int) -> Int? {
+        let position = UserAgentPool.canonicalPosition(of: index)
+        guard UserAgentPool.assignablePositions.contains(position) else { return nil }
         for slot in 0..<UserAgentPool.variantsPerEntry {
-            let id = UserAgentPool.variantID(at: index, variant: slot)
+            let id = UserAgentPool.variantID(at: position, variant: slot)
             if usedVariantIDs.insert(id).inserted {
                 persistUsedVariants()
                 return slot
@@ -1190,7 +1258,7 @@ final class SiloStore: ObservableObject {
     /// The first unused variant anywhere, for when the chosen phone is used up
     /// but the pool is not.
     private func claimAnyVariant() -> (agent: Int, slot: Int)? {
-        for index in UserAgentPool.allPositions {
+        for index in UserAgentPool.assignablePositions {
             if let slot = claimVariant(forAgent: index) { return (index, slot) }
         }
         return nil
@@ -1200,6 +1268,7 @@ final class SiloStore: ObservableObject {
     @discardableResult
     private func assignVariant(to silo: inout Silo) -> Bool {
         if let slot = claimVariant(forAgent: silo.userAgentIndex) {
+            silo.userAgentIndex = UserAgentPool.canonicalPosition(of: silo.userAgentIndex)
             silo.variant = slot
             return true
         }
@@ -1440,6 +1509,7 @@ final class SiloStore: ObservableObject {
         }
         silos[index] = silo
         persist()
+        CelluLedger.record(silo)
         // A Cellu that asks for its exit region is the reader's consent for the
         // one request that answers it, so saving that switch on grants the
         // app-wide permission the Links screen shows and asks straight away.
@@ -1860,7 +1930,7 @@ final class SiloStore: ObservableObject {
         // back to the app makes the last answer describe a connection the phone
         // may no longer have, so the wait is skipped (builds #74, #76, #77).
         if !force, !foreground, !tunnelChanged, !tunnelMoved, !pathChanged,
-           directRegion != nil, let last,
+           directRegion != nil, Silo.hasUsableZone(directRegion), let last,
            Date().timeIntervalSince(last) < trustWindow {
             completion?(nil)
             return
@@ -1944,7 +2014,7 @@ final class SiloStore: ObservableObject {
         // A proxy asked within the trust window is not asked again: the page
         // opens on the saved answer. A failing probe still records when it was
         // tried, so it is not sent on every page open.
-        if !force, let last = proxy.lastProbed ?? proxy.lastChecked,
+        if !force, Silo.hasUsableZone(proxy.region), let last = proxy.lastProbed ?? proxy.lastChecked,
            Date().timeIntervalSince(last) < SiloStore.proxyTrustWindow {
             completion?()
             return

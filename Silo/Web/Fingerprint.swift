@@ -1363,10 +1363,13 @@ enum Fingerprint {
             var unwrap = function (handler) {
               try { return (handlers && handlers.get(handler)) || handler; } catch (e) { return handler; }
             };
-            var start = proto.startRendering;
-            if (typeof start === "function") {
+            // Different name from the seed `start` above: the two shared one
+            // variable, so the seed was overwritten by startRendering and the
+            // xorshift got a function where its number belonged (build #123).
+            var beginRendering = proto.startRendering;
+            if (typeof beginRendering === "function") {
               tool.replace(proto, "startRendering", function () {
-                var answer = start.apply(this, arguments);
+                var answer = beginRendering.apply(this, arguments);
                 try {
                   if (answer && typeof answer.then === "function") {
                     return answer.then(function (buffer) { return perturb(buffer); });

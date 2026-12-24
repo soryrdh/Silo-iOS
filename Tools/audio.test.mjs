@@ -15,8 +15,8 @@
 //      value move between two reads);
 //   3. `oncomplete`, `addEventListener("complete")` and the promise all hand out
 //      the same shaped buffer;
-//   4. all 988 variants sum to a different value, and their samples differ, so
-//      no two Cellsus share an audio fingerprint.
+//   4. all 56 identities sum to a different value, and their samples differ, so
+//      no two Cellus share an audio fingerprint.
 //
 //   node Tools/audio.test.mjs [path-to-Fingerprint.swift]
 
@@ -31,12 +31,15 @@ const lines = source.split('\n');
 // The pool, mirrored from UserAgentPool.swift. The constants are asserted
 // against the Swift below, so a change there fails this test rather than
 // silently leaving it checking a formula the app no longer uses.
-const slots = 26;
-const entries = 38;
-const total = slots * entries;
-const seedOf = (id) => 4_000_000 + ((id * 14_287) % 4_000_000);
-const gainOf = (id) => -300_000 + (Math.floor(((id % total) * 600_000) / total));
-const driftOf = (id) => 4 + ((id * 7) % 40);
+// Build #123: 28 rows with a distinct Safari string, two profiles each; the
+// duplicate rows stay in the table for saved positions and are never handed out.
+const canonical = [0, 1, 2, 5, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 35, 36];
+const slots = 2;
+const total = canonical.length * slots;
+const ids = canonical.flatMap((p) => [0, 1].map((slot) => p * slots + slot));
+const seedOf = (id) => 4_000_000 + ((id * 18_913) % 4_000_000);
+const gainOf = (id) => -100 + ((id * 7) % 201);
+const driftOf = (id) => 5 + ((id * 13) % 40);
 
 const failures = [];
 const fail = (message) => { failures.push(message); console.error('FAIL ' + message); };
@@ -45,11 +48,12 @@ const ok = (message) => console.log('ok   ' + message);
 // --- the Swift still carries the formulas this test mirrors ------------------
 const pool = fs.readFileSync('Silo/Models/UserAgentPool.swift', 'utf8');
 const expects = [
-  ['seed walk', /\(id \* 14_287\) % 4_000_000/],
-  ['gain spread', /\(\(id % slots\) \* 600_000\) \/ slots/],
-  ['gain range', /-300_000 \+/],
-  ['drift steps', /\(id \* 7\) % 40/],
-  ['variants per entry', /variantsPerEntry = 26/]
+  ['seed walk', /\(id \* 18_913\) % 4_000_000/],
+  ['gain spread', /-100 \+ \(id \* 7\) % 201/],
+  ['gain range', /-100 \+/],
+  ['drift steps', /\(id \* 13\) % 40/],
+  ['variants per entry', /variantsPerEntry = 2/],
+  ['unique Safari rows', /static var assignablePositions: \[Int\]/]
 ];
 for (const [name, pattern] of expects) {
   if (!pattern.test(pool)) { fail('UserAgentPool.swift no longer matches the ' + name + ' this test checks'); }
@@ -214,7 +218,7 @@ async function viaHandler(world, kind) {
 // --- 1. the pool itself -----------------------------------------------------
 const seeds = new Set();
 const gains = [];
-for (let id = 0; id < total; id += 1) {
+for (const id of ids) {
   seeds.add(seedOf(id));
   gains.push(gainOf(id));
 }
@@ -226,7 +230,10 @@ if (new Set(gains).size !== total) { fail('two variants share an audio gain'); }
 else { ok(total + ' variants, ' + total + ' distinct audio gains'); }
 let smallest = Infinity;
 for (let i = 1; i < sorted.length; i += 1) { smallest = Math.min(smallest, sorted[i] - sorted[i - 1]); }
-if (smallest < 300) { fail('neighbouring gains are only ' + smallest + ' millionths apart'); }
+// Build #123 holds the gain to a real phone's range: -100 to +97 millionths
+// (a hundredth of a percent either way), so neighbours are a few millionths
+// apart instead of hundreds.
+if (smallest < 1) { fail('neighbouring gains are only ' + smallest + ' millionths apart'); }
 else { ok('the closest two gains are ' + smallest + ' millionths apart'); }
 
 // --- 2 and 3. one variant, three ways of waiting ----------------------------
@@ -245,7 +252,7 @@ else { ok('oncomplete, the complete event and the promise agree'); }
 const sums = new Map();
 const samples = new Map();
 let nearest = Infinity;
-for (let id = 0; id < total; id += 1) {
+for (const id of ids) {
   const world = install(id);
   const context = new world.OfflineAudioContext(1, RENDER_LENGTH, 44100);
   const buffer = await context.startRendering();
@@ -262,8 +269,10 @@ const sortedSums = [...values].sort((a, b) => a - b);
 for (let i = 1; i < sortedSums.length; i += 1) {
   nearest = Math.min(nearest, sortedSums[i] - sortedSums[i - 1]);
 }
-if (nearest < 0.001) { fail('the closest two audio sums are only ' + nearest.toFixed(6) + ' apart'); }
-else { ok('the closest two sums are ' + nearest.toFixed(6) + ' apart, on a sum of ' + first.toFixed(3)); }
+// Build #123 holds the gain to a real phone's hundredth of a percent, so two
+// sums can be very close; what matters is that no two are identical.
+if (!(nearest > 0)) { fail('the closest two audio sums are identical'); }
+else { ok('the closest two sums are ' + nearest.toExponential(3) + ' apart, on a sum of ' + first.toFixed(3)); }
 
 const shapes = new Set(samples.values().map((each) => each.join(',')));
 if (shapes.size !== total) { fail('two variants render byte-identical samples'); }

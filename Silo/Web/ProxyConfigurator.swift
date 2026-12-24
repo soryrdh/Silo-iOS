@@ -51,6 +51,33 @@ enum ProxyConfigurator {
             }
         }
     }
+
+    /// A proxy that leads nowhere, for a minimized Cellu (build #86). The
+    /// Cellu's store gets this instead of its real proxy while the Cellu is
+    /// frozen, so any request that still tries to leave dies at once on the
+    /// closed local port instead of reaching the site. Failover is off, so
+    /// WebKit never falls back to the device's own connection.
+    static var blocked: [ProxyConfiguration] {
+        let port = NWEndpoint.Port(rawValue: 9)!
+        let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host("127.0.0.1"), port: port)
+        var configuration = ProxyConfiguration(httpCONNECTProxy: endpoint, tlsOptions: nil)
+        configuration.allowFailover = false
+        return [configuration]
+    }
+
+    /// Puts the dead proxy on a store while its Cellu is minimized.
+    static func block(_ store: WKWebsiteDataStore) {
+        let apply = {
+            MainActor.assumeIsolated {
+                store.proxyConfigurations = blocked
+            }
+        }
+        if Thread.isMainThread {
+            apply()
+            return
+        }
+        DispatchQueue.main.async(execute: apply)
+    }
 }
 
 /// Loads a small IP-echo page through a candidate proxy to learn where it
@@ -234,12 +261,24 @@ final class ProxyProbeSession: NSObject, WKNavigationDelegate {
         }
 
         // This account's own server names the town the address sits in as
-        // "city". The Cellu's clock follows it (build #62).
+        // "city" and its state as "region". The Cellu's clock follows the
+        // probe's own IANA zone first, then these names (builds #62, #123).
         var town = (object["city"] as? String)?.trimmingCharacters(in: .whitespaces)
         if town?.isEmpty == true { town = nil }
+        var subdivision = (object["region"] as? String)?.trimmingCharacters(in: .whitespaces)
+        if subdivision?.isEmpty == true { subdivision = nil }
+        // Only an IANA zone the system knows is kept: "UTC" or "GMT" is the
+        // value being removed, not the clock of an IP location.
+        if let candidate = zone {
+            let lowered = candidate.lowercased()
+            if lowered == "utc" || lowered == "gmt" || lowered == "etc/utc" || lowered == "etc/gmt"
+                || TimeZone(identifier: candidate) == nil {
+                zone = nil
+            }
+        }
 
         return ProxyRegion(countryCode: code.uppercased(), countryName: name,
-                           timeZoneIdentifier: zone, city: town,
+                           timeZoneIdentifier: zone, city: town, regionName: subdivision,
                            ip: address, asn: asn)
     }
 }

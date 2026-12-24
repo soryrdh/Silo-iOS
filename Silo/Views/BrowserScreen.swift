@@ -11,6 +11,7 @@ struct BrowserScreen: View {
     let silo: Silo
     @EnvironmentObject private var store: SiloStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var tabs: [BrowserTabs.Tab] = []
     @State private var active: UUID?
@@ -72,6 +73,9 @@ struct BrowserScreen: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             store.markOpened(silo)
+            // Opening the Cellu again lets its frozen pages continue and puts
+            // the real proxy back on their stores (build #86).
+            store.sessions.thaw(silo.id)
             // The phone's VPN may have moved since the app was last looked at,
             // so where this connection exits is asked again here. A fresh
             // answer costs nothing; a stale one names another country.
@@ -84,15 +88,27 @@ struct BrowserScreen: View {
             if !waiting { rebuild() }
         }
         .onDisappear {
-            // Leaving the screen keeps the sessions alive; the page is written
-            // down for the tab that was on screen, so the Cellu also comes back
-            // on that page after a restart.
+            // Leaving the screen keeps the sessions alive but frozen: the page
+            // is written down for the tab that was on screen, so the Cellu also
+            // comes back on that page after a restart.
             if let key = active {
                 store.rememberPage(models[key]?.currentURL, for: silo)
             }
             // A link book that was not meant to be saved ends with the visit:
             // book, memory-only store and remembered page all go.
             store.endTemporaryBook(silo)
+            // Minimizing freezes every page of this Cellu and cuts its internet
+            // until it is opened again (build #86).
+            store.sessions.freeze(silo.id)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Leaving the app with a Cellu on screen (the phone's home button)
+            // freezes it the same way; coming back into the app lets it run.
+            if phase == .background {
+                store.sessions.freeze(silo.id)
+            } else if phase == .active {
+                store.sessions.thaw(silo.id)
+            }
         }
     }
 
@@ -235,7 +251,15 @@ struct BrowserScreen: View {
         if let proxy = store.proxy(for: silo) {
             store.detectRegion(for: proxy.id)
         }
-        models[tab.id] = store.sessions.model(for: resolved, tab: tab.id, startURL: tab.url)
+        // A tab that already has a live (possibly frozen) web view is shown
+        // again as it is: its page, history and scroll stay where they were and
+        // nothing is loaded. Only a tab with no view yet starts on its URL
+        // (build #123: before this, every return to the Cellu reloaded the tab).
+        if store.sessions.hasModel(for: tab.id) {
+            models[tab.id] = store.sessions.model(for: resolved, tab: tab.id, startURL: nil)
+        } else {
+            models[tab.id] = store.sessions.model(for: resolved, tab: tab.id, startURL: tab.url)
+        }
     }
 
     /// Builds the tab on screen when it has no view yet.
@@ -586,9 +610,10 @@ struct BrowserPane: View {
             .background(Capsule().fill(Color(.secondarySystemBackground)))
             .overlay(Capsule().strokeBorder(Color.primary.opacity(0.06)))
 
-            // Minimize puts the book back on the shelf and nothing more: its
-            // session keeps running, keeps loading and keeps its place, so the
-            // book is exactly where it was when it is opened again.
+            // Minimize puts the book back on the shelf and freezes it: its
+            // pages stop, its internet is cut, and nothing goes to the Cellu
+            // until it is opened again, where it resumes exactly where it was
+            // (build #86).
             Button {
                 onDismiss()
             } label: {

@@ -4,7 +4,9 @@ import WebKit
 
 /// Keeps each open page alive after its screen closes, so coming back lands on
 /// the page it was left on, with its history and scroll position, instead of
-/// starting over at the home page.
+/// starting over at the home page. A Cellu that is minimized is frozen and its
+/// internet is cut (`freeze`), and it runs again only when it is opened
+/// (`thaw`, build #86).
 ///
 /// One web view per tab, keyed by the tab's own identifier: the tabs of a Cellu
 /// are separate pages, but they are all built from that Cellu's store, phone and
@@ -18,7 +20,7 @@ final class BrowserSessions {
     /// reached or the phone is short of memory; reopening one resumes at the
     /// page it was on. Five tabs of one Cellu fill most of it on purpose: a tab
     /// that is released comes back at its page, but not at its scroll.
-    static let capacity = 8
+    static let capacity = 16
 
     private var models: [UUID: BrowserModel] = [:]
     /// Which Cellu each tab belongs to, so a Cellu's own changes reach all of
@@ -43,6 +45,11 @@ final class BrowserSessions {
             NotificationCenter.default.removeObserver(memoryWarning)
         }
     }
+
+    /// True when this tab already has a live web view that can be shown again
+    /// without loading anything (build #123). Minimize keeps it; coming back
+    /// uses it, so the page continues where it was instead of reloading.
+    func hasModel(for key: UUID) -> Bool { models[key] != nil }
 
     /// The live web view for one tab of a Cellu, made on first use. A `startURL`
     /// opens that link in the running session rather than replacing it.
@@ -116,6 +123,36 @@ final class BrowserSessions {
         return model
     }
 
+    /// Freezes every live page of one Cellu when it is minimized and cuts its
+    /// internet (build #86): each page stops loading, suspends its media and
+    /// leaves the window, and the store's proxy is swapped for one that goes
+    /// nowhere. Nothing in this Cellu sends or receives anything until `thaw`.
+    func freeze(_ id: UUID) {
+        var blocked = Set<ObjectIdentifier>()
+        for (key, model) in models where owners[key] == id {
+            model.freeze()
+            let dataStore = model.webView.configuration.websiteDataStore
+            if blocked.insert(ObjectIdentifier(dataStore)).inserted {
+                ProxyConfigurator.block(dataStore)
+            }
+        }
+    }
+
+    /// Opens a frozen Cellu again: the real proxy goes back on each store and
+    /// each page is allowed to continue where it stopped. The screen then
+    /// shows the same web view again, with its DOM, history and scroll.
+    func thaw(_ id: UUID) {
+        var restored = Set<ObjectIdentifier>()
+        for (key, model) in models where owners[key] == id {
+            guard model.isFrozen else { continue }
+            let dataStore = model.webView.configuration.websiteDataStore
+            if restored.insert(ObjectIdentifier(dataStore)).inserted {
+                ProxyConfigurator.apply(store?.proxy(for: model.silo), to: dataStore)
+            }
+            model.thaw()
+        }
+    }
+
     /// Drops the session's hold on a tab whose view is being replaced, without
     /// marking the book closed on the shelf: the new view opens a moment later.
     private func forget(_ key: UUID) {
@@ -159,7 +196,14 @@ final class BrowserSessions {
     /// Releases sessions beyond `count`, oldest first.
     func trim(keeping count: Int = BrowserSessions.capacity) {
         while order.count > count {
-            let key = order[0]
+            // A frozen (minimized) Cellu is let go only when no running page
+            // can be released first: its page is kept in memory so opening it
+            // again continues where it stopped (build #123).
+            let victim = order.first { key in
+                guard let model = models[key] else { return true }
+                return !model.isFrozen
+            } ?? order[0]
+            let key = victim
             guard let model = models[key] else {
                 order.removeAll { $0 == key }
                 continue

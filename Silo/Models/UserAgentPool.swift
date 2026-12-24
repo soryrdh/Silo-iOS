@@ -330,29 +330,51 @@ enum UserAgentPool {
         entries[screenPosition(index)].profile
     }
 
-    /// How many variants each entry carries. A variant is not a new agent —
-    /// Safari sends one string per release — it is a different canvas, audio and
-    /// storage pair behind that agent, which is what a page actually hashes to
-    /// tell two phones of the same model apart.
+    /// How many noise profiles each unique iPhone Safari string carries.
     ///
-    /// Twenty-six, and every one is a different strength as well as a different
-    /// seed: the owner asked for variants that are truly unlike each other, each
-    /// one a brand new phone, not thousands that are nearly alike. Twenty-six
-    /// slots on **thirty-eight phones** is **988 identities** (build #58): the
-    /// 400 of build #56, plus 250, plus the 338 that the new releases of the 17
-    /// Pro Max and the 18 Pro Max add. A shelf holds at most 20 Cellus.
-    static let variantsPerEntry = 26
+    /// Build #123 trimmed the old 26 slots to two and stopped handing out rows
+    /// that repeat one Safari string: the 38 rows held only 28 different
+    /// strings, so the three 27.2.1 rows and the other repeated releases were
+    /// one browser twice and could be linked by the string alone. Two profiles
+    /// on each of the 28 strings is 56 identities. Every Cellu first gets its
+    /// own browser string, which is the value a site reads and links; the two
+    /// profiles under one string differ in canvas, audio and storage values.
+    static let variantsPerEntry = 2
 
-    /// Every variant of every entry: thirty-eight phones at twenty-six each is
-    /// 988.
-    static var totalVariants: Int { entries.count * variantsPerEntry }
+    /// The rows a new Cellu may wear: one per distinct Safari string, in table
+    /// order. Duplicate rows stay in `entries` so saved positions still decode.
+    static var assignablePositions: [Int] {
+        let matched = screenMatchedPositions
+        let candidates = matched.isEmpty ? Array(entries.indices) : matched
+        var seen = Set<String>()
+        return candidates.filter { seen.insert(entries[$0].agent).inserted }
+    }
 
-    /// The whole-pool number a Cellu keeps: its entry's position times the slots
-    /// per entry, plus its own slot. It is stored, so no slot repeats on this
-    /// install while the record holds.
+    /// The first row that sends the same Safari string as `index`: a Cellu
+    /// saved on a duplicate row moves here and keeps the browser it reports.
+    static func canonicalPosition(of index: Int) -> Int {
+        let position = screenPosition(index)
+        return assignablePositions.first { screenPosition($0) == position } ?? position
+    }
+
+    /// Every identity a Cellu can wear: 28 unique browser strings at two
+    /// profiles each is 56.
+    static var totalVariants: Int { assignablePositions.count * variantsPerEntry }
+
     static func variantID(at index: Int, variant: Int) -> Int {
         let slot = ((variant % variantsPerEntry) + variantsPerEntry) % variantsPerEntry
         return screenPosition(index) * variantsPerEntry + slot
+    }
+
+    /// Maps a variant number from the old 26-slot scheme to the trimmed one, so
+    /// a record kept by build 122 and earlier still blocks the same identity.
+    static func migratedVariantID(_ legacyID: Int) -> Int {
+        let legacySlots = 26
+        let rawIndex = legacyID / legacySlots
+        let rawSlot = legacyID % legacySlots
+        let index = min(max(rawIndex, 0), entries.count - 1)
+        let canonical = canonicalPosition(of: index)
+        return variantID(at: canonical, variant: rawSlot % variantsPerEntry)
     }
 
     /// The entry a whole-pool number names.
@@ -389,7 +411,7 @@ enum UserAgentPool {
     /// and the next a heavy one, and the pool can hold 988 variants without two
     /// of them looking alike.
     private static func density(forVariant id: Int) -> Int {
-        40 + (id * 53) % 56
+        4 + (id * 5) % 13
     }
 
     /// **Six to twenty-four steps**, cycling with the number. They move up or
@@ -398,7 +420,7 @@ enum UserAgentPool {
     /// #57 six to eighteen; the wider range makes one variant a gentle shift and
     /// the next a hard one.
     private static func step(forVariant id: Int) -> Int {
-        6 + (id * 17) % 19
+        1 + (id * 23) % 3
     }
 
     /// How far the green and blue channels of a shifted pixel move past the red
@@ -407,14 +429,14 @@ enum UserAgentPool {
     /// brightness, and a page that kept the picture cannot line them up by a
     /// shade.
     private static func tint(forVariant id: Int) -> Int {
-        (id * 29) % 6
+        (id * 37) % 3
     }
 
     /// The audio drift: 4 to 43 millionths per sample, in forty steps over the
     /// pool (build #58, was twenty-eight). It was one more per slot, so only
     /// twenty values existed; the drift now follows the whole-pool number too.
     private static func drift(forVariant id: Int) -> Int {
-        4 + (id * 7) % 40
+        5 + (id * 13) % 40
     }
 
     /// How much this unit's rendered audio is scaled: −300,000 to +299,000
@@ -425,8 +447,10 @@ enum UserAgentPool {
     /// near its neighbour's. Held as whole millionths, so no decimal separator
     /// of a locale ever reaches a page.
     private static func audioGain(forVariantID id: Int) -> Int {
-        let slots = max(totalVariants, 1)
-        return -300_000 + ((id % slots) * 600_000) / slots
+        // -100 to +100 millionths (a hundredth of a percent either way), keyed
+        // on the whole identity number so the 56 trimmed identities never share
+        // one (build #123; the old formula wrapped id modulo the slot count).
+        -100 + (id * 7) % 201
     }
 
     /// How full this unit's disk reads: 4 GB to 42 GB, from the whole variant
@@ -434,13 +458,13 @@ enum UserAgentPool {
     /// phones but with the same slot no longer share one starting figure.
     /// That is what one of these phones holds in photos, apps and messages.
     private static func storageOffset(forVariant id: Int) -> Int {
-        4 + (id * 7) % 39
+        5 + (id * 9) % 89
     }
 
     /// What this unit takes in each day: 10 to 29 MB, from the whole variant
     /// number (build #84), not from its slot alone.
     private static func storageFill(forVariant id: Int) -> Int {
-        10 + (id * 11) % 20
+        11 + (id * 13) % 37
     }
 
     /// The space this unit has used, in bytes, as of `now`: the share it held
@@ -474,10 +498,10 @@ enum UserAgentPool {
     /// where a double's rounded low bits dropped every seed onto one short
     /// cycle and two variants came out one pixel apart. They are mixed into a
     /// 32-bit xorshift now, which neighbouring seeds enter far apart.
-    static func canvasSeed(forVariantID id: Int) -> Int { 1_000 + id }
+    static func canvasSeed(forVariantID id: Int) -> Int { 2_000 + id }
 
     static func audioSeed(forVariantID id: Int) -> Int {
-        4_000_000 + (id * 14_287) % 4_000_000
+        4_000_000 + (id * 18_913) % 4_000_000
     }
 
     /// "iPhone 17 Pro Max · 440×956": the model and the screen it reports.
@@ -522,7 +546,7 @@ enum UserAgentPool {
     static var pickerPositions: [Int] {
         let rank = Dictionary(pickerModels.enumerated().map { ($0.element, $0.offset) },
                               uniquingKeysWith: { first, _ in first })
-        let offered = entries.indices
+        let offered = assignablePositions
             .filter { rank[entries[$0].device] != nil && matchesThisScreen($0) }
         // No row is offered past the release this phone runs (build #62). A
         // pool that holds none at or below it — a phone older than the pool —

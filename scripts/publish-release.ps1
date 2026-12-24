@@ -2,9 +2,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ipa = Join-Path $root 'silo-ios\artifacts\Silo-unsigned.ipa'
 $repoName = 'Silo-iOS'
-$tag = 'build-122'
-$title = 'Cellu 55.5 (build 122)'
-$notes = 'Cellu 55.5, build 122. Reverted to version 55.5 (build 84): every app change made after build 84 is removed. The app, the web layers, the tests and the CI checks are the build 84 code again; the Trustpilot block, the Cellu ledger, the layer split, the text-metric and variant passes, the getter receiver checks and the fingerprint fixes from builds 85 to 121 are all gone. User agents, canvas, audio, storage and proxies are as they were at build 84. This is the build 84 behaviour with a new build number and the same version 55.5.'
+$tag = 'build-123'
+$title = 'Cellu 56.0 (build 123)'
+$notes = 'Cellu 56.0, build 123. Minimize keeps each Cellu frozen in a static form and cuts its internet until you come back; the page continues where you left it with no reload. Each Cellu now takes the exact time zone of the detected proxy or direct IP location (the worker''s Cloudflare zone, with city and state fallbacks). A new Cellu starts on the link saved in Settings > Links. The old 988 variants are trimmed to 56 identities: 28 unique Safari strings at two profiles each; the duplicate rows and near-alike variants are removed and the remaining canvas, audio and storage values are in a real phone''s range. Every new Cellu permanently saves its browser string, variant, canvas and audio seeds and strengths, device ID, screen, GPU and storage values, and the check''s visitor ID, canvas hash and audio hash; a newer Cellu can never repeat them.'
 
 $accounts = @(
     @('aloayeigueh-stack', 'github-old.txt'),

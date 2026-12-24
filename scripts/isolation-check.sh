@@ -32,10 +32,10 @@ check "4c new books take freshStore()" \
 # 5. Canvas and audio strengths follow the variant.
 check "5a strengths read the variant, not the slot" \
   "grep -q 'canvasDensityPercent: density(forVariant: id)' Silo/Models/UserAgentPool.swift && ! grep -q 'forSlot:' Silo/Models/UserAgentPool.swift"
-check "5b the pool holds 26 variants per phone, each strength different" \
-  "grep -q 'static let variantsPerEntry = 26' Silo/Models/UserAgentPool.swift && ! grep -q 'func mix' Silo/Models/UserAgentPool.swift"
-check "5c every variant has its own density and drift" \
-  "grep -qF '40 + (id * 53) % 56' Silo/Models/UserAgentPool.swift && grep -qF '(id * 7) % 40' Silo/Models/UserAgentPool.swift"
+check "5b the pool holds 2 profiles on each unique Safari row, each strength different" \
+  "grep -q 'static let variantsPerEntry = 2' Silo/Models/UserAgentPool.swift && grep -q 'static var assignablePositions' Silo/Models/UserAgentPool.swift && ! grep -q 'func mix' Silo/Models/UserAgentPool.swift"
+check "5c every identity has its own density and drift" \
+  "grep -qF '4 + (id * 5) % 13' Silo/Models/UserAgentPool.swift && grep -qF '(id * 13) % 40' Silo/Models/UserAgentPool.swift"
 
 # 6. The phone record is never cleared.
 check "6  used phone record is never reset" \
@@ -158,10 +158,10 @@ check "25a the audio patch shapes the render a page hashes" \
   "grep -q 'OfflineAudioContext' Silo/Web/Fingerprint.swift && grep -q 'startRendering' Silo/Web/Fingerprint.swift"
 check "25b the render is shaped however the page waits for it" \
   "grep -q 'oncomplete' Silo/Web/Fingerprint.swift && grep -q 'type === \"complete\"' Silo/Web/Fingerprint.swift"
-check "25c every variant has its own audio gain" \
-  "grep -q '(id % slots) \* 600_000' Silo/Models/UserAgentPool.swift && grep -q 'audioGainMillionths' Silo/Models/UserAgentPool.swift"
-check "25d variants are far apart in the audio sequence" \
-  "grep -q 'id \* 14_287' Silo/Models/UserAgentPool.swift"
+check "25c every identity has its own audio gain" \
+  "grep -qF -- '-100 + (id * 7) % 201' Silo/Models/UserAgentPool.swift && grep -q 'audioGainMillionths' Silo/Models/UserAgentPool.swift"
+check "25d identities are far apart in the audio sequence" \
+  "grep -q 'id \* 18_913' Silo/Models/UserAgentPool.swift"
 check "25e the audio self-test ships and runs in CI" \
   "test -f Tools/audio.test.mjs && grep -q 'Tools/audio.test.mjs' .github/workflows/ios.yml"
 
@@ -172,18 +172,18 @@ check "26b the old double-width linear step is gone" \
   "! grep -qF 'state = (state * 1103515245' Silo/Web/Fingerprint.swift"
 check "26c a canvas step moves up or down, clamped at both ends" \
   "grep -q 'move = function (value, sign, amount)' Silo/Web/Fingerprint.swift && grep -q 'sign < 0 ? 255 - amount : 255' Silo/Web/Fingerprint.swift"
-check "26d every variant has its own density and step" \
-  "grep -qF '40 + (id * 53) % 56' Silo/Models/UserAgentPool.swift && grep -qF '6 + (id * 17) % 19' Silo/Models/UserAgentPool.swift"
+check "26d every identity has its own density and step" \
+  "grep -qF '4 + (id * 5) % 13' Silo/Models/UserAgentPool.swift && grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift"
 
 # ---- Build #57: 650 variants, each a brand new phone.
-check "27a the pool holds 38 phones at 26 variants, 988 in all" \
-  "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 38 && grep -q 'variantsPerEntry = 26' Silo/Models/UserAgentPool.swift"
-check "27b one variant is a light haze and the next a heavy one" \
-  "grep -qF '40 + (id * 53) % 56' Silo/Models/UserAgentPool.swift && grep -qF '6 + (id * 17) % 19' Silo/Models/UserAgentPool.swift"
-check "27c every variant shifts colour by its own tint" \
-  "grep -qF '(id * 29) % 6' Silo/Models/UserAgentPool.swift && grep -q 'canvasTint' Silo/Web/Fingerprint.swift && grep -q 'delta + tint' Silo/Web/Fingerprint.swift"
-check "27d the audio gain spans thirty percent either way" \
-  "grep -q '(id % slots) \* 600_000' Silo/Models/UserAgentPool.swift && grep -q -- '-300_000' Silo/Models/UserAgentPool.swift"
+check "27a the pool holds 38 rows trimmed to 28 unique Safari strings at 2 profiles, 56 in all" \
+  "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 38 && grep -q 'variantsPerEntry = 2' Silo/Models/UserAgentPool.swift && grep -q 'assignablePositions.count \* variantsPerEntry' Silo/Models/UserAgentPool.swift"
+check "27b the canvas noise is a real phone range, 4% to 16% of pixels" \
+  "grep -qF '4 + (id * 5) % 13' Silo/Models/UserAgentPool.swift && grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift"
+check "27c every identity shifts colour by its own tint" \
+  "grep -qF '(id * 37) % 3' Silo/Models/UserAgentPool.swift && grep -q 'canvasTint' Silo/Web/Fingerprint.swift && grep -q 'delta + tint' Silo/Web/Fingerprint.swift"
+check "27d the audio gain stays in a phone's hundredth of a percent" \
+  "grep -qF -- '-100 + (id * 7) % 201' Silo/Models/UserAgentPool.swift && ! grep -q -- '-300_000' Silo/Models/UserAgentPool.swift"
 check "27e the shared-detail check compares the tint too" \
   "grep -q 'worn.canvasTint == profile.canvasTint' Silo/Store/SiloStore.swift"
 
@@ -192,12 +192,12 @@ check "28a the 17 Pro Max has fifteen releases" \
   "test \$(grep -c 'entry(\"iPhone 17 Pro Max\"' Silo/Models/UserAgentPool.swift) -eq 15"
 check "28b the 18 Pro Max has seven releases" \
   "test \$(grep -c 'entry(\"iPhone 18 Pro Max\"' Silo/Models/UserAgentPool.swift) -eq 7"
-check "28c the canvas step reaches twenty-four" \
-  "grep -qF '6 + (id * 17) % 19' Silo/Models/UserAgentPool.swift"
-check "28d every variant has one of six tints" \
-  "grep -qF '(id * 29) % 6' Silo/Models/UserAgentPool.swift"
-check "28e the self-tests agree on 988 variants" \
-  "grep -q 'const entries = 38' Tools/canvas.test.mjs && grep -q 'const entries = 38' Tools/audio.test.mjs"
+check "28c the canvas step stays at one to three" \
+  "grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift"
+check "28d every identity has one of three tints" \
+  "grep -qF '(id * 37) % 3' Silo/Models/UserAgentPool.swift"
+check "28e the self-tests agree on 56 identities" \
+  "grep -q 'const slots = 2' Tools/canvas.test.mjs && grep -q 'const slots = 2' Tools/audio.test.mjs && grep -q 'const total = canonical.length \* slots' Tools/canvas.test.mjs && grep -q 'const total = canonical.length \* slots' Tools/audio.test.mjs"
 check "26e the canvas self-test ships and runs in CI" \
   "test -f Tools/canvas.test.mjs && grep -q 'Tools/canvas.test.mjs' .github/workflows/ios.yml"
 
@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 55.5" \
-  "grep -q 'MARKETING_VERSION: \"55.5\"' project.yml"
+check "9x the app version is 56.0" \
+  "grep -q 'MARKETING_VERSION: \"56.0\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -349,8 +349,25 @@ check "9bc a picked phone another Cellu reports is never kept" \
   "grep -q 'if silos\[index\].userAgentChosen { silos\[index\].userAgentChosen = false }' Silo/Store/SiloStore.swift && grep -q 'let wornAgents = Set(silos.filter' Silo/Store/SiloStore.swift && grep -q 'let heldAgents = Set(silos.map' Silo/Store/SiloStore.swift && grep -q 'private var phoneChoices: \[Int\]' Silo/Views/SiloEditorView.swift && grep -q 'ForEach(phoneChoices' Silo/Views/SiloEditorView.swift"
 check "9az the hidden export/import page uses the exit-matched persona" \
   "grep -qF 'CelluSiteStorageRunner(silo: silo.matched(to: proxy(for: silo), directRegion: directRegion)' Silo/Store/SiloStore.swift && test \$(grep -cF 'CelluSiteStorageRunner(silo: silo.matched(to: proxy(for: silo), directRegion: directRegion)' Silo/Store/SiloStore.swift) -ge 2 && ! grep -q 'CelluSiteStorageRunner(silo: silo, dataStore' Silo/Store/SiloStore.swift"
-check "9ba the storage offset and fill come from the whole variant ID" \
-  "grep -qF '4 + (id * 7) % 39' Silo/Models/UserAgentPool.swift && grep -qF '10 + (id * 11) % 20' Silo/Models/UserAgentPool.swift && ! grep -q 'slot(ofVariantID: id) * 2' Silo/Models/UserAgentPool.swift && ! grep -q '10 + slot(ofVariantID: id)' Silo/Models/UserAgentPool.swift"
+check "9ba the storage offset and fill come from the whole identity ID" \
+  "grep -qF '5 + (id * 9) % 89' Silo/Models/UserAgentPool.swift && grep -qF '11 + (id * 13) % 37' Silo/Models/UserAgentPool.swift && ! grep -q 'slot(ofVariantID: id) * 2' Silo/Models/UserAgentPool.swift && ! grep -q '10 + slot(ofVariantID: id)' Silo/Models/UserAgentPool.swift"
+
+# ---- Build #123: freeze on minimize, cut internet, accurate zone, Links home,
+# trimmed identities, permanent identity record and the phone-real noise range.
+check "9bo a minimized Cellu freezes its pages and cuts its internet" \
+  "grep -q 'func freeze()' Silo/Web/BrowserModel.swift && grep -q 'func freeze(_ id: UUID)' Silo/Web/BrowserSessions.swift && grep -q 'setAllMediaPlaybackSuspended(true' Silo/Web/BrowserModel.swift && grep -q 'webView.removeFromSuperview()' Silo/Web/BrowserModel.swift && grep -q 'inactiveSchedulingPolicy = .suspend' Silo/Web/BrowserModel.swift && grep -q 'ProxyConfigurator.block(dataStore)' Silo/Web/BrowserSessions.swift && grep -q 'allowFailover = false' Silo/Web/ProxyConfigurator.swift"
+check "9bp a minimized Cellu comes back where it was without reloading" \
+  "grep -q 'store.sessions.freeze(silo.id)' Silo/Views/BrowserScreen.swift && grep -q 'store.sessions.thaw(silo.id)' Silo/Views/BrowserScreen.swift && grep -q 'func hasModel(for key: UUID) -> Bool' Silo/Web/BrowserSessions.swift && sed -n '/private func open(_ tab: BrowserTabs.Tab)/,/^    }/p' Silo/Views/BrowserScreen.swift | grep -q 'store.sessions.hasModel(for: tab.id)' && sed -n '/private func open(_ tab: BrowserTabs.Tab)/,/^    }/p' Silo/Views/BrowserScreen.swift | grep -q 'startURL: nil'"
+check "9bq the clock is the IANA zone of the detected exit IP" \
+  "grep -q 'function exitEcho' Backend/src/worker.js && grep -q 'timezone: zone ? { id: zone }' Backend/src/worker.js && grep -q 'TimeZone(identifier: candidate)' Silo/Web/ProxyConfigurator.swift && grep -q 'regionName: subdivision' Silo/Web/ProxyConfigurator.swift && grep -q 'static func isUsableZone' Silo/Models/Silo.swift && grep -q 'Silo.hasUsableZone(proxy.region)' Silo/Store/SiloStore.swift && grep -q 'Silo.hasUsableZone(directRegion)' Silo/Store/SiloStore.swift"
+check "9br a new Cellu starts on the link saved in Settings Links" \
+  "grep -q 'var defaultHomeURL: String' Silo/Store/SiloStore.swift && grep -q 'homeURL: store.defaultHomeURL' Silo/Views/SiloListView.swift && grep -q 'defaultBookTemplate.homeURL' Silo/Store/SiloStore.swift"
+check "9bs duplicate Safari rows and near-alike variants are trimmed" \
+  "grep -q 'static var assignablePositions' Silo/Models/UserAgentPool.swift && grep -q 'static func canonicalPosition' Silo/Models/UserAgentPool.swift && grep -q 'static func migratedVariantID' Silo/Models/UserAgentPool.swift && grep -q 'let offered = assignablePositions' Silo/Models/UserAgentPool.swift && grep -q 'private func migrateVariantSchemeIfNeeded' Silo/Store/SiloStore.swift && grep -q 'UserAgentPool.assignablePositions' Silo/Store/SiloStore.swift"
+check "9bt every Cellu identity is saved permanently and never handed out again" \
+  "test -f Silo/Models/CelluLedger.swift && grep -q 'cellu-identities.json' Silo/Models/CelluLedger.swift && grep -q 'CelluLedger.record(silo)' Silo/Store/SiloStore.swift && grep -q 'CelluLedger.holds(variantID: silo.variantID' Silo/Store/SiloStore.swift && grep -q 'CelluLedger.sharedDetails(of: silo)' Silo/Store/SiloStore.swift && grep -q 'CelluLedger.attachReading' Silo/Web/SelfCheck.swift && grep -q 'visitorID: String? = nil' Silo/Models/CelluLedger.swift && grep -q 'canvasHash: String? = nil' Silo/Models/CelluLedger.swift && grep -q 'audioHash: String? = nil' Silo/Models/CelluLedger.swift"
+check "9bu the audio noise uses its own seed variable" \
+  "grep -q 'var beginRendering = proto.startRendering' Silo/Web/Fingerprint.swift && ! grep -q 'var start = proto.startRendering' Silo/Web/Fingerprint.swift && grep -q 'beginRendering.apply' Silo/Web/Fingerprint.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi
