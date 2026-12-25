@@ -16,8 +16,10 @@ import UIKit
 /// answers, and the page compares the phone with the screen it can see.
 ///
 /// Every entry uses AppleWebKit/605.1.15 and Mobile/15E148, which is what iPhone
-/// Safari has sent since iOS 12, with the Safari version matching the iOS major
-/// and minor.
+/// Safari has sent since iOS 12. Since iOS 26 Safari freezes the `iPhone OS`
+/// token at 18_6, 18_6_2 or 18_7 and puts the real release in `Version/`
+/// (build #131); the iOS 26 and 27 rows here do the same, and every row's
+/// `Version/` carries the full release, including its patch number.
 ///
 /// Each entry also carries everything a page can read about the phone behind the
 /// agent: screen and pixel ratio, core count, the GPU constants, and the seeds and
@@ -114,59 +116,64 @@ enum UserAgentPool {
         // release here ran on the iPhone 17 Pro Max (26.5.1 was for iPhone 17 and
         // iPhone Air; 26.7.4 was iPad only). Every iOS 27 release ran on the
         // iPhone 18 Pro Max. 47 releases in all, so 47 realistic Safari strings.
+        //
+        // Build #131: `safari:` is the real release placed in `Version/`, patch
+        // included. On iOS 26 and 27 `os:` is the frozen Apple OS token: 18_6
+        // for 26.0 and 26.0.1, 18_6_2 for 26.1, 18_7 for 26.2 onward and every
+        // iOS 27 release. On iOS 18 `os:` still names the release itself.
 
         // iOS 18 releases that ran on the iPhone 16 Pro Max (20).
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_0", safari: "18.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_0_1", safari: "18.0"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_0_1", safari: "18.0.1"),
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_1", safari: "18.1"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_1_1", safari: "18.1"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_1_1", safari: "18.1.1"),
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_2", safari: "18.2"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_2_1", safari: "18.2"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_2_1", safari: "18.2.1"),
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_3", safari: "18.3"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_3_1", safari: "18.3"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_3_2", safari: "18.3"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_3_1", safari: "18.3.1"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_3_2", safari: "18.3.2"),
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_4", safari: "18.4"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_4_1", safari: "18.4"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_4_1", safari: "18.4.1"),
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_5", safari: "18.5"),
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_6", safari: "18.6"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_6_1", safari: "18.6"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_6_2", safari: "18.6"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_6_1", safari: "18.6.1"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_6_2", safari: "18.6.2"),
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "18.7"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_1", safari: "18.7"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_2", safari: "18.7"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_7", safari: "18.7"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_8", safari: "18.7"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_1", safari: "18.7.1"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_2", safari: "18.7.2"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_7", safari: "18.7.7"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_8", safari: "18.7.8"),
 
         // iOS 26 releases that ran on the iPhone 17 Pro Max (20).
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_0", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_0_1", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_1", safari: "26.1"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_2", safari: "26.2"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_2_1", safari: "26.2"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_3", safari: "26.3"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_3_1", safari: "26.3"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_4", safari: "26.4"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_4_1", safari: "26.4"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_4_2", safari: "26.4"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_5", safari: "26.5"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_5_1", safari: "26.5"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_5_2", safari: "26.5"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_6", safari: "26.6"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_6_1", safari: "26.6"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_6_2", safari: "26.6"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_7", safari: "26.7"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_7_1", safari: "26.7"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_7_2", safari: "26.7"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_7_3", safari: "26.7"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_6", safari: "26.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_6", safari: "26.0.1"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_6_2", safari: "26.1"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.2"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.2.1"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.3"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.3.1"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.4"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.4.1"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.4.2"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.5"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.5.1"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.5.2"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.6"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.6.1"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.6.2"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.7"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.7.1"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.7.2"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "26.7.3"),
 
         // iOS 27 releases that ran on the iPhone 18 Pro Max (7).
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0_1", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_1", safari: "27.1"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_2", safari: "27.2"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_2_1", safari: "27.2"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_3", safari: "27.3"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_3_1", safari: "27.3"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "27.0"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "27.0.1"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "27.1"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "27.2"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "27.2.1"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "27.3"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "27.3.1"),
 
     ]
 
@@ -284,8 +291,23 @@ enum UserAgentPool {
         iosMajor(in: entries[screenPosition(index)].agent)
     }
 
-    /// The iOS major an agent string names, or 0 when it names none.
+    /// The real release an agent string names, read from `Version/` (build
+    /// #131): Safari freezes the `iPhone OS` token on iOS 26 and 27 at 18_6,
+    /// 18_6_2 or 18_7 and puts the real release, patch included, in `Version/`.
+    /// On iOS 18 rows `Version/` carries the same release as the OS token.
+    private static func versionToken(in agent: String) -> (major: Int, minor: Int, patch: Int)? {
+        guard let marker = agent.range(of: "Version/") else { return nil }
+        let token = agent[marker.upperBound...].prefix { $0.isNumber || $0 == "." }
+        let parts = token.split(separator: ".").compactMap { Int($0) }
+        guard let major = parts.first else { return nil }
+        return (major, parts.count > 1 ? parts[1] : 0, parts.count > 2 ? parts[2] : 0)
+    }
+
+    /// The iOS major an agent string names, or 0 when it names none. Read from
+    /// `Version/` (build #131), falling back to the OS token for agents written
+    /// by an earlier build.
     static func iosMajor(in agent: String) -> Int {
+        if let version = versionToken(in: agent) { return version.major }
         guard let marker = agent.range(of: "OS ") else { return 0 }
         let digits = agent[marker.upperBound...].prefix { $0.isNumber }
         return Int(digits) ?? 0
@@ -294,7 +316,10 @@ enum UserAgentPool {
     /// The iOS release an agent string names, as major and minor, or 0/0 when it
     /// names none. The minor matters: Safari's WebGPU arrived in 26.0 and its
     /// WebTransport in 26.4, so a capability cannot be judged from the major alone.
+    /// Read from `Version/` (build #131), because the frozen OS token of an iOS
+    /// 26 or 27 row says 18_6, 18_6_2 or 18_7 and not the release at all.
     static func iosRelease(in agent: String) -> (major: Int, minor: Int) {
+        if let version = versionToken(in: agent) { return (version.major, version.minor) }
         guard let marker = agent.range(of: "OS ") else { return (0, 0) }
         let digits = agent[marker.upperBound...].prefix { $0.isNumber || $0 == "_" }
         let parts = digits.split(separator: "_")
@@ -310,15 +335,24 @@ enum UserAgentPool {
     /// give that: it carries `Mobile/15E148` and no `Version/… Safari/…` tokens,
     /// which is the single string a site uses to separate a browser from an
     /// app's web view. This is the pool's own shape with this release's
-    /// numbers — Safari keeps the minor version in the OS token and the Safari
-    /// version on the major, so both are built from what the phone reports.
+    /// numbers: `Version/` carries the real release (patch included), and on
+    /// iOS 26 and 27 the OS token is frozen at 18_6, 18_6_2 or 18_7 as real
+    /// Safari sends it (build #131).
     static func deviceAgent(version: OperatingSystemVersion, iPad: Bool) -> String {
         let major = max(version.majorVersion, 12)
         let minor = max(version.minorVersion, 0)
         let patch = max(version.patchVersion, 0)
-        let os = patch > 0 ? "\(major)_\(minor)_\(patch)" : "\(major)_\(minor)"
+        let os: String
+        if major >= 27 {
+            os = "18_7"
+        } else if major == 26 {
+            os = minor == 0 ? "18_6" : (minor == 1 ? "18_6_2" : "18_7")
+        } else {
+            os = patch > 0 ? "\(major)_\(minor)_\(patch)" : "\(major)_\(minor)"
+        }
+        let safari = patch > 0 ? "\(major).\(minor).\(patch)" : "\(major).\(minor)"
         let platform = iPad ? "iPad; CPU OS \(os)" : "iPhone; CPU iPhone OS \(os)"
-        return "Mozilla/5.0 (\(platform) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(major).0 Mobile/15E148 Safari/604.1"
+        return "Mozilla/5.0 (\(platform) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(safari) Mobile/15E148 Safari/604.1"
     }
 
     /// Everything the page may read about the phone behind the agent.
@@ -514,17 +548,17 @@ enum UserAgentPool {
         return "\(entry.device) · \(entry.profile.width)×\(entry.profile.height)"
     }
 
-    /// "iPhone 17 Pro Max · iOS 26.2": a row for the picker. A phone appears once
-    /// per release it ran, so the release is what tells the rows apart.
+    /// "iPhone 17 Pro Max · iOS 26.2.1": a row for the picker. A phone appears
+    /// once per release it ran, so the release is what tells the rows apart.
+    /// Read from `Version/` (build #131): the frozen OS token of an iOS 26 or
+    /// 27 row says 18_6, 18_6_2 or 18_7, not the release the row stands for.
     static func agentLabel(at index: Int) -> String {
         let entry = entries[screenPosition(index)]
-        let tokens = entry.agent.split(separator: " ")
-        if let marker = tokens.firstIndex(where: { $0 == "OS" }) {
-            let next = tokens.index(after: marker)
-            if next < tokens.endIndex {
-                let release = tokens[next].replacingOccurrences(of: "_", with: ".")
-                return "\(entry.device) · iOS \(release)"
-            }
+        if let version = versionToken(in: entry.agent) {
+            let release = version.patch > 0
+                ? "\(version.major).\(version.minor).\(version.patch)"
+                : "\(version.major).\(version.minor)"
+            return "\(entry.device) · iOS \(release)"
         }
         return entry.device
     }
@@ -585,6 +619,11 @@ enum UserAgentPool {
     }
 
     private static func release(in agent: String) -> Int {
+        // Read from `Version/` (build #131), so the frozen OS token of the iOS
+        // 26 and 27 rows does not map them all onto release 18.6 or 18.7.
+        if let version = versionToken(in: agent) {
+            return version.major * 10_000 + version.minor * 100 + version.patch
+        }
         guard let marker = agent.range(of: "OS ") else { return 0 }
         let token = agent[marker.upperBound...].prefix { $0.isNumber || $0 == "_" }
         let parts = token.split(separator: "_").compactMap { Int($0) }

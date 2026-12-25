@@ -135,7 +135,7 @@ check "23c every list keeps its rules in the file" \
 check "23d the persona table covers the world" \
   "test \$(grep -c '^        \"[A-Z][A-Z]\": (' Silo/Models/ProxySettings.swift) -ge 150"
 check "23e the catalogue names real releases from 18 on" \
-  "grep -q 'os: \"18_0\"' Silo/Models/UserAgentPool.swift && grep -q 'os: \"27_2_1\"' Silo/Models/UserAgentPool.swift"
+  "grep -q 'os: \"18_0\", safari: \"18.0\"' Silo/Models/UserAgentPool.swift && grep -q 'os: \"18_7\", safari: \"27.2.1\"' Silo/Models/UserAgentPool.swift"
 check "23f three languages ship beside English" \
   "test \$(grep -c '^\"' Silo/Resources/de.lproj/Localizable.strings) -ge 40 && test \$(grep -c '^\"' Silo/Resources/fr.lproj/Localizable.strings) -ge 40 && test \$(grep -c '^\"' Silo/Resources/es.lproj/Localizable.strings) -ge 40"
 check "23g every language file has the same keys" \
@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 59.5" \
-  "grep -q 'MARKETING_VERSION: \"59.5\"' project.yml"
+check "9x the app version is 60.0" \
+  "grep -q 'MARKETING_VERSION: \"60.0\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -378,7 +378,11 @@ check "9bx the pool holds four identities per Safari string and saved Cellus mov
 check "9by a deleted Cellu identity stays spent in the permanent record; its Safari string can be worn again on a free identity" \
   "grep -q 'static func holds(agent: String, excluding siloID: UUID?)' Silo/Models/CelluLedger.swift && grep -q 'row.agent == agent' Silo/Models/CelluLedger.swift && grep -q 'static func holds(variantID: Int, excluding siloID: UUID?)' Silo/Models/CelluLedger.swift && grep -q 'for slot in 0..<UserAgentPool.variantsPerEntry' Silo/Store/SiloStore.swift && grep -q 'CelluLedger.holds(variantID: id, excluding: siloID)' Silo/Store/SiloStore.swift && grep -q 'CelluLedger.holds(variantID: silo.variantID, excluding: silo.id)' Silo/Store/SiloStore.swift && grep -q 'guard identityIsFree(silo) else { return false }' Silo/Store/SiloStore.swift && grep -q 'guard identityIsFree(copy) else { return nil }' Silo/Store/SiloStore.swift"
 check "9bz the pool holds 47 unique Safari strings and 188 identities" \
-  "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 47 && test \$(grep -o 'os: \"[^\"]*\"' Silo/Models/UserAgentPool.swift | sort -u | wc -l) -eq 47 && grep -q 'static let variantsPerEntry = 4' Silo/Models/UserAgentPool.swift && grep -q 'static var totalVariants: Int { assignablePositions.count \* variantsPerEntry }' Silo/Models/UserAgentPool.swift"
+  "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 47 && test \$(grep -o 'safari: \"[^\"]*\"' Silo/Models/UserAgentPool.swift | sort -u | wc -l) -eq 47 && grep -q 'static let variantsPerEntry = 4' Silo/Models/UserAgentPool.swift && grep -q 'static var totalVariants: Int { assignablePositions.count \* variantsPerEntry }' Silo/Models/UserAgentPool.swift"
+check "9bz1 the iOS 26 and 27 rows freeze the OS token and put the real release in Version/" \
+  "test \$(grep -c 'os: \"18_6\", safari: \"26.0\"' Silo/Models/UserAgentPool.swift) -eq 1 && test \$(grep -c 'os: \"18_6\", safari: \"26.0.1\"' Silo/Models/UserAgentPool.swift) -eq 1 && test \$(grep -c 'os: \"18_6_2\", safari: \"26.1\"' Silo/Models/UserAgentPool.swift) -eq 1 && test \$(grep -c 'os: \"18_7\", safari: \"26\.' Silo/Models/UserAgentPool.swift) -eq 17 && test \$(grep -c 'os: \"18_7\", safari: \"27\.' Silo/Models/UserAgentPool.swift) -eq 7"
+check "9bz2 parsing, the picker and the device agent read the release from Version/" \
+  "grep -q 'private static func versionToken(in agent: String)' Silo/Models/UserAgentPool.swift && grep -q 'if let version = versionToken(in: agent) { return version.major }' Silo/Models/UserAgentPool.swift && grep -q 'if let version = versionToken(in: agent) { return (version.major, version.minor) }' Silo/Models/UserAgentPool.swift && grep -q 'if let version = versionToken(in: entry.agent)' Silo/Models/UserAgentPool.swift && grep -q 'os = minor == 0 ? \"18_6\" : (minor == 1 ? \"18_6_2\" : \"18_7\")' Silo/Models/UserAgentPool.swift && grep -q 'agent.range(of: \"Version/\")' Silo/Models/UserAgentPool.swift && test -f Tools/ua.test.mjs && grep -q 'Tools/ua.test.mjs' .github/workflows/ios.yml"
 
 check "9c0 the Surface layer never puts an own toString on a function and masks every getter and method" \
   "! grep -q \"defineProperty(fn, 'toString'\" Silo/Web/Surface.swift && grep -q 'var shape = function (body)' Silo/Web/Surface.swift && grep -q \"get: mask(function () {\" Silo/Web/Surface.swift && grep -q \"'get ' + name\" Silo/Web/Surface.swift && grep -q 'return read();' Silo/Web/Surface.swift && grep -q \"replaceOn(holder(W, 'matchMedia'), 'matchMedia'\" Silo/Web/Surface.swift && grep -q \"'get matches'\" Silo/Web/Surface.swift && grep -q 'function holder(target, name)' Silo/Web/Surface.swift"
