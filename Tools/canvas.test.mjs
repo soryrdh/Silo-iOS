@@ -8,7 +8,7 @@
 // window, and a toDataURL that is stable for the same pixels the way PNG is.
 //
 // It prints, for the pool:
-//   - how many identities give a distinct data URL           (must be all 28)
+//   - how many identities give a distinct data URL           (must be all 100)
 //   - the closest pair by mean absolute channel difference   (bigger is better)
 //   - how many pixels that pair differs in at all
 //
@@ -21,10 +21,11 @@ const path = process.argv[2] || 'Silo/Web/Fingerprint.swift';
 const source = fs.readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const lines = source.split('\n');
 
-// The pool, mirrored from UserAgentPool.swift (build #125): 28 rows with a
+// The pool, mirrored from UserAgentPool.swift (build #126): 100 rows with a
 // distinct Safari string, one identity each. Duplicate rows stay in the table
 // for saved positions and are never handed out.
 const canonical = [0, 1, 2, 5, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 36, 37];
+for (let position = 38; position <= 109; position += 1) { canonical.push(position); }
 const slots = 1;
 const total = canonical.length * slots;
 const ids = canonical.map((p) => 1_000 + p * slots);

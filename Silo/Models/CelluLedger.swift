@@ -142,6 +142,16 @@ enum CelluLedger {
         }
     }
 
+    /// True when any saved identity other than `excluding` already wore this
+    /// Safari string (build #126). A deleted Cellu's row stays in the record, so
+    /// its browser string is never handed to a newer Cellu.
+    static func holds(agent: String, excluding siloID: UUID?) -> Bool {
+        let key = siloID?.uuidString
+        return load().contains { row in
+            row.agent == agent && row.siloID != key
+        }
+    }
+
     /// True when any saved identity other than `excluding` already reported
     /// this visitor ID.
     static func holds(visitorID: String, excluding siloID: UUID?) -> Bool {
@@ -158,7 +168,9 @@ enum CelluLedger {
         let device = silo.deviceIdentifier
         let variantID = silo.variantID
         var shared: [String] = []
+        let agent = silo.userAgent
         for row in load() where row.siloID != key {
+            if row.agent == agent { shared.append("user agent with \(row.name)") }
             if row.variantID == variantID { shared.append("variant with \(row.name)") }
             if row.deviceID == device { shared.append("device ID with \(row.name)") }
             if row.canvasSeed == profile.canvasSeed

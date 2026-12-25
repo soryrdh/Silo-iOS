@@ -176,8 +176,8 @@ check "26d every identity has its own density and step" \
   "grep -qF '4 + (id * 5) % 13' Silo/Models/UserAgentPool.swift && grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift"
 
 # ---- Build #57: 650 variants, each a brand new phone.
-check "27a the pool holds 38 rows trimmed to 28 unique Safari strings at one identity each, 28 in all" \
-  "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 38 && grep -q 'variantsPerEntry = 1' Silo/Models/UserAgentPool.swift && grep -q 'assignablePositions.count \* variantsPerEntry' Silo/Models/UserAgentPool.swift"
+check "27a the pool holds 110 rows trimmed to 100 unique Safari strings at one identity each, 100 in all" \
+  "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 110 && grep -q 'variantsPerEntry = 1' Silo/Models/UserAgentPool.swift && grep -q 'assignablePositions.count \* variantsPerEntry' Silo/Models/UserAgentPool.swift"
 check "27b the canvas noise is a real phone range, 4% to 16% of pixels" \
   "grep -qF '4 + (id * 5) % 13' Silo/Models/UserAgentPool.swift && grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift"
 check "27c every identity shifts colour by its own tint" \
@@ -188,15 +188,15 @@ check "27e the shared-detail check compares the tint too" \
   "grep -q 'worn.canvasTint == profile.canvasTint' Silo/Store/SiloStore.swift"
 
 # ---- Build #58: the 17 and the 18 Pro Max get the depth the 16 Pro Max has.
-check "28a the 17 Pro Max has fifteen releases" \
-  "test \$(grep -c 'entry(\"iPhone 17 Pro Max\"' Silo/Models/UserAgentPool.swift) -eq 15"
-check "28b the 18 Pro Max has seven releases" \
-  "test \$(grep -c 'entry(\"iPhone 18 Pro Max\"' Silo/Models/UserAgentPool.swift) -eq 7"
+check "28a the 17 Pro Max has forty-three releases" \
+  "test \$(grep -c 'entry(\"iPhone 17 Pro Max\"' Silo/Models/UserAgentPool.swift) -eq 43"
+check "28b the 18 Pro Max has thirty-five releases" \
+  "test \$(grep -c 'entry(\"iPhone 18 Pro Max\"' Silo/Models/UserAgentPool.swift) -eq 35"
 check "28c the canvas step stays at one to three" \
   "grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift"
 check "28d every identity has one of three tints" \
   "grep -qF '(id * 37) % 3' Silo/Models/UserAgentPool.swift"
-check "28e the self-tests agree on 28 identities" \
+check "28e the self-tests agree on 100 identities" \
   "grep -q 'const slots = 1' Tools/canvas.test.mjs && grep -q 'const slots = 1' Tools/audio.test.mjs && grep -q 'const total = canonical.length \* slots' Tools/canvas.test.mjs && grep -q 'const total = canonical.length \* slots' Tools/audio.test.mjs"
 check "26e the canvas self-test ships and runs in CI" \
   "test -f Tools/canvas.test.mjs && grep -q 'Tools/canvas.test.mjs' .github/workflows/ios.yml"
@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 57.0" \
-  "grep -q 'MARKETING_VERSION: \"57.0\"' project.yml"
+check "9x the app version is 57.5" \
+  "grep -q 'MARKETING_VERSION: \"57.5\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -375,6 +375,10 @@ check "9bw a thawed Cellu puts its page back and frozen pages survive normal tri
 
 check "9bx the pool holds one identity per Safari string and saved Cellus move onto it" \
   "grep -q 'static let variantsPerEntry = 1' Silo/Models/UserAgentPool.swift && grep -q 'static let identityBase = 1_000' Silo/Models/UserAgentPool.swift && grep -q 'identityBase + screenPosition(index)' Silo/Models/UserAgentPool.swift && grep -q 'private static let variantScheme = 3' Silo/Store/SiloStore.swift && grep -q 'usedVariantIDs = \\[\\]' Silo/Store/SiloStore.swift && grep -q 'if !assignVariant(to: &silos\[index\])' Silo/Store/SiloStore.swift"
+check "9by a deleted Cellu Safari string stays spent in the permanent record" \
+  "grep -q 'static func holds(agent: String, excluding siloID: UUID?)' Silo/Models/CelluLedger.swift && grep -q 'row.agent == agent' Silo/Models/CelluLedger.swift && grep -q 'CelluLedger.holds(agent: silo.userAgent, excluding: silo.id)' Silo/Store/SiloStore.swift && grep -q 'guard !CelluLedger.holds(agent: UserAgentPool.agent(at: position), excluding: siloID)' Silo/Store/SiloStore.swift && grep -q 'nextUserAgentIndex(avoiding current: Int? = nil, excluding siloID: UUID? = nil)' Silo/Store/SiloStore.swift && grep -q 'guard !CelluLedger.holds(agent: silo.userAgent, excluding: silo.id) else { return false }' Silo/Store/SiloStore.swift"
+check "9bz the pool holds 100 unique Safari strings and 100 identities" \
+  "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 110 && test \$(grep -o 'os: \"[^\"]*\"' Silo/Models/UserAgentPool.swift | sort -u | wc -l) -eq 100 && grep -q 'static let variantsPerEntry = 1' Silo/Models/UserAgentPool.swift && grep -q 'static var totalVariants: Int { assignablePositions.count \* variantsPerEntry }' Silo/Models/UserAgentPool.swift"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

@@ -515,7 +515,7 @@ final class SiloStore: ObservableObject {
             draft.userAgentIndex = pinned
             draft.userAgentChosen = true
         } else {
-            draft.userAgentIndex = nextUserAgentIndex()
+            draft.userAgentIndex = nextUserAgentIndex(excluding: draft.id)
         }
         // A fresh canvas and audio slot whatever the phone is, so a new Cellu of
         // a pinned model is a new visitor of it and not a copy of the last one.
@@ -550,13 +550,19 @@ final class SiloStore: ObservableObject {
         return changed
     }
 
-    /// True when no Cellu on the shelf and no row in the check record wears this
-    /// identity. A retired ID is never free: it was handed out once, so a later
-    /// Cellu that lands on it is the same visitor to the site that saw it.
+    /// True when no Cellu on the shelf and no row in the permanent records wears
+    /// this identity or this Safari string. A retired ID is never free: it was
+    /// handed out once, so a later Cellu that lands on it is the same visitor to
+    /// the site that saw it. The Safari string is checked too (build #126), so a
+    /// deleted Cellu's browser string is never handed to a newer Cellu.
     private func identityIsFree(_ silo: Silo) -> Bool {
         if silos.contains(where: { $0.id != silo.id && $0.variantID == silo.variantID }) {
             return false
         }
+        if silos.contains(where: { $0.id != silo.id && $0.userAgent == silo.userAgent }) {
+            return false
+        }
+        if CelluLedger.holds(agent: silo.userAgent, excluding: silo.id) { return false }
         if CelluLedger.holds(variantID: silo.variantID, excluding: silo.id) { return false }
         return !VisitorLedger.holds(variantID: silo.variantID, excluding: silo.id)
     }
@@ -689,7 +695,7 @@ final class SiloStore: ObservableObject {
             silo.usesFingerprintDefaults = true
         }
         if silo.userAgentIndexFlag == nil {
-            silo.userAgentIndex = nextUserAgentIndex()
+            silo.userAgentIndex = nextUserAgentIndex(excluding: silo.id)
         } else {
             // A phone picked by hand is the reader's choice, but never one
             // another Cellu already reports (build #84): a duplicate takes a
@@ -705,6 +711,14 @@ final class SiloStore: ObservableObject {
                 persistUsedUserAgents()
             }
         }
+        // A phone and string from the permanent records is never handed to a
+        // new Cellu (build #126): a deleted Cellu's Safari string stays spent.
+        if CelluLedger.holds(agent: silo.userAgent, excluding: silo.id) {
+            silo.userAgentIndex = nextUserAgentIndex(excluding: silo.id)
+            silo.userAgentChosen = false
+            assignVariant(to: &silo)
+        }
+        guard !CelluLedger.holds(agent: silo.userAgent, excluding: silo.id) else { return false }
         if let slot = silo.variantFlag {
             // A Cellu that arrived with a slot keeps it, and the pair is marked
             // used so a new one never wears it.
@@ -1125,7 +1139,7 @@ final class SiloStore: ObservableObject {
     /// The collision that walk was written to avoid cannot happen here, because
     /// the candidates are already the positions no book holds and no book's
     /// string matches, so a random draw from them is a new phone every time.
-    private func nextUserAgentIndex(avoiding current: Int? = nil) -> Int {
+    private func nextUserAgentIndex(avoiding current: Int? = nil, excluding siloID: UUID? = nil) -> Int {
         // The record of shown phones is never cleared (build #49). It used to be
         // wiped once every pool entry was worn, so a later Cellu sent a user
         // agent another Cellu already sent; one screen, one GPU and one core
@@ -1137,7 +1151,14 @@ final class SiloStore: ObservableObject {
         let engine = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
         let pool = UserAgentPool.assignablePositions.isEmpty ? UserAgentPool.allPositions : UserAgentPool.assignablePositions
         let supported = pool.filter { UserAgentPool.iosMajor(at: $0) <= engine }
-        let all = supported.isEmpty ? pool : supported
+        let supportedFree = supported.isEmpty ? pool : supported
+        // A Safari string any row in the permanent records has worn is spent for
+        // good (build #126), even when that Cellu was deleted. The Cellu asking
+        // for its own new identity may reuse its own old strings.
+        let recordFree = supportedFree.filter {
+            !CelluLedger.holds(agent: UserAgentPool.agent(at: $0), excluding: siloID)
+        }
+        let all = recordFree.isEmpty ? supportedFree : recordFree
         let held = Set(silos.map(\.userAgentIndex))
         var candidates = all.filter { !held.contains($0) && $0 != current }
         if candidates.isEmpty {
@@ -1243,9 +1264,11 @@ final class SiloStore: ObservableObject {
     }
 
     /// The lowest slot of this entry that no Cellu has worn, marked used.
-    private func claimVariant(forAgent index: Int) -> Int? {
+    private func claimVariant(forAgent index: Int, excluding siloID: UUID? = nil) -> Int? {
         let position = UserAgentPool.canonicalPosition(of: index)
         guard UserAgentPool.assignablePositions.contains(position) else { return nil }
+        // A string any other permanent record already wore is spent (build #126).
+        guard !CelluLedger.holds(agent: UserAgentPool.agent(at: position), excluding: siloID) else { return nil }
         for slot in 0..<UserAgentPool.variantsPerEntry {
             let id = UserAgentPool.variantID(at: position, variant: slot)
             if usedVariantIDs.insert(id).inserted {
@@ -1258,9 +1281,9 @@ final class SiloStore: ObservableObject {
 
     /// The first unused variant anywhere, for when the chosen phone is used up
     /// but the pool is not.
-    private func claimAnyVariant() -> (agent: Int, slot: Int)? {
+    private func claimAnyVariant(excluding siloID: UUID? = nil) -> (agent: Int, slot: Int)? {
         for index in UserAgentPool.assignablePositions {
-            if let slot = claimVariant(forAgent: index) { return (index, slot) }
+            if let slot = claimVariant(forAgent: index, excluding: siloID) { return (index, slot) }
         }
         return nil
     }
@@ -1268,12 +1291,12 @@ final class SiloStore: ObservableObject {
     /// Gives a Cellu its slot. Returns false when all of them have been worn.
     @discardableResult
     private func assignVariant(to silo: inout Silo) -> Bool {
-        if let slot = claimVariant(forAgent: silo.userAgentIndex) {
+        if let slot = claimVariant(forAgent: silo.userAgentIndex, excluding: silo.id) {
             silo.userAgentIndex = UserAgentPool.canonicalPosition(of: silo.userAgentIndex)
             silo.variant = slot
             return true
         }
-        guard let picked = claimAnyVariant() else { return false }
+        guard let picked = claimAnyVariant(excluding: silo.id) else { return false }
         silo.userAgentIndex = picked.agent
         silo.variant = picked.slot
         return true
@@ -1454,7 +1477,7 @@ final class SiloStore: ObservableObject {
         // lands on it is named a repeat instead of passing as new.
         VisitorLedger.retire(silo.id)
         var copy = silos[index]
-        copy.userAgentIndex = nextUserAgentIndex(avoiding: copy.userAgentIndex)
+        copy.userAgentIndex = nextUserAgentIndex(avoiding: copy.userAgentIndex, excluding: copy.id)
         assignVariant(to: &copy)
         // A fresh slot is normally enough, but the record is asked as well: an
         // identity it has retired is never handed out again, so a new identity
@@ -1478,7 +1501,7 @@ final class SiloStore: ObservableObject {
         // by hand that another Cellu already reports is replaced by a free one.
         let wornAgents = Set(silos.filter { $0.id != silo.id }.map { UserAgentPool.agent(at: $0.userAgentIndex) })
         if wornAgents.contains(UserAgentPool.agent(at: silo.userAgentIndex)) {
-            silo.userAgentIndex = nextUserAgentIndex(avoiding: silo.userAgentIndex)
+            silo.userAgentIndex = nextUserAgentIndex(avoiding: silo.userAgentIndex, excluding: silo.id)
             silo.userAgentChosen = false
             // The new phone is a new pair: take a free slot and record it as
             // used, so no later Cellu gets the same variant on it (build #85).
@@ -1653,9 +1676,10 @@ final class SiloStore: ObservableObject {
         copy.isEphemeral = silo.isEphemeral
         fingerprintDefaults.apply(to: &copy)
         copy.usesFingerprintDefaults = true
-        copy.userAgentIndex = nextUserAgentIndex()
+        copy.userAgentIndex = nextUserAgentIndex(excluding: copy.id)
         copy.userAgentChosen = false
         assignVariant(to: &copy)
+        guard !CelluLedger.holds(agent: copy.userAgent, excluding: copy.id) else { return nil }
         claimDeviceNumber(for: &copy)
         // A stored book can take the empty shell of a deleted one; a memory-only
         // one gets a plain new identifier, since it keeps nothing on disk.
@@ -1758,7 +1782,7 @@ final class SiloStore: ObservableObject {
         } else {
             let held = Set(silos.map(\.userAgentIndex))
             let chosen = defaultBookTemplate.userAgentIndex
-            draft.userAgentIndex = held.contains(chosen) ? nextUserAgentIndex() : chosen
+            draft.userAgentIndex = held.contains(chosen) ? nextUserAgentIndex(excluding: draft.id) : chosen
         }
         add(draft)
         // The new book may have taken a recycled store, so it is read back

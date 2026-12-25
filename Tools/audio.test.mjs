@@ -15,7 +15,7 @@
 //      value move between two reads);
 //   3. `oncomplete`, `addEventListener("complete")` and the promise all hand out
 //      the same shaped buffer;
-//   4. all 28 identities sum to a different value, and their samples differ, so
+//   4. all 100 identities sum to a different value, and their samples differ, so
 //      no two Cellus share an audio fingerprint.
 //
 //   node Tools/audio.test.mjs [path-to-Fingerprint.swift]
@@ -31,10 +31,11 @@ const lines = source.split('\n');
 // The pool, mirrored from UserAgentPool.swift. The constants are asserted
 // against the Swift below, so a change there fails this test rather than
 // silently leaving it checking a formula the app no longer uses.
-// Build #125: 28 rows with a distinct Safari string, one identity each (build
-// #123 had two profiles on each string). Duplicate rows stay in the table for
-// saved positions and are never handed out.
+// Build #126: 100 rows with a distinct Safari string, one identity each (the
+// 28 canonical rows of build #125 plus 72 appended rows). Duplicate rows stay
+// in the table for saved positions and are never handed out.
 const canonical = [0, 1, 2, 5, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 36, 37];
+for (let position = 38; position <= 109; position += 1) { canonical.push(position); }
 const slots = 1;
 const total = canonical.length * slots;
 const ids = canonical.map((p) => 1_000 + p * slots);
