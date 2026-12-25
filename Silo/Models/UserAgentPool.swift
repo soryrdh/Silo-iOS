@@ -487,30 +487,26 @@ enum UserAgentPool {
                              gpu: base.gpu)
     }
 
-    /// How much of a readback this unit shifts: **40% to 95%**, a different share
-    /// for every number in the pool, not for every slot of a phone. Build #50
-    /// started at 8% to 27%; build #56 used 55% to 65%; build #57 used 45% to
-    /// 90%. Build #58 opens it to 40% to 95%, so one Cellu paints a light haze
-    /// and the next a heavy one, and the pool can hold 988 variants without two
-    /// of them looking alike.
+    /// How much of a readback this unit shifts: **4% to 16%**, the share of a
+    /// real panel that differs between two phones, not for every slot of a
+    /// phone (build #123). The test measures it on the whole pool and fails if
+    /// any variant leaves that range (build #127).
     private static func density(forVariant id: Int) -> Int {
         4 + (id * 5) % 13
     }
 
-    /// **Six to twenty-four steps**, cycling with the number. They move up or
-    /// down per pixel and are clamped at 0 and 255 instead of wrapped, so a step
-    /// can never turn 254 into 257 or 3 into 250. Build #56 used five to seven,
-    /// #57 six to eighteen; the wider range makes one variant a gentle shift and
-    /// the next a hard one.
+    /// **One to three steps**, cycling with the number. They move up or down
+    /// per pixel and are clamped at 0 and 255 instead of wrapped, so a step can
+    /// never turn 254 into 257 or 3 into 250. A real panel's difference is this
+    /// small; the test fails if any variant leaves that range (build #127).
     private static func step(forVariant id: Int) -> Int {
         1 + (id * 23) % 3
     }
 
     /// How far the green and blue channels of a shifted pixel move past the red
-    /// one: **0 to 5 steps** (build #58, was 0 to 3). A real panel is not
-    /// neutral, so two Cellus of one model differ in colour as well as in
-    /// brightness, and a page that kept the picture cannot line them up by a
-    /// shade.
+    /// one: **0 to 2 steps**. A real panel is not neutral, so two Cellus of one
+    /// model differ in colour as well as in brightness, and a page that kept
+    /// the picture cannot line them up by a shade.
     private static func tint(forVariant id: Int) -> Int {
         (id * 37) % 3
     }
@@ -522,17 +518,13 @@ enum UserAgentPool {
         5 + (id * 13) % 40
     }
 
-    /// How much this unit's rendered audio is scaled: −300,000 to +299,000
-    /// millionths, so no two variants share a gain and neighbours are far apart.
-    /// Build #57 widened this from ±12% to ±24%; build #58 widens it again to
-    /// **±30%**: the audio hash comes from summing the whole rendered buffer, so
-    /// a variant 30% louder sums 30% higher, and the hash of that sum is nowhere
-    /// near its neighbour's. Held as whole millionths, so no decimal separator
-    /// of a locale ever reaches a page.
+    /// How much this unit's rendered audio is scaled: **-100 to +100 millionths
+    /// (0.01% either way)**, the tiny gain difference a real phone's compressor
+    /// has. No two variants share a gain. The hash of the summed render is
+    /// still different for each variant, and the audio test fails if any variant
+    /// leaves that range (build #127). Held as whole millionths, so no decimal
+    /// separator of a locale ever reaches a page.
     private static func audioGain(forVariantID id: Int) -> Int {
-        // -100 to +100 millionths (a hundredth of a percent either way), keyed
-        // on the whole identity number so the 56 trimmed identities never share
-        // one (build #123; the old formula wrapped id modulo the slot count).
         -100 + (id * 7) % 201
     }
 

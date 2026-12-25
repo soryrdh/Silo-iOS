@@ -93,7 +93,7 @@ check "21c a tab is not an installed app" \
 check "21d the APIs a web view adds are taken away" \
   "grep -q \"'mediaCapabilities'\" Silo/Web/Surface.swift && grep -q \"'userAgentData'\" Silo/Web/Surface.swift && grep -q \"'PushManager'\" Silo/Web/Surface.swift"
 check "21e the window has no border the page can read" \
-  "grep -q \"live(W, 'outerWidth'\" Silo/Web/Surface.swift && grep -q \"'availWidth'\" Silo/Web/Surface.swift"
+  "grep -q \"live(holder(W, 'outerWidth')\" Silo/Web/Surface.swift && grep -q \"'availWidth'\" Silo/Web/Surface.swift"
 check "21f a phone answers the pointer and hover queries" \
   "grep -q \"'(pointer: coarse)': true\" Silo/Web/Surface.swift && grep -q \"'(hover: none)': true\" Silo/Web/Surface.swift"
 check "21g the touch screen reports five points" \
@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 57.5" \
-  "grep -q 'MARKETING_VERSION: \"57.5\"' project.yml"
+check "9x the app version is 58.0" \
+  "grep -q 'MARKETING_VERSION: \"58.0\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -379,6 +379,15 @@ check "9by a deleted Cellu Safari string stays spent in the permanent record" \
   "grep -q 'static func holds(agent: String, excluding siloID: UUID?)' Silo/Models/CelluLedger.swift && grep -q 'row.agent == agent' Silo/Models/CelluLedger.swift && grep -q 'CelluLedger.holds(agent: silo.userAgent, excluding: silo.id)' Silo/Store/SiloStore.swift && grep -q 'guard !CelluLedger.holds(agent: UserAgentPool.agent(at: position), excluding: siloID)' Silo/Store/SiloStore.swift && grep -q 'nextUserAgentIndex(avoiding current: Int? = nil, excluding siloID: UUID? = nil)' Silo/Store/SiloStore.swift && grep -q 'guard !CelluLedger.holds(agent: silo.userAgent, excluding: silo.id) else { return false }' Silo/Store/SiloStore.swift"
 check "9bz the pool holds 100 unique Safari strings and 100 identities" \
   "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 110 && test \$(grep -o 'os: \"[^\"]*\"' Silo/Models/UserAgentPool.swift | sort -u | wc -l) -eq 100 && grep -q 'static let variantsPerEntry = 1' Silo/Models/UserAgentPool.swift && grep -q 'static var totalVariants: Int { assignablePositions.count \* variantsPerEntry }' Silo/Models/UserAgentPool.swift"
+
+check "9c0 the Surface layer never puts an own toString on a function and masks every getter and method" \
+  "! grep -q \"defineProperty(fn, 'toString'\" Silo/Web/Surface.swift && grep -q 'var shape = function (body)' Silo/Web/Surface.swift && grep -q \"get: mask(function () {\" Silo/Web/Surface.swift && grep -q \"'get ' + name\" Silo/Web/Surface.swift && grep -q 'return read();' Silo/Web/Surface.swift && grep -q \"replaceOn(holder(W, 'matchMedia'), 'matchMedia'\" Silo/Web/Surface.swift && grep -q \"'get matches'\" Silo/Web/Surface.swift && grep -q 'function holder(target, name)' Silo/Web/Surface.swift"
+check "9c1 getters refuse a wrong receiver and no patch shadows the instance" \
+  "grep -q 'var brand = function (target, self)' Silo/Web/Fingerprint.swift && grep -q 'if (!brand(target, this)) { throw new TypeError(\"Type error\"); }' Silo/Web/Fingerprint.swift && grep -q \"throw new TypeError('Type error')\" Silo/Web/Surface.swift && ! grep -q 'tool.replace(clipboard, \"read\"' Silo/Web/Fingerprint.swift && grep -q 'permissionsProto' Silo/Web/Fingerprint.swift && ! grep -q 'Object.defineProperty(navigator, \"gpu\"' Silo/Web/Fingerprint.swift"
+check "9c2 a cross-frame toString call still reads a replacement as native code" \
+  "grep -q 'source.indexOf(\"return body.apply(this, arguments)\"' Silo/Web/Fingerprint.swift && grep -q \"source.indexOf('return body.apply(this, arguments)')\" Silo/Web/Surface.swift && grep -q 'hasOwnProperty.call(this, \"prototype\")' Silo/Web/Fingerprint.swift"
+check "9c3 all 100 variants stay in a real phone's canvas and audio noise range" \
+  "grep -q 'canvas noise stays in a real phone' Tools/canvas.test.mjs && grep -q 'audio noise stays in a real phone' Tools/audio.test.mjs"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASS"; else echo "SOME CHECKS FAILED"; fi

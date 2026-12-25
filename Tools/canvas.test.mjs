@@ -240,6 +240,23 @@ const distinct = new Set(urls.values()).size;
 if (distinct !== total) { fail('two variants render the same canvas data URL (' + distinct + ' of ' + total + ')'); }
 else { ok(total + ' variants, ' + total + ' distinct canvas data URLs'); }
 
+// Realism (build #127): a real panel moves a small share of the picture, not
+// the whole thing. The code asks for 4% to 16%; clamping at white and black
+// takes a little off, so each variant must land between 2% and 13%.
+let minMoved = 1, maxMoved = 0;
+for (const id of ids) {
+  const d = distance(pixels.get(id), base);
+  minMoved = Math.min(minMoved, d.differing);
+  maxMoved = Math.max(maxMoved, d.differing);
+}
+if (minMoved < 0.02 || maxMoved > 0.13) {
+  fail('canvas noise leaves the real phone range: 2.0% to 13.0% (got ' +
+    (minMoved * 100).toFixed(1) + '% to ' + (maxMoved * 100).toFixed(1) + '%)');
+} else {
+  ok('canvas noise stays in a real phone range: every variant moves ' +
+    (minMoved * 100).toFixed(1) + '% to ' + (maxMoved * 100).toFixed(1) + '% of the picture');
+}
+
 // How far a variant is from the clean render: the share of the picture it moves.
 for (const id of ids.slice(0, 3)) {
   const d = distance(pixels.get(id), base);

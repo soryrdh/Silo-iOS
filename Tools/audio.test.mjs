@@ -239,6 +239,19 @@ for (let i = 1; i < sorted.length; i += 1) { smallest = Math.min(smallest, sorte
 if (smallest < 1) { fail('neighbouring gains are only ' + smallest + ' millionths apart'); }
 else { ok('the closest two gains are ' + smallest + ' millionths apart'); }
 
+// Realism (build #127): a real phone's audio render differs only by its own
+// float rounding and a tiny compressor gain. Gain stays inside +/-100
+// millionths (0.01%) and drift inside 5 to 44 millionths, for every variant.
+const drifts = ids.map(driftOf);
+if (Math.min(...gains) < -100 || Math.max(...gains) > 100) {
+  fail('audio gain leaves the real phone range: -100 to +100 millionths');
+} else if (Math.min(...drifts) < 5 || Math.max(...drifts) > 44) {
+  fail('audio drift leaves the real phone range: 5 to 44 millionths');
+} else {
+  ok('audio noise stays in a real phone range: gain ' + Math.min(...gains) + ' to +' + Math.max(...gains) +
+    ' millionths, drift ' + Math.min(...drifts) + ' to ' + Math.max(...drifts) + ' millionths');
+}
+
 // --- 2 and 3. one variant, three ways of waiting ----------------------------
 const first = await viaPromise(install(ids[0]));
 const again = await viaPromise(install(ids[0]));
