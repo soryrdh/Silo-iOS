@@ -15,7 +15,7 @@
 //      value move between two reads);
 //   3. `oncomplete`, `addEventListener("complete")` and the promise all hand out
 //      the same shaped buffer;
-//   4. all 47 identities sum to a different value, and their samples differ, so
+//   4. all 188 identities sum to a different value, and their samples differ, so
 //      no two Cellus share an audio fingerprint.
 //
 //   node Tools/audio.test.mjs [path-to-Fingerprint.swift]
@@ -31,13 +31,14 @@ const lines = source.split('\n');
 // The pool, mirrored from UserAgentPool.swift. The constants are asserted
 // against the Swift below, so a change there fails this test rather than
 // silently leaving it checking a formula the app no longer uses.
-// Build #129: 47 rows, one per real iOS release for these three phones, each
-// with a distinct Safari string and one identity.
+// Build #130: 47 rows, one per real iOS release for these three phones, each
+// with a distinct Safari string and four identities (slots 0 to 3), 188 in all.
 const canonical = [];
 for (let position = 0; position <= 46; position += 1) { canonical.push(position); }
-const slots = 1;
+const slots = 4;
 const total = canonical.length * slots;
-const ids = canonical.map((p) => 1_000 + p * slots);
+const ids = [];
+for (const p of canonical) { for (let s = 0; s < slots; s += 1) { ids.push(2_000 + p * slots + s); } }
 const seedOf = (id) => 4_000_000 + ((id * 18_913) % 4_000_000);
 const gainOf = (id) => -100 + ((id * 7) % 201);
 const driftOf = (id) => 5 + ((id * 13) % 40);
@@ -53,8 +54,8 @@ const expects = [
   ['gain spread', /-100 \+ \(id \* 7\) % 201/],
   ['gain range', /-100 \+/],
   ['drift steps', /\(id \* 13\) % 40/],
-  ['variants per entry', /variantsPerEntry = 1/],
-  ['identity base', /identityBase = 1_000/],
+  ['variants per entry', /variantsPerEntry = 4/],
+  ['identity base', /identityBase = 2_000/],
   ['unique Safari rows', /static var assignablePositions: \[Int\]/]
 ];
 for (const [name, pattern] of expects) {

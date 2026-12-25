@@ -421,10 +421,10 @@ struct Silo: Identifiable, Codable, Hashable {
         UserAgentPool.agent(at: userAgentIndex)
     }
 
-    /// The identity slot of this Cellu on its Safari string. Since build #125
-    /// each string carries one identity, so this is always 0 and the Safari
-    /// string itself is what tells two Cellus apart. `nil` in files written
-    /// before variants existed, where it falls back to the Cellu's own seed.
+    /// The identity slot of this Cellu on its Safari string. Build #130 gives
+    /// each string four identities (0 to 3), so two Cellus can wear one string
+    /// and still differ in canvas and audio. `nil` in files written before
+    /// variants existed, where it falls back to the Cellu's own seed.
     private(set) var variantFlag: Int? = nil
 
     var variant: Int {

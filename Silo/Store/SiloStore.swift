@@ -108,9 +108,10 @@ final class SiloStore: ObservableObject {
     /// its pair back. Deleting the app does, which is the reset asked for.
     private static let usedVariantsKey = "silo.usedVariants"
     /// The identity scheme this install last migrated to (build #125: one
-    /// identity on each of the 28 unique Safari strings).
+    /// identity on each unique Safari string; build #130: four identities on
+    /// each of the 47 Safari strings).
     private static let variantSchemeKey = "silo.variantScheme"
-    private static let variantScheme = 3
+    private static let variantScheme = 4
 
     /// The most Cellus one install may hold at a time (build #50). The pool of
     /// identities is small on purpose, so the shelf is capped below it: 20 live
@@ -410,43 +411,48 @@ final class SiloStore: ObservableObject {
         return changed
     }
 
-    /// Every book wears a phone of its own: two books reporting the same one
-    /// are two books that look like the same browser. This repairs a file
-    /// written by an earlier build, or by a copy that landed on an agent
-    /// another book already had, so no book shares a phone after a launch.
+    /// Every Cellu wears a phone of its own: at most `variantsPerEntry` (4)
+    /// Cellus share one Safari string, each on a different identity of it.
+    /// More than that on one string looks like one browser counted twice. This
+    /// repairs a file written by an earlier build, or by a copy that landed on
+    /// an agent another book already had, so no book goes over the limit after
+    /// a launch.
     ///
     /// The comparison is on the agent string, not on the pool position. Three
     /// rows send one string — 27.2.1 ran on all three phones — so two books on
-    /// two positions were still one browser to a page. As of build #40 a free
-    /// position must also carry a string no other book wears, which is what
-    /// makes the second Cellu a second device.
+    /// two positions were still one browser to a page.
     private func normalizeUserAgents() {
         // Build #123 kept only the 28 rows with a distinct Safari string; build
-        // #125 gives each of them one identity. A Cellu on a duplicate row moves
-        // to the first row with the same string (same browser it already
-        // reports); a second Cellu with that string moves to a free string.
+        // #129 has 47 such rows. Build #130 gives each string four identities,
+        // so up to four Cellus may wear one string. A Cellu on a duplicate row
+        // moves to the first row with the same string (same browser it already
+        // reports); a Cellu past the fourth on a string moves to a free one.
         let usable = UserAgentPool.assignablePositions
-        var takenAgents = Set<String>()
+        var takenCount: [String: Int] = [:]
         var changed = false
         for index in silos.indices {
             let canonical = UserAgentPool.canonicalPosition(of: silos[index].userAgentIndex)
             let agent = UserAgentPool.agent(at: canonical)
-            if !takenAgents.contains(agent) && usable.contains(canonical) {
+            let worn = takenCount[agent, default: 0]
+            if usable.contains(canonical) && worn < UserAgentPool.variantsPerEntry {
                 if silos[index].userAgentIndex != canonical {
                     silos[index].userAgentIndex = canonical
                     changed = true
                 }
-                takenAgents.insert(agent)
+                takenCount[agent] = worn + 1
                 continue
             }
             if silos[index].userAgentChosen { silos[index].userAgentChosen = false }
-            let free = usable.filter { !takenAgents.contains(UserAgentPool.agent(at: $0)) }
+            let free = usable.filter {
+                takenCount[UserAgentPool.agent(at: $0), default: 0] < UserAgentPool.variantsPerEntry
+            }
             guard let pick = free.randomElement() else {
                 silos[index].userAgentIndex = canonical
                 continue
             }
             silos[index].userAgentIndex = pick
-            takenAgents.insert(UserAgentPool.agent(at: pick))
+            let picked = UserAgentPool.agent(at: pick)
+            takenCount[picked, default: 0] += 1
             changed = true
         }
         let mapped = Set(usedUserAgentIndices.map { UserAgentPool.canonicalPosition(of: $0) })
@@ -457,23 +463,15 @@ final class SiloStore: ObservableObject {
         if changed { persist() }
     }
 
-    /// Moves every saved Cellu onto the one-identity-per-Safari-string scheme
-    /// once (build #125). Old identity numbers stay in the permanent records
-    /// and are never handed out again; each Cellu on the shelf takes the new
-    /// identity of its own Safari string, or another free string when two
-    /// books somehow show one string. The used-identity list is rebuilt from
-    /// the migrated shelf, because every old identity number is retired.
+    /// Moves every saved Cellu onto the four-identities-per-Safari-string
+    /// scheme once (build #130). Old identity numbers stay in the permanent
+    /// records and are never handed out again; each Cellu on the shelf keeps
+    /// its own Safari string and takes the first free identity on it. The
+    /// used-identity list is rebuilt from the migrated shelf, because every old
+    /// identity number is retired.
     private func migrateVariantSchemeIfNeeded() {
         let saved = UserDefaults.standard.integer(forKey: SiloStore.variantSchemeKey)
-        if saved >= SiloStore.variantScheme {
-            var changed = false
-            for index in silos.indices where silos[index].variantFlag != 0 {
-                silos[index].variant = 0
-                changed = true
-            }
-            if changed { persist() }
-            return
-        }
+        guard saved < SiloStore.variantScheme else { return }
         usedVariantIDs = []
         for index in silos.indices {
             silos[index].variant = 0
@@ -559,10 +557,9 @@ final class SiloStore: ObservableObject {
         if silos.contains(where: { $0.id != silo.id && $0.variantID == silo.variantID }) {
             return false
         }
-        if silos.contains(where: { $0.id != silo.id && $0.userAgent == silo.userAgent }) {
-            return false
-        }
-        if CelluLedger.holds(agent: silo.userAgent, excluding: silo.id) { return false }
+        // Build #130: four identities share one Safari string, so wearing a
+        // string another Cellu wears is not a clash. The identity number is:
+        // the shelf, the permanent record and the check record all block it.
         if CelluLedger.holds(variantID: silo.variantID, excluding: silo.id) { return false }
         return !VisitorLedger.holds(variantID: silo.variantID, excluding: silo.id)
     }
@@ -587,7 +584,8 @@ final class SiloStore: ObservableObject {
         for other in silos where other.id != silo.id {
             let worn = UserAgentPool.profile(at: other.userAgentIndex, variant: other.variant)
             if other.storageID == silo.storageID { shared.append("store with \(other.name)") }
-            if other.userAgent == silo.userAgent { shared.append("user agent with \(other.name)") }
+            // Build #130: four identities share one Safari string, so the
+            // string itself is not a repeat; the identity and its readings are.
             if other.variantID == silo.variantID { shared.append("variant with \(other.name)") }
             if other.deviceNumber == silo.deviceNumber { shared.append("device number with \(other.name)") }
             if other.deviceIdentifier == device { shared.append("device ID with \(other.name)") }
@@ -697,36 +695,31 @@ final class SiloStore: ObservableObject {
         if silo.userAgentIndexFlag == nil {
             silo.userAgentIndex = nextUserAgentIndex(excluding: silo.id)
         } else {
-            // A phone picked by hand is the reader's choice, but never one
-            // another Cellu already reports (build #84): a duplicate takes a
-            // free phone instead.
-            let heldAgents = Set(silos.map { UserAgentPool.agent(at: $0.userAgentIndex) })
-            if heldAgents.contains(UserAgentPool.agent(at: silo.userAgentIndex)) {
-                silo.userAgentIndex = nextUserAgentIndex(avoiding: silo.userAgentIndex)
-                silo.userAgentChosen = false
-            } else {
-                // The phone is remembered as used, so the next new book gets a
-                // different one even though this one was chosen by hand.
-                usedUserAgentIndices.insert(silo.userAgentIndex)
-                persistUsedUserAgents()
-            }
+            // A phone picked by hand keeps its Safari string while that string
+            // has a free identity (build #130: four identities per string);
+            // the assignment below takes a free identity on it. When every
+            // identity on the string is worn or retired, it takes another one.
+            usedUserAgentIndices.insert(silo.userAgentIndex)
+            persistUsedUserAgents()
         }
-        // A phone and string from the permanent records is never handed to a
-        // new Cellu (build #126): a deleted Cellu's Safari string stays spent.
-        if CelluLedger.holds(agent: silo.userAgent, excluding: silo.id) {
-            silo.userAgentIndex = nextUserAgentIndex(excluding: silo.id)
-            silo.userAgentChosen = false
-            assignVariant(to: &silo)
-        }
-        guard !CelluLedger.holds(agent: silo.userAgent, excluding: silo.id) else { return false }
+        // Build #130: each Safari string holds four identities. A string a
+        // deleted Cellu wore may be worn again on a free identity; an identity
+        // number the permanent record holds is never handed out again.
         if let slot = silo.variantFlag {
-            // A Cellu that arrived with a slot keeps it, and the pair is marked
-            // used so a new one never wears it.
-            usedVariantIDs.insert(UserAgentPool.variantID(at: silo.userAgentIndex, variant: slot))
-            persistUsedVariants()
+            // A Cellu that arrived with a slot keeps it when that identity is
+            // free, and the identity is marked used so a new one never wears it.
+            let id = UserAgentPool.variantID(at: silo.userAgentIndex, variant: slot)
+            if !usedVariantIDs.contains(id) && !CelluLedger.holds(variantID: id, excluding: silo.id) {
+                usedVariantIDs.insert(id)
+                persistUsedVariants()
+                silo.variant = slot
+            } else {
+                assignVariant(to: &silo)
+            }
         } else {
             assignVariant(to: &silo)
         }
+        guard identityIsFree(silo) else { return false }
         // A device number of its own, whatever phone it reports: two books of
         // one model are two devices, not one counted twice.
         claimDeviceNumber(for: &silo)
@@ -1267,10 +1260,13 @@ final class SiloStore: ObservableObject {
     private func claimVariant(forAgent index: Int, excluding siloID: UUID? = nil) -> Int? {
         let position = UserAgentPool.canonicalPosition(of: index)
         guard UserAgentPool.assignablePositions.contains(position) else { return nil }
-        // A string any other permanent record already wore is spent (build #126).
-        guard !CelluLedger.holds(agent: UserAgentPool.agent(at: position), excluding: siloID) else { return nil }
+        // Build #130: a string holds variantsPerEntry (4) identities, so a
+        // deleted Cellu's string may be worn again on a free identity; its own
+        // identity number stays spent in the permanent record.
         for slot in 0..<UserAgentPool.variantsPerEntry {
             let id = UserAgentPool.variantID(at: position, variant: slot)
+            // An identity the permanent record holds is never handed out again.
+            if CelluLedger.holds(variantID: id, excluding: siloID) { continue }
             if usedVariantIDs.insert(id).inserted {
                 persistUsedVariants()
                 return slot
@@ -1497,16 +1493,10 @@ final class SiloStore: ObservableObject {
         var silo = silo
         // A Cellu never answers with the phone's own address (build #49).
         silo.disableWebRTC = true
-        // Two Cellus never report the same browser (build #84): a phone picked
-        // by hand that another Cellu already reports is replaced by a free one.
-        let wornAgents = Set(silos.filter { $0.id != silo.id }.map { UserAgentPool.agent(at: $0.userAgentIndex) })
-        if wornAgents.contains(UserAgentPool.agent(at: silo.userAgentIndex)) {
-            silo.userAgentIndex = nextUserAgentIndex(avoiding: silo.userAgentIndex, excluding: silo.id)
-            silo.userAgentChosen = false
-            // The new phone is a new pair: take a free slot and record it as
-            // used, so no later Cellu gets the same variant on it (build #85).
-            assignVariant(to: &silo)
-        }
+        // A phone picked by hand keeps its Safari string while that string has
+        // a free identity (build #130: four identities per string). When every
+        // identity on it is worn or retired, the block below takes another
+        // free identity, on that string if one is free or on another string.
         // A silo whose options no longer match Settings has its own copy and
         // stops following later changes; one saved back to the defaults starts
         // following them again.
@@ -1679,7 +1669,10 @@ final class SiloStore: ObservableObject {
         copy.userAgentIndex = nextUserAgentIndex(excluding: copy.id)
         copy.userAgentChosen = false
         assignVariant(to: &copy)
-        guard !CelluLedger.holds(agent: copy.userAgent, excluding: copy.id) else { return nil }
+        // Build #130: a copy may share the Safari string of another Cellu, on a
+        // free identity of that string; an identity in the permanent record is
+        // never handed out again.
+        guard identityIsFree(copy) else { return nil }
         claimDeviceNumber(for: &copy)
         // A stored book can take the empty shell of a deleted one; a memory-only
         // one gets a plain new identifier, since it keeps nothing on disk.

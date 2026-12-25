@@ -32,8 +32,8 @@ check "4c new books take freshStore()" \
 # 5. Canvas and audio strengths follow the variant.
 check "5a strengths read the variant, not the slot" \
   "grep -q 'canvasDensityPercent: density(forVariant: id)' Silo/Models/UserAgentPool.swift && ! grep -q 'forSlot:' Silo/Models/UserAgentPool.swift"
-check "5b the pool holds one identity on each unique Safari row, each strength different" \
-  "grep -q 'static let variantsPerEntry = 1' Silo/Models/UserAgentPool.swift && grep -q 'static var assignablePositions' Silo/Models/UserAgentPool.swift && ! grep -q 'func mix' Silo/Models/UserAgentPool.swift"
+check "5b the pool holds four identities on each unique Safari row, each strength different" \
+  "grep -q 'static let variantsPerEntry = 4' Silo/Models/UserAgentPool.swift && grep -q 'static var assignablePositions' Silo/Models/UserAgentPool.swift && ! grep -q 'func mix' Silo/Models/UserAgentPool.swift"
 check "5c every identity has its own density and drift" \
   "grep -qF '4 + (id * 5) % 13' Silo/Models/UserAgentPool.swift && grep -qF '(id * 13) % 40' Silo/Models/UserAgentPool.swift"
 
@@ -176,8 +176,8 @@ check "26d every identity has its own density and step" \
   "grep -qF '4 + (id * 5) % 13' Silo/Models/UserAgentPool.swift && grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift"
 
 # ---- Build #57: 650 variants, each a brand new phone.
-check "27a the pool holds 47 real iOS release rows with 47 unique Safari strings at one identity each, 47 in all" \
-  "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 47 && grep -q 'variantsPerEntry = 1' Silo/Models/UserAgentPool.swift && grep -q 'assignablePositions.count \* variantsPerEntry' Silo/Models/UserAgentPool.swift"
+check "27a the pool holds 47 real iOS release rows with 47 unique Safari strings at four identities each, 188 in all" \
+  "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 47 && grep -q 'variantsPerEntry = 4' Silo/Models/UserAgentPool.swift && grep -q 'assignablePositions.count \* variantsPerEntry' Silo/Models/UserAgentPool.swift"
 check "27b the canvas noise is a real phone range, 4% to 16% of pixels" \
   "grep -qF '4 + (id * 5) % 13' Silo/Models/UserAgentPool.swift && grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift"
 check "27c every identity shifts colour by its own tint" \
@@ -196,8 +196,8 @@ check "28c the canvas step stays at one to three" \
   "grep -qF '1 + (id * 23) % 3' Silo/Models/UserAgentPool.swift"
 check "28d every identity has one of three tints" \
   "grep -qF '(id * 37) % 3' Silo/Models/UserAgentPool.swift"
-check "28e the self-tests agree on 47 identities" \
-  "grep -q 'const slots = 1' Tools/canvas.test.mjs && grep -q 'const slots = 1' Tools/audio.test.mjs && grep -q 'const total = canonical.length \* slots' Tools/canvas.test.mjs && grep -q 'const total = canonical.length \* slots' Tools/audio.test.mjs"
+check "28e the self-tests agree on 188 identities" \
+  "grep -q 'const slots = 4' Tools/canvas.test.mjs && grep -q 'const slots = 4' Tools/audio.test.mjs && grep -q 'const total = canonical.length \* slots' Tools/canvas.test.mjs && grep -q 'const total = canonical.length \* slots' Tools/audio.test.mjs"
 check "26e the canvas self-test ships and runs in CI" \
   "test -f Tools/canvas.test.mjs && grep -q 'Tools/canvas.test.mjs' .github/workflows/ios.yml"
 
@@ -248,8 +248,8 @@ check "9v a proxy with a missing or unusable exit never borrows the phone's zone
   "grep -q 'usableProxy' Silo/Models/Silo.swift && grep -q 'proxy?.isUsable == true' Silo/Models/Silo.swift"
 check "9w a check that disagrees runs once more with the measured exit" \
   "grep -q 'func retry(with region: ProxyRegion)' Silo/Web/SelfCheck.swift && grep -q 'retry(with: exit)' Silo/Web/SelfCheck.swift && grep -q 'retries == 0' Silo/Web/SelfCheck.swift"
-check "9x the app version is 59.0" \
-  "grep -q 'MARKETING_VERSION: \"59.0\"' project.yml"
+check "9x the app version is 59.5" \
+  "grep -q 'MARKETING_VERSION: \"59.5\"' project.yml"
 
 # ---- Build #78: no page falls back to the real phone.
 check "9y no browsing persona falls back to the phone" \
@@ -320,8 +320,8 @@ check "9ay both proxy screens have no MULLVAD section" \
 # ---- Build #85: the audit fixes.
 check "9bd apply repairs phones from the account" \
   "sed -n '/func apply(_ snapshot/,/^    }/p' Silo/Store/SiloStore.swift | grep -q 'normalizeUserAgents()'"
-check "9be update marks the new variant used when a phone is replaced" \
-  "grep -A5 'if wornAgents.contains' Silo/Store/SiloStore.swift | grep -q 'assignVariant(to: &silo)'"
+check "9be update gives a free identity when the chosen one is worn or retired" \
+  "grep -A4 'if !silo.isEphemeral && !identityIsFree(silo)' Silo/Store/SiloStore.swift | grep -q 'assignVariant(to: &silo)'"
 check "9bf a session ends only on the account server's code" \
   "grep -q 'session_invalid' Backend/src/worker.js && grep -q 'session_invalid' Silo/Sync/SyncEngine.swift && ! grep -q 'reason != nil' Silo/Sync/SyncEngine.swift"
 check "9bg the account clamps the saved time" \
@@ -336,17 +336,17 @@ check "9bk an imported origin is a real public name" \
   "grep -q 'parts.count >= 2, parts.allSatisfy' Silo/Models/CelluSiteStorage.swift && grep -qF 'octets[0] >= 224' Silo/Models/CelluSiteStorage.swift && grep -qF '(64...127)' Silo/Models/CelluSiteStorage.swift"
 check "9bl a popup opens only from a tap and links use known schemes" \
   "grep -q 'allowedSchemes' Silo/Web/BrowserModel.swift && grep -q 'mailto' Silo/Web/BrowserModel.swift && sed -n '/createWebViewWith configuration/,/return nil/p' Silo/Web/BrowserModel.swift | grep -q 'navigationType == .linkActivated'"
-check "9bm a retired Cellu's phone is compared too" \
-  "test \$(grep -c 'phone == value' Silo/Web/SelfCheck.swift) -ge 2 && grep -q 'isRetired && ' Silo/Web/SelfCheck.swift"
+check "9bm a retired Cellu's identity stays in the record and still blocks its old identity" \
+  "grep -q 'var phone: String? = nil' Silo/Web/SelfCheck.swift && grep -q 'sameVariant: others.first { \$0.variantID == silo.variantID }' Silo/Web/SelfCheck.swift && grep -q 'if row.isRetired { return true }' Silo/Web/SelfCheck.swift && grep -q 'static func retire(_ siloID: UUID)' Silo/Web/SelfCheck.swift && grep -q 'VisitorLedger.retire(silo.id)' Silo/Store/SiloStore.swift"
 check "9bn a dialog drops its background observer when answered" \
   "test \$(sed -n '/private func panel/,/^    }/p' Silo/Web/BrowserModel.swift | grep -c 'stopObserving') -ge 3"
 
 # ---- Build #84: the hidden export/import page follows the exit, storage uses the whole variant,
 # and no two Cellus report the same user agent.
-check "9bb shared details and the check page compare the user agent" \
-  "grep -q 'if other.userAgent == silo.userAgent' Silo/Store/SiloStore.swift && grep -q 'var sameUserAgent: Entry?' Silo/Web/SelfCheck.swift && grep -q 'sameUserAgent: agent.flatMap' Silo/Web/SelfCheck.swift && grep -q 'sameDevice == nil && sameUserAgent == nil' Silo/Web/SelfCheck.swift && grep -q 'sameUserAgent { return (' Silo/Web/SelfCheck.swift"
-check "9bc a picked phone another Cellu reports is never kept" \
-  "grep -q 'if silos\[index\].userAgentChosen { silos\[index\].userAgentChosen = false }' Silo/Store/SiloStore.swift && grep -q 'let wornAgents = Set(silos.filter' Silo/Store/SiloStore.swift && grep -q 'let heldAgents = Set(silos.map' Silo/Store/SiloStore.swift && grep -q 'private var phoneChoices: \[Int\]' Silo/Views/SiloEditorView.swift && grep -q 'ForEach(phoneChoices' Silo/Views/SiloEditorView.swift"
+check "9bb shared details and the check page compare the identity, not the shared Safari string" \
+  "grep -q 'if other.variantID == silo.variantID { shared.append' Silo/Store/SiloStore.swift && ! grep -q 'if other.userAgent == silo.userAgent' Silo/Store/SiloStore.swift && grep -q 'if row.variantID == variantID' Silo/Models/CelluLedger.swift && ! grep -q 'sameUserAgent: agent.flatMap' Silo/Web/SelfCheck.swift && grep -q 'sameDevice == nil' Silo/Web/SelfCheck.swift"
+check "9bc a picked phone keeps its Safari string on a free identity, and the fifth Cellu on a string moves" \
+  "grep -q 'if silos\[index\].userAgentChosen { silos\[index\].userAgentChosen = false }' Silo/Store/SiloStore.swift && grep -q 'let free = usable.filter {' Silo/Store/SiloStore.swift && grep -q 'takenCount\[picked, default: 0\] += 1' Silo/Store/SiloStore.swift && grep -q 'private var phoneChoices: \[Int\]' Silo/Views/SiloEditorView.swift && grep -q 'ForEach(phoneChoices' Silo/Views/SiloEditorView.swift"
 check "9az the hidden export/import page uses the exit-matched persona" \
   "grep -qF 'CelluSiteStorageRunner(silo: silo.matched(to: proxy(for: silo), directRegion: directRegion)' Silo/Store/SiloStore.swift && test \$(grep -cF 'CelluSiteStorageRunner(silo: silo.matched(to: proxy(for: silo), directRegion: directRegion)' Silo/Store/SiloStore.swift) -ge 2 && ! grep -q 'CelluSiteStorageRunner(silo: silo, dataStore' Silo/Store/SiloStore.swift"
 check "9ba the storage offset and fill come from the whole identity ID" \
@@ -373,12 +373,12 @@ check "9bv a new Cellu does not treat every old visitor ID as its own collision"
 check "9bw a thawed Cellu puts its page back and frozen pages survive normal trimming" \
   "grep -q 'objectWillChange.send()' Silo/Web/BrowserModel.swift && grep -q 'if model.isFrozen { return }' Silo/Web/WebContainer.swift && grep -q 'func trim(keeping count: Int = BrowserSessions.capacity, force: Bool = false)' Silo/Web/BrowserSessions.swift && grep -q 'trim(keeping: 1, force: true)' Silo/Web/BrowserSessions.swift && grep -q 'phase == .background || phase == .inactive' Silo/Views/BrowserScreen.swift"
 
-check "9bx the pool holds one identity per Safari string and saved Cellus move onto it" \
-  "grep -q 'static let variantsPerEntry = 1' Silo/Models/UserAgentPool.swift && grep -q 'static let identityBase = 1_000' Silo/Models/UserAgentPool.swift && grep -q 'identityBase + screenPosition(index)' Silo/Models/UserAgentPool.swift && grep -q 'private static let variantScheme = 3' Silo/Store/SiloStore.swift && grep -q 'usedVariantIDs = \\[\\]' Silo/Store/SiloStore.swift && grep -q 'if !assignVariant(to: &silos\[index\])' Silo/Store/SiloStore.swift"
-check "9by a deleted Cellu Safari string stays spent in the permanent record" \
-  "grep -q 'static func holds(agent: String, excluding siloID: UUID?)' Silo/Models/CelluLedger.swift && grep -q 'row.agent == agent' Silo/Models/CelluLedger.swift && grep -q 'CelluLedger.holds(agent: silo.userAgent, excluding: silo.id)' Silo/Store/SiloStore.swift && grep -q 'guard !CelluLedger.holds(agent: UserAgentPool.agent(at: position), excluding: siloID)' Silo/Store/SiloStore.swift && grep -q 'nextUserAgentIndex(avoiding current: Int? = nil, excluding siloID: UUID? = nil)' Silo/Store/SiloStore.swift && grep -q 'guard !CelluLedger.holds(agent: silo.userAgent, excluding: silo.id) else { return false }' Silo/Store/SiloStore.swift"
-check "9bz the pool holds 47 unique Safari strings and 47 identities" \
-  "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 47 && test \$(grep -o 'os: \"[^\"]*\"' Silo/Models/UserAgentPool.swift | sort -u | wc -l) -eq 47 && grep -q 'static let variantsPerEntry = 1' Silo/Models/UserAgentPool.swift && grep -q 'static var totalVariants: Int { assignablePositions.count \* variantsPerEntry }' Silo/Models/UserAgentPool.swift"
+check "9bx the pool holds four identities per Safari string and saved Cellus move onto them" \
+  "grep -q 'static let variantsPerEntry = 4' Silo/Models/UserAgentPool.swift && grep -q 'static let identityBase = 2_000' Silo/Models/UserAgentPool.swift && grep -q 'identityBase + screenPosition(index)' Silo/Models/UserAgentPool.swift && grep -q 'private static let variantScheme = 4' Silo/Store/SiloStore.swift && grep -q 'usedVariantIDs = \\[\\]' Silo/Store/SiloStore.swift && grep -q 'guard saved < SiloStore.variantScheme else { return }' Silo/Store/SiloStore.swift && grep -q 'if !assignVariant(to: &silos\[index\])' Silo/Store/SiloStore.swift"
+check "9by a deleted Cellu identity stays spent in the permanent record; its Safari string can be worn again on a free identity" \
+  "grep -q 'static func holds(agent: String, excluding siloID: UUID?)' Silo/Models/CelluLedger.swift && grep -q 'row.agent == agent' Silo/Models/CelluLedger.swift && grep -q 'static func holds(variantID: Int, excluding siloID: UUID?)' Silo/Models/CelluLedger.swift && grep -q 'for slot in 0..<UserAgentPool.variantsPerEntry' Silo/Store/SiloStore.swift && grep -q 'CelluLedger.holds(variantID: id, excluding: siloID)' Silo/Store/SiloStore.swift && grep -q 'CelluLedger.holds(variantID: silo.variantID, excluding: silo.id)' Silo/Store/SiloStore.swift && grep -q 'guard identityIsFree(silo) else { return false }' Silo/Store/SiloStore.swift && grep -q 'guard identityIsFree(copy) else { return nil }' Silo/Store/SiloStore.swift"
+check "9bz the pool holds 47 unique Safari strings and 188 identities" \
+  "test \$(grep -c 'entry(\"iPhone' Silo/Models/UserAgentPool.swift) -eq 47 && test \$(grep -o 'os: \"[^\"]*\"' Silo/Models/UserAgentPool.swift | sort -u | wc -l) -eq 47 && grep -q 'static let variantsPerEntry = 4' Silo/Models/UserAgentPool.swift && grep -q 'static var totalVariants: Int { assignablePositions.count \* variantsPerEntry }' Silo/Models/UserAgentPool.swift"
 
 check "9c0 the Surface layer never puts an own toString on a function and masks every getter and method" \
   "! grep -q \"defineProperty(fn, 'toString'\" Silo/Web/Surface.swift && grep -q 'var shape = function (body)' Silo/Web/Surface.swift && grep -q \"get: mask(function () {\" Silo/Web/Surface.swift && grep -q \"'get ' + name\" Silo/Web/Surface.swift && grep -q 'return read();' Silo/Web/Surface.swift && grep -q \"replaceOn(holder(W, 'matchMedia'), 'matchMedia'\" Silo/Web/Surface.swift && grep -q \"'get matches'\" Silo/Web/Surface.swift && grep -q 'function holder(target, name)' Silo/Web/Surface.swift"
@@ -386,7 +386,7 @@ check "9c1 getters refuse a wrong receiver and no patch shadows the instance" \
   "grep -q 'var brand = function (target, self)' Silo/Web/Fingerprint.swift && grep -q 'if (!brand(target, this)) { throw new TypeError(\"Type error\"); }' Silo/Web/Fingerprint.swift && grep -q \"throw new TypeError('Type error')\" Silo/Web/Surface.swift && ! grep -q 'tool.replace(clipboard, \"read\"' Silo/Web/Fingerprint.swift && grep -q 'permissionsProto' Silo/Web/Fingerprint.swift && ! grep -q 'Object.defineProperty(navigator, \"gpu\"' Silo/Web/Fingerprint.swift"
 check "9c2 a cross-frame toString call still reads a replacement as native code" \
   "grep -q 'source.indexOf(\"return body.apply(this, arguments)\"' Silo/Web/Fingerprint.swift && grep -q \"source.indexOf('return body.apply(this, arguments)')\" Silo/Web/Surface.swift && grep -q 'hasOwnProperty.call(this, \"prototype\")' Silo/Web/Fingerprint.swift"
-check "9c3 all 47 variants stay in a real phone's canvas and audio noise range" \
+check "9c3 all 188 variants stay in a real phone's canvas and audio noise range" \
   "grep -q 'canvas noise stays in a real phone' Tools/canvas.test.mjs && grep -q 'audio noise stays in a real phone' Tools/audio.test.mjs"
 
 echo

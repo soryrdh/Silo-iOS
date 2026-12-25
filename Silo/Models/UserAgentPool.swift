@@ -333,17 +333,21 @@ enum UserAgentPool {
     /// releases were one browser twice. Build #125 leaves one identity on each
     /// string, build #126 extends the pool to 100 unique Safari strings, and
     /// build #129 trims it to the 47 iOS releases Apple really shipped for these
-    /// three phones as of 2026-12-25: 47 unique strings and 47 identities in all,
-    /// so every Cellu sends a string no other Cellu sends.
-    static let variantsPerEntry = 1
+    /// three phones as of 2026-12-25. Build #130 gives each of those 47 strings
+    /// four identities: 188 in all. Four Cellus can wear one Safari string and
+    /// still look like four phones, because each identity has its own canvas
+    /// and audio values.
+    static let variantsPerEntry = 4
 
     /// Where the identity numbers of this scheme start. Build #125 gives the
     /// 28 identities numbers from here up, build #126 extends the pool to 100
-    /// identities, build #128 to 191 and build #129 trims it to 47, all with
-    /// the same base, so every canvas seed, audio seed, strength and storage
-    /// figure they produce is a value no earlier scheme used. The old numbers
-    /// stay in the permanent records and are never handed out again.
-    static let identityBase = 1_000
+    /// identities, build #128 to 191 and build #129 trims it to 47. Build #130
+    /// moves the base to 2_000 so the new identities (2_000 to 2_187) never
+    /// equal an old number held in the permanent records (1_000 to 1_200), and
+    /// every canvas seed, audio seed, strength and storage figure they produce
+    /// is a value no earlier scheme used. The old numbers stay in the permanent
+    /// records and are never handed out again.
+    static let identityBase = 2_000
 
     /// The rows a new Cellu may wear: one per distinct Safari string, in table
     /// order. Duplicate rows stay in `entries` so saved positions still decode.
@@ -361,8 +365,8 @@ enum UserAgentPool {
         return assignablePositions.first { screenPosition($0) == position } ?? position
     }
 
-    /// Every identity a Cellu can wear: 47 unique browser strings, one
-    /// identity each, is 47 (build #129).
+    /// Every identity a Cellu can wear: 47 browser strings, four identities
+    /// each, is 188 (build #130).
     static var totalVariants: Int { assignablePositions.count * variantsPerEntry }
 
     static func variantID(at index: Int, variant: Int) -> Int {

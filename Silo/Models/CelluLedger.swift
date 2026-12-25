@@ -143,8 +143,9 @@ enum CelluLedger {
     }
 
     /// True when any saved identity other than `excluding` already wore this
-    /// Safari string (build #126). A deleted Cellu's row stays in the record, so
-    /// its browser string is never handed to a newer Cellu.
+    /// Safari string (build #126). Build #130 gives each string four identities,
+    /// so a string may be worn again on a free identity; this is read only to
+    /// prefer a string this install has never worn, never to refuse one.
     static func holds(agent: String, excluding siloID: UUID?) -> Bool {
         let key = siloID?.uuidString
         return load().contains { row in
@@ -168,9 +169,10 @@ enum CelluLedger {
         let device = silo.deviceIdentifier
         let variantID = silo.variantID
         var shared: [String] = []
-        let agent = silo.userAgent
+        // Build #130: four identities share one Safari string, so the string
+        // itself is not a repeat; the identity, canvas, audio, storage and
+        // device ID still are.
         for row in load() where row.siloID != key {
-            if row.agent == agent { shared.append("user agent with \(row.name)") }
             if row.variantID == variantID { shared.append("variant with \(row.name)") }
             if row.deviceID == device { shared.append("device ID with \(row.name)") }
             if row.canvasSeed == profile.canvasSeed

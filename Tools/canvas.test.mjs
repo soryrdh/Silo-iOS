@@ -8,7 +8,7 @@
 // window, and a toDataURL that is stable for the same pixels the way PNG is.
 //
 // It prints, for the pool:
-//   - how many identities give a distinct data URL           (must be all 47)
+//   - how many identities give a distinct data URL           (must be all 188)
 //   - the closest pair by mean absolute channel difference   (bigger is better)
 //   - how many pixels that pair differs in at all
 //
@@ -21,14 +21,15 @@ const path = process.argv[2] || 'Silo/Web/Fingerprint.swift';
 const source = fs.readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const lines = source.split('\n');
 
-// The pool, mirrored from UserAgentPool.swift (build #129): 47 rows, one per
+// The pool, mirrored from UserAgentPool.swift (build #130): 47 rows, one per
 // real iOS release for these three phones, each with a distinct Safari string
-// and one identity.
+// and four identities (slots 0 to 3), 188 in all.
 const canonical = [];
 for (let position = 0; position <= 46; position += 1) { canonical.push(position); }
-const slots = 1;
+const slots = 4;
 const total = canonical.length * slots;
-const ids = canonical.map((p) => 1_000 + p * slots);
+const ids = [];
+for (const p of canonical) { for (let s = 0; s < slots; s += 1) { ids.push(2_000 + p * slots + s); } }
 const seedOf = (id) => 2_000 + id;
 const densityOf = (id) => 4 + (id * 5) % 13;
 const stepOf = (id) => 1 + (id * 23) % 3;
@@ -44,8 +45,8 @@ const expects = [
   ['density', /4 \+ \(id \* 5\) % 13/],
   ['step cycle', /1 \+ \(id \* 23\) % 3/],
   ['tint cycle', /\(id \* 37\) % 3/],
-  ['variants per entry', /variantsPerEntry = 1/],
-  ['identity base', /identityBase = 1_000/],
+  ['variants per entry', /variantsPerEntry = 4/],
+  ['identity base', /identityBase = 2_000/],
   ['unique Safari rows', /static var assignablePositions: \[Int\]/]
 ];
 for (const [name, pattern] of expects) {

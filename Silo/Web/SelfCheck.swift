@@ -48,8 +48,9 @@ enum VisitorLedger {
         var sameAudio: Entry?
         var sameVariant: Entry?
         var sameDevice: Entry?
-        /// Another Cellu reports the same browser string (build #84).
-        var sameUserAgent: Entry?
+        // Build #130: four identities share one Safari string, so another
+        // Cellu with the same browser string is expected, not a repeat.
+        // The identity, canvas, audio and device ID still tell Cellus apart.
 
         /// True when nothing is shared: a new visitor on a new address. A
         /// shared network block is not here on purpose (build #79): a new
@@ -57,7 +58,7 @@ enum VisitorLedger {
         var isClean: Bool {
             repeatVisitor == nil && retiredVisitor == nil && sameExit == nil
                 && sameCanvas == nil && sameAudio == nil && sameVariant == nil
-                && sameDevice == nil && sameUserAgent == nil
+                && sameDevice == nil
         }
 
         /// The first detail a page reads that another Cellu also wears, with the
@@ -67,7 +68,6 @@ enum VisitorLedger {
             if let entry = sameCanvas { return ("canvas", entry) }
             if let entry = sameAudio { return ("audio", entry) }
             if let entry = sameDevice { return ("device ID", entry) }
-            if let entry = sameUserAgent { return ("user agent", entry) }
             return nil
         }
     }
@@ -140,6 +140,8 @@ enum VisitorLedger {
         let others = rows.filter { !$0.isRetired && $0.siloID != silo.id.uuidString }
         let canvas = report.signal("Canvas")
         let audio = report.signal("Audio")
+        // Kept for the record row only: with four identities per Safari string
+        // (build #130) another Cellu with the same string is not a repeat.
         let agent = report.signal("User agent")
         let device = silo.deviceIdentifier
         let address = ExitNetwork.normalized(exit?.ip)
@@ -161,15 +163,7 @@ enum VisitorLedger {
             sameCanvas: canvas.flatMap { value in others.first { $0.canvas == value } },
             sameAudio: audio.flatMap { value in others.first { $0.audio == value } },
             sameVariant: others.first { $0.variantID == silo.variantID },
-            sameDevice: others.first { $0.deviceID == device },
-            // The browser string a page read, against the one another Cellu
-            // reported (build #84).
-            // A retired Cellu's old phone counts too (build #85): another
-            // Cellu that later wears that browser string is still the same one.
-            sameUserAgent: agent.flatMap { value in
-                others.first { $0.phone == value }
-                    ?? rows.first { $0.isRetired && $0.siloID != silo.id.uuidString && $0.phone == value }
-            }
+            sameDevice: others.first { $0.deviceID == device }
         )
         var saved = rows
         saved.append(Entry(siloID: silo.id.uuidString,
