@@ -1037,7 +1037,7 @@ enum Fingerprint {
     /// unit too: a real panel's share, 4% to 16% of the pixels by one to three
     /// steps (build #123). Clamping at white and black leaves the measured share
     /// between 2.9% and 11.6% over the pool; `Tools/canvas.test.mjs` measures
-    /// every one of the 191 variants and fails if any leaves that real-phone
+    /// every one of the 47 variants and fails if any leaves that real-phone
     /// range (build #127).
     ///
     /// Two things make the distance real. The step moves **up or down** per

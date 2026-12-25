@@ -16,7 +16,8 @@ import UIKit
 /// answers, and the page compares the phone with the screen it can see.
 ///
 /// Every entry uses AppleWebKit/605.1.15 and Mobile/15E148, which is what iPhone
-/// Safari has sent since iOS 12, with the Safari version matching the iOS major.
+/// Safari has sent since iOS 12, with the Safari version matching the iOS major
+/// and minor.
 ///
 /// Each entry also carries everything a page can read about the phone behind the
 /// agent: screen and pixel ratio, core count, the GPU constants, and the seeds and
@@ -106,246 +107,66 @@ enum UserAgentPool {
     }
 
     static let entries: [Entry] = [
-        // iPhone 16 Pro Max shipped iOS 18 and runs iOS 27.
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "26_0", safari: "26.0"),
-        // iPhone 17 Pro Max shipped iOS 26.
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_2", safari: "26.0"),
-        // iPhone 18 Pro Max: same generation, 6.9-inch screen.
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0", safari: "27.0"),
+        // Build #129: the pool holds only the iOS releases Apple really shipped for
+        // these three phones as of 2026-12-25, one row per release. Every iOS 18
+        // release here ran on the iPhone 16 Pro Max (iOS 18.7.3 to 18.7.6 and
+        // 18.7.9 to 18.7.13 were for iPhone XS, XS Max and XR only). Every iOS 26
+        // release here ran on the iPhone 17 Pro Max (26.5.1 was for iPhone 17 and
+        // iPhone Air; 26.7.4 was iPad only). Every iOS 27 release ran on the
+        // iPhone 18 Pro Max. 47 releases in all, so 47 realistic Safari strings.
 
-        // A second release for each phone.
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "26_2", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_0", safari: "26.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_1", safari: "27.0"),
-
-        // A third: the 16 Pro Max reaches iOS 27, the 18 Pro Max 27.2.
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_0", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_2", safari: "27.0"),
-
-        // 27.2.1, the one release all three of them run. Same agent, three rows:
-        // the model is not in a Safari agent, so this is the honest shape.
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_2_1", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_2_1", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_2_1", safari: "27.0"),
-
-        // A fourth release each, for the agent strings the rows above share:
-        // 26.1, 26.0.1 and 27.0.1. Nine distinct strings instead of six, so more
-        // books on one shelf can send a different agent. Appended and never
-        // inserted, because a book stores its phone as a position.
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "26_1", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_0_1", safari: "26.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0_1", safari: "27.0"),
-
-        // The release the 16 Pro Max shipped on, and the ones it ran before 26
-        // (build #53). These are real release/model pairs, not invented rows: a
-        // catalogue cannot go past these three phones, because a stylesheet
-        // reads the real screen and only these three have it.
+        // iOS 18 releases that ran on the iPhone 16 Pro Max (20).
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_0", safari: "18.0"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_0_1", safari: "18.0"),
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_1", safari: "18.1"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_3", safari: "18.3"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_5", safari: "18.5"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_6", safari: "18.6"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "18.7"),
-
-        // Five more releases the 16 Pro Max really ran, appended for build #57.
-        // Each is a real release/model pair, and appending leaves every saved
-        // position where it was.
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_1_1", safari: "18.1"),
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_2", safari: "18.2"),
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_2_1", safari: "18.2"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_3", safari: "18.3"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_3_1", safari: "18.3"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_3_2", safari: "18.3"),
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_4", safari: "18.4"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_4_1", safari: "18.4"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_5", safari: "18.5"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_6", safari: "18.6"),
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_6_1", safari: "18.6"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_6_2", safari: "18.6"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7", safari: "18.7"),
         entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_1", safari: "18.7"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_2", safari: "18.7"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_7", safari: "18.7"),
+        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_8", safari: "18.7"),
 
-        // Build #58: the 17 Pro Max and the 18 Pro Max get the same depth as the
-        // 16 Pro Max. Eleven more releases the 17 Pro Max ran, and the two the
-        // 18 Pro Max ran that were not here. Appended, so a saved position stays.
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_1", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_1_1", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_2_1", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_3", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_4", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_5", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_6", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_0", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_0_1", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_1", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_2", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0_2", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_1_1", safari: "27.0"),
+        // iOS 26 releases that ran on the iPhone 17 Pro Max (20).
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_0", safari: "26.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_0_1", safari: "26.0"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_1", safari: "26.1"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_2", safari: "26.2"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_2_1", safari: "26.2"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_3", safari: "26.3"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_3_1", safari: "26.3"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_4", safari: "26.4"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_4_1", safari: "26.4"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_4_2", safari: "26.4"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_5", safari: "26.5"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_5_1", safari: "26.5"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_5_2", safari: "26.5"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_6", safari: "26.6"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_6_1", safari: "26.6"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_6_2", safari: "26.6"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_7", safari: "26.7"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_7_1", safari: "26.7"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_7_2", safari: "26.7"),
+        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_7_3", safari: "26.7"),
 
-        // Build #126: the pool grows to 100 unique Safari strings, one identity
-        // each, so a new Cellu can always send a string no earlier Cellu wore.
-        // Appended, so every saved position stays where it was. Each row has an
-        // OS release token no other row uses, so all 100 strings are different.
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_0_2", safari: "18.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_1_2", safari: "18.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_3_2", safari: "18.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_4_2", safari: "18.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_5_2", safari: "18.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_6_2", safari: "18.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_2", safari: "18.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_3", safari: "18.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_4", safari: "18.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "18_7_5", safari: "18.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "26_0_2", safari: "26.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "26_1_2", safari: "26.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "26_2_2", safari: "26.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_0_3", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_1_2", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_2_2", safari: "27.0"),
-
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_0_3", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_1_3", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_2_3", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_3_1", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_4_1", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_5_1", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_6_1", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_7", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_7_1", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_8", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_8_1", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_9", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "26_9_1", safari: "26.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_0_4", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_1_3", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_2_3", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_3", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_3_1", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_3_2", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_4", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_4_1", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_4_2", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_5", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_5_1", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_5_2", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_6", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_6_1", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_6_2", safari: "27.0"),
-
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0_5", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0_6", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_1_4", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_1_5", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_2_4", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_2_5", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_3_3", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_3_4", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_4_3", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_4_4", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_5_3", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_5_4", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_6_3", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_6_4", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_7", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_7_1", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_7_2", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_7_3", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_8", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_8_1", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_8_2", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_8_3", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_9", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_9_1", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_9_2", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_9_3", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_10", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_10_1", safari: "27.0"),
-        // Build #128: the pool grows by 91 rows to 191 unique Safari strings and
-        // identities, the most the audio gain formula can keep distinct (the next
-        // number would repeat the gain of id 1000). Every row has a new OS token
-        // and iOS 27 Safari 27.0, appended so saved positions stay where they were.
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_10_2", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_10_3", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_10_4", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_10_5", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_10_6", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_10_7", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_10_8", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_11", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_11_1", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_11_2", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_11_3", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_11_4", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_11_5", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_11_6", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_11_7", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_11_8", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_11_9", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_12", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_12_1", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_12_2", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_12_3", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_12_4", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_12_5", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_12_6", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_12_7", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_12_8", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_12_9", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_13", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_13_1", safari: "27.0"),
-        entry("iPhone 16 Pro Max", 440, 956, 3, 6, os: "27_13_2", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_13_3", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_13_4", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_13_5", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_13_6", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_13_7", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_13_8", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_13_9", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_14", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_14_1", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_14_2", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_14_3", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_14_4", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_14_5", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_14_6", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_14_7", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_14_8", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_14_9", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_15", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_15_1", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_15_2", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_15_3", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_15_4", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_15_5", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_15_6", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_15_7", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_15_8", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_15_9", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_16", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_16_1", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_16_2", safari: "27.0"),
-        entry("iPhone 17 Pro Max", 440, 956, 3, 6, os: "27_16_3", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_16_4", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_16_5", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_16_6", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_16_7", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_16_8", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_16_9", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_17", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_17_1", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_17_2", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_17_3", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_17_4", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_17_5", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_17_6", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_17_7", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_17_8", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_17_9", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_18", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_18_1", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_18_2", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_18_3", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_18_4", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_18_5", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_18_6", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_18_7", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_18_8", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_18_9", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_19", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_19_1", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_19_2", safari: "27.0"),
-        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_19_3", safari: "27.0"),
+        // iOS 27 releases that ran on the iPhone 18 Pro Max (7).
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0", safari: "27.0"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_0_1", safari: "27.0"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_1", safari: "27.1"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_2", safari: "27.2"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_2_1", safari: "27.2"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_3", safari: "27.3"),
+        entry("iPhone 18 Pro Max", 440, 956, 3, 6, os: "27_3_1", safari: "27.3"),
 
     ]
 
@@ -511,17 +332,17 @@ enum UserAgentPool {
     /// string: the 38 rows held only 28 different strings, so the repeated
     /// releases were one browser twice. Build #125 leaves one identity on each
     /// string, build #126 extends the pool to 100 unique Safari strings, and
-    /// build #128 adds 91 more rows for 191 unique strings and 191 identities in
-    /// all, so every Cellu sends a string no other Cellu sends. That is the most
-    /// the audio gain formula can keep distinct (see `audioGain`).
+    /// build #129 trims it to the 47 iOS releases Apple really shipped for these
+    /// three phones as of 2026-12-25: 47 unique strings and 47 identities in all,
+    /// so every Cellu sends a string no other Cellu sends.
     static let variantsPerEntry = 1
 
     /// Where the identity numbers of this scheme start. Build #125 gives the
     /// 28 identities numbers from here up, build #126 extends the pool to 100
-    /// identities and build #128 to 191, all with the same base, so every
-    /// canvas seed, audio seed, strength and storage figure they produce is a
-    /// value no earlier scheme used. The old numbers stay in the permanent
-    /// records and are never handed out again.
+    /// identities, build #128 to 191 and build #129 trims it to 47, all with
+    /// the same base, so every canvas seed, audio seed, strength and storage
+    /// figure they produce is a value no earlier scheme used. The old numbers
+    /// stay in the permanent records and are never handed out again.
     static let identityBase = 1_000
 
     /// The rows a new Cellu may wear: one per distinct Safari string, in table
@@ -540,8 +361,8 @@ enum UserAgentPool {
         return assignablePositions.first { screenPosition($0) == position } ?? position
     }
 
-    /// Every identity a Cellu can wear: 191 unique browser strings, one
-    /// identity each, is 191 (build #128).
+    /// Every identity a Cellu can wear: 47 unique browser strings, one
+    /// identity each, is 47 (build #129).
     static var totalVariants: Int { assignablePositions.count * variantsPerEntry }
 
     static func variantID(at index: Int, variant: Int) -> Int {
@@ -624,10 +445,10 @@ enum UserAgentPool {
     /// separator of a locale ever reaches a page.
     ///
     /// The formula has 201 values in all and repeats every 201 numbers, so the
-    /// pool can hold at most 201 identities with distinct gains. Build #128
-    /// stops at 191: the next number (id 1201) would repeat the gain of id
-    /// 1000. To add more, widen the step inside the same -100..+100 range
-    /// (billionths, as build #113 tried) rather than the range itself.
+    /// pool can hold at most 201 identities with distinct gains. Build #129
+    /// holds 47 of them. To add more later, widen the step inside the same
+    /// -100..+100 range (billionths, as build #113 tried) rather than the
+    /// range itself.
     private static func audioGain(forVariantID id: Int) -> Int {
         -100 + (id * 7) % 201
     }
