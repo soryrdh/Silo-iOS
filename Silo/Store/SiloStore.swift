@@ -107,14 +107,14 @@ final class SiloStore: ObservableObject {
     /// An app-level key, so deleting a Cellu or clearing its data does not give
     /// its pair back. Deleting the app does, which is the reset asked for.
     private static let usedVariantsKey = "silo.usedVariants"
-    /// The variant scheme this install last migrated to (build #123: trimmed
-    /// from 26 slots per row to two on 28 unique Safari strings).
+    /// The identity scheme this install last migrated to (build #125: one
+    /// identity on each of the 28 unique Safari strings).
     private static let variantSchemeKey = "silo.variantScheme"
-    private static let variantScheme = 2
+    private static let variantScheme = 3
 
     /// The most Cellus one install may hold at a time (build #50). The pool of
-    /// identities is small on purpose, so the shelf is capped where the pool
-    /// still has room: 20 live Cellus, 280 identities.
+    /// identities is small on purpose, so the shelf is capped below it: 20 live
+    /// Cellus on 28 identities, one for each unique Safari string.
     static let maxCellus = 20
     /// The device numbers this install has handed out. An app-level key, like
     /// the variant record: deleting a Cellu does not give its number back, and
@@ -421,10 +421,10 @@ final class SiloStore: ObservableObject {
     /// position must also carry a string no other book wears, which is what
     /// makes the second Cellu a second device.
     private func normalizeUserAgents() {
-        // Build #123: only the 28 rows with a distinct Safari string are handed
-        // out. A Cellu on a duplicate row moves to the first row with the same
-        // string (same browser it already reports); a second Cellu with that
-        // string moves to a free string instead.
+        // Build #123 kept only the 28 rows with a distinct Safari string; build
+        // #125 gives each of them one identity. A Cellu on a duplicate row moves
+        // to the first row with the same string (same browser it already
+        // reports); a second Cellu with that string moves to a free string.
         let usable = UserAgentPool.assignablePositions
         var takenAgents = Set<String>()
         var changed = false
@@ -457,32 +457,34 @@ final class SiloStore: ObservableObject {
         if changed { persist() }
     }
 
-    /// Moves the used-variant record, the check record and every saved Cellu from
-    /// the old 26-slot scheme onto the trimmed 2-slot scheme once (build #123).
-    /// The identity a Cellu already wears still counts as used, so a newer Cellu
-    /// cannot take it.
+    /// Moves every saved Cellu onto the one-identity-per-Safari-string scheme
+    /// once (build #125). Old identity numbers stay in the permanent records
+    /// and are never handed out again; each Cellu on the shelf takes the new
+    /// identity of its own Safari string, or another free string when two
+    /// books somehow show one string. The used-identity list is rebuilt from
+    /// the migrated shelf, because every old identity number is retired.
     private func migrateVariantSchemeIfNeeded() {
         let saved = UserDefaults.standard.integer(forKey: SiloStore.variantSchemeKey)
         if saved >= SiloStore.variantScheme {
             var changed = false
-            for index in silos.indices {
-                let slot = silos[index].variant % UserAgentPool.variantsPerEntry
-                if silos[index].variant != slot {
-                    silos[index].variant = slot
-                    changed = true
-                }
+            for index in silos.indices where silos[index].variantFlag != 0 {
+                silos[index].variant = 0
+                changed = true
             }
             if changed { persist() }
             return
         }
-        usedVariantIDs = Set(usedVariantIDs.map { UserAgentPool.migratedVariantID($0) })
-        VisitorLedger.migrateLegacyVariantIDs { UserAgentPool.migratedVariantID($0) }
+        usedVariantIDs = []
         for index in silos.indices {
-            let slot = silos[index].variant % UserAgentPool.variantsPerEntry
-            silos[index].variant = slot
+            silos[index].variant = 0
             silos[index].userAgentIndex = UserAgentPool.canonicalPosition(of: silos[index].userAgentIndex)
-            usedVariantIDs.insert(silos[index].variantID)
+            if !assignVariant(to: &silos[index]) {
+                usedVariantIDs.insert(silos[index].variantID)
+            }
         }
+        // The check record keeps the old identity numbers, which no new number
+        // can equal: a checked Cellu on an old number still blocks that old
+        // identity, and the new identities are fresh values.
         persistUsedVariants()
         persist()
         UserDefaults.standard.set(SiloStore.variantScheme, forKey: SiloStore.variantSchemeKey)

@@ -330,16 +330,22 @@ enum UserAgentPool {
         entries[screenPosition(index)].profile
     }
 
-    /// How many noise profiles each unique iPhone Safari string carries.
+    /// How many identities each unique iPhone Safari string carries.
     ///
-    /// Build #123 trimmed the old 26 slots to two and stopped handing out rows
-    /// that repeat one Safari string: the 38 rows held only 28 different
-    /// strings, so the three 27.2.1 rows and the other repeated releases were
-    /// one browser twice and could be linked by the string alone. Two profiles
-    /// on each of the 28 strings is 56 identities. Every Cellu first gets its
-    /// own browser string, which is the value a site reads and links; the two
-    /// profiles under one string differ in canvas, audio and storage values.
-    static let variantsPerEntry = 2
+    /// Build #123 trimmed the old 26 slots to rows that each send one Safari
+    /// string: the 38 rows held only 28 different strings, so the repeated
+    /// releases were one browser twice. Build #125 leaves one identity on each
+    /// of the 28 strings, 28 identities in all, so every Cellu sends a Safari
+    /// string no other Cellu sends. The two identities that used to share one
+    /// string are gone.
+    static let variantsPerEntry = 1
+
+    /// Where the identity numbers of this scheme start. Build #125 gives the
+    /// 28 identities numbers from here up, so every canvas seed, audio seed,
+    /// strength and storage figure they produce is a value no earlier scheme
+    /// used. The old numbers stay in the permanent records and are never
+    /// handed out again.
+    static let identityBase = 1_000
 
     /// The rows a new Cellu may wear: one per distinct Safari string, in table
     /// order. Duplicate rows stay in `entries` so saved positions still decode.
@@ -357,33 +363,31 @@ enum UserAgentPool {
         return assignablePositions.first { screenPosition($0) == position } ?? position
     }
 
-    /// Every identity a Cellu can wear: 28 unique browser strings at two
-    /// profiles each is 56.
+    /// Every identity a Cellu can wear: 28 unique browser strings, one
+    /// identity each, is 28.
     static var totalVariants: Int { assignablePositions.count * variantsPerEntry }
 
     static func variantID(at index: Int, variant: Int) -> Int {
         let slot = ((variant % variantsPerEntry) + variantsPerEntry) % variantsPerEntry
-        return screenPosition(index) * variantsPerEntry + slot
+        return identityBase + screenPosition(index) * variantsPerEntry + slot
     }
 
-    /// Maps a variant number from the old 26-slot scheme to the trimmed one, so
-    /// a record kept by build 122 and earlier still blocks the same identity.
+    /// Maps a variant number from the old 26-slot scheme onto the current
+    /// identity of the same Safari string, for checks and older records.
     static func migratedVariantID(_ legacyID: Int) -> Int {
         let legacySlots = 26
         let rawIndex = legacyID / legacySlots
-        let rawSlot = legacyID % legacySlots
         let index = min(max(rawIndex, 0), entries.count - 1)
-        let canonical = canonicalPosition(of: index)
-        return variantID(at: canonical, variant: rawSlot % variantsPerEntry)
+        return variantID(at: canonicalPosition(of: index), variant: 0)
     }
 
     /// The entry a whole-pool number names.
     static func entryIndex(ofVariantID id: Int) -> Int {
-        min(max(id / variantsPerEntry, 0), entries.count - 1)
+        min(max((id - identityBase) / variantsPerEntry, 0), entries.count - 1)
     }
 
     /// The slot inside that entry.
-    static func slot(ofVariantID id: Int) -> Int { id % variantsPerEntry }
+    static func slot(ofVariantID id: Int) -> Int { max(id - identityBase, 0) % variantsPerEntry }
 
     /// The profile for one variant: the phone's screen, cores and GPU — the
     /// numbers a page can check against the agent — and that variant's own

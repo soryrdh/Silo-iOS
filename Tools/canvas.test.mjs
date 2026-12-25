@@ -8,7 +8,7 @@
 // window, and a toDataURL that is stable for the same pixels the way PNG is.
 //
 // It prints, for the pool:
-//   - how many identities give a distinct data URL           (must be all 56)
+//   - how many identities give a distinct data URL           (must be all 28)
 //   - the closest pair by mean absolute channel difference   (bigger is better)
 //   - how many pixels that pair differs in at all
 //
@@ -21,13 +21,13 @@ const path = process.argv[2] || 'Silo/Web/Fingerprint.swift';
 const source = fs.readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const lines = source.split('\n');
 
-// The pool, mirrored from UserAgentPool.swift (build #123): 28 rows with a
-// distinct Safari string, two profiles each. Duplicate rows stay in the table
+// The pool, mirrored from UserAgentPool.swift (build #125): 28 rows with a
+// distinct Safari string, one identity each. Duplicate rows stay in the table
 // for saved positions and are never handed out.
-const canonical = [0, 1, 2, 5, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 35, 36];
-const slots = 2;
+const canonical = [0, 1, 2, 5, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 36, 37];
+const slots = 1;
 const total = canonical.length * slots;
-const ids = canonical.flatMap((p) => [0, 1].map((slot) => p * slots + slot));
+const ids = canonical.map((p) => 1_000 + p * slots);
 const seedOf = (id) => 2_000 + id;
 const densityOf = (id) => 4 + (id * 5) % 13;
 const stepOf = (id) => 1 + (id * 23) % 3;
@@ -43,7 +43,8 @@ const expects = [
   ['density', /4 \+ \(id \* 5\) % 13/],
   ['step cycle', /1 \+ \(id \* 23\) % 3/],
   ['tint cycle', /\(id \* 37\) % 3/],
-  ['variants per entry', /variantsPerEntry = 2/],
+  ['variants per entry', /variantsPerEntry = 1/],
+  ['identity base', /identityBase = 1_000/],
   ['unique Safari rows', /static var assignablePositions: \[Int\]/]
 ];
 for (const [name, pattern] of expects) {
@@ -239,7 +240,7 @@ if (distinct !== total) { fail('two variants render the same canvas data URL (' 
 else { ok(total + ' variants, ' + total + ' distinct canvas data URLs'); }
 
 // How far a variant is from the clean render: the share of the picture it moves.
-for (const id of [0, 1, 2]) {
+for (const id of ids.slice(0, 3)) {
   const d = distance(pixels.get(id), base);
   console.log('  variant ' + id + ' moves ' + (d.differing * 100).toFixed(1) + '% of the picture, ' +
     (d.strong * 100).toFixed(1) + '% by 4+, mean ' + d.macd.toFixed(2));
